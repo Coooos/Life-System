@@ -300,7 +300,11 @@
         this.saveGoals();
         this.flash("已添加目标：" + text);
       },
-      setGoalStatus(g, st) { g.status = st; this.saveGoals(); },
+      toggleGoal(g) {
+        g.status = g.status === "done" ? "" : "done";
+        this.saveGoals();
+      },
+      clearGoalState(g) { g.status = ""; this.saveGoals(); },
       removeGoal(id) {
         if (!confirm("删除该目标？")) return;
         this.goals[this.gYM] = (this.goals[this.gYM] || []).filter((x) => x.id !== id);
@@ -786,16 +790,23 @@
           <span class="val">{{ (goalStats.pct*100).toFixed(0) }}%</span>
         </div>
         <div v-if="!goalsOfMonth.length" class="empty">本月暂无目标</div>
-        <div v-for="g in goalsOfMonth" :key="g.id" class="list-item">
-          <span class="prio" :class="'prio-'+g.prio">{{ g.prio }}</span>
-          <span class="grow">{{ g.text }}</span>
-          <select :value="g.status" @change="setGoalStatus(g, $event.target.value)" class="btn-sm" style="border:1.5px solid var(--line);border-radius:8px;padding:3px 6px;font-size:12px">
-            <option value="">未标记</option>
-            <option value="done">已达成</option>
-            <option value="partial">部分</option>
-            <option value="undone">未达成</option>
-          </select>
-          <button class="btn btn-sm btn-danger" @click="removeGoal(g.id)">✕</button>
+        <div v-for="g in goalsOfMonth" :key="g.id" class="goal-row">
+          <button class="goal-check" :class="{on: g.status==='done'}" @click="toggleGoal(g)"
+                  :title="g.status==='done' ? '标记为未完成' : '标记完成'">
+            <span v-if="g.status==='done'" class="goal-check-ic">✓</span>
+          </button>
+          <div class="goal-main">
+            <div class="goal-line">
+              <span class="goal-dot" :class="'d-'+g.prio"></span>
+              <span class="goal-text" :class="{done: g.status==='done'}">{{ g.text }}</span>
+              <span v-if="g.status==='partial'" class="goal-state st-partial" title="点击恢复为未标记" @click="clearGoalState(g)">部分</span>
+              <span v-else-if="g.status==='undone'" class="goal-state st-undone" title="点击恢复为未标记" @click="clearGoalState(g)">未达成</span>
+            </div>
+            <div v-if="g.status==='done'" class="goal-note">
+              <input v-model="g.note" placeholder="记录完成说明 · 结果与收获…" @change="saveGoals" @blur="saveGoals">
+            </div>
+          </div>
+          <button class="btn btn-sm btn-danger goal-del" @click="removeGoal(g.id)">✕</button>
         </div>
         <div class="form-row" style="margin-top:10px">
           <input v-model="gf.text" placeholder="目标内容" style="flex:1;min-width:120px" @keyup.enter="addGoal">
