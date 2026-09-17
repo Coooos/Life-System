@@ -742,7 +742,7 @@
       </div>
       <div class="yheat">
         <div class="yh-months">
-          <span v-for="p in yearData.monthPos" :key="p.m" :style="{marginLeft: (p.i * 16 + (p.i ? 2 : 0)) + 'px'}">{{ p.m }}月</span>
+          <span v-for="p in yearData.monthPos" :key="p.m" :style="{left: (15 + p.i * 16) + 'px'}">{{ p.m }}月</span>
         </div>
         <div class="yh-body">
           <div class="yh-weekdays">

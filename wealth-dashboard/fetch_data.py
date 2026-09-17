@@ -3,7 +3,7 @@
 数据源（按优先级）：
   红利 ETF K线 → 腾讯 ifzq  →  东财 push2his
   NDX K线     → 腾讯 usfqkline  →  东财 push2his（100.NDX）
-  10Y美债    → FRED CSV（重试 3 次 30s 超时）→ 失败留 null（设置页手填）
+  10Y美债    → 不再自动抓取（FRED 国内超时，实测不可达）→ 设置页手填
 输出：data.js（window.MARKET_DATA = {...}）
 """
 import json
@@ -133,7 +133,8 @@ def fetch_nasdaq():
 
 # ---------- FRED 美债（10Y） ----------
 def fetch_fred():
-    """FRED 10Y DGS10 序列 CSV，最新非空值。单次尝试 30s 超时，失败返回 None（设置页手填）。"""
+    """（已停用）FRED 10Y DGS10 序列 CSV。FRED 国内访问超时（2026-09 实测），
+    美债改为在设置页手填，不再自动抓取。保留函数以便网络恢复时复用。"""
     url = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS10"
     try:
         text = http_get(url, timeout=30)
@@ -170,16 +171,11 @@ def main():
     if n:
         data["nasdaq"].update(n)
 
-    # 先写盘（红利+NDX）：FRED 若挂起/失败也不丢已抓数据
+    # 先写盘（红利+NDX）
     _write(data)
 
-    try:
-        t = fetch_fred()
-        data["nasdaq"]["treasury10y"] = t
-        print(f"[ok] 美债10Y (FRED): {t}")
-        _write(data)  # FRED 成功再补写完整快照
-    except Exception as e:
-        print(f"[warn] FRED 失败: {e}（请到「设置」手动填写美债）")
+    # 10Y 美债：不再自动抓取（FRED 国内超时），请到「设置」手动填写 treasury10y
+    print("[info] 美债10Y 改为手填（设置页），跳过自动抓取")
 
 
 if __name__ == "__main__":
