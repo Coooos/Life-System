@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>engine.js 规则引擎自检</title>
+<style>
+body { font: 14px/1.7 Consolas, monospace; background: #1e222a; color: #cdd3dc; padding: 24px; }
+h2 { color: #fff; font-size: 16px; }
+.pass { color: #7ee2a0; } .fail { color: #ff8a8a; font-weight: bold; }
+.summary { margin-top: 16px; font-size: 16px; color: #fff; }
+</style>
+</head>
+<body>
+<h2>wealth-dashboard 规则引擎断言自检</h2>
+<div id="out"></div>
+<div class="summary" id="sum"></div>
+<script src="js/rules-config.js"></script>
+<script src="js/engine.js"></script>
+<script>
+const E = window.WDEngine, R = window.RULES;
+let pass = 0, fail = 0;
+function T(name, cond) {
+  const ok = !!cond;
+  ok ? pass++ : fail++;
+  const div = document.createElement("div");
+  div.className = ok ? "pass" : "fail";
+  div.textContent = (ok ? "✔ " : "✘ ") + name;
+  document.getElementById("out").appendChild(div);
+}
+
+/* ---- 红利年线档位（边界值对齐长期投资计划.md） ---- */
+// 年线1.000：价0.84 偏离-16% → 补满
+let r = E.dividendTier(0.84, 1.0, 9000);
+T("红利 -16% → 补满(buy)", r.tierType === "buy" && r.amount === 9000);
+// 偏离恰 -15% → 补满（边界含）
+r = E.dividendTier(0.85, 1.0, 9000);
+T("红利 -15% 边界 → 补满", r.tierType === "buy" && r.amount === 9000);
+// 偏离 -10% → 再买1/3
+r = E.dividendTier(0.90, 1.0, 9000);
+T("红利 -10% → 再买1/3 = 3000", r.tierType === "buy" && r.amount === 3000);
+// 偏离 -5% → 买1/3
+r = E.dividendTier(0.95, 1.0, 9000);
+T("红利 -5% → 买1/3 = 3000", r.tierType === "buy" && r.amount === 3000);
+// 偏离 -2% → 观察
+r = E.dividendTier(0.98, 1.0, 9000);
+T("红利 -2% → 观察(hold)", r.tierType === "hold" && r.amount === 0);
+// 偏离 +3% → 仍观察（0~5%缓冲）
+r = E.dividendTier(1.03, 1.0, 9000);
+T("红利 +3% → 观察", r.tierType === "hold");
+// 偏离 +7% → 卖1/3
+r = E.dividendTier(1.07, 1.0, 9000);
+T("红利 +7% → 卖1/3", r.tierType === "sell" && r.amount === 3000);
+// 偏离 +12% → 再卖1/3
+r = E.dividendTier(1.12, 1.0, 9000);
+T("红利 +12% → 再卖1/3", r.tierType === "sell" && r.amount === 3000);
+// 偏离 +16% → 卖完
+r = E.dividendTier(1.16, 1.0, 9000);
+T("红利 +16% → 滚动仓卖完", r.tierType === "sell" && r.amount === 9000);
+T("红利 缺数据 → hasData=false", E.dividendTier(0, 1, 9000).hasData === false);
+
+/* ---- 纳指估值定投（对齐长期投资计划.md） ---- */
+// 估值比 24.35/22.92=1.062 → 高估 0.6B（无修正触发时）
+r = E.nasdaqTier(24.35, 22.92, null, null, 500);
+T("纳指 估值比1.062 → 高估 0.6B=300", r.tier === "高估" && r.coefficient === 0.6 && r.amount === 300);
+// 估值比 0.85 → 低估 1.8B
+r = E.nasdaqTier(20, 23.5, null, null, 500);
+T("纳指 估值比0.851 → 低估 1.8B=900", r.tier === "低估" && r.amount === 900);
+// 估值比 1.25 → 极高估 0.25B
+r = E.nasdaqTier(29, 23.2, null, null, 500);
+T("纳指 估值比1.25 → 极高估 0.25B=125", r.tier === "极高估" && r.amount === 125);
+// 利率修正往贵一档：EY=1/30=3.3% < 美债4.5%，正常(0.95)→高估
+r = E.nasdaqTier(23, 24.2, 0.045, null, 500);
+T("纳指 EY<美债 → 往贵一档", r.tier === "高估");
+// 利率修正往便宜一档：EY=1/15=6.7%，6.7-4.5=2.2%≥1%，正常(1.03)→低估
+r = E.nasdaqTier(15, 14.5, 0.045, null, 500);
+T("纳指 EY-美债≥1% → 往便宜一档", r.tier === "低估" && r.coefficient === 1.8);
+// 回撤修正升一档：高估0.6 + 回撤-16% → 1.0
+r = E.nasdaqTier(24.35, 22.92, null, -16, 500);
+T("纳指 回撤16% → 上调一档 1.0B=500", r.coefficient === 1.0 && r.amount === 500);
+// 回撤-26% 两档封顶2.0
+r = E.nasdaqTier(20, 23.5, null, -26, 500);
+T("纳指 低估+回撤26% → 封顶2.0B=1000", r.coefficient === 2.0 && r.amount === 1000);
+// 修正log存在且可解释
+T("纳指 log 记录修正过程", r.log.length >= 3);
+
+/* ---- 仓位校验 ---- */
+const pos = [
+  { name: "永赢半导体", sector: "半导体", chain: "AI硬件链", book: "trade", manualAmount: 5820 },
+  { name: "华夏设备", sector: "半导体设备", chain: "AI硬件链", book: "trade", manualAmount: 5717 },
+  { name: "红利低波", sector: "红利", book: "long", manualAmount: 7319 }
+];
+r = E.positionCheck(pos, "yellow", {});
+// 半导体+设备 合并 11537 超 1w → 违规（对齐2026-07-14快照）
+T("仓位 半导体合并11537超1w → 违规", r.violations.some(v => v.includes("超单板块上限")));
+T("仓位 AI硬件链占交易仓>60% → warn", r.byChain.find(c => c.name === "AI硬件链").warn === true);
+// 红色环境强制空仓
+r = E.positionCheck(pos, "red", {});
+T("仓位 🔴环境 交易仓持仓即违规", r.violations.some(v => v.includes("强制空仓")));
+// 板块数超限
+const pos4 = ["A","B","C","D"].map(s => ({ name: s, sector: s, book: "trade", manualAmount: 1000 }));
+r = E.positionCheck(pos4, "green", {});
+T("仓位 4板块 → 违规", r.violations.some(v => v.includes("个板块")));
+// 50/50：交易仓>长期仓 → 违规
+r = E.positionCheck([{ name: "x", sector: "半导体", book: "trade", manualAmount: 30000 }], "green", {});
+T("仓位 交易仓>长期仓 → 违规", r.violations.some(v => v.includes("长期仓")));
+// 份额模式自动算市值
+r = E.positionCheck([{ name: "y", code: "007984", sector: "半导体", book: "trade", shares: 1000 }], "green", { "007984": 1.5 });
+T("仓位 份额×净值=市值1500", r.tradeTotal === 1500);
+
+/* ---- 盈亏比 ---- */
+r = E.rrCheck(10, 12, 9, "trend");
+T("盈亏比 2:1 趋势仓达标", r.ratio === 2 && r.pass === true);
+r = E.rrCheck(10, 11, 9, "trend");
+T("盈亏比 1:1 趋势仓不达标", r.pass === false);
+r = E.rrCheck(10, 11.5, 9, "swing");
+T("盈亏比 1.5:1 波段仓达标", r.ratio === 1.5 && r.pass === true);
+T("盈亏比 止损位无效 → null", E.rrCheck(10, 12, 11, "trend") === null);
+
+/* ---- 交易评分 ---- */
+// 完美表单：主观全满+自动全过 → 合格且成熟
+let f = { tradeType: "trend", logic: 15, anchor: 20, entry: 20, entryPrice: 10, target: 13, stop: 9,
+          amount: 2000, sector: "CPO", currentPositions: [{ sector: "CPO", book: "trade", manualAmount: 1000 }],
+          exitMa20: true, exitFront: true, exitMoney: true };
+r = E.scoreTrade(f);
+T("评分 完美表单 ≥90 合格且成熟", r.total >= 90 && r.gradeKey === "pass");
+// 盈亏比不达标 → 压分
+f.entryPrice = 10; f.target = 10.8; f.stop = 9;
+r = E.scoreTrade(f);
+T("评分 盈亏比0.8不达标 → 扣分并提示", r.dims.find(d => d.name === "盈亏比").got === 4 && r.deductions.some(d => d.includes("不达门槛")));
+// 硬扣分项：摊平 -10
+f.entryPrice = 10; f.target = 13; f.stop = 9; f.averaging = true;
+r = E.scoreTrade(f);
+T("评分 硬扣分项触发 → 总分-10", r.deductions.some(d => d.includes("摊平")) && r.total <= 90);
+// 超单板块上限 → 暴露维度压分
+f.amount = 9500; f.averaging = false;
+r = E.scoreTrade(f);
+T("评分 合并超1w → 暴露维度2分", r.dims.find(d => d.name === "仓位与暴露").got === 2);
+// 空表单 → 不合格
+r = E.scoreTrade({});
+T("评分 空表单 → 不合格", r.gradeKey === "fail" && r.total < 60);
+
+/* ---- 六维绿灯 ---- */
+r = E.greenLight([{ name: "a", on: true }, { name: "b", on: false }]);
+T("绿灯 一项不亮 → all=false", r.all === false);
+r = E.greenLight([{ name: "a", on: true }, { name: "b", on: true }]);
+T("绿灯 全亮 → all=true", r.all === true);
+
+/* ---- 冷却期 ---- */
+const trades = [
+  { date: "2026-08-20", op: "卖出", sector: "CPO", sellReason: "S1" },
+  { date: "2026-06-01", op: "卖出", sector: "PCB", sellReason: "S4" }
+];
+T("冷却 S1后2天买入CPO → 命中提示", E.cooldownCheck(trades, "CPO", "2026-08-22") !== null);
+T("冷却 S1后5天买入CPO → 无提示", E.cooldownCheck(trades, "CPO", "2026-08-25") === null);
+T("冷却 S4后60天买入PCB → 无提示", E.cooldownCheck(trades, "PCB", "2026-07-31") === null);
+T("冷却 无卖出记录 → null", E.cooldownCheck(trades, "存储", "2026-08-22") === null);
+
+/* ---- 冷却期交易日换算（自然日 = 交易日 × 1.4）---- */
+T("冷却 S1 3交易日≈5自然日：第4天仍命中", E.cooldownCheck(trades, "CPO", "2026-08-24") !== null);
+T("冷却 S1：第6天放行", E.cooldownCheck(trades, "CPO", "2026-08-26") === null);
+const t4 = [{ date: "2026-08-20", op: "卖出", sector: "PCB", sellReason: "S4" }];
+T("冷却 S4 5交易日≈7自然日：第6天命中", E.cooldownCheck(t4, "PCB", "2026-08-26") !== null);
+T("冷却 S4：第8天放行", E.cooldownCheck(t4, "PCB", "2026-08-28") === null);
+
+/* ---- 卖出评分（减仓/清仓同样过闸门）---- */
+let sf = { sellReason: "S4", anchor: 20, targetPos: 20, rebuyCond: 15, cooldownOk: true, bySystem: "ok" };
+r = E.scoreSell(sf);
+T("卖出 完美表单 ≥90 合格且成熟", r.total >= 90 && r.gradeKey === "pass");
+r = E.scoreSell({ ...sf, sellReason: "" });
+T("卖出 卖因未归类 → 0分", r.dims.find(d => d.name === "卖因明确").got === 0);
+r = E.scoreSell({ ...sf, cooldownOk: false });
+T("卖出 冷却期未确认 → 0分", r.dims.find(d => d.name === "冷却期").got === 0);
+r = E.scoreSell({ ...sf, bySystem: "no" });
+T("卖出 未按系统 → 0分", r.dims.find(d => d.name === "按系统执行").got === 0);
+r = E.scoreSell({ ...sf, panicClear: true });
+T("卖出 硬扣分触发 → 90", r.deductions.some(d => d.includes("一键清仓")) && r.total === 90);
+r = E.scoreSell({ ...sf, anchor: 0 });
+T("卖出 锚点门禁 → 强制60暂评", r.total === 60 && r.gradeKey === "bare" && r.advice.includes("暂评分"));
+
+/* ---- 买入锚点门禁 ---- */
+let nb = { tradeType: "trend", logic: 15, anchor: 0, entry: 20, entryPrice: null, target: null, stop: null, exitMa20: true, exitFront: true, exitMoney: true };
+r = E.scoreTrade(nb);
+T("买入 无锚点73分 → 压到60暂评", r.total === 60 && r.advice.includes("暂评分"));
+T("买入 空表单仍 fail（不被门禁误升）", E.scoreTrade({}).gradeKey === "fail");
+
+/* ---- 交易仓可用资金（四象限基数）---- */
+const posF = [
+  { name: "A", sector: "半导体", chain: "AI硬件链", book: "trade", manualAmount: 5820 },
+  { name: "B", sector: "半导体设备", chain: "AI硬件链", book: "trade", manualAmount: 5717 },
+  { name: "红利", sector: "红利", book: "long", manualAmount: 7319 }
+];
+r = E.positionCheck(posF, "yellow", {}, 20000);
+T("资金 填20000 cap=10000 超限违规", r.violations.some(v => v.includes("环境仓位上限")));
+T("资金 已填 → 无估算提示", !r.violations.some(v => v.includes("估算")));
+r = E.positionCheck(posF, "yellow", {}, null);
+T("资金 未填 → 估算提示", r.violations.some(v => v.includes("估算")));
+r = E.positionCheck(posF, "green", {}, 40000);
+T("资金 green40000 → 不违规", !r.violations.some(v => v.includes("环境仓位上限")));
+
+document.getElementById("sum").textContent = `结果：${pass} 通过 / ${fail} 失败 ${fail === 0 ? "✅ 全部通过" : "❌ 存在失败"}`;
+</script>
+</body>
+</html>
