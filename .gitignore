@@ -1,13 +1,19 @@
-# 行情缓存（fetch_data.py 自动抓取生成，clone 后可按 README 手动填数降级）
-wealth-dashboard/data.js
+# 行情缓存（wealth/fetch_data.py 自动抓取生成，clone 后可按 README 手动填数降级）
+life-system/wealth/data.js
+
+# Python 虚拟环境（fetch_data.py 纯标准库，无需安装依赖）
+.venv/
+venv/
 
 # 系统/编辑器文件
 .DS_Store
 Thumbs.db
 *.log
+.vscode/
+.idea/
 
 # 本地运行临时产物
 node_modules/
 
-# C++ 历史版本构建产物
-生活系统/历史版本/cpp版/cpp/build/
+# 备份目录（server.js Obsidian 同步自动生成 .备份/）
+.备份/

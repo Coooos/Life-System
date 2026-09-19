@@ -12,8 +12,8 @@ const ROOT = __dirname;
 const PORT_BASE = 8848;
 const OBS_CATS = ["居住", "餐饮", "交通", "购物", "娱乐", "医疗", "教育学习", "人情社交", "旅行", "其他"];
 
-/* wealth-dashboard 兄弟目录（第三分页 iframe 引用） */
-const WD_ROOT = path.join(__dirname, "..", "wealth-dashboard");
+/* 理财模块（原 wealth-dashboard 已融合为本项目子目录 wealth/，第三分页 iframe 引用） */
+const WD_ROOT = path.join(__dirname, "wealth");
 
 /* ---------- 静态文件 ---------- */
 const MIME = {
@@ -30,10 +30,10 @@ const MIME = {
 function serveStatic(req, res, urlPath) {
   let p = urlPath === "/" ? "/index.html" : urlPath;
   let base = ROOT;
-  // 第三分页：/wealth-dashboard/ 映射到兄弟目录（白名单，仅此一个前缀）
-  if (p === "/wealth-dashboard" || p.startsWith("/wealth-dashboard/")) {
+  // 第三分页：/wealth/ 映射到本项目 wealth/ 子目录（白名单，仅此一个前缀）
+  if (p === "/wealth" || p.startsWith("/wealth/")) {
     base = WD_ROOT;
-    p = p.replace(/^\/wealth-dashboard/, "");
+    p = p.replace(/^\/wealth/, "");
     if (!p) p = "/";
   }
   const full = path.normalize(path.join(base, p));

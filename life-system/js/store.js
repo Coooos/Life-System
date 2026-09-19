@@ -41,6 +41,7 @@
       }
       return v;
     } catch (e) {
+      if (global.Logger) global.Logger.warn("Store.load 解析失败，回退默认值:", key, e.message);
       return clone(defaults[key]);
     }
   }
@@ -60,11 +61,14 @@
 
   /* 导入：覆盖全部，字段校验至少含 habits 数组 */
   function importAll(dump) {
-    if (!dump || typeof dump !== "object" || !Array.isArray(dump.habits))
+    if (!dump || typeof dump !== "object" || !Array.isArray(dump.habits)) {
+      if (global.Logger) global.Logger.error("Store.importAll 失败：缺少 habits 字段");
       throw new Error("文件格式不对：缺少 habits");
+    }
     Object.keys(KEYS).forEach((k) => {
       if (dump[k] !== undefined) global.localStorage.setItem(KEYS[k], JSON.stringify(dump[k]));
     });
+    if (global.Logger) global.Logger.info("Store.importAll 完成，版本:", dump.version || "?");
     return true;
   }
 

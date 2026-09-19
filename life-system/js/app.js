@@ -12,19 +12,12 @@
       return {
         page: "life",
         pages: [
-          { key: "life", name: "生活", ico: "✦" },
-          { key: "finance", name: "财务", ico: "¥" },
-          { key: "wealth", name: "理财", ico: "◈" }
+          { key: "life", name: "生活", ico: "🏠" },
+          { key: "finance", name: "财务", ico: "💰" },
+          { key: "wealth", name: "理财", ico: "📈" }
         ],
         wealthLoaded: false,   // 理财分页懒加载（首次进入才载入 iframe）
-        wdH: 900,              // 理财 iframe 高度（自适应）
-        wdGreen: (() => {      // 理财六维绿灯勾选（env 自动，不存）
-          try {
-            const g = JSON.parse(localStorage.getItem("ls_wdGreen"));
-            if (g && typeof g === "object") return g;
-          } catch (e) { /* ignore */ }
-          return { rr: false, score: false, list: false, emotion: true, position: false };
-        })(),
+        wdH: 900,              // 理财 iframe 高度（fitWd 自适应）
         showSettings: false,
         MAX_HABITS: R.MAX_HABITS,
         MAX_GOALS: R.MAX_GOALS,
@@ -90,7 +83,11 @@
         return E.monthHabitRate({ habits: this.habits, habitLogs: this.habitLogs }, this.cYM);
       },
       streak() { return E.calcStreak({ habits: this.habits, habitLogs: this.habitLogs }); },
-      goalsOfMonth() { return this.goals[this.gYM] || []; },
+      goalsOfMonth() {
+        const list = this.goals[this.gYM] || [];
+        // 自动排序：未完成置顶，已完成沉底；各自保持原添加顺序
+        return [...list.filter((g) => g.status !== "done"), ...list.filter((g) => g.status === "done")];
+      },
       goalStats() {
         const gs = this.goalsOfMonth;
         const done = gs.filter((g) => g.status === "done").length;
@@ -114,60 +111,6 @@
         return E.yearHeatmap({ habits: this.habits, habitLogs: this.habitLogs }, +this.yYM);
       },
 
-      /* ==================== 理财分页（复用 wealth-dashboard 引擎，规则零改动） ==================== */
-      wdStore() {
-        const S2 = window.WDStore;
-        return {
-          settings: S2 ? S2.load("settings") : { dividendRoll: 10000, baseB: 500, env: "yellow", tradeFunds: null },
-          positions: S2 ? S2.load("positions") : [],
-          trades: S2 ? S2.load("trades") : [],
-          meta: S2 ? S2.load("meta") : {},
-          manual: S2 ? S2.load("manual") : {}
-        };
-      },
-      wdView() {
-        return window.WDData ? window.WDData.market(window.MARKET_DATA || {}, this.wdStore.manual) : null;
-      },
-      wdDividend() {
-        const v = this.wdView; if (!v || !window.WDEngine) return { hasData: false };
-        return window.WDEngine.dividendTier(v.dividend.price, v.dividend.ma250, this.wdStore.settings.dividendRoll);
-      },
-      wdNasdaq() {
-        const v = this.wdView; if (!v || !window.WDEngine) return { hasData: false };
-        return window.WDEngine.nasdaqTier(v.nasdaq.peNtm, v.nasdaq.pe10y, v.nasdaq.treasury, v.nasdaq.drawdown, this.wdStore.settings.baseB);
-      },
-      wdPos() {
-        const v = this.wdView; if (!v || !window.WDEngine) return null;
-        return window.WDEngine.positionCheck(this.wdStore.positions, this.wdStore.settings.env, v.navMap, this.wdStore.settings.tradeFunds);
-      },
-      wdStale() {
-        if (!window.WDData || !this.wdView) return { count: 0 };
-        return window.WDData.staleCheck(this.wdView, this.wdStore.meta);
-      },
-      wdEnv() {
-        const envs = (window.WDRULES || {}).envs || [];
-        return envs.find((x) => x.key === this.wdStore.settings.env) || envs[1] || { icon: "🟡", label: "震荡偏强" };
-      },
-      wdEnvCapPct() {
-        const caps = ((window.WDRULES || {}).position || {}).envCap || {};
-        return Math.round((caps[this.wdEnv.key] || 0) * 100);
-      },
-      wdGreenChecks() {
-        const g = this.wdGreen;
-        const envOk = this.wdEnv.key !== "red";
-        const list = [
-          { key: "env", name: "环境", hint: "当前象限允许操作", on: envOk, auto: true },
-          { key: "rr", name: "盈亏比", hint: "≥2:1 或 1.5:1", on: !!g.rr },
-          { key: "score", name: "评分", hint: "≥75 基本合格以上", on: !!g.score },
-          { key: "list", name: "清单", hint: "买前检查逐项过", on: !!g.list },
-          { key: "emotion", name: "情绪", hint: "无手痒/怕踏空/摊平", on: !!g.emotion },
-          { key: "position", name: "仓位", hint: "未超单板块1w上限", on: !!g.position }
-        ];
-        return window.WDEngine ? window.WDEngine.greenLight(list) : { all: false, list };
-      },
-      wdRecentTrades() {
-        return [...this.wdStore.trades].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 5);
-      },
       overview() {
         const g = this.goalStats;
         return {
@@ -355,19 +298,21 @@
 
       /* ---- 分页 ---- */
       goPage(p) {
+        if (window.Logger) Logger.debug("切换分页:", p.key);
         this.page = p.key;
-        if (p.key === "wealth") this.wealthLoaded = true;
+        if (p.key === "wealth") {
+          this.wealthLoaded = true;   // 懒加载：首次进入理财页才挂载 iframe
+          if (!this._wdTimer) this._wdTimer = setInterval(this.fitWd, 500); // 高度自适应轮询
+        } else if (this._wdTimer) {
+          clearInterval(this._wdTimer);  // 离开理财页停止轮询，省资源
+          this._wdTimer = null;
+        }
       },
       fmtMoney(v) {
         if (v === null || v === undefined || isNaN(v)) return "—";
         return Number(Math.round(v * 100) / 100).toLocaleString("zh-CN");
       },
-      toggleWdGreen(key) {
-        if (key === "env") return;
-        this.wdGreen[key] = !this.wdGreen[key];
-        try { localStorage.setItem("ls_wdGreen", JSON.stringify(this.wdGreen)); } catch (e) { /* ignore */ }
-      },
-      /* 理财 iframe 高度自适应（同源可直接测量内容高度） */
+      /* 理财 iframe 高度自适应（同源可直接测量内容高度；file:// 打开时受限则保持默认高度） */
       fitWd() {
         try {
           const f = this.$refs.wdFrame;
@@ -507,10 +452,12 @@
             })
           });
           const data = await res.json();
+          if (window.Logger) Logger.info("Obsidian 同步返回:", data.ok, data.msg || "");
           this.syncState = data.ok
             ? { ok: true, msg: data.msg }
             : { ok: false, msg: data.msg || "同步失败" };
         } catch (e) {
+          if (window.Logger) Logger.error("Obsidian 同步异常:", e.message);
           this.syncState = { ok: false, msg: "无法连接本地服务：" + e.message };
         }
         this.syncBusy = false;
@@ -601,7 +548,7 @@
   <!-- ===== 顶栏 ===== -->
   <header class="topbar">
     <div class="brand">
-      <div class="brand-mark">✦</div>
+      <div class="brand-mark">🌱</div>
       <div>
         <div class="brand-name">生活系统</div>
         <div class="brand-sub">Life OS · 本地个人管理</div>
@@ -625,7 +572,7 @@
 
   <!-- ===== 备份提醒条 ===== -->
   <div v-if="showBackupTip" class="backup-tip">
-    <span class="bt-ico">⧉</span>
+    <span class="bt-ico">📦</span>
     <span class="grow">距上次备份{{ backupDays ? ' ' + backupDays + ' 天' : '' }}，建议导出备份以防数据丢失</span>
     <button class="btn btn-primary btn-sm" @click="doBackupNow">立即备份</button>
     <button class="btn btn-sm" @click="snoozeBackup">今天稍后</button>
@@ -663,7 +610,7 @@
               <div class="hs-txt"><div class="v">{{ s.val }}</div><div class="k">{{ s.k }}</div></div>
             </div>
             <div class="h-stat">
-              <span class="streak-ico">◈</span>
+              <span class="streak-ico">🔥</span>
               <div class="hs-txt"><div class="v">{{ overview.streak }} 天</div><div class="k">连续天数</div></div>
             </div>
           </div>
@@ -680,7 +627,7 @@
     <!-- 打卡 -->
     <div class="card">
       <div class="card-title">
-        <h3><span class="t-ico t-teal">✓</span>每日打卡</h3>
+        <h3><span class="t-ico t-teal">✅</span>每日打卡</h3>
         <div class="month-nav" style="display:flex;align-items:center;gap:6px">
           <button class="btn btn-sm" @click="shiftC(-1)">‹</button>
           <span style="font-weight:700;min-width:64px;text-align:center">{{ cYM }}</span>
@@ -730,7 +677,7 @@
     <!-- 年度打卡总览 -->
     <div class="card">
       <div class="card-title">
-        <h3><span class="t-ico t-teal">▦</span>年度打卡总览</h3>
+        <h3><span class="t-ico t-teal">📅</span>年度打卡总览</h3>
         <div class="month-nav" style="display:flex;align-items:center;gap:6px">
           <button class="btn btn-sm" @click="shiftY(-1)">‹</button>
           <span style="font-weight:700;min-width:52px;text-align:center">{{ yYM }}</span>
@@ -773,7 +720,7 @@
       <!-- 目标 -->
       <div class="card">
         <div class="card-title">
-          <h3><span class="t-ico t-amber">◎</span>本月目标</h3>
+          <h3><span class="t-ico t-amber">🎯</span>本月目标</h3>
           <div class="month-nav" style="display:flex;align-items:center;gap:6px">
             <button class="btn btn-sm" @click="shiftG(-1)">‹</button>
             <span style="font-weight:700;min-width:64px;text-align:center">{{ gYM }}</span>
@@ -819,7 +766,7 @@
       <!-- 本周复盘 -->
       <div class="card" v-if="weekDraft">
         <div class="card-title">
-          <h3><span class="t-ico t-sky">◷</span>本周复盘</h3>
+          <h3><span class="t-ico t-sky">📋</span>本周复盘</h3>
           <div class="month-nav" style="display:flex;align-items:center;gap:6px">
             <button class="btn btn-sm" @click="shiftW(-1)">‹</button>
             <span style="font-weight:700;min-width:74px;text-align:center">{{ wKey }}</span>
@@ -859,7 +806,7 @@
     <!-- 趣事 -->
     <div class="card">
       <div class="card-title">
-        <h3><span class="t-ico t-rose">♡</span>生活趣事</h3>
+        <h3><span class="t-ico t-rose">💖</span>生活趣事</h3>
         <div class="form-row" style="margin:0;gap:6px">
           <input v-model="ff.content" placeholder="记一件今天值得记住的事…" style="width:260px;max-width:40vw" @keyup.enter="addFun">
           <input v-model="ff.tags" placeholder="标签" style="width:100px">
@@ -877,7 +824,7 @@
     <!-- 月总结 -->
     <div class="card">
       <div class="card-title">
-        <h3><span class="t-ico t-gold">◷</span>本月总结</h3>
+        <h3><span class="t-ico t-gold">📝</span>本月总结</h3>
         <div style="display:flex;align-items:center;gap:6px">
           <button class="btn btn-sm" @click="shiftM(-1)">‹</button>
           <span style="font-weight:700;min-width:64px;text-align:center">{{ mYM }}</span>
@@ -909,7 +856,7 @@
   <section v-if="page==='finance'">
     <div class="card" style="padding:14px 18px">
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
-        <h3 style="font-size:15px;font-weight:700;display:flex;align-items:center;gap:8px"><span class="t-ico t-green">¥</span>{{ fYM }} 财务</h3>
+        <h3 style="font-size:15.5px;font-weight:700;display:flex;align-items:center;gap:8px"><span class="t-ico t-green">💰</span>{{ fYM }} 财务</h3>
         <div style="display:flex;align-items:center;gap:6px">
           <button class="btn btn-sm" @click="shiftF(-1)">‹ 上月</button>
           <span style="font-weight:700">{{ fYM }}</span>
@@ -926,7 +873,7 @@
     </div>
 
     <div class="card">
-      <div class="card-title"><h3><span class="t-ico t-teal">＋</span>记一笔</h3></div>
+      <div class="card-title"><h3><span class="t-ico t-teal">➕</span>记一笔</h3></div>
       <div class="form-row">
         <input v-model="tf.date" placeholder="YYYY-MM-DD" style="width:120px">
         <select v-model="tf.type" style="width:76px"><option value="out">支出</option><option value="in">收入</option></select>
@@ -941,7 +888,7 @@
 
     <div class="grid-2">
       <div class="card">
-        <div class="card-title"><h3><span class="t-ico t-amber">◔</span>支出分类</h3></div>
+        <div class="card-title"><h3><span class="t-ico t-amber">🍽️</span>支出分类</h3></div>
         <div v-if="!Object.keys(finStats.cats).length" class="empty">本月暂无支出</div>
         <div v-for="(v,k) in finStats.cats" :key="k" class="bar-row">
           <span class="lbl">{{ k }}</span>
@@ -950,7 +897,7 @@
         </div>
       </div>
       <div class="card">
-        <div class="card-title"><h3><span class="t-ico t-sky">▤</span>月预算</h3></div>
+        <div class="card-title"><h3><span class="t-ico t-sky">💹</span>月预算</h3></div>
         <div class="form-row">
           <input v-model="budgetInput" type="number" step="0.01" placeholder="预算金额" style="width:120px">
           <button class="btn btn-primary btn-sm" @click="setBudget">设置</button>
@@ -961,7 +908,7 @@
     </div>
 
     <div class="card">
-      <div class="card-title"><h3><span class="t-ico t-green">≡</span>本月明细</h3><span class="small">{{ txList.length }} 笔</span></div>
+      <div class="card-title"><h3><span class="t-ico t-green">🧾</span>本月明细</h3><span class="small">{{ txList.length }} 笔</span></div>
       <div v-if="!txList.length" class="empty">本月暂无账目</div>
       <div v-for="t in txList" :key="t.id" class="tx-row">
         <span class="tx-date">{{ t.date }}</span>
@@ -974,7 +921,7 @@
 
     <!-- Obsidian 联动 -->
     <div class="card">
-      <div class="card-title"><h3><span class="t-ico t-teal">⇄</span>同步到 Obsidian 收支记录</h3></div>
+      <div class="card-title"><h3><span class="t-ico t-teal">🔄</span>同步到 Obsidian 收支记录</h3></div>
       <div class="sync-box">
         <div class="sync-row">
           <span class="sync-path">📁 {{ obsDir }}</span>
@@ -993,92 +940,17 @@
     </div>
   </section>
 
-  <!-- ==================== 理财页（轻量卡，复用 wealth-dashboard 引擎） ==================== -->
+  <!-- ==================== 理财页（iframe 嵌入 wealth/ 完整版，同源 localhost） ==================== -->
   <section v-if="page==='wealth'" class="wd-page">
-    <!-- 头部：总资产 + 环境 + 行情时效 + 完整版入口 -->
-    <div class="card wd-head">
-      <div class="wd-head-row">
-        <div class="wd-asset"><span class="small">总资产</span><b>{{ wdPos ? '¥' + fmtMoney(wdPos.total) : '—' }}</b></div>
-        <div class="wd-env" :class="'env-' + wdEnv.key">{{ wdEnv.icon }} {{ wdEnv.label }}</div>
-        <div class="wd-meta">
-          <span class="small">行情 {{ wdView && wdView.fetchedAt ? wdView.fetchedAt : '—' }}</span>
-          <span v-if="wdStale.count" class="wd-stale">△ {{ wdStale.count }} 项过期</span>
-        </div>
-        <a class="btn btn-sm btn-ghost" href="wealth-dashboard/index.html" target="_blank" rel="noopener">完整版 ↗</a>
-      </div>
+    <div class="card" style="padding:6px">
+      <iframe v-if="wealthLoaded" ref="wdFrame" src="wealth/index.html"
+              title="理财模块" scrolling="no"
+              style="width:100%;border:0;display:block;border-radius:10px"
+              :style="{height: wdH + 'px'}"></iframe>
+      <div v-else class="empty">加载理财模块…</div>
     </div>
-
-    <div class="grid-2">
-      <!-- 本月定投 -->
-      <div class="card">
-        <div class="card-title"><h3><span class="t-ico t-teal">◎</span>本月定投</h3></div>
-        <div class="wd-row">
-          <div class="wd-row-head">红利低波 · 年线档位</div>
-          <div v-if="wdDividend.hasData" class="wd-row-body">
-            <div class="wd-tier">{{ wdDividend.tier }}</div>
-            <div class="wd-action">{{ wdDividend.action }}</div>
-            <div class="wd-amount" :class="wdDividend.tierType">{{ wdDividend.amount ? (wdDividend.tierType === 'buy' ? '买入 ' : '卖出 ') + '¥' + wdDividend.amount : '不操作' }}</div>
-            <div class="small">现价 {{ wdDividend.price }} · 250日线 {{ wdDividend.ma250 }} · 偏离 {{ wdDividend.deviationPct }}%</div>
-          </div>
-          <div v-else class="empty">缺行情数据，去完整版「设置」手动填写</div>
-        </div>
-        <div class="wd-row">
-          <div class="wd-row-head">纳指 100 · 估值定投</div>
-          <div v-if="wdNasdaq.hasData" class="wd-row-body">
-            <div class="wd-tier">{{ wdNasdaq.tier }}</div>
-            <div class="wd-amount buy">买入 ¥{{ wdNasdaq.amount }}</div>
-            <div class="small">估值比 {{ wdNasdaq.ratio }} · 系数 {{ wdNasdaq.coefficient }}B · 基准 B={{ wdStore.settings.baseB }}</div>
-          </div>
-          <div v-else class="empty">待手填 NTM P/E（完整版「设置」）</div>
-        </div>
-      </div>
-
-      <!-- 下单绿灯 -->
-      <div class="card">
-        <div class="card-title"><h3><span class="t-ico t-green">✓</span>下单绿灯</h3></div>
-        <div v-for="c in wdGreenChecks.list" :key="c.key" class="wd-green-row" :class="{on: c.on, auto: c.auto}" @click="toggleWdGreen(c.key)">
-          <span class="wd-g-check">{{ c.on ? '☑' : '☐' }}</span>
-          <span class="wd-g-name">{{ c.name }}</span>
-          <span class="wd-g-hint">{{ c.hint }}</span>
-        </div>
-        <div class="wd-green-result" :class="wdGreenChecks.all ? 'ok' : 'no'">
-          {{ wdGreenChecks.all ? '✅ 可以操作' : '🌙 今日无事，不操作' }}
-        </div>
-      </div>
-    </div>
-
-    <!-- 仓位红线 -->
-    <div class="card">
-      <div class="card-title"><h3><span class="t-ico t-rose">◈</span>仓位红线</h3></div>
-      <div v-if="wdPos" class="wd-pos-row">
-        <span>长期仓 <b>¥{{ fmtMoney(wdPos.longTotal) }}</b></span>
-        <span>交易仓 <b>¥{{ fmtMoney(wdPos.tradeTotal) }}</b></span>
-        <span>环境上限 <b>{{ wdEnvCapPct }}%</b></span>
-        <span>可用 <b>¥{{ fmtMoney(wdPos.envCapAmount) }}</b></span>
-      </div>
-      <div v-if="wdPos && wdPos.violations.length" class="wd-violations">
-        <div v-for="(v, i) in wdPos.violations" :key="i" class="wd-violation">⚠ {{ v }}</div>
-      </div>
-      <div v-else-if="wdPos" class="small" style="color:var(--green);margin-top:8px">✓ 未触犯仓位红线</div>
-      <div v-else class="empty">暂无持仓数据</div>
-    </div>
-
-    <!-- 最近流水 -->
-    <div class="card">
-      <div class="card-title"><h3><span class="t-ico t-sky">≡</span>最近流水</h3></div>
-      <div v-if="wdRecentTrades.length" class="wd-trades">
-        <div v-for="t in wdRecentTrades" :key="t.id" class="wd-trade-row">
-          <span class="wd-t-date">{{ t.date }}</span>
-          <span class="wd-t-op" :class="t.op === '买入' ? 'buy' : 'sell'">{{ t.op }}</span>
-          <span class="grow">{{ t.name }}</span>
-          <span class="wd-t-amt">¥{{ fmtMoney(t.amount) }}</span>
-        </div>
-      </div>
-      <div v-else class="empty">暂无交易记录</div>
-    </div>
-
     <div class="small" style="margin-top:8px;color:var(--muted)">
-      轻量视图只读同一份数据（wd_ 前缀）；深度评分/手动行情/规则明细请用「完整版 ↗」
+      理财为完整版嵌入（数据 wd_* 与独立版共用）；以 file:// 打开时高度为默认值，建议用 run.bat 启动服务获得自适应高度。
     </div>
   </section>
 
