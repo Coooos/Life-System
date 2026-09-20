@@ -41,7 +41,9 @@ node server.js
 
 ## 目录
 
-见 [ARCHITECTURE.md](./ARCHITECTURE.md)。核心：`index.html`（主壳）+ `js/`（logger/rules/engine/store/app）+ `wealth/`（理财子应用）+ `server.js`（本地服务与 Obsidian 同步）。
+- 功能需求与规则：[REQUIREMENTS.md](./REQUIREMENTS.md)
+- 架构、模块边界、扩展指引：[ARCHITECTURE.md](./ARCHITECTURE.md)
+- 核心：`index.html`（主壳）+ `js/`（logger/rules/engine/store/app）+ `wealth/`（理财子应用）+ `server.js`（本地服务与 Obsidian 同步）。
 
 ## 数据与隐私
 
