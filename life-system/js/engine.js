@@ -143,12 +143,16 @@
       return streak;
     },
     financeStats(store, ym) {
-      const p = Engine.parseMonth(ym); if (!p) return { inc: 0, out: 0, bal: 0, cats: {} };
-      const st = { inc: 0, out: 0, bal: 0, cats: {} };
+      const p = Engine.parseMonth(ym); if (!p) return { inc: 0, out: 0, bal: 0, cats: {}, incCats: {} };
+      const st = { inc: 0, out: 0, bal: 0, cats: {}, incCats: {} };
       for (const t of store.transactions || []) {
         if (!t.date || t.date.slice(0, 7) !== ym) continue;
-        if (t.type === "in") st.inc += +t.amount || 0;
-        else {
+        if (t.type === "in") {
+          st.inc += +t.amount || 0;
+          // 老数据收入分类写死为「收入」，统一归入「其他」
+          const c = t.category && t.category !== "收入" ? t.category : "其他";
+          st.incCats[c] = (st.incCats[c] || 0) + (+t.amount || 0);
+        } else {
           st.out += +t.amount || 0;
           st.cats[t.category || "其他"] = (st.cats[t.category || "其他"] || 0) + (+t.amount || 0);
         }

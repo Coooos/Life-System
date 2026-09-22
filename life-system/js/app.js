@@ -403,14 +403,23 @@
 
       /* ---- 财务 ---- */
       shiftF(d) { this.fYM = E.shiftMonth(this.fYM, d); },
+      // 当前收支类型对应的分类列表
+      txCats() { return this.tf.type === "in" ? this.settings.inCats : this.settings.outCats; },
+      // 切换「收入/支出」时，把分类下拉重置为该类型的第一项
+      onTxTypeChange() {
+        const cats = this.txCats();
+        this.tf.category = cats[0] || "其他";
+      },
       addTx() {
         const amount = +this.tf.amount;
         if (!amount || amount <= 0) { this.flashErr("金额必须大于 0"); return; }
+        const cats = this.txCats();
+        const category = cats.includes(this.tf.category) ? this.tf.category : (cats[0] || "其他");
         this.transactions.push({
           id: S.uid(),
           date: E.isValidDate(this.tf.date) ? this.tf.date : E.today(),
           type: this.tf.type,
-          category: this.tf.type === "in" ? "收入" : (this.tf.category || "其他"),
+          category,
           amount,
           note: this.tf.note.trim()
         });
@@ -482,6 +491,15 @@
         this.flash("已添加分类");
       },
       removeCat(i) { this.settings.outCats.splice(i, 1); this.saveSettings(); },
+      addInCat() {
+        const name = prompt("新收入分类：");
+        if (!name || !name.trim()) return;
+        if (this.settings.inCats.includes(name.trim())) { this.flashErr("分类已存在"); return; }
+        this.settings.inCats.push(name.trim());
+        this.saveSettings();
+        this.flash("已添加分类");
+      },
+      removeInCat(i) { this.settings.inCats.splice(i, 1); this.saveSettings(); },
       saveWeights() {
         const w = this.settings.weights;
         const sum = (+w.week || 0) + (+w.goal || 0) + (+w.habit || 0);
@@ -876,9 +894,9 @@
       <div class="card-title"><h3><span class="t-ico t-teal">➕</span>记一笔</h3></div>
       <div class="form-row">
         <input v-model="tf.date" placeholder="YYYY-MM-DD" style="width:120px">
-        <select v-model="tf.type" style="width:76px"><option value="out">支出</option><option value="in">收入</option></select>
+        <select v-model="tf.type" style="width:76px" @change="onTxTypeChange"><option value="out">支出</option><option value="in">收入</option></select>
         <select v-model="tf.category" style="width:110px">
-          <option v-for="c in settings.outCats" :key="c" :value="c">{{ c }}</option>
+          <option v-for="c in txCats()" :key="c" :value="c">{{ c }}</option>
         </select>
         <input v-model.number="tf.amount" type="number" step="0.01" placeholder="金额" style="width:90px">
         <input v-model="tf.note" placeholder="备注" style="width:150px">
@@ -897,14 +915,24 @@
         </div>
       </div>
       <div class="card">
-        <div class="card-title"><h3><span class="t-ico t-sky">💹</span>月预算</h3></div>
-        <div class="form-row">
-          <input v-model="budgetInput" type="number" step="0.01" placeholder="预算金额" style="width:120px">
-          <button class="btn btn-primary btn-sm" @click="setBudget">设置</button>
-          <span class="small">当前预算 ¥{{ (budgets[fYM] !== undefined ? budgets[fYM] : '未设') }}</span>
+        <div class="card-title"><h3><span class="t-ico t-green">💵</span>收入来源</h3></div>
+        <div v-if="!Object.keys(finStats.incCats).length" class="empty">本月暂无收入</div>
+        <div v-for="(v,k) in finStats.incCats" :key="k" class="bar-row">
+          <span class="lbl">{{ k }}</span>
+          <div class="progress"><i :style="{width:(finStats.inc?v/finStats.inc*100:0)+'%', background:'linear-gradient(90deg,#0f9d8f,#46bda7)'}"></i></div>
+          <span class="val">¥{{ v.toFixed(2) }}</span>
         </div>
-        <div class="small">输入 0 清除预算</div>
       </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><h3><span class="t-ico t-sky">💹</span>月预算</h3></div>
+      <div class="form-row">
+        <input v-model="budgetInput" type="number" step="0.01" placeholder="预算金额" style="width:120px">
+        <button class="btn btn-primary btn-sm" @click="setBudget">设置</button>
+        <span class="small">当前预算 ¥{{ (budgets[fYM] !== undefined ? budgets[fYM] : '未设') }}</span>
+      </div>
+      <div class="small">输入 0 清除预算</div>
     </div>
 
     <div class="card">
@@ -975,6 +1003,14 @@
         <div class="chip-list">
           <span v-for="(c,i) in settings.outCats" :key="c" class="chip">{{ c }}<button class="x" @click="removeCat(i)">✕</button></span>
           <button class="btn btn-sm btn-ghost" @click="addCat">+ 添加</button>
+        </div>
+      </div>
+
+      <div class="setting-block">
+        <h4>收入分类</h4>
+        <div class="chip-list">
+          <span v-for="(c,i) in settings.inCats" :key="'in'+c" class="chip">{{ c }}<button class="x" @click="removeInCat(i)">✕</button></span>
+          <button class="btn btn-sm btn-ghost" @click="addInCat">+ 添加</button>
         </div>
       </div>
 

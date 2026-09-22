@@ -20,6 +20,7 @@
     settings: {
       weekDims: R.WEEK_DIMS.slice(),
       outCats: R.OUT_CATS.slice(),
+      inCats: R.IN_CATS.slice(),
       weights: Object.assign({}, R.WEIGHTS)
     }
   };
@@ -36,6 +37,7 @@
         return Object.assign(clone(defaults.settings), v, {
           weekDims: Array.isArray(v.weekDims) && v.weekDims.length ? v.weekDims : defaults.settings.weekDims,
           outCats: Array.isArray(v.outCats) && v.outCats.length ? v.outCats : defaults.settings.outCats,
+          inCats: Array.isArray(v.inCats) && v.inCats.length ? v.inCats : defaults.settings.inCats,
           weights: Object.assign({}, defaults.settings.weights, v.weights || {})
         });
       }
@@ -102,6 +104,8 @@
         s.weekDims = legacy.settings.weekDims;
       if (Array.isArray(legacy.settings.outCats) && legacy.settings.outCats.length)
         s.outCats = legacy.settings.outCats;
+      if (Array.isArray(legacy.settings.inCats) && legacy.settings.inCats.length)
+        s.inCats = legacy.settings.inCats;
       if (legacy.settings.weights) s.weights = Object.assign({}, s.weights, legacy.settings.weights);
       s.migratedFromV1 = true;
       s.migratedAt = new Date().toISOString();

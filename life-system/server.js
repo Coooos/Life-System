@@ -80,11 +80,16 @@ function fmtNum(v) { return String(Math.round(v * 100) / 100); }
  */
 function updateMd(text, ym, payload) {
   const catSum = {};
+  const incCatSum = {};
   let income = 0, out = 0;
   for (const t of payload.transactions || []) {
     if (!t.date || !String(t.date).startsWith(ym)) continue;
-    if (t.type === "in") income += +t.amount || 0;
-    else {
+    if (t.type === "in") {
+      income += +t.amount || 0;
+      // 老数据收入分类写死为「收入」，统一归入「其他」（与前端 engine 口径一致）
+      const c = t.category && t.category !== "收入" ? t.category : "其他";
+      incCatSum[c] = (incCatSum[c] || 0) + (+t.amount || 0);
+    } else {
       const c = t.category || "其他";
       catSum[c] = (catSum[c] || 0) + (+t.amount || 0);
       out += +t.amount || 0;
@@ -134,6 +139,9 @@ function updateMd(text, ym, payload) {
   }
 
   // 追加/替换「生活系统流水汇总」小节
+  const incRows = Object.keys(incCatSum).sort().map((c) =>
+    "| " + c + " | " + fmtNum(incCatSum[c]) + " |"
+  ).join("\n");
   const catRows = Object.keys(catSum).sort().map((c) =>
     "| " + c + " | " + fmtNum(catSum[c]) + " |"
   ).join("\n");
@@ -145,6 +153,7 @@ function updateMd(text, ym, payload) {
     "| 支出 | " + fmtNum(out) + " |\n" +
     "| 结余 | " + fmtNum(balance) + " |\n" +
     "| 储蓄率 | " + rate + " |\n" +
+    (incRows ? "\n**收入分类明细**\n\n| 分类 | 金额（元） |\n| --- | ---: |\n" + incRows + "\n" : "") +
     (catRows ? "\n**支出分类明细**\n\n| 分类 | 金额（元） |\n| --- | ---: |\n" + catRows + "\n" : "");
 
   const syncIdx = lines.findIndex((l) => /生活系统流水汇总/.test(l));
