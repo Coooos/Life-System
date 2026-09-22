@@ -902,6 +902,7 @@
         <input v-model="tf.note" placeholder="备注" style="width:150px">
         <button class="btn btn-primary" @click="addTx">记一笔</button>
       </div>
+      <div class="small">日常零散支出可不记，只记录大额消费（聚餐 / 礼物 / 旅行等）与收入。</div>
     </div>
 
     <div class="grid-2">
@@ -962,7 +963,7 @@
           {{ syncState.msg }}
         </div>
         <div class="small" style="margin-top:8px">
-          自动读取「月度记录/{{ fYM }}月度收支.md」：更新收入合计、支出分类金额、支出合计与本月汇总（收入/支出/结余/储蓄率）。原文件先备份到「.备份」文件夹，不破坏你的文字分析与 frontmatter。
+          只把当月「收入」和「大额消费」明细追加到「月度记录/{{ fYM }}月度收支.md」文末，供你月度总结；<b>不自动改动</b>正文的收入/支出合计、结余与储蓄率（那些你自己月底填）。原文件先备份到「.备份」文件夹，不破坏你的手写分析与 frontmatter。
         </div>
       </div>
     </div>

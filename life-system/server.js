@@ -73,90 +73,56 @@ function monthFile(dir, ym) {
 
 function fmtNum(v) { return String(Math.round(v * 100) / 100); }
 
-/* 更新 md：安全策略
- * 1) 收入合计 / 支出合计 / 汇总表（总收入·总支出·结余·储蓄率）→ 以生活系统为权威
- * 2) 分类明细行一律不覆盖（可能是手写评估，如"人情社交·生日礼物 250–300"）
- * 3) 文末追加/替换「生活系统流水汇总」小节，附分类明细，可追溯
+/* 更新 md：安全策略（只记大额模式）
+ * 1) 不改正文任何数字：收入合计 / 支出合计 / 结余 / 储蓄率一律由用户月底自行总结
+ *    （日常零散支出不记录，系统里的支出只是大额，自动填合计会误导）
+ * 2) 只在文末维护「生活系统同步」小节，列出当月收入明细 + 大额消费明细，作为复盘素材
+ * 3) 每次整段替换该小节；手写内容、frontmatter 与其他小节绝不触碰，写文件前另有备份
  */
+function escCell(s) {
+  return String(s == null ? "" : s).replace(/\|/g, "/").replace(/\r?\n/g, " ").trim();
+}
+
+function detailTable(rows) {
+  const head = "| 日期 | 分类 | 金额（元） | 备注 |\n| --- | --- | ---: | --- |";
+  if (!rows.length) return head + "\n| _本月无记录_ |  |  |  |";
+  const body = rows.map((t) =>
+    "| " + t.date + " | " + escCell(t.category) + " | " + fmtNum(t.amount) + " | " + escCell(t.note) + " |"
+  ).join("\n");
+  const subtotal = Math.round(rows.reduce((a, t) => a + (+t.amount || 0), 0) * 100) / 100;
+  return head + "\n" + body + "\n| **小计** |  | **" + fmtNum(subtotal) + "** |  |";
+}
+
 function updateMd(text, ym, payload) {
-  const catSum = {};
-  const incCatSum = {};
-  let income = 0, out = 0;
+  const inc = [], out = [];
   for (const t of payload.transactions || []) {
     if (!t.date || !String(t.date).startsWith(ym)) continue;
-    if (t.type === "in") {
-      income += +t.amount || 0;
-      // 老数据收入分类写死为「收入」，统一归入「其他」（与前端 engine 口径一致）
-      const c = t.category && t.category !== "收入" ? t.category : "其他";
-      incCatSum[c] = (incCatSum[c] || 0) + (+t.amount || 0);
-    } else {
-      const c = t.category || "其他";
-      catSum[c] = (catSum[c] || 0) + (+t.amount || 0);
-      out += +t.amount || 0;
-    }
+    // 老数据收入分类写死为「收入」，统一归入「其他」（与前端 engine 口径一致）
+    const row = {
+      date: String(t.date),
+      category: t.type === "in"
+        ? (t.category && t.category !== "收入" ? t.category : "其他")
+        : (t.category || "其他"),
+      amount: Math.round((+t.amount || 0) * 100) / 100,
+      note: t.note || ""
+    };
+    (t.type === "in" ? inc : out).push(row);
   }
-  income = Math.round(income * 100) / 100;
-  out = Math.round(out * 100) / 100;
-  const balance = Math.round((income - out) * 100) / 100;
-  const rate = income > 0 ? Math.round((balance / income) * 1000) / 10 + "%" : "—";
+  const byDate = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+  inc.sort(byDate);
+  out.sort(byDate);
+
+  const syncBlock =
+    "## 八、生活系统同步（自动生成）\n\n" +
+    "> 由「生活系统」同步生成，时间：" + new Date().toLocaleString("zh-CN") + "\n" +
+    "> 仅含已记录的收入与大额消费；日常零散支出不记录，月度真实收支、结余请自行总结。\n\n" +
+    "**收入明细**（共 " + inc.length + " 笔）\n\n" + detailTable(inc) + "\n\n" +
+    "**大额消费明细**（共 " + out.length + " 笔）\n\n" + detailTable(out) + "\n";
 
   const lines = text.split("\n");
-  const changed = [];
-  let section = "";
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (/^#{1,3}\s/.test(line)) {
-      if (/本月收入/.test(line)) section = "income";
-      else if (/本月支出/.test(line)) section = "expense";
-      else if (/本月汇总/.test(line)) section = "summary";
-      else section = "";
-    }
-    const m = line.match(/^\|\s*(.*?)\s*\|\s*(.*?)\s*\|\s*(.*?)\s*\|$/);
-    if (m) {
-      const cell1 = m[1].replace(/\*\*/g, "").trim();
-      const cell2 = m[2].trim();
-      if (section === "income" && /收入合计/.test(cell1)) {
-        lines[i] = line.replace(m[2], fmtNum(income));
-        changed.push("收入合计 = " + fmtNum(income));
-      } else if (section === "expense" && /支出合计/.test(cell1)) {
-        lines[i] = line.replace(m[2], fmtNum(out));
-        changed.push("支出合计 = " + fmtNum(out));
-      }
-      continue;
-    }
-    // 汇总表为 2 列表格：| 指标 | 数值 |
-    if (section === "summary") {
-      const m2 = line.match(/^\|\s*(.*?)\s*\|\s*(.*?)\s*\|$/);
-      if (m2) {
-        const cell1 = m2[1].replace(/\*\*/g, "").trim();
-        if (/^总收入/.test(cell1)) { lines[i] = line.replace(m2[2], fmtNum(income)); changed.push("总收入 = " + fmtNum(income)); }
-        else if (/^总支出/.test(cell1)) { lines[i] = line.replace(m2[2], fmtNum(out)); changed.push("总支出 = " + fmtNum(out)); }
-        else if (/^结余/.test(cell1)) { lines[i] = line.replace(m2[2], fmtNum(balance)); changed.push("结余 = " + fmtNum(balance)); }
-        else if (/^储蓄率/.test(cell1)) { lines[i] = line.replace(m2[2], rate); changed.push("储蓄率 = " + rate); }
-      }
-    }
-  }
-
-  // 追加/替换「生活系统流水汇总」小节
-  const incRows = Object.keys(incCatSum).sort().map((c) =>
-    "| " + c + " | " + fmtNum(incCatSum[c]) + " |"
-  ).join("\n");
-  const catRows = Object.keys(catSum).sort().map((c) =>
-    "| " + c + " | " + fmtNum(catSum[c]) + " |"
-  ).join("\n");
-  const syncBlock =
-    "## 八、生活系统流水汇总（自动生成）\n\n" +
-    "> 由「生活系统」记账同步生成，时间：" + new Date().toLocaleString("zh-CN") + "\n\n" +
-    "| 项目 | 金额（元） |\n| --- | ---: |\n" +
-    "| 收入 | " + fmtNum(income) + " |\n" +
-    "| 支出 | " + fmtNum(out) + " |\n" +
-    "| 结余 | " + fmtNum(balance) + " |\n" +
-    "| 储蓄率 | " + rate + " |\n" +
-    (incRows ? "\n**收入分类明细**\n\n| 分类 | 金额（元） |\n| --- | ---: |\n" + incRows + "\n" : "") +
-    (catRows ? "\n**支出分类明细**\n\n| 分类 | 金额（元） |\n| --- | ---: |\n" + catRows + "\n" : "");
-
-  const syncIdx = lines.findIndex((l) => /生活系统流水汇总/.test(l));
+  const changed = ["收入 " + inc.length + " 笔", "大额消费 " + out.length + " 笔"];
+  // 兼容旧小节标题「生活系统流水汇总」，命中后整段替换为新版「生活系统同步」
+  const syncIdx = lines.findIndex((l) => /生活系统(流水汇总|同步)/.test(l));
   if (syncIdx >= 0) {
     // 替换旧小节：从该行向上找 ## 标题，向下到下一个 ## 或末尾
     let start = syncIdx;
@@ -166,10 +132,10 @@ function updateMd(text, ym, payload) {
       if (/^#{2,3}\s/.test(lines[i])) { end = i; break; }
     }
     lines.splice(start, end - start, syncBlock);
-    changed.push("已更新「生活系统流水汇总」小节");
+    changed.push("已更新「生活系统同步」小节");
   } else {
     lines.push("\n---\n\n" + syncBlock);
-    changed.push("已追加「生活系统流水汇总」小节");
+    changed.push("已追加「生活系统同步」小节");
   }
 
   return { text: lines.join("\n"), changed };
