@@ -56,6 +56,12 @@
       return Engine.isoWeekKey(mon.getFullYear(), mon.getMonth() + 1, mon.getDate());
     },
 
+    /* ============ 打卡状态（三态） ============
+     * 存储值：true/"done"=✓完成，"miss"=×未完成，不存在=空（未到/未记）
+     */
+    isDoneVal(v) { return v === true || v === "done"; },
+    isMissVal(v) { return v === "miss"; },
+
     /* ============ 约束 ============ */
     activeHabitCount(store) { return (store.habits || []).filter((h) => h.active).length; },
     canAddHabit(store) { return Engine.activeHabitCount(store) < R.MAX_HABITS; },
@@ -110,7 +116,7 @@
       for (let d = 1; d <= maxDay; d++) {
         const ds = Engine.monthKey(p.y, p.m) + "-" + String(d).padStart(2, "0");
         for (const h of habits) {
-          if (logs[h.id] && logs[h.id][ds]) done++;
+          if (Engine.isDoneVal(logs[h.id] && logs[h.id][ds])) done++;
           total++;
         }
       }
@@ -136,7 +142,7 @@
       const d = new Date();
       const anyDone = (dt) => {
         const ds = Engine.ymd(dt);
-        return habits.some((h) => logs[h.id] && logs[h.id][ds]);
+        return habits.some((h) => Engine.isDoneVal(logs[h.id] && logs[h.id][ds]));
       };
       if (!anyDone(d)) d.setDate(d.getDate() - 1);
       while (anyDone(d)) { streak++; d.setDate(d.getDate() - 1); }
@@ -180,9 +186,16 @@
         const ds = Engine.monthKey(p.y, p.m) + "-" + String(d).padStart(2, "0");
         let done = 0;
         const marks = habits.map((h, i) => {
-          const isDone = !!(logs[h.id] && logs[h.id][ds]);
+          const v = logs[h.id] ? logs[h.id][ds] : undefined;
+          const isDone = Engine.isDoneVal(v);
+          const realMiss = Engine.isMissVal(v);
+          // 过期（早于今天）且没打卡 → 自动标 ×；只用于显示，不写数据，仍可补卡
+          const autoMiss = !isDone && !realMiss && ds < todayStr;
           if (isDone) done++;
-          return { idx: i + 1, name: h.name, id: h.id, done: isDone };
+          return {
+            idx: i + 1, name: h.name, id: h.id,
+            done: isDone, miss: realMiss || autoMiss, auto: autoMiss
+          };
         });
         out.push({
           date: ds, day: d,
@@ -221,7 +234,7 @@
       for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
         const ds = Engine.ymd(d);
         let done = 0;
-        for (const h of habits) if (logs[h.id] && logs[h.id][ds]) done++;
+        for (const h of habits) if (Engine.isDoneVal(logs[h.id] && logs[h.id][ds])) done++;
         const isFuture = ds > todayStr;
         col.push({ date: ds, day: d.getDate(), done, total: habits.length, isToday: ds === todayStr, isFuture });
         dayCount[ds] = done;

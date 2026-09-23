@@ -173,25 +173,38 @@
       /* ---- 打卡 ---- */
       selectDate(d) { this.selDate = d; },
       shiftC(d) { this.cYM = E.shiftMonth(this.cYM, d); },
-      isDone(id) { return !!(this.habitLogs[id] && this.habitLogs[id][this.selDate]); },
+      isDone(id) { return E.isDoneVal(this.habitLogs[id] && this.habitLogs[id][this.selDate]); },
+      isMissHabit(id) { return E.isMissVal(this.habitLogs[id] && this.habitLogs[id][this.selDate]); },
+      // ✓ 按钮：已完成再点取消，否则记完成（同时清掉 ×）
       toggleHabit(id) {
         if (!this.habitLogs[id]) this.habitLogs[id] = {};
-        if (this.habitLogs[id][this.selDate]) delete this.habitLogs[id][this.selDate];
+        if (this.isDone(id)) delete this.habitLogs[id][this.selDate];
         else this.habitLogs[id][this.selDate] = true;
         this.saveLogs();
       },
-      /* 在热力图上直接切换「某天 × 某习惯」的打卡（1/2/3 数字位） */
-      toggleHabitDay(id, date, ev) {
+      // × 按钮：已打叉再点取消，否则记未完成（同时清掉 ✓）
+      toggleMissHabit(id) {
+        if (!this.habitLogs[id]) this.habitLogs[id] = {};
+        if (this.isMissHabit(id)) delete this.habitLogs[id][this.selDate];
+        else this.habitLogs[id][this.selDate] = "miss";
+        this.saveLogs();
+      },
+      /* 热力图数字位三态循环：空 → ✓完成 → ×未完成 → 空
+       * 过期自动 × 的格子真实为空，点一下即补卡为 ✓ */
+      setHabitDay(id, date, ev) {
         if (ev) ev.stopPropagation();
         if (!this.habitLogs[id]) this.habitLogs[id] = {};
-        if (this.habitLogs[id][date]) delete this.habitLogs[id][date];
+        const v = this.habitLogs[id][date];
+        if (E.isDoneVal(v)) this.habitLogs[id][date] = "miss";
+        else if (E.isMissVal(v)) delete this.habitLogs[id][date];
         else this.habitLogs[id][date] = true;
         this.saveLogs();
       },
-      /* 热力图格子提示：1 习惯A ✓ · 2 习惯B ✗ */
+      /* 热力图格子提示：1 习惯A ✓ · 2 习惯B × · 3 习惯C · */
       cellTip(c) {
         if (!c.marks || !c.marks.length) return c.date;
-        return c.date + "\n" + c.marks.map((m) => m.idx + " " + m.name + (m.done ? " ✓" : " ✗")).join("\n");
+        const sym = (m) => (m.done ? " ✓" : m.miss ? " ×" : " ·");
+        return c.date + "\n" + c.marks.map((m) => m.idx + " " + m.name + sym(m)).join("\n");
       },
       addHabit() {
         const name = this.hf.name.trim();
@@ -222,7 +235,8 @@
         let s = "";
         for (let d = 1; d <= days; d++) {
           const ds = E.monthKey(p.y, p.m) + "-" + String(d).padStart(2, "0");
-          s += (this.habitLogs[id] && this.habitLogs[id][ds]) ? "●" : "·";
+          const v = this.habitLogs[id] ? this.habitLogs[id][ds] : undefined;
+          s += E.isDoneVal(v) ? "●" : (E.isMissVal(v) ? "×" : "·");
           if (d % 7 === 0) s += " ";
         }
         return s;
@@ -662,9 +676,9 @@
             <span class="hm-day">{{ c.day }}</span>
             <span v-if="c.marks && c.marks.length" class="hm-marks">
               <b v-for="m in c.marks" :key="m.idx"
-                 :class="['hm-mark', {on:m.done}]"
-                 :title="m.idx + ' ' + m.name"
-                 @click="toggleHabitDay(m.id, c.date, $event)">{{ m.idx }}</b>
+                 :class="['hm-mark', {on:m.done, x:m.miss && !m.done, auto:m.auto}]"
+                 :title="m.idx + ' ' + m.name + (m.done?' ✓':m.miss?' ×':'')"
+                 @click="setHabitDay(m.id, c.date, $event)">{{ m.miss && !m.done ? '×' : m.idx }}</b>
             </span>
           </template>
         </div>
@@ -678,17 +692,27 @@
         <span v-for="(h, hi) in activeHabits" :key="'lg'+h.id">
           <span class="hm-mk" style="display:inline-flex;width:14px;height:14px;border-radius:4px;align-items:center;justify-content:center;font-size:9px;margin-right:4px;vertical-align:-2px">{{ hi + 1 }}</span>{{ h.name }}
         </span>
-        <span class="tip">点日期补卡 · 点格子里的 1/2/3 单独打卡</span>
+        <span class="tip">点格子里的 1/2/3 循环 ✓→×→空 · 过期没打自动显示 ×</span>
       </div>
 
       <div style="margin-top:16px">
         <div v-if="!activeHabits.length" class="empty">还没有启用习惯，先添加一个 👇</div>
         <div v-for="h in activeHabits" :key="h.id" class="habit-row">
-          <button :class="['check-btn', {on:isDone(h.id)}]" @click="toggleHabit(h.id)">{{ isDone(h.id) ? '✓' : '' }}</button>
+          <button :class="['check-btn', {on:isDone(h.id)}]" title="完成 ✓" @click="toggleHabit(h.id)">{{ isDone(h.id) ? '✓' : '' }}</button>
+          <button :class="['miss-btn', {on:isMissHabit(h.id)}]" title="未完成 ×" @click="toggleMissHabit(h.id)">{{ isMissHabit(h.id) ? '×' : '' }}</button>
           <span class="habit-name">{{ h.name }}</span>
           <span class="habit-group">{{ h.group }}</span>
           <div class="habit-dots">{{ monthDots(h.id) }}</div>
+          <button class="btn btn-sm btn-danger habit-del" title="删除习惯" @click="removeHabit(h.id)">✕</button>
         </div>
+        <div class="form-row" style="margin-top:12px">
+          <input v-model="hf.name" placeholder="习惯名称，如：每天阅读 20 分钟" style="flex:1;min-width:160px" @keyup.enter="addHabit">
+          <select v-model="hf.group" style="width:104px">
+            <option v-for="g in groups" :key="g" :value="g">{{ g }}</option>
+          </select>
+          <button class="btn btn-primary btn-sm" @click="addHabit" :disabled="!canAddHabit">+ 添加习惯</button>
+        </div>
+        <div v-if="!canAddHabit" class="small" style="color:var(--rose)">最多同时启用 {{ MAX_HABITS }} 个习惯，先停用或删除一个。</div>
       </div>
     </div>
 
