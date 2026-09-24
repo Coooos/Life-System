@@ -909,6 +909,19 @@
       <div class="small">日常零散支出可不记，只记录大额消费（聚餐 / 礼物 / 旅行等）与收入。</div>
     </div>
 
+    <!-- 本月明细（记完即看，上提） -->
+    <div class="card">
+      <div class="card-title"><h3><span class="t-ico t-green">🧾</span>本月明细</h3><span class="small">{{ txList.length }} 笔</span></div>
+      <div v-if="!txList.length" class="empty">本月暂无账目</div>
+      <div v-for="t in txList" :key="t.id" class="tx-row">
+        <span class="tx-date">{{ t.date }}</span>
+        <span class="badge" :class="t.type==='in'?'badge-done':'badge-undone'">{{ t.type==='in'?'收':'支' }}</span>
+        <span class="grow">{{ t.category }} <span class="small">{{ t.note }}</span></span>
+        <span class="tx-amt" :class="t.type==='in'?'in':'out'">{{ t.type==='in'?'+':'-' }}¥{{ t.amount.toFixed(2) }}</span>
+        <button class="btn btn-sm btn-danger" @click="removeTx(t.id)">✕</button>
+      </div>
+    </div>
+
     <div class="grid-2">
       <div class="card">
         <div class="card-title"><h3><span class="t-ico t-amber">🍽️</span>支出分类</h3></div>
@@ -930,44 +943,35 @@
       </div>
     </div>
 
-    <div class="card">
-      <div class="card-title"><h3><span class="t-ico t-sky">💹</span>月预算</h3></div>
-      <div class="form-row">
-        <input v-model="budgetInput" type="number" step="0.01" placeholder="预算金额" style="width:120px">
-        <button class="btn btn-primary btn-sm" @click="setBudget">设置</button>
-        <span class="small">当前预算 ¥{{ (budgets[fYM] !== undefined ? budgets[fYM] : '未设') }}</span>
-      </div>
-      <div class="small">输入 0 清除预算</div>
-    </div>
-
-    <div class="card">
-      <div class="card-title"><h3><span class="t-ico t-green">🧾</span>本月明细</h3><span class="small">{{ txList.length }} 笔</span></div>
-      <div v-if="!txList.length" class="empty">本月暂无账目</div>
-      <div v-for="t in txList" :key="t.id" class="tx-row">
-        <span class="tx-date">{{ t.date }}</span>
-        <span class="badge" :class="t.type==='in'?'badge-done':'badge-undone'">{{ t.type==='in'?'收':'支' }}</span>
-        <span class="grow">{{ t.category }} <span class="small">{{ t.note }}</span></span>
-        <span class="tx-amt" :class="t.type==='in'?'in':'out'">{{ t.type==='in'?'+':'-' }}¥{{ t.amount.toFixed(2) }}</span>
-        <button class="btn btn-sm btn-danger" @click="removeTx(t.id)">✕</button>
-      </div>
-    </div>
-
-    <!-- Obsidian 联动 -->
-    <div class="card">
-      <div class="card-title"><h3><span class="t-ico t-teal">🔄</span>同步到 Obsidian 收支记录</h3></div>
-      <div class="sync-box">
-        <div class="sync-row">
-          <span class="sync-path">📁 {{ obsDir }}</span>
-          <button class="btn btn-primary btn-sm" @click="syncToObsidian" :disabled="syncBusy || !hasServer">
-            {{ syncBusy ? '同步中…' : '一键同步本月' }}
-          </button>
+    <!-- 低频：月预算 ｜ Obsidian 同步，并排沉底 -->
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title"><h3><span class="t-ico t-sky">💹</span>月预算</h3></div>
+        <div class="form-row">
+          <input v-model="budgetInput" type="number" step="0.01" placeholder="预算金额" style="width:120px">
+          <button class="btn btn-primary btn-sm" @click="setBudget">设置</button>
+          <span class="small">当前预算 ¥{{ (budgets[fYM] !== undefined ? budgets[fYM] : '未设') }}</span>
         </div>
-        <div v-if="!hasServer" class="sync-state" style="color:var(--rose)">以文件方式打开时无法同步：请用 run.bat 启动（会打开本地服务）。</div>
-        <div v-else-if="syncState" class="sync-state" :style="{color: syncState.ok===false ? 'var(--rose)' : 'var(--accent-deep)'}">
-          {{ syncState.msg }}
-        </div>
-        <div class="small" style="margin-top:8px">
-          只把当月「收入」和「大额消费」明细追加到「月度记录/{{ fYM }}月度收支.md」文末，供你月度总结；<b>不自动改动</b>正文的收入/支出合计、结余与储蓄率（那些你自己月底填）。原文件先备份到「.备份」文件夹，不破坏你的手写分析与 frontmatter。
+        <div class="small">输入 0 清除预算</div>
+      </div>
+
+      <!-- Obsidian 联动 -->
+      <div class="card">
+        <div class="card-title"><h3><span class="t-ico t-teal">🔄</span>同步到 Obsidian</h3></div>
+        <div class="sync-box">
+          <div class="sync-row">
+            <span class="sync-path">📁 {{ obsDir }}</span>
+            <button class="btn btn-primary btn-sm" @click="syncToObsidian" :disabled="syncBusy || !hasServer">
+              {{ syncBusy ? '同步中…' : '一键同步本月' }}
+            </button>
+          </div>
+          <div v-if="!hasServer" class="sync-state" style="color:var(--rose)">以文件方式打开时无法同步：请用 run.bat 启动（会打开本地服务）。</div>
+          <div v-else-if="syncState" class="sync-state" :style="{color: syncState.ok===false ? 'var(--rose)' : 'var(--accent-deep)'}">
+            {{ syncState.msg }}
+          </div>
+          <div class="small" style="margin-top:8px">
+            只把当月「收入」和「大额消费」明细追加到「月度记录/{{ fYM }}月度收支.md」文末，供你月度总结；<b>不自动改动</b>正文合计、结余与储蓄率（你自己月底填）。原文件先备份到「.备份」文件夹。
+          </div>
         </div>
       </div>
     </div>
