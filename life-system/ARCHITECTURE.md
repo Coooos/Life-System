@@ -15,7 +15,8 @@
   └─ 本地 Node 服务 server.js（http://127.0.0.1:8848）
         ├─ 静态文件托管
         ├─ /api/health 健康检查
-        └─ POST /api/finance/YYYY-MM  把财务数据写回 Obsidian 月度收支.md
+        ├─ POST /api/finance/YYYY-MM  把财务数据写回 Obsidian 月度收支.md
+        └─ POST /api/report/YYYY-MM   把前端生成的月度复盘报告 md 写入月度记录目录
 ```
 
 不用打包工具、不用 npm install、不用联网依赖。改完刷新即生效。
@@ -31,7 +32,8 @@ life-system/
 │   ├── rules-config.js # 主壳业务规则常量（KEYS/上限/权重/分类，node 端可 require 复用）
 │   ├── engine.js       # 纯函数计算引擎（打卡率/月评分/热力图，可单测）
 │   ├── store.js        # localStorage 读写 + 导入导出 schema 校验 + 旧版迁移
-│   ├── app-life.mixin.js    # 生活页 mixin（打卡/目标/周复盘/趣事/月总结/年度）
+│   ├── report.js       # 月度复盘报告生成器（纯函数，Markdown 输出，供 AI 评判）
+│   ├── app-life.mixin.js    # 生活页 mixin（打卡/目标/年度目标/周复盘/趣事/月总结/年度）
 │   ├── app-finance.mixin.js # 财务页 mixin（记账/预算/Obsidian 同步）
 │   └── app.js          # Vue 应用层基础壳（mixins 合并 + 模板）
 ├── lib/vue.global.prod.js
@@ -45,7 +47,8 @@ life-system/
 ├── engine.test.js      # 主壳引擎单元测试（node 直跑，29 断言）
 ├── server-sync.test.js # Obsidian 同步单元测试（21 断言）
 ├── consistency.test.js # 前后端口径一致性测试（9 断言）
-├── store.test.js       # 数据导入校验测试（9 断言）
+├── store.test.js       # 数据导入校验测试（14 断言）
+├── report.test.js      # 月度报告生成器测试（28 断言）
 ├── verify-split.mjs    # app.js 拆分完整性校验
 └── test.html           # 浏览器端测试入口
 ```
@@ -60,6 +63,8 @@ rules-config.js  → 暴露 window.RULES（唯一规则来源；node 端 require
 engine.js      → 暴露 window.Engine（纯函数，不碰 DOM/localStorage，好测）
    │
 store.js       → 暴露 window.Store（依赖 RULES.KEYS，读 localStorage）
+   │
+report.js      → 暴露 window.Report（依赖 Engine/RULES；build(store, ym) → Markdown）
    │
 app-life.mixin.js / app-finance.mixin.js  → 按分页拆出的 data/computed/methods
    │
@@ -76,7 +81,9 @@ app.js         → Vue.createApp({mixins:[...], ...}).mount("#app")
 
 - 主壳全部数据在浏览器 **localStorage**，key 统一 `ls_` 前缀（见 `rules-config.js` 的 `RULES.KEYS`）。
 - 理财子应用数据在同一个 localStorage，但用 **`wd_` 前缀**（`wd_settings/wd_positions/wd_trades/...`），两套命名空间互不干扰。
-- 财务页"同步到 Obsidian"是唯一写本机文件的路径：主壳 POST 到 server.js → server.js 读 `B20复盘/收支记录&复盘/月度记录/YYYY-MM月度收支.md` → 改写数值并备份原文件到 `.备份/`。
+- 写本机文件有两条路径（都在本地 Node 服务，均有目录校验与路径穿越防护）：
+  - 「财务 → 同步到 Obsidian」：POST `/api/finance/YYYY-MM` → 更新 `月度记录/YYYY-MM月度收支.md` 并备份到 `.备份/`；
+  - 「生活 → 生成月度复盘报告」：前端 `Report.build` 生成 Markdown → POST `/api/report/YYYY-MM` → 写入 `月度记录/YYYY-MM月度复盘报告.md`（文件方式打开时降级为浏览器下载）。
 
 ## 5. 理财 iframe 边界
 
@@ -103,6 +110,7 @@ app.js         → Vue.createApp({mixins:[...], ...}).mount("#app")
 - 主壳引擎：`cd life-system && node engine.test.js`（29 断言）。
 - Obsidian 同步：`node server-sync.test.js`（21 断言）。
 - 前后端口径一致性：`node consistency.test.js`（9 断言）。
-- 数据导入校验：`node store.test.js`（9 断言）。
+- 数据导入校验：`node store.test.js`（14 断言）。
+- 月度报告生成器：`node report.test.js`（28 断言）。
 - app.js 拆分完整性：`node verify-split.mjs`（对比 app.js.bak 与 mixins，无缺失/无重名）。
 - 浏览器端：开 `/test.html`；理财子应用：开 `/wealth/test.html`。

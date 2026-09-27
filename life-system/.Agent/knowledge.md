@@ -34,13 +34,14 @@
 | `GET /api/health` | 健康检查 | — |
 | `POST /api/finance/{YYYY-MM}` | 把当月流水同步到 Obsidian 月度收支.md | 月份格式 `/^\d{4}-\d{2}$/`；目录必须存在；文件必须存在；**路径穿越防护** |
 | `GET /api/finance/{YYYY-MM}?dir=` | 查询目标文件是否存在与大小 | 同上 |
+| `POST /api/report/{YYYY-MM}` | 把前端生成的月度复盘报告 md 写入 `月度记录/{YYYY-MM}月度复盘报告.md` | 月份格式；目录存在；content 非空且 ≤20000 字符；**路径穿越防护** |
 | 静态 `/*` | 托管静态文件 | `/wealth/` 前缀映射到 `wealth/` 子目录（白名单）；路径穿越返回 403 |
 
 ---
 
 ## 2. 主壳模块职责与依赖链
 
-加载顺序（index.html）：`logger.js → lib/vue.global.prod.js → rules-config.js → engine.js → store.js → app-life.mixin.js → app-finance.mixin.js → app.js`
+加载顺序（index.html）：`logger.js → lib/vue.global.prod.js → rules-config.js → engine.js → store.js → report.js → app-life.mixin.js → app-finance.mixin.js → app.js`
 
 ```
 logger.js（window.Logger）         分级日志，最先加载
@@ -50,6 +51,8 @@ rules-config.js（window.RULES）    规则常量唯一来源（node 端 require
 engine.js（window.Engine）         纯函数计算（不碰 DOM / localStorage）
    ↓
 store.js（window.Store）           localStorage 读写 + 导入导出 schema 校验 + 迁移
+   ↓
+report.js（window.Report）         月度复盘报告生成器（build(store, ym) → Markdown，可单测）
    ↓
 app-life.mixin.js（window.LifeMixin）     生活页 data/computed/methods
 app-finance.mixin.js（window.FinanceMixin）财务页 data/computed/methods
@@ -63,7 +66,7 @@ app.js                             Vue 应用层基础壳（mixins 合并 + 模�
 - 约定：所有模块直接用 `window.Logger`，不重复造日志。
 
 ### 2.2 rules-config.js — window.RULES（唯一数字来源）
-- 硬约束：`MAX_HABITS: 3`、`MAX_GOALS: 3`。
+- 硬约束：`MAX_HABITS: 3`、`MAX_GOALS: 3`、`MAX_YEAR_GOALS: 5`。
 - 评分：`WEEK_DIMS`（健康/学习工作/情绪/社交/财务）、`WEIGHTS: {week:60, goal:20, habit:20}`。
 - 分类：`DEFAULT_GROUPS`、`OUT_CATS`（与 Obsidian 模板对齐）、`IN_CATS`、`OBS_CATS`。
 - 存储键：`KEYS`（`ls_*` 前缀，见 §4）；`LEGACY_KEY: "lifeSystem_v1"`；`VERSION: "2.0.0"`。
@@ -86,15 +89,15 @@ app.js                             Vue 应用层基础壳（mixins 合并 + 模�
 - `load(key)`：解析失败回退默认值并 `Logger.warn`；`settings` 做结构合并（新字段给默认值）。
 - `save(key, value)`：直接 `JSON.stringify` 写入。
 - `uid()`：时间戳+随机串。
-- `exportAll / importAll / downloadJSON`：`importAll` 先过 `validateDump` schema 校验（habits 数组元素需 id/name；对象型 key 拒绝数组；transactions 需 date/type/amount），不合格直接抛错不写入。
+- `exportAll / importAll / downloadJSON`：`importAll` 先过 `validateDump` schema 校验（habits 数组元素需 id/name；对象型 key 拒绝数组；transactions 需 date/type/amount；yearGoals 为**新增键，存在才校验**，元素需 id/text），不合格直接抛错不写入。
 - `migrateFromV1()`：旧版 `lifeSystem_v1` 键名映射迁移。
 
 ### 2.5 app.js — Vue 应用层基础壳（主壳）
 - 结构：`mixins: [window.LifeMixin, window.FinanceMixin]` 合并生活/财务页逻辑，本文件保留基础壳（分页/设置/备份/通用保存）+ 全部模板。
-- `data()` 全部业务数据用 `S.load(...)` 初始化；表单态在对应 mixin 中（`hf/gf/ff` 在 life，`tf/budgetInput` 在 finance）。
+- `data()` 全部业务数据用 `S.load(...)` 初始化；表单态在对应 mixin 中（`hf/gf/ygf/ff` 在 life，`tf/budgetInput` 在 finance）。
 - `computed` 调 `E.*` 纯函数计算展示值；`overview / ringStats` 等在基础壳，`heatmapCells / yearData / finStats` 等在对应 mixin。
 - `methods` 模式：改 data → 调 `saveXxx()` 持久化；`flash/flashErr` 提示。
-- 关键方法：`toggleHabit / setHabitDay`（life）、`saveWeek`（life）、`addTx / setBudget / syncToObsidian`（finance）、`goPage / _ensureWdFit / _stopWdFit / fitWd`（理财 iframe，基础壳）。
+- 关键方法：`toggleHabit / setHabitDay / saveWeek / addYearGoal / toggleYearGoal`（life）、`addTx / setBudget / syncToObsidian`（finance）、`goPage / _ensureWdFit / _stopWdFit / fitWd`（理财 iframe，基础壳）、`genMonthReport`（生成月度复盘报告：Report.build → POST /api/report 写盘，file:// 降级浏览器下载）。
 
 ---
 
@@ -105,6 +108,7 @@ app.js                             Vue 应用层基础壳（mixins 合并 + 模�
 | `ls_habits` | `[{id, name, group, active}]` |
 | `ls_habitLogs` | `{ [habitId]: { "YYYY-MM-DD": true/"done"\|"miss" } }` |
 | `ls_goals` | `{ [YYYY-MM]: [{id, text, status}] }`，status: `""/done/partial/undone` |
+| `ls_yearGoals` | `[{id, text, done}]`（年度目标，最多 5 条，供月度 AI 复盘报告引用） |
 | `ls_weekScores` | `{ [YYYY-Www]: { 维度: 0-10 } }`（星数×2 存储） |
 | `ls_weekSummaries` | `{ [YYYY-Www]: {text, override, total} }` |
 | `ls_monthSummaries` | `{ [YYYY-MM]: {h, s, p} }`（亮点/不足/计划） |
@@ -155,13 +159,14 @@ app.js                             Vue 应用层基础壳（mixins 合并 + 模�
 
 ## 5. server.js（本地服务）
 
-- 静态托管 + 两个 finance API（见 §1.3）。
+- 静态托管 + finance/report API（见 §1.3）。
 - **Obsidian 同步逻辑在 `server-sync.js`（纯函数模块，node 可单测）**：`updateMd / detailTable / escCell / fmtNum`；server.js 只做 API 胶水（路由、读文件、调 updateMd、写盘+备份）。改同步策略改 server-sync.js，跑 `node server-sync.test.js`（21 断言）。
 - **同步策略（updateMd）**：
   1. 不改正文任何合计数字（日常零散支出不记录，自动填会误导）；
   2. 只在文末维护「生活系统同步」小节（收入明细 + 大额消费明细 + 小计）；
   3. 每次整段替换该小节；兼容旧标题「生活系统流水汇总」→ 自动升级为新标题；
   4. 写文件前自动备份原文件到 `.备份/{ym}月度收支.md.{时间戳}.bak`。
+- **月度复盘报告**：`POST /api/report/{ym}` 只负责把前端已生成的 md 文本写盘（`{ym}月度复盘报告.md`），内容生成在 `report.js`（前端/单测共用）。
 - `OBS_CATS` 来自 `require("./js/rules-config.js").RULES.OBS_CATS`，与前端同一来源。
 - 端口占用自动递进：`PORT_BASE=8848` 起，被占用则 +1 重试（最多 +5）。
 - 启动：`run.bat`（可选先抓行情 + 自动开浏览器）。
@@ -173,11 +178,11 @@ app.js                             Vue 应用层基础壳（mixins 合并 + 模�
 | 约定 | 说明 |
 |---|---|
 | 规则数字唯一来源 | 主壳 `RULES` / wealth `WDRULES`，改规则不动 engine/app |
-| 计算只在 engine | app.js 不写计算逻辑，只编排 |
+| 计算只在 engine | app.js 不写计算逻辑，只编排；report.js 也只调 engine 汇总 |
 | 存储只在 store | 键统一走 `R.KEYS`，不散落字面量 |
-| 老数据兼容 | 「收入」分类、旧同步小节、v1 迁移都有兼容路径，改动必须考虑 |
+| 老数据兼容 | 「收入」分类、旧同步小节、v1 迁移、yearGoals 缺省导入都有兼容路径，改动必须考虑 |
 | iframe 边界 | 主壳不加载 wealth 引擎；`file://` 下跨域读不到 iframe 高度，保持默认 900px |
-| 本地优先 | 全部数据 localStorage；唯一写盘 = Obsidian 同步（有备份） |
+| 本地优先 | 全部数据 localStorage；写盘仅 Obsidian 同步/月度报告（有备份或用户主动触发） |
 
 ---
 

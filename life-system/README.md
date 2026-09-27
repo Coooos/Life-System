@@ -19,7 +19,7 @@ node server.js
 
 | 分页 | 功能 |
 |------|------|
-| 🏠 **生活** | 本月月评分圆环（周评分 60% + 目标 20% + 习惯 20%）、每日打卡热力图、年度打卡总览、本月目标（未完成自动置顶）、本周 5 星复盘、生活趣事、本月总结 |
+| 🏠 **生活** | 本月月评分圆环（周评分 60% + 目标 20% + 习惯 20%）、每日打卡热力图、年度打卡总览、本月目标（未完成自动置顶）、年度目标、本周 5 星复盘、生活趣事、本月总结、**月度复盘报告**（生成 Markdown 供 AI 评判） |
 | 💰 **财务** | 月度收支记账、支出分类占比、预算剩余、明细列表；一键把当月账目写回 Obsidian《月度收支.md》（自动备份原文件） |
 | 📈 **理财** | 完整版嵌入式仪表盘：红利 ETF 年线定投档位、纳指估值定投、仓位红线、六维下单绿灯、评分/台账/设置 |
 
@@ -29,6 +29,13 @@ node server.js
 - **零构建**：Vue3 用本地 `lib/vue.global.prod.js`，改代码刷新即生效。
 - **可观测**：内置分级日志（控制台 `Logger.setLevel('debug')` 开全量）。
 - **可扩展**：架构、模块边界、扩展指引见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
+
+## 月度 AI 复盘（豆包评判）
+
+生活页「本月总结」卡片的「生成月度复盘报告」按钮，一键把当月状态整理成一份 Markdown（评分口径 + 本月事实 + 周复盘原文 + 年度目标进展 + 上月对比 + AI 评判指令模板），写入 Obsidian 月度记录目录（`YYYY-MM月度复盘报告.md`）；以 `file://` 打开时降级为浏览器下载。拿到文件后在**豆包**对话框直接上传，即可让它按月评判并给出方向指引。
+
+- 年度目标（生活页卡片，最多 5 条）是评判的基准，会带进报告。
+- 报告只在你主动生成时产生；数据仍留在本机，仅在你主动上传豆包时共享。
 
 ## Obsidian 财务联动
 
@@ -43,7 +50,7 @@ node server.js
 
 - 功能需求与规则：[REQUIREMENTS.md](./REQUIREMENTS.md)
 - 架构、模块边界、扩展指引：[ARCHITECTURE.md](./ARCHITECTURE.md)
-- 核心：`index.html`（主壳）+ `js/`（logger/rules/engine/store/app-life/app-finance/app）+ `wealth/`（理财子应用）+ `server.js`（本地服务）+ `server-sync.js`（Obsidian 同步纯函数）。
+- 核心：`index.html`（主壳）+ `js/`（logger/rules/engine/store/report/app-life/app-finance/app）+ `wealth/`（理财子应用）+ `server.js`（本地服务）+ `server-sync.js`（Obsidian 同步纯函数）。
 
 ## 数据与隐私
 
@@ -55,7 +62,8 @@ node server.js
 - 主壳引擎：`cd life-system && node engine.test.js`（29 断言）
 - Obsidian 同步逻辑：`node server-sync.test.js`（21 断言）
 - 前后端口径一致性：`node consistency.test.js`（9 断言）
-- 数据导入校验：`node store.test.js`（9 断言）
+- 数据导入校验：`node store.test.js`（14 断言）
+- 月度报告生成器：`node report.test.js`（28 断言）
 - app.js 拆分完整性：`node verify-split.mjs`
 - 浏览器端：打开 `/test.html`
 - 理财子应用：打开 `/wealth/test.html`
