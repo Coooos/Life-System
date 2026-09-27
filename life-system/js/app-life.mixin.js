@@ -19,6 +19,7 @@
         selDate: today,
         hf: { name: "", group: "健康" },
         gf: { text: "", prio: "中" },
+        ygf: { text: "" },
         ff: { date: today, content: "", tags: "" },
         funFilter: "",
         weekDraft: null,
@@ -49,6 +50,10 @@
         const gs = this.goalsOfMonth;
         const done = gs.filter((g) => g.status === "done").length;
         return { done, total: gs.length, pct: gs.length ? done / gs.length : 0 };
+      },
+      yearGoalStats() {
+        const done = this.yearGoals.filter((g) => g.done).length;
+        return { done, total: this.yearGoals.length, pct: this.yearGoals.length ? done / this.yearGoals.length : 0 };
       },
       weekDims() { return this.settings.weekDims; },
       weekRange() {
@@ -198,6 +203,30 @@
         if (!confirm("删除该目标？")) return;
         this.goals[this.gYM] = (this.goals[this.gYM] || []).filter((x) => x.id !== id);
         this.saveGoals();
+      },
+
+      /* ---- 年度目标（ls_yearGoals，供月度 AI 复盘报告引用） ---- */
+      saveYearGoals() { S.save("yearGoals", this.yearGoals); },
+      addYearGoal() {
+        const text = this.ygf.text.trim();
+        if (!text) { this.flashErr("年度目标内容不能为空"); return; }
+        if (this.yearGoals.length >= R.MAX_YEAR_GOALS) {
+          this.flashErr("年度目标最多 " + R.MAX_YEAR_GOALS + " 条，请先删除一条");
+          return;
+        }
+        this.yearGoals.push({ id: S.uid(), text, done: false });
+        this.ygf.text = "";
+        this.saveYearGoals();
+        this.flash("已添加年度目标：" + text);
+      },
+      toggleYearGoal(g) {
+        g.done = !g.done;
+        this.saveYearGoals();
+      },
+      removeYearGoal(id) {
+        if (!confirm("删除该年度目标？")) return;
+        this.yearGoals = this.yearGoals.filter((x) => x.id !== id);
+        this.saveYearGoals();
       },
 
       /* ---- 周复盘 ---- */

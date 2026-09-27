@@ -78,10 +78,47 @@ function monthFile(dir, ym) {
 
 /* 月度收支文件的同步逻辑（updateMd / detailTable / escCell / fmtNum）已抽出到 server-sync.js */
 
+/* ---------- 月度复盘报告文件 ---------- */
+function reportFile(dir, ym) {
+  if (!/^\d{4}-\d{2}$/.test(ym)) return null;
+  const base = path.normalize(dir);
+  const f = path.join(base, ym + "月度复盘报告.md");
+  // 防路径穿越：必须位于 base 内
+  return path.normalize(f).startsWith(base) ? f : null;
+}
+
 /* ---------- API ---------- */
 async function handleApi(req, res, urlPath) {
   // GET /api/health
   if (urlPath === "/api/health") return sendJson(res, 200, { ok: true, app: "life-system-server" });
+
+  // POST /api/report/{YYYY-MM}：把前端生成的月度复盘报告 md 写到 Obsidian 月度记录目录
+  const rm = urlPath.match(/^\/api\/report\/(\d{4}-\d{2})$/);
+  if (rm) {
+    if (req.method !== "POST") return sendJson(res, 405, { ok: false, msg: "method not allowed" });
+    const ym = rm[1];
+    let body;
+    try { body = await readBody(req); }
+    catch (e) { return sendJson(res, 400, { ok: false, msg: "请求体不是合法 JSON" }); }
+
+    const dir = typeof body.dir === "string" && body.dir ? body.dir : "";
+    if (!dir || !fs.existsSync(dir) || !fs.statSync(dir).isDirectory())
+      return sendJson(res, 400, { ok: false, msg: "目录不存在：请到设置里检查 Obsidian 财务目录" });
+
+    const content = typeof body.content === "string" && body.content.trim() ? body.content : "";
+    if (!content) return sendJson(res, 400, { ok: false, msg: "报告内容为空" });
+    if (content.length > 20000) return sendJson(res, 400, { ok: false, msg: "报告内容过长（>20000 字符）" });
+
+    const f = reportFile(dir, ym);
+    if (!f) return sendJson(res, 400, { ok: false, msg: "非法月份格式" });
+    try {
+      fs.writeFileSync(f, content, "utf8");
+      sendJson(res, 200, { ok: true, file: f });
+    } catch (e) {
+      sendJson(res, 500, { ok: false, msg: "写入失败：" + e.message });
+    }
+    return;
+  }
 
   const m = urlPath.match(/^\/api\/finance\/(\d{4}-\d{2})$/);
   if (!m) return sendJson(res, 404, { ok: false, msg: "unknown api" });

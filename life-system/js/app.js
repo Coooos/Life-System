@@ -24,6 +24,7 @@
         showSettings: false,
         MAX_HABITS: R.MAX_HABITS,
         MAX_GOALS: R.MAX_GOALS,
+        MAX_YEAR_GOALS: R.MAX_YEAR_GOALS,
         groups: R.DEFAULT_GROUPS,
         weekDays: ["一", "二", "三", "四", "五", "六", "日"],
         hasServer: location.protocol === "http:",
@@ -33,6 +34,7 @@
         habits: S.load("habits"),
         habitLogs: S.load("habitLogs"),
         goals: S.load("goals"),
+        yearGoals: S.load("yearGoals"),
         weekScores: S.load("weekScores"),
         weekSummaries: S.load("weekSummaries"),
         monthSummaries: S.load("monthSummaries"),
@@ -44,7 +46,8 @@
         showBackupTip: false,
         backupDays: 0,
         msg: null,
-        err: null
+        err: null,
+        reportBusy: false
       };
     },
 
@@ -232,10 +235,53 @@
         S.save("obsDir", this.obsDir);
         this.flash("财务目录已保存");
       },
+      /* 月度复盘报告：前端生成 Markdown（Report 纯函数），有服务则写盘到 Obsidian 月度记录目录，
+       * 无服务则浏览器下载 .md 兜底；用户拿到文件后上传豆包即可让 AI 评判 */
+      genMonthReport() {
+        if (this.reportBusy) return;
+        const store = {
+          habits: this.habits, habitLogs: this.habitLogs, goals: this.goals,
+          yearGoals: this.yearGoals, weekScores: this.weekScores,
+          weekSummaries: this.weekSummaries, monthSummaries: this.monthSummaries,
+          funEvents: this.funEvents, transactions: this.transactions,
+          budgets: this.budgets, settings: this.settings
+        };
+        const md = window.Report.build(store, this.mYM);
+        if (!md) { this.flashErr("月份格式不正确"); return; }
+        const filename = this.mYM + "月度复盘报告.md";
+        const done = (path) => this.flash("已生成：" + path + "。打开豆包 → 上传该文件 → 让 AI 评判");
+        if (this.hasServer) {
+          this.reportBusy = true;
+          fetch("/api/report/" + this.mYM, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ content: md, dir: this.obsDir })
+          })
+            .then((r) => r.json())
+            .then((d) => {
+              if (d.ok) done(d.file);
+              else this.flashErr("生成失败：" + d.msg);
+            })
+            .catch((e) => { this.flashErr("生成失败：" + e.message); this.downloadMd(md, filename); })
+            .finally(() => { this.reportBusy = false; });
+        } else {
+          this.downloadMd(md, filename);
+          done(filename);
+        }
+      },
+      downloadMd(md, filename) {
+        const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = filename;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      },
       reloadAll() {
         this.habits = S.load("habits");
         this.habitLogs = S.load("habitLogs");
         this.goals = S.load("goals");
+        this.yearGoals = S.load("yearGoals");
         this.weekScores = S.load("weekScores");
         this.weekSummaries = S.load("weekSummaries");
         this.monthSummaries = S.load("monthSummaries");
@@ -447,6 +493,45 @@
         <div v-if="!canAddGoal" class="small" style="color:var(--rose)">每月最多 {{ MAX_GOALS }} 个目标，先删除一个。</div>
       </div>
 
+      <!-- 年度目标（供月度 AI 复盘报告引用） -->
+      <div class="card">
+        <div class="card-title">
+          <h3><span class="t-ico t-amber">🎯</span>{{ yYM }} 年度目标</h3>
+          <span class="small">进展 {{ yearGoalStats.done }}/{{ yearGoalStats.total }}</span>
+        </div>
+        <div v-if="yearGoals.length" class="bar-row">
+          <span class="lbl">完成度</span>
+          <svg class="ring ring-sm" viewBox="0 0 36 36">
+            <circle class="ring-bg" cx="18" cy="18" r="15.9"></circle>
+            <circle class="ring-fg" cx="18" cy="18" r="15.9"
+              :style="{strokeDasharray: (yearGoalStats.pct*100).toFixed(1) + ' 100'}"></circle>
+          </svg>
+          <span class="val">{{ (yearGoalStats.pct*100).toFixed(0) }}%</span>
+        </div>
+        <div v-if="!yearGoals.length" class="empty-state">
+          <span class="es-emoji es-warm">🌱</span>
+          <span class="es-title">还没有年度目标</span>
+          <span class="es-text">设定 1-5 条今年想完成的目标，月度 AI 复盘会把它们作为评判基准</span>
+        </div>
+        <div v-for="g in yearGoals" :key="g.id" class="goal-row">
+          <button class="goal-check" :class="{on: g.done}" @click="toggleYearGoal(g)"
+                  :title="g.done ? '标记为未完成' : '标记完成'">
+            <span v-if="g.done" class="goal-check-ic">✓</span>
+          </button>
+          <div class="goal-main">
+            <div class="goal-line">
+              <span class="goal-text" :class="{done: g.done}">{{ g.text }}</span>
+            </div>
+          </div>
+          <button class="btn btn-sm btn-danger goal-del" @click="removeYearGoal(g.id)">✕</button>
+        </div>
+        <div class="form-row" style="margin-top:10px">
+          <input v-model="ygf.text" placeholder="年度目标内容" style="flex:1;min-width:120px" @keyup.enter="addYearGoal">
+          <button class="btn btn-primary btn-sm" @click="addYearGoal">添加</button>
+        </div>
+        <div v-if="yearGoals.length >= MAX_YEAR_GOALS" class="small" style="color:var(--rose)">年度目标最多 {{ MAX_YEAR_GOALS }} 条，先删除一条。</div>
+      </div>
+
       <!-- 本周复盘 -->
       <div class="card" v-if="weekDraft">
         <div class="card-title">
@@ -535,6 +620,9 @@
       </div>
       <div class="sum-foot">
         <button class="btn btn-primary" @click="saveMonthSummary">保存月总结</button>
+        <button class="btn btn-ghost" @click="genMonthReport" :disabled="reportBusy">
+          {{ reportBusy ? '生成中…' : '生成月度复盘报告（给 AI 评判）' }}
+        </button>
         <span class="sum-hint">当月评分：<b style="color:var(--accent-deep)">{{ overview.score.toFixed(1) }}</b> / 10</span>
       </div>
     </div>

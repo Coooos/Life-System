@@ -8,6 +8,7 @@
     // 硬约束
     MAX_HABITS: 3,   // 每月最多启用习惯数
     MAX_GOALS: 3,    // 每月最多目标数
+    MAX_YEAR_GOALS: 5,  // 年度目标最多条数
 
     // 评分
     MIN_SCORE: 1,
@@ -28,6 +29,7 @@
       habits: "ls_habits",
       habitLogs: "ls_habitLogs",
       goals: "ls_goals",
+      yearGoals: "ls_yearGoals",
       weekScores: "ls_weekScores",
       weekSummaries: "ls_weekSummaries",
       monthSummaries: "ls_monthSummaries",

@@ -11,6 +11,7 @@
     habits: [],
     habitLogs: {},
     goals: {},
+    yearGoals: [],
     weekScores: {},
     weekSummaries: {},
     monthSummaries: {},
@@ -72,6 +73,14 @@
       dump.habits.forEach((h, i) => {
         if (!h || typeof h !== "object" || typeof h.id !== "string" || typeof h.name !== "string")
           errors.push("habits[" + i + "] 缺少 id/name");
+      });
+    }
+    // yearGoals 为新增键：老备份可能没有该字段，存在才校验
+    if (dump.yearGoals !== undefined && !Array.isArray(dump.yearGoals)) errors.push("yearGoals 必须是数组");
+    if (Array.isArray(dump.yearGoals)) {
+      dump.yearGoals.forEach((g, i) => {
+        if (!g || typeof g !== "object" || typeof g.id !== "string" || typeof g.text !== "string")
+          errors.push("yearGoals[" + i + "] 缺少 id/text");
       });
     }
     ["habitLogs", "goals", "weekScores", "weekSummaries", "monthSummaries", "budgets", "settings"].forEach((k) => {
