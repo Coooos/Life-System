@@ -42,7 +42,8 @@ life-system/
 ├── lib/vue.global.prod.js
 ├── wealth/             # 理财完整版（子应用，原 wealth-dashboard）
 │   ├── index.html      # 自己挂载 #app，自加载引擎脚本
-│   ├── js/  css/  data.js（.gitignore，行情缓存）  fetch_data.py
+│   ├── js/（engine/store/rules-config/app/data-loader）  css/
+│   ├── data.js（.gitignore，行情缓存）  seed-data.js  fetch_data.py  run.bat  test.html
 ├── archive/            # 历史版本归档（网页版 v1）
 ├── server.js           # Node 静态服务 + Obsidian 同步 API（复用 server-sync.js）
 ├── server-sync.js      # Obsidian 同步纯函数（updateMd/detailTable，可单测）
