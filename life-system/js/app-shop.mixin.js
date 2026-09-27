@@ -1,5 +1,5 @@
 /* app-shop.mixin.js — 积分商城 mixin
- * 归属：积分统计 / 加分包装 / 连续里程碑 / 月度结算 / 商品管理 / 兑换 / 全局搜索
+ * 归属：积分统计 / 加分包装 / 连续里程碑 / 月度结算 / 商品编辑 / 兑换与撤销 / 全局搜索
  * 依赖：points.js（纯函数）/ engine.js / store.js；挂到 window.ShopMixin
  * 生活 mixin 在行为完成时调用本 mixin 的 award* 方法（全部幂等，只奖不罚）
  */
@@ -13,8 +13,9 @@
         pointLogs: S.load("pointLogs"),
         shopItems: S.load("shopItems"),
         redemptions: S.load("redemptions"),
-        sf: { name: "", cost: null, cat: "放松", desc: "" },
         shopCats: ["放松", "娱乐", "餐饮", "体验", "实物", "自定义"],
+        editingId: null,
+        ef: { emoji: "", name: "", cost: null, cat: "放松", desc: "" },
         search: "",
         searchFocus: false
       };
@@ -27,11 +28,11 @@
           affordable: this.pointTotals.balance >= it.cost
         }));
       },
-      redemptionList() { return this.redemptions.slice(0, 20); },
-      pointLogList() {
+      /* 合并时间线：积分流水（含兑换支出）按日期倒序；兑换项可在右侧一键撤销 */
+      feedList() {
         return this.pointLogs.slice()
           .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
-          .slice(0, 30);
+          .slice(0, 50);
       },
       /* 轻量全局搜索：目标 / 年度目标 / 趣事 / 月总结 / 记账 / 习惯 / 商品 */
       searchResults() {
@@ -59,18 +60,29 @@
       saveShopItems() { S.save("shopItems", this.shopItems); },
       saveRedemptions() { S.save("redemptions", this.redemptions); },
 
-      /* 商品为空时预置默认商品（首次进入） */
+      /* 商品为空时预置默认 10 个；已存在则按 id 补齐默认新字段（emoji/cat），不覆盖用户编辑 */
       ensureDefaultItems() {
         if (!Array.isArray(this.shopItems) || !this.shopItems.length) {
           this.shopItems = JSON.parse(JSON.stringify(P.DEFAULT_ITEMS));
           this.saveShopItems();
+          return;
         }
+        let changed = false;
+        this.shopItems = this.shopItems.map((it) => {
+          const d = P.DEFAULT_ITEMS.find((x) => x.id === it.id);
+          if (!d) return it;
+          const ni = Object.assign({}, it);
+          if (!ni.emoji && d.emoji) { ni.emoji = d.emoji; changed = true; }
+          if (!ni.cat && d.cat) { ni.cat = d.cat; changed = true; }
+          return ni;
+        });
+        if (changed) this.saveShopItems();
       },
 
       /* ---- 加分包装（供 life mixin 调用，幂等）；返回本次新增总分 ---- */
       /* 打卡：+1/习惯/天，并检查连续里程碑 */
       awardCheckin(habitId, date) {
-        let r = P.earnCheckin(this.pointLogs, habitId, date);
+        const r = P.earnCheckin(this.pointLogs, habitId, date);
         this.pointLogs = r.logs;
         const streak = E.calcStreak({ habits: this.habits, habitLogs: this.habitLogs });
         const sr = P.streakAwards(this.pointLogs, streak, date);
@@ -114,7 +126,28 @@
         }
       },
 
-      /* ---- 商城兑换 ---- */
+      /* ---- 商品编辑（固定 10 个，只改不增删） ---- */
+      startEditItem(it) {
+        this.editingId = it.id;
+        this.ef = { emoji: it.emoji || "", name: it.name, cost: it.cost, cat: it.cat || "放松", desc: it.desc || "" };
+      },
+      cancelEdit() { this.editingId = null; },
+      saveEditItem() {
+        const name = this.ef.name.trim();
+        const cost = +this.ef.cost;
+        if (!name) { this.flashErr("奖励名称不能为空"); return; }
+        if (!cost || cost <= 0) { this.flashErr("积分必须大于 0"); return; }
+        this.shopItems = this.shopItems.map((x) =>
+          x.id === this.editingId
+            ? Object.assign({}, x, { emoji: this.ef.emoji.trim(), name, cost, cat: this.ef.cat || "放松", desc: this.ef.desc.trim() })
+            : x
+        );
+        this.editingId = null;
+        this.saveShopItems();
+        this.flash("已保存：" + name);
+      },
+
+      /* ---- 兑换与撤销（撤销删除该笔流水、积分自动退回） ---- */
       doRedeem(item) {
         const r = P.redeem(this.pointLogs, this.redemptions, item, E.today());
         if (!r.ok) { this.flashErr(r.msg); return; }
@@ -122,20 +155,12 @@
         this.savePointLogs(); this.saveRedemptions();
         this.flash(r.msg + "（-" + item.cost + " 分）");
       },
-      addShopItem() {
-        const name = this.sf.name.trim();
-        const cost = +this.sf.cost;
-        if (!name) { this.flashErr("商品名称不能为空"); return; }
-        if (!cost || cost <= 0) { this.flashErr("积分必须大于 0"); return; }
-        this.shopItems.push({ id: S.uid(), name, cost, cat: this.sf.cat || "自定义", desc: this.sf.desc.trim() });
-        this.sf = { name: "", cost: null, cat: "放松", desc: "" };
-        this.saveShopItems();
-        this.flash("已上架：" + name);
-      },
-      removeShopItem(id) {
-        if (!confirm("从商城下架该商品？")) return;
-        this.shopItems = this.shopItems.filter((x) => x.id !== id);
-        this.saveShopItems();
+      revokeRedeem(log) {
+        if (!confirm("撤销这次兑换？" + log.points + " 分将退回余额")) return;
+        const r = P.revokeByLogId(this.pointLogs, this.redemptions, log.id);
+        this.pointLogs = r.logs; this.redemptions = r.redemptions;
+        this.savePointLogs(); this.saveRedemptions();
+        this.flash("已撤销兑换，退回 " + r.refunded + " 分");
       }
     },
 

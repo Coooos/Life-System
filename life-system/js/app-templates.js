@@ -551,54 +551,51 @@
           <span class="small">1 分 ≈ ¥1 · 当前余额 {{ pointTotals.balance }}</span>
         </div>
         <div class="goods-grid">
-          <div v-for="it in shopGrid" :key="it.id" class="goods" :class="{off: !it.affordable}">
-            <div class="goods-top">
-              <span class="goods-cost">{{ it.cost }} 分</span>
-              <span class="goods-cat">{{ it.cat }}</span>
-            </div>
-            <div class="goods-name">{{ it.name }}</div>
-            <div class="goods-desc">{{ it.desc }}</div>
-            <div class="goods-foot">
-              <button class="btn btn-primary btn-sm" :disabled="!it.affordable" @click="doRedeem(it)">
-                {{ it.affordable ? '立即兑换' : '积分不足' }}
-              </button>
-              <button class="btn btn-sm btn-ghost" @click="removeShopItem(it.id)">下架</button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="grid-2">
-        <div class="card">
-          <div class="card-title"><h3><span class="t-ico t-sky">＋</span>自定义奖励</h3></div>
-          <div class="form-row"><label>名称</label><input v-model="sf.name" style="flex:1;min-width:140px"></div>
-          <div class="form-row">
-            <label>积分</label><input v-model.number="sf.cost" type="number" style="width:100px">
-            <select v-model="sf.cat" style="width:96px"><option v-for="c in shopCats" :key="c">{{ c }}</option></select>
-          </div>
-          <div class="form-row"><label>说明</label><input v-model="sf.desc" style="flex:1;min-width:140px"></div>
-          <button class="btn btn-primary btn-sm" @click="addShopItem">+ 上架奖励</button>
-        </div>
-
-        <div class="card">
-          <div class="card-title"><h3><span class="t-ico t-amber">🏷️</span>兑换记录</h3><span class="small">{{ redemptionList.length }} 条</span></div>
-          <div v-if="!redemptionList.length" class="empty-mini">还没有兑换，去选一件奖励吧</div>
-          <div v-for="r in redemptionList" :key="r.id" class="tx-row">
-            <span class="tx-date">{{ r.date }}</span>
-            <span class="grow">{{ r.name }}</span>
-            <span class="tx-amt out">-{{ r.cost }}</span>
+          <div v-for="it in shopGrid" :key="it.id" class="goods" :class="{off: !it.affordable, editing: editingId===it.id}">
+            <!-- 浏览态 -->
+            <template v-if="editingId!==it.id">
+              <div class="goods-emoji">{{ it.emoji || '🎁' }}</div>
+              <div class="goods-top">
+                <span class="goods-cost">{{ it.cost }} 分</span>
+                <span class="goods-cat">{{ it.cat }}</span>
+              </div>
+              <div class="goods-name">{{ it.name }}</div>
+              <div class="goods-desc">{{ it.desc }}</div>
+              <div class="goods-foot">
+                <button class="btn btn-primary btn-sm" :disabled="!it.affordable" @click="doRedeem(it)">
+                  {{ it.affordable ? '立即兑换' : '积分不足' }}
+                </button>
+                <button class="btn btn-sm btn-ghost" @click="startEditItem(it)">✏️ 编辑</button>
+              </div>
+            </template>
+            <!-- 编辑态 -->
+            <template v-else>
+              <div class="goods-edit-title">编辑奖励</div>
+              <div class="form-row"><label>图标</label><input v-model="ef.emoji" placeholder="一个 emoji" style="width:90px"></div>
+              <div class="form-row"><label>名称</label><input v-model="ef.name" style="flex:1;min-width:0"></div>
+              <div class="form-row">
+                <label>积分</label><input v-model.number="ef.cost" type="number" style="width:90px">
+                <select v-model="ef.cat" style="width:96px"><option v-for="c in shopCats" :key="c">{{ c }}</option></select>
+              </div>
+              <div class="form-row"><label>说明</label><input v-model="ef.desc" style="flex:1;min-width:0"></div>
+              <div class="goods-foot">
+                <button class="btn btn-primary btn-sm" @click="saveEditItem">💾 保存</button>
+                <button class="btn btn-sm btn-ghost" @click="cancelEdit">取消</button>
+              </div>
+            </template>
           </div>
         </div>
       </div>
 
       <div class="card">
-        <div class="card-title"><h3><span class="t-ico t-sky">📒</span>积分流水</h3><span class="small">最近 {{ pointLogList.length }} 条</span></div>
-        <div v-if="!pointLogList.length" class="empty-mini">还没有积分记录，去打卡或完成目标吧</div>
-        <div v-for="l in pointLogList" :key="l.id" class="tx-row">
+        <div class="card-title"><h3><span class="t-ico t-sky">📒</span>积分流水（含兑换）</h3><span class="small">最近 {{ feedList.length }} 条 · 兑换可撤销</span></div>
+        <div v-if="!feedList.length" class="empty-mini">还没有积分记录，去打卡或完成目标吧</div>
+        <div v-for="l in feedList" :key="l.id" class="tx-row">
           <span class="tx-date">{{ l.date }}</span>
-          <span class="badge" :class="l.kind==='spend'?'badge-undone':'badge-done'">{{ l.kind==='spend'?'支出':'获得' }}</span>
+          <span class="badge" :class="l.kind==='spend'?'badge-undone':'badge-done'">{{ l.kind==='spend'?'兑换':'获得' }}</span>
           <span class="grow">{{ l.note }}</span>
           <span class="tx-amt" :class="l.kind==='spend'?'out':'in'">{{ l.kind==='spend'?'-':'+' }}{{ l.points }}</span>
+          <button v-if="l.kind==='spend' && l.source==='redeem'" class="btn btn-xs btn-ghost" @click="revokeRedeem(l)">撤销</button>
         </div>
       </div>
     </section>

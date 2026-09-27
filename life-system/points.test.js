@@ -98,6 +98,16 @@ ok(!rd2.ok && rd2.msg.indexOf("不足") >= 0 && rd2.logs.length === 0, "余额�
 const rd3 = P.redeem([], [], null, "2026-09-27");
 ok(!rd3.ok, "商品不存在拒绝");
 
+/* ---- 撤销兑换（回撤） ---- */
+const spendLog = rd1.logs.find((l) => l.kind === "spend" && l.source === "redeem");
+ok(rd1.redemption.logId === spendLog.id, "兑换记录用 logId 关联流水", rd1.redemption.logId);
+const rv1 = P.revokeByLogId(rd1.logs, rd1.redemptions, spendLog.id);
+ok(rv1.refunded === 40 && rv1.redemptions.length === 0, "撤销删除兑换记录、refunded=40", rv1.refunded);
+ok(!rv1.logs.some((l) => l.id === spendLog.id), "撤销同时删除对应 spend 流水");
+ok(P.totals(rv1.logs, "2026-09-27").balance === 500, "撤销后积分退回、余额恢复 500", P.totals(rv1.logs, "2026-09-27").balance);
+const rv2 = P.revokeByLogId(rv1.logs, rv1.redemptions, spendLog.id);
+ok(rv2.refunded === 0 && rv2.logs.length === rv1.logs.length, "重复撤销幂等、不重复退分");
+
 /* ---- 默认商品 ---- */
 ok(P.DEFAULT_ITEMS.length === 10, "默认商品 10 个");
 ok(P.DEFAULT_ITEMS.find((i) => i.id === "d-wish").cost === 500, "心愿大奖 500");

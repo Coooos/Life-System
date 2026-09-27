@@ -9,16 +9,16 @@
 
   /* 默认商城商品（1 分 ≈ ¥1；cat：放松 / 娱乐 / 餐饮 / 体验 / 实物 / 自定义） */
   const DEFAULT_ITEMS = [
-    { id: "d-milktea", name: "一杯奶茶/咖啡", cost: 10, cat: "放松", desc: "小确幸，随手奖励" },
-    { id: "d-game", name: "游戏 / 娱乐 2 小时", cost: 20, cat: "放松", desc: "挣来的娱乐时间" },
-    { id: "d-movie", name: "看一场电影", cost: 40, cat: "娱乐", desc: "周末休闲" },
-    { id: "d-drama", name: "追剧 / 放空一整天", cost: 40, cat: "放松", desc: "不安排任务" },
-    { id: "d-lie", name: "完全躺平一天", cost: 50, cat: "放松", desc: "彻底休息" },
-    { id: "d-thing", name: "一件想买的小东西（≤¥100）", cost: 100, cat: "实物", desc: "本月限一次" },
-    { id: "d-meal", name: "一顿大餐（火锅/日料）", cost: 120, cat: "餐饮", desc: "好好吃一顿" },
-    { id: "d-trip", name: "周末短途 / 一日游", cost: 300, cat: "体验", desc: "出门走走" },
-    { id: "d-spa", name: "一次按摩 / SPA", cost: 300, cat: "体验", desc: "放松身体" },
-    { id: "d-wish", name: "心愿大奖（自定义大额）", cost: 500, cat: "自定义", desc: "卓越月的大奖" }
+    { id: "d-milktea", emoji: "🧋", name: "一杯奶茶/咖啡", cost: 10, cat: "放松", desc: "小确幸，随手奖励" },
+    { id: "d-game", emoji: "🎮", name: "游戏 / 娱乐 2 小时", cost: 20, cat: "放松", desc: "挣来的娱乐时间" },
+    { id: "d-movie", emoji: "🎬", name: "看一场电影", cost: 40, cat: "娱乐", desc: "周末休闲" },
+    { id: "d-drama", emoji: "🛋️", name: "追剧 / 放空一整天", cost: 40, cat: "放松", desc: "不安排任务" },
+    { id: "d-lie", emoji: "😴", name: "完全躺平一天", cost: 50, cat: "放松", desc: "彻底休息" },
+    { id: "d-thing", emoji: "🛍️", name: "一件想买的小东西（≤¥100）", cost: 100, cat: "实物", desc: "本月限一次" },
+    { id: "d-meal", emoji: "🍲", name: "一顿大餐（火锅/日料）", cost: 120, cat: "餐饮", desc: "好好吃一顿" },
+    { id: "d-trip", emoji: "🚗", name: "周末短途 / 一日游", cost: 300, cat: "体验", desc: "出门走走" },
+    { id: "d-spa", emoji: "💆", name: "一次按摩 / SPA", cost: 300, cat: "体验", desc: "放松身体" },
+    { id: "d-wish", emoji: "🏆", name: "心愿大奖（自定义大额）", cost: 500, cat: "自定义", desc: "卓越月的大奖" }
   ];
 
   function uid() { return global.Store ? global.Store.uid() : Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
@@ -127,10 +127,21 @@
       const list = (logs || []).slice();
       const id = uid();
       list.push({ id, date: today, kind: "spend", source: "redeem", points: item.cost, ref: item.id + "@" + today, note: "兑换：" + item.name });
-      const redemption = { id: "r" + id, date: today, itemId: item.id, name: item.name, cost: item.cost };
+      const redemption = { id: "r" + id, logId: id, date: today, itemId: item.id, name: item.name, cost: item.cost };
       const rds = (redemptions || []).slice();
       rds.unshift(redemption);
       return { ok: true, msg: "已兑换：" + item.name, logs: list, redemption, redemptions: rds };
+    },
+
+    /* 撤销兑换（回撤）：按 spend 流水 id 删除该笔兑换支出流水与对应兑换记录，余额自动退回。
+     * 幂等：记录不存在/已撤销时原样返回、refunded=0。返回 { logs, redemptions, refunded } */
+    revokeByLogId(logs, redemptions, logId) {
+      const hit = (logs || []).find((l) => l.id === logId && l.kind === "spend" && l.source === "redeem");
+      const list = (logs || []).filter((l) => l.id !== logId);
+      const rds = (redemptions || []).filter(
+        (r) => !(r.logId === logId || r.id === "r" + logId)
+      );
+      return { logs: list, redemptions: rds, refunded: hit ? hit.points : 0 };
     }
   };
 
