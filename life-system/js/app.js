@@ -1,5 +1,7 @@
 /* app.js — 生活系统应用层 v2.1（Vue 3 options API，双分页：生活 / 财务）
  * 依赖：vue.global.prod.js / rules-config.js / engine.js / store.js
+ *       app-life.mixin.js（生活页）/ app-finance.mixin.js（财务页）
+ * 本文件保留：基础壳（顶栏 / 分页 / 设置 / 备份 / 通用计算与保存）与全部模板
  * 财务可经本机 node 服务（server.js）一键同步到 Obsidian 月度收支文件
  */
 (function () {
@@ -7,8 +9,9 @@
   const E = window.Engine, R = window.RULES, S = window.Store;
 
   const App = {
+    mixins: [window.LifeMixin, window.FinanceMixin],
+
     data() {
-      const today = E.today();
       return {
         page: "life",
         pages: [
@@ -26,16 +29,6 @@
         hasServer: location.protocol === "http:",
         obsDir: "D:\\桌面\\个人体系笔记\\1-Life&Wealth\\B20复盘\\收支记录&复盘\\月度记录",
 
-        // 浏览位置
-        cYM: E.currentMonthKey(),
-        gYM: E.currentMonthKey(),
-        wKey: E.currentWeekKey(),
-        mYM: E.currentMonthKey(),
-        fYM: E.currentMonthKey(),
-        yYM: String(new Date().getFullYear()),
-        yearOpen: false,       // 年度打卡大图默认折叠，低频回顾再展开
-        selDate: today,
-
         // 数据
         habits: S.load("habits"),
         habitLogs: S.load("habitLogs"),
@@ -48,19 +41,8 @@
         budgets: S.load("budgets"),
         settings: S.load("settings"),
 
-        // 表单
-        hf: { name: "", group: "健康" },
-        gf: { text: "", prio: "中" },
-        ff: { date: today, content: "", tags: "" },
-        tf: { date: today, type: "out", category: "餐饮", amount: null, note: "" },
-        budgetInput: "",
-        funFilter: "",
-        weekDraft: null,
-        monthDraft: { h: "", s: "", p: "" },
         showBackupTip: false,
         backupDays: 0,
-        syncState: null,   // {ok, msg}
-        syncBusy: false,
         msg: null,
         err: null
       };
@@ -71,68 +53,7 @@
       activeCount() { return E.activeHabitCount({ habits: this.habits }); },
       canAddHabit() { return E.canAddHabit({ habits: this.habits }); },
       canAddGoal() { return E.canAddGoal({ goals: this.goals }, this.gYM); },
-      heatmapCells() {
-        const p = E.parseMonth(this.cYM); if (!p) return [];
-        const cells = E.monthHeatmap({ habits: this.habits, habitLogs: this.habitLogs }, this.cYM);
-        const offset = (new Date(p.y, p.m - 1, 1).getDay() + 6) % 7;
-        const out = [];
-        for (let i = 0; i < offset; i++) out.push({ blank: true, i });
-        cells.forEach((c) => out.push(c));
-        return out;
-      },
-      checkinRate() {
-        return E.monthHabitRate({ habits: this.habits, habitLogs: this.habitLogs }, this.cYM);
-      },
-      streak() { return E.calcStreak({ habits: this.habits, habitLogs: this.habitLogs }); },
-      goalsOfMonth() {
-        const list = this.goals[this.gYM] || [];
-        // 自动排序：未完成置顶，已完成沉底；各自保持原添加顺序
-        return [...list.filter((g) => g.status !== "done"), ...list.filter((g) => g.status === "done")];
-      },
-      goalStats() {
-        const gs = this.goalsOfMonth;
-        const done = gs.filter((g) => g.status === "done").length;
-        return { done, total: gs.length, pct: gs.length ? done / gs.length : 0 };
-      },
-      weekDims() { return this.settings.weekDims; },
-      weekRange() {
-        const m = /^(\d{4})-W(\d{2})$/.exec(this.wKey);
-        return m ? E.mondayOfWeek(+m[1], +m[2]) : "";
-      },
-      weekAuto() {
-        if (!this.weekDraft) return null;
-        const dims = this.weekDims.map((d) => +this.weekDraft.dims[d] || 0).filter((v) => v > 0);
-        if (!dims.length) return null;
-        return E.r1(dims.reduce((a, b) => a + b, 0) / dims.length);
-      },
-      recentWeeks() {
-        return E.recentWeekScores({ weekScores: this.weekScores }, 8);
-      },
-      yearData() {
-        return E.yearHeatmap({ habits: this.habits, habitLogs: this.habitLogs }, +this.yYM);
-      },
-      // 本月是否完全空白（无习惯、无目标、无评分）→ 顶部横条走空态
-      monthEmpty() {
-        return !this.activeHabits.length && !this.goalsOfMonth.length && this.overview.score === 0;
-      },
-
-      overview() {
-        const g = this.goalStats;
-        return {
-          score: E.monthScore({
-            habits: this.habits, habitLogs: this.habitLogs,
-            goals: this.goals, weekScores: this.weekScores,
-            settings: this.settings
-          }, this.mYM),
-          a: E.monthWeekAvg({ weekScores: this.weekScores }, this.mYM) || 0,
-          g: E.goalScore({ goals: this.goals }, this.mYM),
-          h: E.habitScore({ habits: this.habits, habitLogs: this.habitLogs }, this.mYM),
-          rate: E.monthHabitRate({ habits: this.habits, habitLogs: this.habitLogs }, this.mYM),
-          streak: E.calcStreak({ habits: this.habits, habitLogs: this.habitLogs }),
-          goalDone: g.done, goalTotal: g.total,
-          w: this.settings.weights
-        };
-      },
+      todayStr() { return E.today(); },
       /* 完成度类指标 → 圆环百分比（0-100） */
       ringStats() {
         const o = this.overview;
@@ -143,23 +64,7 @@
           { k: "习惯培养度", val: o.h.toFixed(1), pct: p(o.h) },
           { k: "打卡完成率", val: o.rate.toFixed(0) + "%", pct: o.rate }
         ];
-      },
-      finStats() { return E.financeStats({ transactions: this.transactions }, this.fYM); },
-      budgetLeft() {
-        return E.budgetLeft({ transactions: this.transactions, budgets: this.budgets }, this.fYM);
-      },
-      funList() {
-        let list = this.funEvents.slice().sort((a, b) => (a.date < b.date ? 1 : -1));
-        if (this.funFilter) list = list.filter((e) => e.date.slice(0, 7) === this.funFilter);
-        return list.slice(0, 30);
-      },
-      txList() {
-        return this.transactions
-          .filter((t) => t.date && t.date.slice(0, 7) === this.fYM)
-          .sort((a, b) => (a.date < b.date ? 1 : -1))
-          .slice(0, 50);
-      },
-      todayStr() { return E.today(); }
+      }
     },
 
     methods: {
@@ -168,152 +73,7 @@
       flashErr(e) { this.err = e; this.msg = null; setTimeout(() => (this.err = null), 4000); },
       saveHabits() { S.save("habits", this.habits); },
       saveLogs() { S.save("habitLogs", this.habitLogs); },
-      saveGoals() { S.save("goals", this.goals); },
-      saveWeeks() { S.save("weekScores", this.weekScores); S.save("weekSummaries", this.weekSummaries); },
-      saveMonths() { S.save("monthSummaries", this.monthSummaries); },
-      saveFuns() { S.save("funEvents", this.funEvents); },
-      saveTxs() { S.save("transactions", this.transactions); S.save("budgets", this.budgets); },
       saveSettings() { S.save("settings", this.settings); },
-
-      /* ---- 打卡 ---- */
-      selectDate(d) { this.selDate = d; },
-      shiftC(d) { this.cYM = E.shiftMonth(this.cYM, d); },
-      isDone(id) { return E.isDoneVal(this.habitLogs[id] && this.habitLogs[id][this.selDate]); },
-      isMissHabit(id) { return E.isMissVal(this.habitLogs[id] && this.habitLogs[id][this.selDate]); },
-      // ✓ 按钮：已完成再点取消，否则记完成（同时清掉 ×）
-      toggleHabit(id) {
-        if (!this.habitLogs[id]) this.habitLogs[id] = {};
-        if (this.isDone(id)) delete this.habitLogs[id][this.selDate];
-        else this.habitLogs[id][this.selDate] = true;
-        this.saveLogs();
-      },
-      // × 按钮：已打叉再点取消，否则记未完成（同时清掉 ✓）
-      toggleMissHabit(id) {
-        if (!this.habitLogs[id]) this.habitLogs[id] = {};
-        if (this.isMissHabit(id)) delete this.habitLogs[id][this.selDate];
-        else this.habitLogs[id][this.selDate] = "miss";
-        this.saveLogs();
-      },
-      /* 热力图数字位三态循环：空 → ✓完成 → ×未完成 → 空
-       * 过期自动 × 的格子真实为空，点一下即补卡为 ✓ */
-      setHabitDay(id, date, ev) {
-        if (ev) ev.stopPropagation();
-        if (!this.habitLogs[id]) this.habitLogs[id] = {};
-        const v = this.habitLogs[id][date];
-        if (E.isDoneVal(v)) this.habitLogs[id][date] = "miss";
-        else if (E.isMissVal(v)) delete this.habitLogs[id][date];
-        else this.habitLogs[id][date] = true;
-        this.saveLogs();
-      },
-      /* 热力图格子提示：1 习惯A ✓ · 2 习惯B × · 3 习惯C · */
-      cellTip(c) {
-        if (!c.marks || !c.marks.length) return c.date;
-        const sym = (m) => (m.done ? " ✓" : m.miss ? " ×" : " ·");
-        return c.date + "\n" + c.marks.map((m) => m.idx + " " + m.name + sym(m)).join("\n");
-      },
-      addHabit() {
-        const name = this.hf.name.trim();
-        if (!name) { this.flashErr("习惯名称不能为空"); return; }
-        if (!E.canAddHabit({ habits: this.habits })) {
-          this.flashErr("每月最多启用 " + this.MAX_HABITS + " 个习惯，请先停用或删除一个");
-          return;
-        }
-        this.habits.push({ id: S.uid(), name, group: this.hf.group || "其他", active: true, createdAt: E.today() });
-        this.hf.name = "";
-        this.saveHabits();
-        this.flash("已添加习惯：" + name);
-      },
-      toggleActive(id) {
-        const h = this.habits.find((x) => x.id === id); if (!h) return;
-        h.active = !h.active;
-        this.saveHabits();
-      },
-      removeHabit(id) {
-        if (!confirm("删除习惯 [" + (this.habits.find((x) => x.id === id) || {}).name + "] 及其打卡记录？")) return;
-        this.habits = this.habits.filter((x) => x.id !== id);
-        delete this.habitLogs[id];
-        this.saveHabits(); this.saveLogs();
-      },
-      monthDots(id) {
-        const p = E.parseMonth(this.cYM); if (!p) return "";
-        const days = E.daysInMonth(p.y, p.m);
-        let s = "";
-        for (let d = 1; d <= days; d++) {
-          const ds = E.monthKey(p.y, p.m) + "-" + String(d).padStart(2, "0");
-          const v = this.habitLogs[id] ? this.habitLogs[id][ds] : undefined;
-          s += E.isDoneVal(v) ? "●" : (E.isMissVal(v) ? "×" : "·");
-          if (d % 7 === 0) s += " ";
-        }
-        return s;
-      },
-
-      /* ---- 目标 ---- */
-      shiftG(d) { this.gYM = E.shiftMonth(this.gYM, d); },
-      addGoal() {
-        const text = this.gf.text.trim();
-        if (!text) { this.flashErr("目标内容不能为空"); return; }
-        if (!E.canAddGoal({ goals: this.goals }, this.gYM)) {
-          this.flashErr("每月最多 " + this.MAX_GOALS + " 个目标，请先删除一个");
-          return;
-        }
-        if (!this.goals[this.gYM]) this.goals[this.gYM] = [];
-        this.goals[this.gYM].push({ id: S.uid(), text, prio: this.gf.prio, status: "", note: "" });
-        this.gf.text = "";
-        this.saveGoals();
-        this.flash("已添加目标：" + text);
-      },
-      toggleGoal(g) {
-        g.status = g.status === "done" ? "" : "done";
-        this.saveGoals();
-      },
-      clearGoalState(g) { g.status = ""; this.saveGoals(); },
-      removeGoal(id) {
-        if (!confirm("删除该目标？")) return;
-        this.goals[this.gYM] = (this.goals[this.gYM] || []).filter((x) => x.id !== id);
-        this.saveGoals();
-      },
-
-      /* ---- 周复盘 ---- */
-      shiftW(d) {
-        this.wKey = E.shiftWeek(this.wKey, d);
-        this.loadWeekDraft();
-      },
-      loadWeekDraft() {
-        const ws = this.weekScores[this.wKey] || {};
-        const sm = this.weekSummaries[this.wKey] || {};
-        // 存储为 0-10 分，界面按 5 星显示（÷2）
-        const dims = {};
-        this.weekDims.forEach((d) => { dims[d] = ws[d] ? E.r1(ws[d] / 2) : 0; });
-        this.weekDraft = {
-          dims,
-          highlights: sm.highlights || "",
-          shortcomings: sm.shortcomings || "",
-          nextPlan: sm.nextPlan || "",
-          override: !!sm.override,
-          total: sm.override ? E.r1(sm.total / 2) : null
-        };
-      },
-      setDim(d, n) {
-        if (!this.weekDraft) return;
-        if ((+this.weekDraft.dims[d] || 0) === n) this.weekDraft.dims[d] = 0; // 再点同星清空
-        else this.weekDraft.dims[d] = n;
-      },
-      saveWeek() {
-        if (!this.weekDraft) return;
-        const dims = {};
-        this.weekDims.forEach((d) => { dims[d] = Math.round((+this.weekDraft.dims[d] || 0) * 2); });
-        this.weekScores[this.wKey] = dims;
-        this.weekSummaries[this.wKey] = {
-          highlights: this.weekDraft.highlights,
-          shortcomings: this.weekDraft.shortcomings,
-          nextPlan: this.weekDraft.nextPlan,
-          override: this.weekDraft.override,
-          total: this.weekDraft.override ? Math.round((+this.weekDraft.total || 0) * 2) : 0
-        };
-        this.saveWeeks();
-        this.flash("已保存 " + this.wKey + " 周复盘");
-      },
-      clearOverride() { this.weekDraft.override = false; this.weekDraft.total = null; },
 
       /* ---- 分页 ---- */
       goPage(p) {
@@ -321,38 +81,63 @@
         this.page = p.key;
         if (p.key === "wealth") {
           this.wealthLoaded = true;   // 懒加载：首次进入理财页才挂载 iframe
-          if (!this._wdTimer) this._wdTimer = setInterval(this.fitWd, 500); // 高度自适应轮询
-        } else if (this._wdTimer) {
-          clearInterval(this._wdTimer);  // 离开理财页停止轮询，省资源
-          this._wdTimer = null;
+          this._ensureWdFit();        // 高度自适应：优先 ResizeObserver，降级轮询
+        } else {
+          this._stopWdFit();          // 离开理财页停止，省资源
         }
       },
       fmtMoney(v) {
         if (v === null || v === undefined || isNaN(v)) return "—";
         return Number(Math.round(v * 100) / 100).toLocaleString("zh-CN");
       },
-      /* 理财 iframe 高度自适应（同源可直接测量内容高度；file:// 打开时受限则保持默认高度） */
+      /* 理财 iframe 高度自适应（同源可直接测量内容高度；file:// 打开时受限则保持默认高度）
+       * 优先 ResizeObserver（内容变化即时响应、无空转）；不支持/不可用时降级 500ms 轮询 */
+      _ensureWdFit() {
+        if (this._wdFitOn) return;
+        this._wdFitOn = true;
+        const tryObserver = () => {
+          const f = this.$refs.wdFrame;
+          if (!f || !f.contentDocument || !f.contentDocument.body || typeof ResizeObserver === "undefined") return false;
+          try {
+            const ro = new ResizeObserver(() => {
+              const h = f.contentDocument.body.scrollHeight;
+              if (h > 100) this.wdH = h + 30;
+            });
+            ro.observe(f.contentDocument.body);
+            this._wdRO = ro;
+            const h = f.contentDocument.body.scrollHeight;
+            if (h > 100) this.wdH = h + 30;
+            return true;
+          } catch (e) { return false; }   // file:// 跨域等场景 → 降级轮询
+        };
+        if (tryObserver()) return;
+        if (!this._wdTimer) this._wdTimer = setInterval(this.fitWd, 500);
+      },
+      _stopWdFit() {
+        if (this._wdRO) { try { this._wdRO.disconnect(); } catch (e) { /* ignore */ } this._wdRO = null; }
+        if (this._wdTimer) { clearInterval(this._wdTimer); this._wdTimer = null; }
+        this._wdFitOn = false;
+      },
+      /* 轮询降级实现；iframe 就绪后自动升级为 ResizeObserver（停轮询，省资源） */
       fitWd() {
         try {
           const f = this.$refs.wdFrame;
-          if (f && f.contentDocument && f.contentDocument.body) {
-            const h = f.contentDocument.body.scrollHeight;
-            if (h > 100 && Math.abs(h - this.wdH) > 20) this.wdH = h + 30;
+          if (!f || !f.contentDocument || !f.contentDocument.body) return;
+          if (!this._wdRO && typeof ResizeObserver !== "undefined") {
+            try {
+              const ro = new ResizeObserver(() => {
+                const h = f.contentDocument.body.scrollHeight;
+                if (h > 100) this.wdH = h + 30;
+              });
+              ro.observe(f.contentDocument.body);
+              this._wdRO = ro;
+              if (this._wdTimer) { clearInterval(this._wdTimer); this._wdTimer = null; }
+            } catch (e) { /* file:// 跨域等 → 保持轮询 */ }
           }
+          const h = f.contentDocument.body.scrollHeight;
+          if (h > 100 && Math.abs(h - this.wdH) > 20) this.wdH = h + 30;
         } catch (e) { /* 非关键，忽略 */ }
       },
-
-      /* ---- 年度热力图 ---- */
-      cellLevel(cell) {
-        if (!cell || !cell.total) return 0;
-        const r = cell.done / cell.total;
-        if (r <= 0) return 0;
-        if (r < 0.34) return 1;
-        if (r < 0.67) return 2;
-        if (r < 1) return 3;
-        return 4;
-      },
-      shiftY(d) { this.yYM = String((+this.yYM || new Date().getFullYear()) + d); },
 
       /* ---- 备份提醒 ---- */
       doBackupNow() {
@@ -383,117 +168,6 @@
             this.showBackupTip = true;
           }
         } catch (e) { /* ignore */ }
-      },
-
-      /* ---- 月复盘 ---- */
-      shiftM(d) { this.mYM = E.shiftMonth(this.mYM, d); this.loadMonthDraft(); },
-      loadMonthDraft() {
-        const s = this.monthSummaries[this.mYM] || {};
-        this.monthDraft = { h: s.highlights || "", s: s.shortcomings || "", p: s.nextPlan || "" };
-      },
-      saveMonthSummary() {
-        this.monthSummaries[this.mYM] = {
-          highlights: this.monthDraft.h,
-          shortcomings: this.monthDraft.s,
-          nextPlan: this.monthDraft.p
-        };
-        this.saveMonths();
-        this.flash("已保存 " + this.mYM + " 月总结");
-      },
-
-      /* ---- 趣事 ---- */
-      addFun() {
-        const content = this.ff.content.trim();
-        if (!content) { this.flashErr("趣事内容不能为空"); return; }
-        this.funEvents.push({
-          id: S.uid(),
-          date: E.isValidDate(this.ff.date) ? this.ff.date : E.today(),
-          content,
-          tags: this.ff.tags.trim()
-        });
-        this.ff.content = ""; this.ff.tags = "";
-        this.saveFuns();
-        this.flash("已记录");
-      },
-      removeFun(id) {
-        this.funEvents = this.funEvents.filter((e) => e.id !== id);
-        this.saveFuns();
-      },
-
-      /* ---- 财务 ---- */
-      shiftF(d) { this.fYM = E.shiftMonth(this.fYM, d); },
-      // 空态「记第一笔」：滚动到记一笔并聚焦金额框
-      focusAdd() {
-        const el = document.getElementById("amountInput");
-        if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); setTimeout(() => el.focus(), 300); }
-      },
-      // 当前收支类型对应的分类列表
-      txCats() { return this.tf.type === "in" ? this.settings.inCats : this.settings.outCats; },
-      // 切换「收入/支出」时，把分类下拉重置为该类型的第一项
-      onTxTypeChange() {
-        const cats = this.txCats();
-        this.tf.category = cats[0] || "其他";
-      },
-      addTx() {
-        const amount = +this.tf.amount;
-        if (!amount || amount <= 0) { this.flashErr("金额必须大于 0"); return; }
-        const cats = this.txCats();
-        const category = cats.includes(this.tf.category) ? this.tf.category : (cats[0] || "其他");
-        this.transactions.push({
-          id: S.uid(),
-          date: E.isValidDate(this.tf.date) ? this.tf.date : E.today(),
-          type: this.tf.type,
-          category,
-          amount,
-          note: this.tf.note.trim()
-        });
-        this.tf.amount = null; this.tf.note = "";
-        this.saveTxs();
-        this.flash("已记账");
-      },
-      removeTx(id) {
-        if (!confirm("删除这笔记录？")) return;
-        this.transactions = this.transactions.filter((t) => t.id !== id);
-        this.saveTxs();
-      },
-      setBudget() {
-        const v = +this.budgetInput;
-        if (v > 0) this.budgets[this.fYM] = v;
-        else delete this.budgets[this.fYM];
-        this.budgetInput = "";
-        this.saveTxs();
-        this.flash(v > 0 ? "预算已设置" : "预算已清除");
-      },
-
-      /* ---- Obsidian 同步 ---- */
-      async syncToObsidian() {
-        if (!this.hasServer) {
-          this.syncState = { ok: false, msg: "当前以文件方式打开，同步需用 run.bat 启动（自动打开本地服务）" };
-          return;
-        }
-        if (this.syncBusy) return;
-        this.syncBusy = true;
-        this.syncState = { ok: null, msg: "同步中…" };
-        try {
-          const res = await fetch("/api/finance/" + this.fYM, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              transactions: this.transactions,
-              budgets: this.budgets,
-              dir: this.obsDir
-            })
-          });
-          const data = await res.json();
-          if (window.Logger) Logger.info("Obsidian 同步返回:", data.ok, data.msg || "");
-          this.syncState = data.ok
-            ? { ok: true, msg: data.msg }
-            : { ok: false, msg: data.msg || "同步失败" };
-        } catch (e) {
-          if (window.Logger) Logger.error("Obsidian 同步异常:", e.message);
-          this.syncState = { ok: false, msg: "无法连接本地服务：" + e.message };
-        }
-        this.syncBusy = false;
       },
 
       /* ---- 设置 ---- */
