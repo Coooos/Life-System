@@ -44,4 +44,6 @@
   };
 
   global.RULES = RULES;
-})(window);
+  // node 端（server.js / 测试）直接 require 复用同一份常量，避免口径重复定义
+  if (typeof module !== "undefined" && module.exports) module.exports = RULES;
+})(typeof window !== "undefined" ? window : global);

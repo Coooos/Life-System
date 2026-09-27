@@ -61,11 +61,45 @@
     return dump;
   }
 
-  /* 导入：覆盖全部，字段校验至少含 habits 数组 */
+  /* 轻量 schema 校验：拒绝明显损坏的导入数据（返回 { ok, errors }） */
+  function validateDump(dump) {
+    const errors = [];
+    const expect = (cond, msg) => { if (!cond) errors.push(msg); };
+    expect(dump && typeof dump === "object", "数据必须是对象");
+    if (!dump || typeof dump !== "object") return { ok: false, errors };
+    expect(Array.isArray(dump.habits), "habits 必须是数组");
+    if (Array.isArray(dump.habits)) {
+      dump.habits.forEach((h, i) => {
+        if (!h || typeof h !== "object" || typeof h.id !== "string" || typeof h.name !== "string")
+          errors.push("habits[" + i + "] 缺少 id/name");
+      });
+    }
+    ["habitLogs", "goals", "weekScores", "weekSummaries", "monthSummaries", "budgets", "settings"].forEach((k) => {
+      if (dump[k] !== undefined && (typeof dump[k] !== "object" || dump[k] === null || Array.isArray(dump[k])))
+        errors.push(k + " 必须是对象（不能是数组）");
+    });
+    ["funEvents", "transactions"].forEach((k) => {
+      if (dump[k] !== undefined && !Array.isArray(dump[k])) errors.push(k + " 必须是数组");
+    });
+    if (Array.isArray(dump.transactions)) {
+      dump.transactions.forEach((t, i) => {
+        if (!t || typeof t !== "object") errors.push("transactions[" + i + "] 不是对象");
+        else {
+          if (typeof t.date !== "string") errors.push("transactions[" + i + "] 缺少日期 date");
+          if (t.type !== "in" && t.type !== "out") errors.push("transactions[" + i + "] type 必须是 in/out");
+          if (typeof t.amount !== "number") errors.push("transactions[" + i + "] amount 必须是数字");
+        }
+      });
+    }
+    return { ok: errors.length === 0, errors };
+  }
+
+  /* 导入：覆盖全部，先做 schema 校验再写入 */
   function importAll(dump) {
-    if (!dump || typeof dump !== "object" || !Array.isArray(dump.habits)) {
-      if (global.Logger) global.Logger.error("Store.importAll 失败：缺少 habits 字段");
-      throw new Error("文件格式不对：缺少 habits");
+    const v = validateDump(dump);
+    if (!v.ok) {
+      if (global.Logger) global.Logger.error("Store.importAll 校验失败:", v.errors.join("；"));
+      throw new Error("文件格式不对：" + v.errors.slice(0, 3).join("；"));
     }
     Object.keys(KEYS).forEach((k) => {
       if (dump[k] !== undefined) global.localStorage.setItem(KEYS[k], JSON.stringify(dump[k]));

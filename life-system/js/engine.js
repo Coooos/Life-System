@@ -280,4 +280,6 @@
   };
 
   global.Engine = Engine;
-})(window);
+  // node 端复用（server 一致性测试等）
+  if (typeof module !== "undefined" && module.exports) module.exports = Engine;
+})(typeof window !== "undefined" ? window : global);

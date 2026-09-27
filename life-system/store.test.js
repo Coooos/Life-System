@@ -1,0 +1,57 @@
+/* store.test.js — store.importAll 数据校验单元测试（node 直跑，mock localStorage）
+ * 运行：node store.test.js
+ */
+"use strict";
+
+/* mock localStorage（内存版） */
+const mem = {};
+global.localStorage = {
+  getItem: (k) => (k in mem ? mem[k] : null),
+  setItem: (k, v) => { mem[k] = String(v); },
+  removeItem: (k) => { delete mem[k]; },
+  clear: () => { for (const k in mem) delete mem[k]; }
+};
+global.window = global; // store.js 的 IIFE 挂到 global
+global.Logger = { debug(){}, info(){}, warn(){}, error(){}, setLevel(){} };
+
+require("./js/rules-config.js");
+require("./js/store.js");
+const Store = global.Store;
+
+let pass = 0, fail = 0;
+function ok(cond, name, extra) {
+  if (cond) { pass++; console.log("✓ " + name); }
+  else { fail++; console.log("✗ " + name + (extra !== undefined ? "  (实际: " + JSON.stringify(extra) + ")" : "")); }
+}
+function throws(fn) { try { fn(); return false; } catch (e) { return true; } }
+
+/* ---- 1. 合法数据导入成功并写入 ---- */
+const good = {
+  habits: [{ id: "h1", name: "早睡", group: "健康", active: true }],
+  habitLogs: { h1: { "2026-09-01": true } },
+  transactions: [{ id: "t1", date: "2026-09-01", type: "out", category: "餐饮", amount: 45.5, note: "" }],
+  budgets: { "2026-09": 2000 },
+  settings: { weekDims: ["健康"], outCats: ["餐饮"], inCats: ["工资"], weights: { week: 60, goal: 20, habit: 20 } }
+};
+ok(Store.importAll(good) === true, "合法数据导入成功");
+ok(JSON.parse(mem["ls_habits"])[0].id === "h1", "habits 已写入 localStorage");
+ok(JSON.parse(mem["ls_transactions"])[0].amount === 45.5, "transactions 已写入");
+
+/* ---- 2. 缺 habits → 拒绝 ---- */
+ok(throws(() => Store.importAll({ transactions: [] })), "缺 habits 被拒绝");
+
+/* ---- 3. transactions 字段类型错误 → 拒绝 ---- */
+ok(throws(() => Store.importAll({ habits: [], transactions: [{ id: "t", date: 12345, type: "out", amount: "10" }] })), "transactions 字段类型错误被拒绝");
+
+/* ---- 4. habits 元素缺 id/name → 拒绝 ---- */
+ok(throws(() => Store.importAll({ habits: [{ group: "健康" }] })), "habits 元素缺 id/name 被拒绝");
+
+/* ---- 5. 对象型 key 传成数组 → 拒绝 ---- */
+ok(throws(() => Store.importAll({ habits: [], goals: [] })), "goals 传数组被拒绝");
+
+/* ---- 6. 非对象数据 → 拒绝 ---- */
+ok(throws(() => Store.importAll(null)), "null 被拒绝");
+ok(throws(() => Store.importAll("x")), "字符串被拒绝");
+
+console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
+process.exit(fail ? 1 : 0);
