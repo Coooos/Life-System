@@ -32,10 +32,13 @@ life-system/
 │   ├── rules-config.js # 主壳业务规则常量（KEYS/上限/权重/分类，node 端可 require 复用）
 │   ├── engine.js       # 纯函数计算引擎（打卡率/月评分/热力图，可单测）
 │   ├── store.js        # localStorage 读写 + 导入导出 schema 校验 + 旧版迁移
+│   ├── points.js       # 积分纯函数（余额/加分幂等/里程碑/月度结算/兑换/默认商品）
 │   ├── report.js       # 月度复盘报告生成器（纯函数，Markdown 输出，供 AI 评判）
-│   ├── app-life.mixin.js    # 生活页 mixin（打卡/目标/年度目标/周复盘/趣事/月总结/年度）
-│   ├── app-finance.mixin.js # 财务页 mixin（记账/预算/Obsidian 同步）
-│   └── app.js          # Vue 应用层基础壳（mixins 合并 + 模板）
+│   ├── app-templates.js # v3 模板（按段定义，TPL.full；从 app.js 拆出）
+│   ├── app-life.mixin.js    # 今日 mixin（打卡/目标/年度目标/周复盘/趣事/月总结/年度）
+│   ├── app-finance.mixin.js # 财务 mixin（记账/预算/Obsidian 同步）
+│   ├── app-shop.mixin.js    # 积分商城 mixin（统计/加分包装/结算/商品/兑换/搜索）
+│   └── app.js          # Vue 应用层基础壳（mixins 合并 + 纯逻辑，模板引 TPL.full）
 ├── lib/vue.global.prod.js
 ├── wealth/             # 理财完整版（子应用，原 wealth-dashboard）
 │   ├── index.html      # 自己挂载 #app，自加载引擎脚本
@@ -47,9 +50,10 @@ life-system/
 ├── engine.test.js      # 主壳引擎单元测试（node 直跑，29 断言）
 ├── server-sync.test.js # Obsidian 同步单元测试（21 断言）
 ├── consistency.test.js # 前后端口径一致性测试（9 断言）
-├── store.test.js       # 数据导入校验测试（14 断言）
+├── store.test.js       # 数据导入校验测试（27 断言）
 ├── report.test.js      # 月度报告生成器测试（28 断言）
-├── verify-split.mjs    # app.js 拆分完整性校验
+├── points.test.js      # 积分系统测试（26 断言）
+├── verify-split.mjs    # app.js 拆分完整性校验（含 shop mixin、已知移除白名单）
 └── test.html           # 浏览器端测试入口
 ```
 
@@ -64,15 +68,17 @@ engine.js      → 暴露 window.Engine（纯函数，不碰 DOM/localStorage，
    │
 store.js       → 暴露 window.Store（依赖 RULES.KEYS，读 localStorage）
    │
+points.js      → 暴露 window.Points（依赖 Engine/RULES；余额/幂等加分/里程碑/结算/兑换）
+   │
 report.js      → 暴露 window.Report（依赖 Engine/RULES；build(store, ym) → Markdown）
    │
-app-life.mixin.js / app-finance.mixin.js  → 按分页拆出的 data/computed/methods
-   │
-app.js         → Vue.createApp({mixins:[...], ...}).mount("#app")
+app-life / app-finance / app-shop .mixin.js → 按分区拆出的 data/computed/methods
+   │（life 在行为完成时调 shop 的 award* 发分，全部幂等）
+app.js         → Vue.createApp({mixins:[Life,Finance,Shop]}).mount("#app")
                   data: 用 Store.load 初始化
-                  computed: 调 Engine 计算
+                  computed: 调 Engine / Points 计算
                   methods: 改 data → Store.save 持久化
-                  template: 三个分页 + 设置弹层
+                  template: window.TPL.full（侧边栏 + 各分区 + 设置弹层）
 ```
 
 **原则**：规则数字只在 rules-config.js；计算只在 engine.js；存储只在 store.js；模板/交互只在 app.js 与其 mixin。改规则不要散落到各文件。
@@ -102,7 +108,7 @@ app.js         → Vue.createApp({mixins:[...], ...}).mount("#app")
 - **加一个生活卡片**：app.js 模板加 `<div class="card">…</div>`，数据进 `data()`，持久化走 `Store.save(...)`。
 - **加一条计算规则**：写在 `engine.js` 导出为纯函数，app.js computed 里调。
 - **改月评分权重**：设置弹窗里改，存 `settings.weights`；默认值在 rules-config.js。
-- **加一个分页**：pages 数组加一项，模板加 `<section v-if="page==='xxx'">`，理财那种独立应用走 iframe 即可。
+- **加一个侧边栏分区**：app.js 的 navGroups 加一项（key/icon/name），模板加 `<section v-if="page==='xxx'">`，理财那种独立应用走 iframe 即可。
 - **改理财规则数字**：只改 `wealth/js/rules-config.js`（WDRULES），主壳不碰。
 
 ## 8. 测试
@@ -110,7 +116,8 @@ app.js         → Vue.createApp({mixins:[...], ...}).mount("#app")
 - 主壳引擎：`cd life-system && node engine.test.js`（29 断言）。
 - Obsidian 同步：`node server-sync.test.js`（21 断言）。
 - 前后端口径一致性：`node consistency.test.js`（9 断言）。
-- 数据导入校验：`node store.test.js`（14 断言）。
+- 数据导入校验：`node store.test.js`（27 断言）。
 - 月度报告生成器：`node report.test.js`（28 断言）。
-- app.js 拆分完整性：`node verify-split.mjs`（对比 app.js.bak 与 mixins，无缺失/无重名）。
+- 积分系统：`node points.test.js`（26 断言）。
+- app.js 拆分完整性：`node verify-split.mjs`（对比 app.js.bak 与全部 mixins，无缺失/无重名）。
 - 浏览器端：开 `/test.html`；理财子应用：开 `/wealth/test.html`。
