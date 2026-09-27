@@ -34,7 +34,7 @@ node server.js
 
 - 财务页「一键同步本月」：自动更新 `B20复盘/收支记录&复盘/月度记录/{YYYY-MM}月度收支.md`
   - 更新：收入合计、支出合计、本月汇总（收入/支出/结余/储蓄率）
-  - 追加：「生活系统流水汇总」小节（含支出分类明细，可追溯）
+  - 追加：「生活系统同步」小节（自动生成，含收入明细 + 大额消费明细；兼容旧「生活系统流水汇总」小节并自动升级）
   - **不覆盖**：你手写的明细行、大额开销评估、frontmatter 与文字分析
   - 原文件每次同步前自动备份到「.备份」文件夹
 - 目录可在设置里改（默认指向你的 Obsidian 库）
@@ -43,7 +43,7 @@ node server.js
 
 - 功能需求与规则：[REQUIREMENTS.md](./REQUIREMENTS.md)
 - 架构、模块边界、扩展指引：[ARCHITECTURE.md](./ARCHITECTURE.md)
-- 核心：`index.html`（主壳）+ `js/`（logger/rules/engine/store/app）+ `wealth/`（理财子应用）+ `server.js`（本地服务与 Obsidian 同步）。
+- 核心：`index.html`（主壳）+ `js/`（logger/rules/engine/store/app-life/app-finance/app）+ `wealth/`（理财子应用）+ `server.js`（本地服务）+ `server-sync.js`（Obsidian 同步纯函数）。
 
 ## 数据与隐私
 
@@ -52,7 +52,11 @@ node server.js
 
 ## 自检
 
-- 主壳引擎：`cd life-system && node engine.test.js`
+- 主壳引擎：`cd life-system && node engine.test.js`（29 断言）
+- Obsidian 同步逻辑：`node server-sync.test.js`（21 断言）
+- 前后端口径一致性：`node consistency.test.js`（9 断言）
+- 数据导入校验：`node store.test.js`（9 断言）
+- app.js 拆分完整性：`node verify-split.mjs`
 - 浏览器端：打开 `/test.html`
 - 理财子应用：打开 `/wealth/test.html`
 

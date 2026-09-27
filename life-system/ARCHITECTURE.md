@@ -28,18 +28,25 @@ life-system/
 ├── css/style.css       # 主壳设计系统（CSS 变量 + 卡片/表格/表单）
 ├── js/
 │   ├── logger.js       # 分级日志 debug/info/warn/error（最先加载）
-│   ├── rules-config.js # 主壳业务规则常量（KEYS/上限/权重/分类）
+│   ├── rules-config.js # 主壳业务规则常量（KEYS/上限/权重/分类，node 端可 require 复用）
 │   ├── engine.js       # 纯函数计算引擎（打卡率/月评分/热力图，可单测）
-│   ├── store.js        # localStorage 读写 + 导入导出 + 旧版迁移
-│   └── app.js          # Vue 应用层（data/computed/methods/模板）
+│   ├── store.js        # localStorage 读写 + 导入导出 schema 校验 + 旧版迁移
+│   ├── app-life.mixin.js    # 生活页 mixin（打卡/目标/周复盘/趣事/月总结/年度）
+│   ├── app-finance.mixin.js # 财务页 mixin（记账/预算/Obsidian 同步）
+│   └── app.js          # Vue 应用层基础壳（mixins 合并 + 模板）
 ├── lib/vue.global.prod.js
 ├── wealth/             # 理财完整版（子应用，原 wealth-dashboard）
 │   ├── index.html      # 自己挂载 #app，自加载引擎脚本
 │   ├── js/  css/  data.js（.gitignore，行情缓存）  fetch_data.py
 ├── archive/            # 历史版本归档（网页版 v1）
-├── server.js           # Node 静态服务 + Obsidian 同步 API
+├── server.js           # Node 静态服务 + Obsidian 同步 API（复用 server-sync.js）
+├── server-sync.js      # Obsidian 同步纯函数（updateMd/detailTable，可单测）
 ├── run.bat             # 一键启动（可选抓行情 + 开浏览器）
-├── engine.test.js      # 主壳引擎单元测试（node 直跑）
+├── engine.test.js      # 主壳引擎单元测试（node 直跑，29 断言）
+├── server-sync.test.js # Obsidian 同步单元测试（21 断言）
+├── consistency.test.js # 前后端口径一致性测试（9 断言）
+├── store.test.js       # 数据导入校验测试（9 断言）
+├── verify-split.mjs    # app.js 拆分完整性校验
 └── test.html           # 浏览器端测试入口
 ```
 
@@ -48,19 +55,22 @@ life-system/
 ```
 logger.js   ← 最先加载，任何模块可直接 window.Logger
    │
-rules-config.js  → 暴露 window.RULES（唯一规则来源）
+rules-config.js  → 暴露 window.RULES（唯一规则来源；node 端 require 复用同一份）
    │
 engine.js      → 暴露 window.Engine（纯函数，不碰 DOM/localStorage，好测）
    │
 store.js       → 暴露 window.Store（依赖 RULES.KEYS，读 localStorage）
    │
-app.js         → Vue.createApp({...}).mount("#app")
+app-life.mixin.js / app-finance.mixin.js  → 按分页拆出的 data/computed/methods
+   │
+app.js         → Vue.createApp({mixins:[...], ...}).mount("#app")
                   data: 用 Store.load 初始化
                   computed: 调 Engine 计算
                   methods: 改 data → Store.save 持久化
+                  template: 三个分页 + 设置弹层
 ```
 
-**原则**：规则数字只在 rules-config.js；计算只在 engine.js；存储只在 store.js；模板/交互只在 app.js。改规则不要散落到各文件。
+**原则**：规则数字只在 rules-config.js；计算只在 engine.js；存储只在 store.js；模板/交互只在 app.js 与其 mixin。改规则不要散落到各文件。
 
 ## 4. 数据流
 
@@ -71,7 +81,7 @@ app.js         → Vue.createApp({...}).mount("#app")
 ## 5. 理财 iframe 边界
 
 - 主壳 `index.html` **不加载** wealth 的引擎脚本；wealth/index.html 在 iframe 里自己加载自己的。
-- `goPage('wealth')` 首次进入才 `wealthLoaded=true` 挂载 iframe（懒加载），同时启动 `fitWd()` 每 500ms 读 `iframe.contentDocument.body.scrollHeight` 撑高；离开理财页 `clearInterval`。
+- `goPage('wealth')` 首次进入才 `wealthLoaded=true` 挂载 iframe（懒加载），随后 `_ensureWdFit()` 启动高度自适应：**优先 ResizeObserver** 观察 iframe 内 body（同源可观察，内容变化即时撑高）；iframe 尚未就绪或跨域受限时**降级为每 500ms 轮询** `fitWd()`，并在 iframe 就绪后自动升级回 ResizeObserver（停轮询）。离开理财页 `_stopWdFit()` 断开观察并清理。
 - 同源（都经 127.0.0.1:8848）才能读 iframe 高度；`file://` 直接打开时跨域受限，高度保持默认 900px，功能不受影响。
 
 ## 6. 日志
@@ -91,5 +101,8 @@ app.js         → Vue.createApp({...}).mount("#app")
 ## 8. 测试
 
 - 主壳引擎：`cd life-system && node engine.test.js`（29 断言）。
-- 浏览器端：开 `/test.html`。
-- 理财子应用：开 `/wealth/test.html`。
+- Obsidian 同步：`node server-sync.test.js`（21 断言）。
+- 前后端口径一致性：`node consistency.test.js`（9 断言）。
+- 数据导入校验：`node store.test.js`（9 断言）。
+- app.js 拆分完整性：`node verify-split.mjs`（对比 app.js.bak 与 mixins，无缺失/无重名）。
+- 浏览器端：开 `/test.html`；理财子应用：开 `/wealth/test.html`。
