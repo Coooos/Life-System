@@ -9,15 +9,16 @@
 ## 1. 路由总览
 
 ### 1.1 主壳页面（Vue 状态路由，非 URL 路由）
-`js/app.js` 的 `data().page` 控制当前页，`pages` 数组定义 tab：
+`js/app.js` 的 `data().page` 控制当前分区（单值字符串），`navGroups` 定义左侧固定侧边栏的分组导航：
 
-| page 值 | 名称 | 渲染方式 | 备注 |
-|---|---|---|---|
-| `life` | 生活 | 主壳模板 `<section v-if="page==='life'">` | 默认页 |
-| `finance` | 财务 | 主壳模板 | 记账 + Obsidian 同步 |
-| `wealth` | 理财 | `<iframe>` 懒加载 `wealth/index.html` | 首次进入才挂载；同源可自适应高度 |
+| 分组 | page 值（图标·名称） | 渲染方式 |
+|---|---|---|
+| 今天 | `today` ◔ 今日 | 月评分条 + 习惯打卡行 + 热力图 + 趣事（默认页） |
+| 成长 | `goals` ◇ 目标、`review` ↻ 复盘 | 本月/年度目标；周复盘、月总结、年度总览 |
+| 财务 | `finance` ¥ 财务、`wealth` 📈 理财 | 记账 + Obsidian 同步；理财 `<iframe>` 懒加载 |
+| 系统 | `shop` ◎ 积分商城、`mine` 🙂 我的 | 积分统计/商品/兑换（独立卡片页）；mine 打开设置弹层不切页 |
 
-切换入口：`goPage(p)`（app.js methods）。理财页离开时 `_stopWdFit()` 断开 ResizeObserver 并清理轮询。
+切换入口：`goPage(p)`；`mine` 走 `openSettings()`。理财页离开时 `_stopWdFit()` 断开 ResizeObserver 并清理轮询。窄屏（≤920px）侧边栏变抽屉：☰ 打开、点遮罩关闭。
 
 ### 1.2 wealth 子应用内部 tab（`wealth/js/app.js` 的 `tab` 状态）
 | tab 值 | 名称 | 主要功能 |
@@ -41,7 +42,7 @@
 
 ## 2. 主壳模块职责与依赖链
 
-加载顺序（index.html）：`logger.js → lib/vue.global.prod.js → rules-config.js → engine.js → store.js → report.js → app-life.mixin.js → app-finance.mixin.js → app.js`
+加载顺序（index.html）：`logger.js → lib/vue.global.prod.js → rules-config.js → engine.js → store.js → points.js → report.js → app-templates.js → app-life.mixin.js → app-finance.mixin.js → app-shop.mixin.js → app.js`
 
 ```
 logger.js（window.Logger）         分级日志，最先加载
@@ -52,12 +53,15 @@ engine.js（window.Engine）         纯函数计算（不碰 DOM / localStorage
    ↓
 store.js（window.Store）           localStorage 读写 + 导入导出 schema 校验 + 迁移
    ↓
+points.js（window.Points）         积分纯函数（余额/幂等加分/里程碑/月度结算/兑换/默认商品）
+   ↓
 report.js（window.Report）         月度复盘报告生成器（build(store, ym) → Markdown，可单测）
    ↓
-app-life.mixin.js（window.LifeMixin）     生活页 data/computed/methods
-app-finance.mixin.js（window.FinanceMixin）财务页 data/computed/methods
+app-templates.js（window.TPL）     按段定义模板，TPL.full
    ↓
-app.js                             Vue 应用层基础壳（mixins 合并 + 模板）
+app-life / app-finance / app-shop .mixin.js（Life/Finance/Shop Mixin）各分区 data/computed/methods；life 完成行为时调 shop 的 award* 发分
+   ↓
+app.js                             Vue 应用层（mixins 合并 + 纯逻辑，template=TPL.full）
 ```
 
 ### 2.1 logger.js — window.Logger
@@ -68,8 +72,9 @@ app.js                             Vue 应用层基础壳（mixins 合并 + 模�
 ### 2.2 rules-config.js — window.RULES（唯一数字来源）
 - 硬约束：`MAX_HABITS: 3`、`MAX_GOALS: 3`、`MAX_YEAR_GOALS: 5`。
 - 评分：`WEEK_DIMS`（健康/学习工作/情绪/社交/财务）、`WEIGHTS: {week:60, goal:20, habit:20}`。
+- 积分：`POINTS`（checkin 1 / fullMonth 70 / streak{7:10,30:50,100:150} / goal 30 / weekReview 15 / monthScore{8:60,9:100} / monthSummary 30 / yearGoal 100）。
 - 分类：`DEFAULT_GROUPS`、`OUT_CATS`（与 Obsidian 模板对齐）、`IN_CATS`、`OBS_CATS`。
-- 存储键：`KEYS`（`ls_*` 前缀，见 §4）；`LEGACY_KEY: "lifeSystem_v1"`；`VERSION: "2.0.0"`。
+- 存储键：`KEYS`（`ls_*` 前缀，含 pointLogs/shopItems/redemptions，见 §3）；`LEGACY_KEY: "lifeSystem_v1"`；`VERSION: "3.0.0"`。
 - **铁律：改规则数字只改这里，不改 engine / app。**
 - node 端（server.js / 测试）可 `require("./js/rules-config.js")` 复用同一份常量；server.js 的 `OBS_CATS` 取自 `RULES.OBS_CATS`，不再各自维护。
 
@@ -89,15 +94,20 @@ app.js                             Vue 应用层基础壳（mixins 合并 + 模�
 - `load(key)`：解析失败回退默认值并 `Logger.warn`；`settings` 做结构合并（新字段给默认值）。
 - `save(key, value)`：直接 `JSON.stringify` 写入。
 - `uid()`：时间戳+随机串。
-- `exportAll / importAll / downloadJSON`：`importAll` 先过 `validateDump` schema 校验（habits 数组元素需 id/name；对象型 key 拒绝数组；transactions 需 date/type/amount；yearGoals 为**新增键，存在才校验**，元素需 id/text），不合格直接抛错不写入。
+- `exportAll / importAll / downloadJSON`：`importAll` 先过 `validateDump` schema 校验（habits 数组元素需 id/name；对象型 key 拒绝数组；transactions 需 date/type/amount；yearGoals 元素需 id/text；pointLogs 元素需 source/points、shopItems 元素需 name/cost；新增键均**存在才校验**），不合格直接抛错不写入。
 - `migrateFromV1()`：旧版 `lifeSystem_v1` 键名映射迁移。
 
-### 2.5 app.js — Vue 应用层基础壳（主壳）
-- 结构：`mixins: [window.LifeMixin, window.FinanceMixin]` 合并生活/财务页逻辑，本文件保留基础壳（分页/设置/备份/通用保存）+ 全部模板。
-- `data()` 全部业务数据用 `S.load(...)` 初始化；表单态在对应 mixin 中（`hf/gf/ygf/ff` 在 life，`tf/budgetInput` 在 finance）。
-- `computed` 调 `E.*` 纯函数计算展示值；`overview / ringStats` 等在基础壳，`heatmapCells / yearData / finStats` 等在对应 mixin。
-- `methods` 模式：改 data → 调 `saveXxx()` 持久化；`flash/flashErr` 提示。
-- 关键方法：`toggleHabit / setHabitDay / saveWeek / addYearGoal / toggleYearGoal`（life）、`addTx / setBudget / syncToObsidian`（finance）、`goPage / _ensureWdFit / _stopWdFit / fitWd`（理财 iframe，基础壳）、`genMonthReport`（生成月度复盘报告：Report.build → POST /api/report 写盘，file:// 降级浏览器下载）。
+### 2.5 points.js — window.Points（积分纯函数，可单测）
+- `DEFAULT_ITEMS`（10 个默认商品）、`totals(logs,today)` → {balance,earned,spent,todayEarned}。
+- `hasRef / award`：按 source+ref 幂等加分；`earnCheckin`（每习惯每天）、`streakAwards`（连续 7/30/100，ref 带日期）。
+- `settleMonth(store,ym)`：全勤奖 + 月评分 ≥8/9 档（幂等）；`redeem`：校验余额，写 spend 流水 + 兑换记录。
+
+### 2.6 app.js / app-templates.js / app-shop.mixin.js — 应用层
+- app.js：`mixins:[LifeMixin,FinanceMixin,ShopMixin]`，纯逻辑（分区/设置/备份/通用保存）；`template: window.TPL.full`。
+- app-templates.js：head/today/goals/review/finance/wealth/shop/tail 八段，`TPL.full` 拼接。
+- app-shop.mixin.js：积分三键 data、pointTotals/shopGrid/searchResults computed、award* 加分包装、settleDue（结算上月）、doRedeem/addShopItem/removeShopItem；mounted 调 ensureDefaultItems + settleDue。
+- `data()` 用 `S.load(...)` 初始化；表单态在对应 mixin（`hf/gf/ygf/ff` life、`tf/budgetInput` finance、`sf` shop）。
+- 关键方法：`toggleHabit/setHabitDay/toggleGoal/saveWeek/saveMonthSummary/toggleYearGoal`（life，完成时经 shop 发分）、`addTx/setBudget/syncToObsidian`（finance）、`goPage/_ensureWdFit/_stopWdFit`（基础壳）、`genMonthReport`（Report.build → POST /api/report，file:// 降级下载）。
 
 ---
 
@@ -114,6 +124,9 @@ app.js                             Vue 应用层基础壳（mixins 合并 + 模�
 | `ls_monthSummaries` | `{ [YYYY-MM]: {h, s, p} }`（亮点/不足/计划） |
 | `ls_funEvents` | `[{id, date, content, tags}]` |
 | `ls_transactions` | `[{id, date, type: "in"\|"out", category, amount, note}]` |
+| `ls_pointLogs` | `[{id,date,kind:"earn"\|"spend",source,points,ref,note}]`（积分流水，source+ref 幂等） |
+| `ls_shopItems` | `[{id,name,cost,cat,desc}]`（商城商品，1 分≈¥1） |
+| `ls_redemptions` | `[{id,date,itemId,name,cost}]`（兑换记录） |
 | `ls_budgets` | `{ [YYYY-MM]: number }` |
 | `ls_settings` | `{weekDims, outCats, inCats, weights, obsDir, ...}` |
 
@@ -121,6 +134,7 @@ app.js                             Vue 应用层基础壳（mixins 合并 + 模�
 - 打卡三态：`true`/"done"=✓ 完成，`"miss"`=× 主动未完成，键不存在=空（未打卡）；过期未打卡只展示为自动×，不写数据。
 - 老数据收入分类写死为「收入」→ 统一归入「其他」（engine.financeStats 与 server.updateMd 口径一致）。
 - 月评分权重从 `settings.weights` 读，默认 60/20/20。
+- 积分只奖不罚、不扣分；所有加分 source+ref 幂等；月度结算只针对上一完整月、本月不结算；兑换 spend 的 ref 为 `itemId@today`。
 
 ---
 
@@ -187,6 +201,8 @@ app.js                             Vue 应用层基础壳（mixins 合并 + 模�
 ---
 
 ## 7. 变更日志
+- [2026-09-27] HEAD~3 → 函数 uid(life-system/js/points.js)；函数 ok(life-system/points.test.js)；函数 fullStore(life-system/points.test.js)；函数 scoreStore(life-system/points.test.js)；方法 pageMeta(life-system/js/app.js)；方法 goPage(life-system/js/app.js)；方法 if(life-system/js/app.js)；方法 habitStreak(life-system/js/app.js)；常量 toDone(life-system/js/app-life.mixin.js)；常量 toDone(life-system/js/app-life.mixin.js)；常量 E(life-system/js/app-shop.mixin.js)；常量 q(life-system/js/app-shop.mixin.js)；… → 文档体系 / 文档体系 / 文档体系 / §2 加载顺序 / §1.1 主壳页面 + §2.5 app 层 / §2.2 RULES / §2.4 Store + §3 数据模型
+
 - [2026-09-27] HEAD~3 → 函数 ok(life-system/report.test.js)；函数 has(life-system/report.test.js)；函数 makeStore(life-system/report.test.js)；函数 reportFile(life-system/server.js)；方法 genMonthReport(life-system/js/app.js)；方法 if(life-system/js/app.js)；方法 downloadMd(life-system/js/app.js)；常量 done(life-system/js/app-life.mixin.js)；常量 text(life-system/js/app-life.mixin.js)；常量 store(life-system/js/app.js)；常量 md(life-system/js/app.js)；常量 filename(life-system/js/app.js)；… → 文档体系 / 文档体系 / 文档体系 / §2 加载顺序 / §1.1 主壳页面 + §2.5 app 层 / §2.2 RULES / §2.4 Store + §3 数据模型 / §1.3 API + §5 server
 
 - [2026-09-27] HEAD~4 → 函数 ok(life-system/consistency.test.js)；函数 validateDump(life-system/js/store.js)；函数 escCell(life-system/server-sync.js)；函数 fmtNum(life-system/server-sync.js)；函数 detailTable(life-system/server-sync.js)；函数 updateMd(life-system/server-sync.js)；函数 ok(life-system/server-sync.test.js)；函数 ok(life-system/store.test.js)；函数 throws(life-system/store.test.js)；函数 extractKeys(life-system/verify-split.mjs)；方法 _ensureWdFit(life-system/js/app.js)；方法 _stopWdFit(life-system/js/app.js)；… → 文档体系 / 文档体系 / §2 加载顺序 / §1.1 主壳页面 + §2.5 app 层 / §2.3 Engine 函数清单 / §2.2 RULES / §2.4 Store + §3 数据模型 / §1.3 API + §5 server
