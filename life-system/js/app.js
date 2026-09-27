@@ -33,6 +33,7 @@
         mYM: E.currentMonthKey(),
         fYM: E.currentMonthKey(),
         yYM: String(new Date().getFullYear()),
+        yearOpen: false,       // 年度打卡大图默认折叠，低频回顾再展开
         selDate: today,
 
         // 数据
@@ -109,6 +110,10 @@
       },
       yearData() {
         return E.yearHeatmap({ habits: this.habits, habitLogs: this.habitLogs }, +this.yYM);
+      },
+      // 本月是否完全空白（无习惯、无目标、无评分）→ 顶部横条走空态
+      monthEmpty() {
+        return !this.activeHabits.length && !this.goalsOfMonth.length && this.overview.score === 0;
       },
 
       overview() {
@@ -417,6 +422,11 @@
 
       /* ---- 财务 ---- */
       shiftF(d) { this.fYM = E.shiftMonth(this.fYM, d); },
+      // 空态「记第一笔」：滚动到记一笔并聚焦金额框
+      focusAdd() {
+        const el = document.getElementById("amountInput");
+        if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); setTimeout(() => el.focus(), 300); }
+      },
       // 当前收支类型对应的分类列表
       txCats() { return this.tf.type === "in" ? this.settings.inCats : this.settings.outCats; },
       // 切换「收入/支出」时，把分类下拉重置为该类型的第一项
@@ -613,27 +623,39 @@
 
   <!-- ==================== 生活页 ==================== -->
   <section v-if="page==='life'">
-    <!-- 本月概览：紧凑横条 -->
-    <div class="hero hero-bar">
-      <div class="hb-score">
-        <svg class="ring ring-on-dark" viewBox="0 0 80 80">
-          <circle class="ring-bg" cx="40" cy="40" r="34.5"></circle>
-          <circle class="ring-fg" cx="40" cy="40" r="34.5"
-            :stroke-dasharray="(overview.score/10*216.8).toFixed(1) + ' 216.8'"></circle>
-        </svg>
-        <div class="hb-score-txt"><b>{{ overview.score.toFixed(1) }}</b><span>月评分 /10</span></div>
-      </div>
-      <div class="hb-stats">
-        <div class="hb-item"><b>{{ overview.a.toFixed(1) }}</b><span>周评分平均</span></div>
-        <div class="hb-item"><b>{{ overview.g.toFixed(1) }}</b><span>目标完成度</span></div>
-        <div class="hb-item"><b>{{ overview.h.toFixed(1) }}</b><span>习惯培养度</span></div>
-        <div class="hb-item"><b>🔥 {{ overview.streak }}</b><span>连续天数</span></div>
-      </div>
-      <div class="hb-meta">
-        <span class="m-pill">{{ mYM }}</span>
-        <span class="hb-goal">目标 {{ overview.goalDone }}/{{ overview.goalTotal }}</span>
-        <span class="hb-w" title="月评分 = 周评分平均×权重 + 目标完成度×权重 + 习惯培养度×权重">权重 {{ overview.w.week }}:{{ overview.w.goal }}:{{ overview.w.habit }}</span>
-      </div>
+    <!-- 本月概览：紧凑横条；无数据时走浅色引导 -->
+    <div class="hero hero-bar" :class="{empty: monthEmpty}">
+      <template v-if="monthEmpty">
+        <span class="hb-empty-emoji">🌙</span>
+        <div class="hb-empty-txt">
+          <b>本月还没有评分</b>
+          <span>添加习惯或目标、开始打卡后，这里会自动汇总本月表现</span>
+        </div>
+        <span class="hb-empty-w" title="月评分 = 周评分平均×权重 + 目标完成度×权重 + 习惯培养度×权重">
+          权重 {{ overview.w.week }}:{{ overview.w.goal }}:{{ overview.w.habit }}
+        </span>
+      </template>
+      <template v-else>
+        <div class="hb-score">
+          <svg class="ring ring-on-dark" viewBox="0 0 80 80">
+            <circle class="ring-bg" cx="40" cy="40" r="34.5"></circle>
+            <circle class="ring-fg" cx="40" cy="40" r="34.5"
+              :stroke-dasharray="(overview.score/10*216.8).toFixed(1) + ' 216.8'"></circle>
+          </svg>
+          <div class="hb-score-txt"><b>{{ overview.score.toFixed(1) }}</b><span>月评分 /10</span></div>
+        </div>
+        <div class="hb-stats">
+          <div class="hb-item"><b>{{ overview.a.toFixed(1) }}</b><span>周评分平均</span></div>
+          <div class="hb-item"><b>{{ overview.g.toFixed(1) }}</b><span>目标完成度</span></div>
+          <div class="hb-item"><b>{{ overview.h.toFixed(1) }}</b><span>习惯培养度</span></div>
+          <div class="hb-item"><b>🔥 {{ overview.streak }}</b><span>连续天数</span></div>
+        </div>
+        <div class="hb-meta">
+          <span class="m-pill">{{ mYM }}</span>
+          <span class="hb-goal">目标 {{ overview.goalDone }}/{{ overview.goalTotal }}</span>
+          <span class="hb-w" title="月评分 = 周评分平均×权重 + 目标完成度×权重 + 习惯培养度×权重">权重 {{ overview.w.week }}:{{ overview.w.goal }}:{{ overview.w.habit }}</span>
+        </div>
+      </template>
     </div>
 
     <!-- 打卡 -->
@@ -676,7 +698,11 @@
       </div>
 
       <div style="margin-top:16px">
-        <div v-if="!activeHabits.length" class="empty">还没有启用习惯，先添加一个 👇</div>
+        <div v-if="!activeHabits.length" class="empty-state">
+          <span class="es-emoji">🌱</span>
+          <span class="es-title">还没有启用习惯</span>
+          <span class="es-text">在下面添加第一个习惯，每天坚持打卡，连续天数和月度评分会自动累计</span>
+        </div>
         <div v-for="h in activeHabits" :key="h.id" class="habit-row">
           <button :class="['check-btn', {on:isDone(h.id)}]" title="完成 ✓" @click="toggleHabit(h.id)">{{ isDone(h.id) ? '✓' : '' }}</button>
           <button :class="['miss-btn', {on:isMissHabit(h.id)}]" title="未完成 ×" @click="toggleMissHabit(h.id)">{{ isMissHabit(h.id) ? '×' : '' }}</button>
@@ -707,7 +733,7 @@
             <button class="btn btn-sm" @click="shiftG(1)">›</button>
           </div>
         </div>
-        <div class="bar-row">
+        <div v-if="goalsOfMonth.length" class="bar-row">
           <span class="lbl">完成度</span>
           <svg class="ring ring-sm" viewBox="0 0 36 36">
             <circle class="ring-bg" cx="18" cy="18" r="15.9"></circle>
@@ -716,7 +742,11 @@
           </svg>
           <span class="val">{{ (goalStats.pct*100).toFixed(0) }}%</span>
         </div>
-        <div v-if="!goalsOfMonth.length" class="empty">本月暂无目标</div>
+        <div v-if="!goalsOfMonth.length" class="empty-state">
+          <span class="es-emoji es-warm">🎯</span>
+          <span class="es-title">本月还没有目标</span>
+          <span class="es-text">设定 1-3 个本月想完成的目标，完成后会自动计入月度评分</span>
+        </div>
         <div v-for="g in goalsOfMonth" :key="g.id" class="goal-row">
           <button class="goal-check" :class="{on: g.status==='done'}" @click="toggleGoal(g)"
                   :title="g.status==='done' ? '标记为未完成' : '标记完成'">
@@ -793,7 +823,11 @@
           <button class="btn btn-primary btn-sm" @click="addFun">记下</button>
         </div>
       </div>
-      <div v-if="!funList.length" class="empty">暂无趣事记录</div>
+      <div v-if="!funList.length" class="empty-state">
+        <span class="es-emoji es-rose">💖</span>
+        <span class="es-title">还没有趣事</span>
+        <span class="es-text">遇到开心、值得回味的小事，随手记下来</span>
+      </div>
       <div v-for="e in funList" :key="e.id" class="tl-item">
         <span class="tl-date">{{ e.date }}</span>
         <span class="tl-content">{{ e.content }}<template v-for="t in e.tags.split(',')" :key="t"><span v-if="t.trim()" class="tag">{{ t.trim() }}</span></template></span>
@@ -831,45 +865,56 @@
       </div>
     </div>
 
-    <!-- 年度打卡总览（低频回顾，沉底） -->
+    <!-- 年度打卡总览（低频回顾，默认折叠） -->
     <div class="card">
       <div class="card-title">
         <h3><span class="t-ico t-teal">📅</span>年度打卡总览</h3>
-        <div class="month-nav" style="display:flex;align-items:center;gap:6px">
-          <button class="btn btn-sm" @click="shiftY(-1)">‹</button>
-          <span style="font-weight:700;min-width:52px;text-align:center">{{ yYM }}</span>
-          <button class="btn btn-sm" @click="shiftY(1)">›</button>
-        </div>
-      </div>
-      <div class="y-stats">
-        <div class="y-stat"><b>{{ yearData.stats.doneDays }}</b><span>打卡天数</span></div>
-        <div class="y-stat"><b>{{ yearData.stats.totalDone }}</b><span>完成次数</span></div>
-        <div class="y-stat"><b>{{ yearData.stats.rate }}%</b><span>完成率</span></div>
-        <div class="y-stat"><b>{{ yearData.stats.curStreak }}</b><span>当前连续</span></div>
-        <div class="y-stat"><b>{{ yearData.stats.bestStreak }}</b><span>最长连续</span></div>
-      </div>
-      <div class="yheat">
-        <div class="yh-months">
-          <span v-for="p in yearData.monthPos" :key="p.m" :style="{left: (15 + p.i * 16) + 'px'}">{{ p.m }}月</span>
-        </div>
-        <div class="yh-body">
-          <div class="yh-weekdays">
-            <span>一</span><span></span><span>三</span><span></span><span>五</span><span></span><span>日</span>
+        <div style="display:flex;align-items:center;gap:6px">
+          <div v-show="yearOpen" style="display:flex;align-items:center;gap:6px">
+            <button class="btn btn-sm" @click="shiftY(-1)">‹</button>
+            <span style="font-weight:700;min-width:52px;text-align:center">{{ yYM }}</span>
+            <button class="btn btn-sm" @click="shiftY(1)">›</button>
           </div>
-          <div class="yh-cols">
-            <div v-for="(c, ci) in yearData.cols" :key="ci" class="yh-col">
-              <span v-for="(cell, ri) in c" :key="ri"
-                    :class="['yh-cell', cell ? 'l' + cellLevel(cell) : 'blank', {today: cell && cell.isToday}]"
-                    :title="cell ? (cell.date + ' · 完成 ' + cell.done + '/' + cell.total + (cell.isFuture ? '（未到）' : '')) : ''"></span>
+          <button class="btn btn-sm" @click="yearOpen=!yearOpen">{{ yearOpen ? '收起 ▴' : '展开 ▾' }}</button>
+        </div>
+      </div>
+
+      <!-- 折叠态：一句引导，点击即展开 -->
+      <div v-if="!yearOpen" class="year-collapsed" @click="yearOpen=true">
+        <span>📊 展开查看 {{ yYM }} 全年打卡热力图与连续天数</span>
+      </div>
+
+      <div v-show="yearOpen">
+        <div class="y-stats">
+          <div class="y-stat"><b>{{ yearData.stats.doneDays }}</b><span>打卡天数</span></div>
+          <div class="y-stat"><b>{{ yearData.stats.totalDone }}</b><span>完成次数</span></div>
+          <div class="y-stat"><b>{{ yearData.stats.rate }}%</b><span>完成率</span></div>
+          <div class="y-stat"><b>{{ yearData.stats.curStreak }}</b><span>当前连续</span></div>
+          <div class="y-stat"><b>{{ yearData.stats.bestStreak }}</b><span>最长连续</span></div>
+        </div>
+        <div class="yheat">
+          <div class="yh-months">
+            <span v-for="p in yearData.monthPos" :key="p.m" :style="{left: (15 + p.i * 16) + 'px'}">{{ p.m }}月</span>
+          </div>
+          <div class="yh-body">
+            <div class="yh-weekdays">
+              <span>一</span><span></span><span>三</span><span></span><span>五</span><span></span><span>日</span>
+            </div>
+            <div class="yh-cols">
+              <div v-for="(c, ci) in yearData.cols" :key="ci" class="yh-col">
+                <span v-for="(cell, ri) in c" :key="ri"
+                      :class="['yh-cell', cell ? 'l' + cellLevel(cell) : 'blank', {today: cell && cell.isToday}]"
+                      :title="cell ? (cell.date + ' · 完成 ' + cell.done + '/' + cell.total + (cell.isFuture ? '（未到）' : '')) : ''"></span>
+              </div>
             </div>
           </div>
         </div>
-      </div>
-      <div class="yheat-legend">
-        <span class="small">少</span>
-        <span class="yh-cell l0"></span><span class="yh-cell l1"></span><span class="yh-cell l2"></span><span class="yh-cell l3"></span><span class="yh-cell l4"></span>
-        <span class="small">多</span>
-        <span class="yheat-hint">全年 {{ yearData.y }} · 颜色按当日完成习惯数着色 · 悬停看明细</span>
+        <div class="yheat-legend">
+          <span class="small">少</span>
+          <span class="yh-cell l0"></span><span class="yh-cell l1"></span><span class="yh-cell l2"></span><span class="yh-cell l3"></span><span class="yh-cell l4"></span>
+          <span class="small">多</span>
+          <span class="yheat-hint">全年 {{ yearData.y }} · 颜色按当日完成习惯数着色 · 悬停看明细</span>
+        </div>
       </div>
     </div>
   </section>
@@ -902,7 +947,7 @@
         <select v-model="tf.category" style="width:110px">
           <option v-for="c in txCats()" :key="c" :value="c">{{ c }}</option>
         </select>
-        <input v-model.number="tf.amount" type="number" step="0.01" placeholder="金额" style="width:90px">
+        <input id="amountInput" v-model.number="tf.amount" type="number" step="0.01" placeholder="金额" style="width:90px">
         <input v-model="tf.note" placeholder="备注" style="width:150px">
         <button class="btn btn-primary" @click="addTx">记一笔</button>
       </div>
@@ -912,7 +957,12 @@
     <!-- 本月明细（记完即看，上提） -->
     <div class="card">
       <div class="card-title"><h3><span class="t-ico t-green">🧾</span>本月明细</h3><span class="small">{{ txList.length }} 笔</span></div>
-      <div v-if="!txList.length" class="empty">本月暂无账目</div>
+      <div v-if="!txList.length" class="empty-state">
+        <span class="es-emoji es-green">🧾</span>
+        <span class="es-title">本月还没有大额记录</span>
+        <span class="es-text">只记录大额消费（聚餐、礼物、旅行等）和收入，日常零散支出可忽略</span>
+        <button class="btn btn-primary btn-sm es-btn" @click="focusAdd">＋ 记第一笔</button>
+      </div>
       <div v-for="t in txList" :key="t.id" class="tx-row">
         <span class="tx-date">{{ t.date }}</span>
         <span class="badge" :class="t.type==='in'?'badge-done':'badge-undone'">{{ t.type==='in'?'收':'支' }}</span>
@@ -925,7 +975,7 @@
     <div class="grid-2">
       <div class="card">
         <div class="card-title"><h3><span class="t-ico t-amber">🍽️</span>支出分类</h3></div>
-        <div v-if="!Object.keys(finStats.cats).length" class="empty">本月暂无支出</div>
+        <div v-if="!Object.keys(finStats.cats).length" class="empty-mini">🍜 还没有支出分类</div>
         <div v-for="(v,k) in finStats.cats" :key="k" class="bar-row">
           <span class="lbl">{{ k }}</span>
           <div class="progress"><i :style="{width:(finStats.out?v/finStats.out*100:0)+'%', background:'linear-gradient(90deg,#d97706,#f0b255)'}"></i></div>
@@ -934,7 +984,7 @@
       </div>
       <div class="card">
         <div class="card-title"><h3><span class="t-ico t-green">💵</span>收入来源</h3></div>
-        <div v-if="!Object.keys(finStats.incCats).length" class="empty">本月暂无收入</div>
+        <div v-if="!Object.keys(finStats.incCats).length" class="empty-mini">💰 还没有收入来源</div>
         <div v-for="(v,k) in finStats.incCats" :key="k" class="bar-row">
           <span class="lbl">{{ k }}</span>
           <div class="progress"><i :style="{width:(finStats.inc?v/finStats.inc*100:0)+'%', background:'linear-gradient(90deg,#0f9d8f,#46bda7)'}"></i></div>

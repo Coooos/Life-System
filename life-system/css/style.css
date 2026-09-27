@@ -194,6 +194,25 @@ body {
   .hero-bar .hb-item { min-width: 70px; flex-basis: 70px; }
 }
 
+/* hero-bar 空态：浅色引导，弱化不抢眼 */
+.hero-bar.empty {
+  background: linear-gradient(135deg, #f6faf8, #e9f2ef);
+  border: 1.5px dashed #a6cdc4; box-shadow: none; color: var(--text); gap: 14px;
+}
+.hero-bar.empty .hb-empty-emoji {
+  width: 52px; height: 52px; border-radius: 50%; flex: none;
+  background: #fff; border: 1.5px solid #cfe3dd;
+  display: flex; align-items: center; justify-content: center; font-size: 26px;
+}
+.hero-bar.empty .hb-empty-txt { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.hero-bar.empty .hb-empty-txt b { font-size: 14.5px; font-weight: 700; color: var(--text); }
+.hero-bar.empty .hb-empty-txt span { font-size: 12px; color: var(--muted); }
+.hero-bar.empty .hb-empty-w {
+  flex: none; font-size: 11.5px; color: var(--accent-deep); cursor: help;
+  background: rgba(15, 157, 143, .10); border-radius: 999px; padding: 4px 11px; font-weight: 600;
+}
+@media (max-width: 560px) { .hero-bar.empty .hb-empty-w { display: none; } }
+
 /* ---------- 热力图 ---------- */
 .heatmap-wrap { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
 .hm-head { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin-bottom: 6px; }
@@ -442,7 +461,26 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
 .sync-state { font-size: 12px; color: var(--accent-deep); font-weight: 600; }
 
 .hint { font-size: 12px; color: var(--muted); }
+
+/* ---------- 统一空状态（emoji 圆底 + 标题 + 引导文案 + 行动按钮） ---------- */
+.empty-state {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; padding: 30px 18px;
+}
+.empty-state .es-emoji {
+  width: 62px; height: 62px; border-radius: 50%; margin-bottom: 9px;
+  background: var(--accent-soft); display: flex; align-items: center; justify-content: center;
+  font-size: 30px; line-height: 1;
+}
+.empty-state .es-emoji.es-warm { background: var(--amber-soft); }
+.empty-state .es-emoji.es-rose { background: var(--rose-soft); }
+.empty-state .es-emoji.es-green { background: var(--green-soft); }
+.empty-state .es-title { font-size: 14px; font-weight: 700; color: var(--text); }
+.empty-state .es-text { font-size: 12.5px; color: var(--muted); max-width: 330px; margin-top: 2px; }
+.empty-state .es-btn { margin-top: 11px; }
+
 .empty { padding: 18px 0; text-align: center; color: var(--muted); font-size: 13px; }
+.empty-mini { text-align: center; color: var(--muted); font-size: 12.5px; padding: 16px 0; }
 .footer-note { text-align: center; color: var(--muted); font-size: 12px; margin-top: 30px; }
 
 /* ===== 备份提醒条 ===== */
@@ -508,6 +546,14 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
 }
 .yheat-legend .yh-cell { width: 11px; height: 11px; }
 .yheat-legend .yheat-hint { margin-left: auto; font-size: 11px; }
+
+/* 年度图折叠态 */
+.year-collapsed {
+  text-align: center; padding: 14px; color: var(--muted); font-size: 13px;
+  cursor: pointer; background: rgba(15, 157, 143, .05);
+  border: 1px dashed #bcd9d1; border-radius: 12px; transition: .15s;
+}
+.year-collapsed:hover { color: var(--accent-deep); background: var(--accent-soft); }
 
 /* ===== 理财分页（wealth-dashboard 嵌入） ===== */
 .wd-page { padding: 2px 0 10px; }
