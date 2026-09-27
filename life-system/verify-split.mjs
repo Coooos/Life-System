@@ -13,7 +13,8 @@ const files = {
   bak: readFileSync(path.join(ROOT, "js", "app.js.bak"), "utf8"),
   app: readFileSync(path.join(ROOT, "js", "app.js"), "utf8"),
   life: readFileSync(path.join(ROOT, "js", "app-life.mixin.js"), "utf8"),
-  fin: readFileSync(path.join(ROOT, "js", "app-finance.mixin.js"), "utf8")
+  fin: readFileSync(path.join(ROOT, "js", "app-finance.mixin.js"), "utf8"),
+  shop: readFileSync(path.join(ROOT, "js", "app-shop.mixin.js"), "utf8")
 };
 
 /* 提取键：methods → { methods: Set, data: Set } */
@@ -34,16 +35,25 @@ const oldKeys = extractKeys(files.bak);
 const perFile = {
   life: extractKeys(files.life),
   fin: extractKeys(files.fin),
+  shop: extractKeys(files.shop),
   app: extractKeys(files.app)
 };
-const allNew = new Set([...perFile.life.methods, ...perFile.life.data, ...perFile.fin.methods, ...perFile.fin.data, ...perFile.app.methods, ...perFile.app.data]);
+const allNew = new Set([
+  ...perFile.life.methods, ...perFile.life.data,
+  ...perFile.fin.methods, ...perFile.fin.data,
+  ...perFile.shop.methods, ...perFile.shop.data,
+  ...perFile.app.methods, ...perFile.app.data
+]);
 
-const missing = [...oldKeys.methods, ...oldKeys.data].filter((k) => !allNew.has(k));
+/* 已知有意移除（架构演进，非遗漏）：
+ * pages —— 旧顶部 tab 数组，v3 改为侧边栏 navGroups + 单个 page 字符串 */
+const KNOWN_REMOVED = new Set(["pages"]);
+const missing = [...oldKeys.methods, ...oldKeys.data].filter((k) => !allNew.has(k) && !KNOWN_REMOVED.has(k));
 /* 真冲突 = 同一个方法名在两个及以上文件出现（data() 是各 mixin 生命周期钩子，排除） */
 const conflicts = [];
-for (const k of new Set([...perFile.life.methods, ...perFile.fin.methods, ...perFile.app.methods])) {
-  if (k === "data") continue;
-  const owners = ["life", "fin", "app"].filter((f) => perFile[f].methods.has(k));
+for (const k of new Set([...perFile.life.methods, ...perFile.fin.methods, ...perFile.shop.methods, ...perFile.app.methods])) {
+  if (k === "data" || k === "mounted") continue;
+  const owners = ["life", "fin", "shop", "app"].filter((f) => perFile[f].methods.has(k));
   if (owners.length > 1) conflicts.push(k + "(" + owners.join("+") + ")");
 }
 

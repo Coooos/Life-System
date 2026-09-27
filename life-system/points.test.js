@@ -1,0 +1,108 @@
+/* points.test.js — 积分系统纯函数断言
+ * 运行：node points.test.js
+ */
+"use strict";
+global.window = global;
+require("./js/rules-config.js");
+require("./js/engine.js");
+require("./js/store.js");
+require("./js/points.js");
+
+const E = global.Engine, R = global.RULES, P = global.Points;
+let pass = 0, fail = 0;
+function ok(cond, name, extra) {
+  if (cond) { pass++; console.log("✓ " + name); }
+  else { fail++; console.log("✗ " + name + (extra !== undefined ? "  (实际: " + JSON.stringify(extra) + ")" : "")); }
+}
+const W = { week: 60, goal: 20, habit: 20 };
+
+/* ---- totals 口径 ---- */
+const logs = [
+  { kind: "earn", points: 10, date: "2026-09-27" },
+  { kind: "earn", points: 30, date: "2026-09-26" },
+  { kind: "spend", points: 15, date: "2026-09-27" }
+];
+const t = P.totals(logs, "2026-09-27");
+ok(t.earned === 40 && t.spent === 15 && t.balance === 25 && t.todayEarned === 10, "totals：获得/花费/余额/今日", t);
+ok(P.totals(null, "x").balance === 0, "totals 空输入安全");
+
+/* ---- award 幂等 ---- */
+const a1 = P.award([], { source: "goal", points: 30, ref: "x@1" });
+const a2 = P.award(a1.logs, { source: "goal", points: 30, ref: "x@1" });
+ok(a2.added === null, "award 同 source+ref 幂等");
+const a3 = P.award(a1.logs, { source: "goal", points: 30, ref: "x@2" });
+ok(a3.added && a3.added.points === 30, "award 不同 ref 可加");
+
+/* ---- 打卡 ---- */
+const e1 = P.earnCheckin([], "h1", "2026-09-27");
+ok(e1.added && e1.added.points === 1, "打卡 +1");
+const e2 = P.earnCheckin(e1.logs, "h1", "2026-09-27");
+ok(e2.added === null, "同习惯同天不重发");
+const e3 = P.earnCheckin(e1.logs, "h1", "2026-09-28");
+ok(!!e3.added, "次日可再打卡");
+
+/* ---- 连续里程碑 ---- */
+const s1 = P.streakAwards([], 7, "D1");
+ok(s1.added.length === 1 && s1.added[0].points === 10, "连续 7 天 +10", s1.added.map((x) => x.points));
+const s2 = P.streakAwards(s1.logs, 30, "D1");
+ok(s2.added.length === 1 && s2.added[0].points === 50, "同 date 进到 30：仅补 50", s2.added.map((x) => x.points));
+const s3 = P.streakAwards(s2.logs, 7, "D2");
+ok(s3.added.length === 1 && s3.added[0].points === 10, "中断后新 date 重新达成 7 档可再得");
+const s4 = P.streakAwards([], 30, "DX");
+ok(s4.added.length === 2, "一次跳到 30：7+30 两档同发", s4.added.map((x) => x.points));
+
+/* ---- 月度结算：全勤 ---- */
+function fullStore(ym) {
+  const p = E.parseMonth(ym), days = E.daysInMonth(p.y, p.m);
+  const h = { id: "h1", active: true }, hl = { h1: {} };
+  for (let d = 1; d <= days; d++) hl.h1[ym + "-" + String(d).padStart(2, "0")] = true;
+  return { habits: [h], habitLogs: hl, goals: {}, weekScores: {}, settings: { weights: W }, pointLogs: [] };
+}
+const f1 = P.settleMonth(fullStore("2026-02"), "2026-02");
+ok(f1.added.some((x) => x.source === "fullMonth" && x.points === 70), "全勤奖 70", f1.added.map((x) => x.source + ":" + x.points));
+ok(!f1.added.some((x) => x.source === "monthScore"), "全勤但无周/目标：不触发评分奖");
+
+/* 非全勤（缺一天）不发全勤奖 */
+const nf = fullStore("2026-02"); delete nf.habitLogs.h1["2026-02-15"];
+const f2 = P.settleMonth(nf, "2026-02");
+ok(!f2.added.some((x) => x.source === "fullMonth"), "缺一天不发全勤奖");
+
+/* ---- 月度结算：评分档（stub monthScore，与评分实现解耦） ---- */
+const realMS = E.monthScore;
+function scoreStore(v) {
+  E.monthScore = () => v;
+  return { habits: [], habitLogs: {}, goals: {}, weekScores: {}, settings: { weights: W }, pointLogs: [] };
+}
+const c9 = P.settleMonth(scoreStore(9.2), "2026-08");
+ok(c9.added.some((x) => x.source === "monthScore" && x.points === 100), "月评分 ≥9 奖 100", c9.added.map((x) => x.points));
+const c8 = P.settleMonth(scoreStore(8.3), "2026-08");
+ok(c8.added.some((x) => x.source === "monthScore" && x.points === 60), "月评分 ≥8 奖 60", c8.added.map((x) => x.points));
+const c7 = P.settleMonth(scoreStore(7.1), "2026-08");
+ok(!c7.added.some((x) => x.source === "monthScore"), "月评分 <8 不发评分奖");
+E.monthScore = realMS;
+
+/* ---- 结算幂等 ---- */
+const st = fullStore("2026-02");
+const r1 = P.settleMonth(st, "2026-02"); st.pointLogs = r1.logs;
+const r2 = P.settleMonth(st, "2026-02");
+ok(r2.added.length === 0, "整月结算幂等，不重复发");
+
+/* ---- 兑换 ---- */
+const earn = P.award([], { source: "test", points: 500, ref: "init", date: "2026-09-27" });
+const item = { id: "d-movie", name: "看一场电影", cost: 40 };
+const rd1 = P.redeem(earn.logs, [], item, "2026-09-27");
+ok(rd1.ok && rd1.redemptions.length === 1 && rd1.redemption.cost === 40, "兑换成功并写记录", rd1.msg);
+ok(P.totals(rd1.logs, "2026-09-27").balance === 460, "兑换后余额 460");
+const rd2 = P.redeem([], [], { id: "x", name: "大奖", cost: 500 }, "2026-09-27");
+ok(!rd2.ok && rd2.msg.indexOf("不足") >= 0 && rd2.logs.length === 0, "余额不足拒绝且不写流水", rd2.msg);
+const rd3 = P.redeem([], [], null, "2026-09-27");
+ok(!rd3.ok, "商品不存在拒绝");
+
+/* ---- 默认商品 ---- */
+ok(P.DEFAULT_ITEMS.length === 10, "默认商品 10 个");
+ok(P.DEFAULT_ITEMS.find((i) => i.id === "d-wish").cost === 500, "心愿大奖 500");
+ok(P.DEFAULT_ITEMS.find((i) => i.id === "d-milktea").cost === 10, "奶茶/咖啡 10");
+ok(P.DEFAULT_ITEMS.filter((i) => i.cat === "放松").length >= 4, "放松类商品保留");
+
+console.log("\n==== points: " + pass + " 通过, " + fail + " 失败 ====");
+process.exit(fail ? 1 : 0);

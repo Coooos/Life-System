@@ -61,5 +61,32 @@ const withYg = { habits: [], yearGoals: [{ id: "y1", text: "读完 24 本书", d
 ok(Store.importAll(withYg) === true, "合法 yearGoals 导入成功");
 ok(JSON.parse(mem["ls_yearGoals"])[0].text === "读完 24 本书", "yearGoals 已写入 localStorage");
 
+/* ---- 8. 积分三键默认值 ---- */
+ok(Array.isArray(Store.defaults.pointLogs) && Store.defaults.pointLogs.length === 0, "pointLogs 默认空数组");
+ok(Array.isArray(Store.defaults.shopItems) && Array.isArray(Store.defaults.redemptions), "shopItems/redemptions 默认空数组");
+
+/* ---- 9. 积分三键必须为数组 ---- */
+ok(throws(() => Store.importAll({ habits: [], pointLogs: {} })), "pointLogs 传对象被拒绝");
+ok(throws(() => Store.importAll({ habits: [], shopItems: {} })), "shopItems 传对象被拒绝");
+ok(throws(() => Store.importAll({ habits: [], redemptions: {} })), "redemptions 传对象被拒绝");
+
+/* ---- 10. pointLogs / shopItems 元素字段校验 ---- */
+ok(throws(() => Store.importAll({ habits: [], pointLogs: [{ points: 5 }] })), "pointLogs 元素缺 source 被拒绝");
+ok(throws(() => Store.importAll({ habits: [], pointLogs: [{ source: "checkin", points: "1" }] })), "pointLogs points 非数字被拒绝");
+ok(throws(() => Store.importAll({ habits: [], shopItems: [{ cost: 10 }] })), "shopItems 元素缺 name 被拒绝");
+ok(throws(() => Store.importAll({ habits: [], shopItems: [{ name: "奶茶", cost: "10" }] })), "shopItems cost 非数字被拒绝");
+
+/* ---- 11. 合法积分三键导入并写入 ---- */
+const withShop = {
+  habits: [],
+  pointLogs: [{ id: "p1", date: "2026-09-27", kind: "earn", source: "checkin", points: 1, ref: "h1@2026-09-27", note: "" }],
+  shopItems: [{ id: "d-milktea", name: "奶茶", cost: 10, cat: "放松" }],
+  redemptions: [{ id: "r1", date: "2026-09-27", itemId: "d-milktea", name: "奶茶", cost: 10 }]
+};
+ok(Store.importAll(withShop) === true, "合法积分三键导入成功");
+ok(JSON.parse(mem["ls_pointLogs"])[0].source === "checkin", "pointLogs 已写入 localStorage");
+ok(JSON.parse(mem["ls_shopItems"])[0].cost === 10, "shopItems 已写入 localStorage");
+ok(JSON.parse(mem["ls_redemptions"])[0].itemId === "d-milktea", "redemptions 已写入 localStorage");
+
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);
