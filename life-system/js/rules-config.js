@@ -36,7 +36,22 @@
       funEvents: "ls_funEvents",
       transactions: "ls_transactions",
       budgets: "ls_budgets",
+      pointLogs: "ls_pointLogs",
+      shopItems: "ls_shopItems",
+      redemptions: "ls_redemptions",
       settings: "ls_settings"
+    },
+
+    // 积分规则（只奖不罚；1 分 ≈ ¥1，商城按真实价格定）
+    POINTS: {
+      checkin: 1,                       // 每完成 1 个习惯·天
+      fullMonth: 70,                    // 月度全勤奖（整月无缺席）
+      streak: { 7: 10, 30: 50, 100: 150 },  // 连续打卡里程碑（一次性）
+      goal: 30,                         // 完成本月目标·个
+      weekReview: 15,                   // 完成周复盘·周
+      monthScore: { 8: 60, 9: 100 },    // 月度评分达标（取高档，月结一次）
+      monthSummary: 30,                 // 写月总结·月
+      yearGoal: 100                     // 勾选年度目标·个
     },
 
     // 旧网页版 localStorage key（迁移用）

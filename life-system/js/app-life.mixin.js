@@ -116,7 +116,7 @@
       toggleHabit(id) {
         if (!this.habitLogs[id]) this.habitLogs[id] = {};
         if (this.isDone(id)) delete this.habitLogs[id][this.selDate];
-        else this.habitLogs[id][this.selDate] = true;
+        else { this.habitLogs[id][this.selDate] = true; this.awardCheckin(id, this.selDate); }
         this.saveLogs();
       },
       // × 按钮：已打叉再点取消，否则记未完成（同时清掉 ✓）
@@ -134,7 +134,7 @@
         const v = this.habitLogs[id][date];
         if (E.isDoneVal(v)) this.habitLogs[id][date] = "miss";
         else if (E.isMissVal(v)) delete this.habitLogs[id][date];
-        else this.habitLogs[id][date] = true;
+        else { this.habitLogs[id][date] = true; this.awardCheckin(id, date); }
         this.saveLogs();
       },
       /* 热力图格子提示：1 习惯A ✓ · 2 习惯B × · 3 习惯C · */
@@ -195,8 +195,10 @@
         this.flash("已添加目标：" + text);
       },
       toggleGoal(g) {
-        g.status = g.status === "done" ? "" : "done";
+        const toDone = g.status !== "done";
+        g.status = toDone ? "done" : "";
         this.saveGoals();
+        if (toDone) this.awardGoal(g);
       },
       clearGoalState(g) { g.status = ""; this.saveGoals(); },
       removeGoal(id) {
@@ -220,8 +222,10 @@
         this.flash("已添加年度目标：" + text);
       },
       toggleYearGoal(g) {
-        g.done = !g.done;
+        const toDone = !g.done;
+        g.done = toDone;
         this.saveYearGoals();
+        if (toDone) this.awardYearGoal(g);
       },
       removeYearGoal(id) {
         if (!confirm("删除该年度目标？")) return;
@@ -267,6 +271,7 @@
           total: this.weekDraft.override ? Math.round((+this.weekDraft.total || 0) * 2) : 0
         };
         this.saveWeeks();
+        this.awardWeek(this.wKey);
         this.flash("已保存 " + this.wKey + " 周复盘");
       },
       clearOverride() { this.weekDraft.override = false; this.weekDraft.total = null; },
@@ -284,6 +289,7 @@
           nextPlan: this.monthDraft.p
         };
         this.saveMonths();
+        this.awardMonthSummary(this.mYM);
         this.flash("已保存 " + this.mYM + " 月总结");
       },
 

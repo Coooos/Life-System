@@ -17,6 +17,9 @@
     monthSummaries: {},
     funEvents: [],
     transactions: [],
+    pointLogs: [],
+    shopItems: [],
+    redemptions: [],
     budgets: {},
     settings: {
       weekDims: R.WEEK_DIMS.slice(),
@@ -87,9 +90,21 @@
       if (dump[k] !== undefined && (typeof dump[k] !== "object" || dump[k] === null || Array.isArray(dump[k])))
         errors.push(k + " 必须是对象（不能是数组）");
     });
-    ["funEvents", "transactions"].forEach((k) => {
+    ["funEvents", "transactions", "pointLogs", "redemptions", "shopItems"].forEach((k) => {
       if (dump[k] !== undefined && !Array.isArray(dump[k])) errors.push(k + " 必须是数组");
     });
+    if (Array.isArray(dump.pointLogs)) {
+      dump.pointLogs.forEach((l, i) => {
+        if (!l || typeof l !== "object" || typeof l.source !== "string" || typeof l.points !== "number")
+          errors.push("pointLogs[" + i + "] 缺少 source/points");
+      });
+    }
+    if (Array.isArray(dump.shopItems)) {
+      dump.shopItems.forEach((it, i) => {
+        if (!it || typeof it !== "object" || typeof it.name !== "string" || typeof it.cost !== "number")
+          errors.push("shopItems[" + i + "] 缺少 name/cost");
+      });
+    }
     if (Array.isArray(dump.transactions)) {
       dump.transactions.forEach((t, i) => {
         if (!t || typeof t !== "object") errors.push("transactions[" + i + "] 不是对象");
