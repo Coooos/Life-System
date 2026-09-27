@@ -13,7 +13,7 @@
     <div class="topbar-left">
       <span class="logo">理财仪表盘</span>
       <span class="topbar-sub" v-if="dataTime">行情 {{ dataTime }}</span>
-      <span class="badge badge-danger" v-if="staleCount > 0" title="有过期数据">⚠ {{ staleCount }} 项过期</span>
+      <span class="badge badge-warn" v-if="staleCount > 0" title="行情数据需要更新">🔔 {{ staleCount }} 项数据待更新</span>
     </div>
     <div class="topbar-right">
       <span class="total-assets" v-if="totalAssets > 0">总资产 ¥{{ fmt(totalAssets) }}</span>
@@ -33,9 +33,9 @@
   <main class="content">
     <!-- 仪表盘 -->
     <section v-if="tab==='dash'" class="dash-grid">
-      <div class="card" :class="{'card-stale': stale.dividend}">
+      <div class="card">
         <div class="card-head">
-          <h3>红利低波 · 年线档位</h3>
+          <h3>红利低波 · 年线档位 <span class="stale-tag" v-if="stale.dividend">数据待更新</span></h3>
           <span class="badge" :class="badgeClass(dividend.tierType)">{{ dividend.tier || '待数据' }}</span>
         </div>
         <div class="card-body" v-if="dividend.hasData">
@@ -49,9 +49,9 @@
         <div class="card-body muted" v-else>无行情数据。请运行 run.bat 刷新，或到「设置」手动填写。</div>
       </div>
 
-      <div class="card" :class="{'card-stale': stale.nasdaq}">
+      <div class="card">
         <div class="card-head">
-          <h3>纳指100 · 估值定投</h3>
+          <h3>纳指100 · 估值定投 <span class="stale-tag" v-if="stale.nasdaq">数据待更新</span></h3>
           <span class="badge" :class="badgeClass(nasdaq.tierType)">{{ nasdaq.tier || '待数据' }}</span>
         </div>
         <div class="card-body" v-if="nasdaq.hasData">
@@ -72,9 +72,14 @@
           <div class="kv" v-if="nasdaqQuote.high1y"><span>近一年高点</span><b>{{ nasdaqQuote.high1y }}</b></div>
           <div class="kv" v-if="nasdaqQuote.drawdown !== null"><span>距一年高点</span><b :class="pctClass(nasdaqQuote.drawdown)">{{ nasdaqQuote.drawdown }}%</b></div>
           <div class="kv" v-if="nasdaqQuote.treasuryPct !== null"><span>美债10Y</span><b>{{ nasdaqQuote.treasuryPct }}%</b></div>
-          <div class="kv"><span>NTM P/E</span><b class="text-danger">待手填</b></div>
-          <div class="kv"><span>10年均值 P/E</span><b class="text-danger">待手填</b></div>
-          <div class="advice advice-hold">档位计算需要 NTM P/E（Nasdaq 官方月度发布，无免费接口）。到「设置」填 PE 与 10 年均值，自动出档位与应投金额。</div>
+          <div class="need-data">
+            <span class="nd-emoji">📝</span>
+            <div class="nd-txt">
+              <b>还差估值数据才能出档位</b>
+              <span>NTM P/E 与 10 年均值每月由 Nasdaq 官方发布，无免费接口，手动填一次即可</span>
+            </div>
+            <button class="btn btn-sm" @click="tab='settings'">去补全</button>
+          </div>
           <div class="src">估值每月更新一次（Nasdaq Global Index Snapshot，即你笔记 5/20 那组数据的来源）· 出处：长期投资计划.md</div>
         </div>
       </div>
@@ -82,9 +87,11 @@
       <div class="card card-green">
         <div class="card-head"><h3>六维绿灯</h3><span class="badge" :class="greenAll?'badge-ok':'badge-wait'">{{ greenAll ? '✅ 可以操作' : '🌙 今日无事' }}</span></div>
         <div class="card-body">
-          <label class="gl" v-for="g in greenList" :key="g.key">
-            <input type="checkbox" v-model="g.on"><span>{{ g.name }}</span><em>{{ g.hint }}</em>
-          </label>
+          <div class="gl" v-for="g in greenList" :key="g.key">
+            <span class="gl-dot" :class="{on:g.on}" @click="g.on=!g.on"
+                  role="checkbox" :aria-checked="g.on ? 'true' : 'false'"></span>
+            <span>{{ g.name }}</span><em>{{ g.hint }}</em>
+          </div>
           <div class="src">六维全亮才可操作；任意一个不亮 = 不操作。出处：基金交易手册.md 每日绿灯原则</div>
         </div>
       </div>
