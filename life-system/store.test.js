@@ -53,5 +53,13 @@ ok(throws(() => Store.importAll({ habits: [], goals: [] })), "goals 传数组被
 ok(throws(() => Store.importAll(null)), "null 被拒绝");
 ok(throws(() => Store.importAll("x")), "字符串被拒绝");
 
+/* ---- 7. yearGoals：新增键，老备份缺省可导入；存在则须为数组且元素有 id/text ---- */
+ok(Store.importAll({ habits: [] }) === true, "老备份（无 yearGoals 键）仍可导入");
+ok(throws(() => Store.importAll({ habits: [], yearGoals: {} })), "yearGoals 传对象被拒绝");
+ok(throws(() => Store.importAll({ habits: [], yearGoals: [{ id: "y" }] })), "yearGoals 元素缺 text 被拒绝");
+const withYg = { habits: [], yearGoals: [{ id: "y1", text: "读完 24 本书", done: true }] };
+ok(Store.importAll(withYg) === true, "合法 yearGoals 导入成功");
+ok(JSON.parse(mem["ls_yearGoals"])[0].text === "读完 24 本书", "yearGoals 已写入 localStorage");
+
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);
