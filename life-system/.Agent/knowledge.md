@@ -187,4 +187,6 @@ app.js                             Vue 应用层基础壳（mixins 合并 + 模�
 ---
 
 ## 7. 变更日志
+- [2026-09-27] HEAD~3 → 函数 ok(life-system/report.test.js)；函数 has(life-system/report.test.js)；函数 makeStore(life-system/report.test.js)；函数 reportFile(life-system/server.js)；方法 genMonthReport(life-system/js/app.js)；方法 if(life-system/js/app.js)；方法 downloadMd(life-system/js/app.js)；常量 done(life-system/js/app-life.mixin.js)；常量 text(life-system/js/app-life.mixin.js)；常量 store(life-system/js/app.js)；常量 md(life-system/js/app.js)；常量 filename(life-system/js/app.js)；… → 文档体系 / 文档体系 / 文档体系 / §2 加载顺序 / §1.1 主壳页面 + §2.5 app 层 / §2.2 RULES / §2.4 Store + §3 数据模型 / §1.3 API + §5 server
+
 - [2026-09-27] HEAD~4 → 函数 ok(life-system/consistency.test.js)；函数 validateDump(life-system/js/store.js)；函数 escCell(life-system/server-sync.js)；函数 fmtNum(life-system/server-sync.js)；函数 detailTable(life-system/server-sync.js)；函数 updateMd(life-system/server-sync.js)；函数 ok(life-system/server-sync.test.js)；函数 ok(life-system/store.test.js)；函数 throws(life-system/store.test.js)；函数 extractKeys(life-system/verify-split.mjs)；方法 _ensureWdFit(life-system/js/app.js)；方法 _stopWdFit(life-system/js/app.js)；… → 文档体系 / 文档体系 / §2 加载顺序 / §1.1 主壳页面 + §2.5 app 层 / §2.3 Engine 函数清单 / §2.2 RULES / §2.4 Store + §3 数据模型 / §1.3 API + §5 server
