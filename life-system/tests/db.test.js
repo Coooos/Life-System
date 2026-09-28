@@ -1,0 +1,194 @@
+/* db.test.js — 数据库层单元测试（建表 / 关系 / 生命周期 / 迁移）
+ * 运行：node tests/db.test.js
+ * 每个用例用独立内存库，互不干扰。
+ */
+"use strict";
+const { LifeDb } = require("../db/index.js");
+const { SCHEMA_VERSION, COLLECTIONS, ALL_KEYS } = require("../db/schema.js");
+
+let pass = 0, fail = 0;
+function ok(cond, name, extra) {
+  if (cond) { pass++; console.log("✓ " + name); }
+  else { fail++; console.log("✗ " + name + (extra !== undefined ? "  (实际: " + JSON.stringify(extra) + ")" : "")); }
+}
+function fresh() { return new LifeDb(":memory:").open(); }
+
+/* ---- 1. 建表与版本 ---- */
+{
+  const db = fresh();
+  ok(db.version === SCHEMA_VERSION, "schema 版本写入成功", db.version);
+  const names = db.db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => r.name);
+  ok(names.includes("habits") && names.includes("habit_logs") && names.includes("redemptions"), "实体表已建", names);
+  ok(ALL_KEYS.every((k) => names.includes(COLLECTIONS[k].table)), "每个集合都有对应表");
+  db.close();
+}
+
+/* ---- 2. 生命周期字段 ---- */
+{
+  const db = fresh();
+  db.replace("habits", [{ id: "h1", name: "跑步", group: "健康", active: true }]);
+  const r = db.db.prepare("SELECT created_at, updated_at, deleted_at FROM habits WHERE id='h1'").get();
+  ok(!!r.created_at && !!r.updated_at, "created_at / updated_at 自动写入", r);
+  ok(r.deleted_at === null, "新行 deleted_at 为空", r.deleted_at);
+  db.close();
+}
+
+/* ---- 3. 外键关系：子表不能引用不存在的父行 ---- */
+{
+  const db = fresh();
+  let threw = false;
+  try { db.replace("habitLogs", { ghost: { "2026-09-01": 1 } }); } catch (e) { threw = /FOREIGN KEY/.test(e.message); }
+  ok(threw, "打卡记录引用不存在的习惯 → 外键拦截");
+  db.close();
+}
+
+/* ---- 4. 关系写入与读回形状（前后端口径一致） ---- */
+{
+  const db = fresh();
+  db.replace("habits", [{ id: "h1", name: "跑步", group: "健康", active: true }]);
+  db.replace("habitLogs", { h1: { "2026-09-01": 1, "2026-09-02": 2 } });
+  const logs = db.all().habitLogs;
+  ok(JSON.stringify(logs) === JSON.stringify({ h1: { "2026-09-01": 1, "2026-09-02": 2 } }), "habitLogs 读回形状与前端一致", logs);
+  const h = db.all().habits[0];
+  ok(h.group === "健康" && h.active === true, "group / active 往返不变", h);
+  db.close();
+}
+
+/* ---- 5. 级联软删：删习惯，它的打卡跟着软删 ---- */
+{
+  const db = fresh();
+  db.replace("habits", [
+    { id: "h1", name: "跑步", group: "健康", active: true },
+    { id: "h2", name: "读书", group: "学习", active: true }
+  ]);
+  db.replace("habitLogs", { h1: { "2026-09-01": 1 }, h2: { "2026-09-01": 1, "2026-09-02": 1 } });
+  const r = db.softDelete("habits", ["h1"]);
+  ok(r.softDeleted === 1 && r.cascaded === 1, "软删习惯并级联 1 条打卡", r);
+  ok(db.all().habits.length === 1, "习惯表只剩 1 条", db.all().habits.length);
+  ok(!db.all().habitLogs.h1 && !!db.all().habitLogs.h2, "被删习惯的打卡已下线、另一习惯不受影响", db.all().habitLogs);
+  ok(db.stats().collections.habitLogs.deleted === 1, "软删计数正确", db.stats().collections.habitLogs);
+  db.close();
+}
+
+/* ---- 6. 复活：父行复活，子行一起复活 ---- */
+{
+  const db = fresh();
+  db.replace("habits", [{ id: "h1", name: "跑步", group: "健康", active: true }]);
+  db.replace("habitLogs", { h1: { "2026-09-01": 1, "2026-09-02": 1 } });
+  db.softDelete("habits", ["h1"]);
+  const r = db.restore("habits", ["h1"]);
+  ok(r.restored === 1 && r.cascaded === 2, "复活并级联回 2 条打卡", r);
+  ok(Object.keys(db.all().habitLogs.h1 || {}).length === 2, "打卡已全部回来", db.all().habitLogs);
+  db.close();
+}
+
+/* ---- 7. 整表替换：本次没带上的旧行自动软删（含级联） ---- */
+{
+  const db = fresh();
+  db.replace("habits", [{ id: "h1", name: "跑步", group: "健康", active: true }]);
+  db.replace("habitLogs", { h1: { "2026-09-01": 1 } });
+  const r = db.replace("habits", []);
+  ok(r.softDeleted === 1 && r.cascaded === 1, "整表替换触发级联软删", r);
+  ok(db.all().habitLogs.h1 === undefined, "打卡随习惯一起下线");
+  db.close();
+}
+
+/* ---- 8. 积分幂等：同 source+ref 重复写不产生第二行 ---- */
+{
+  const db = fresh();
+  const one = [{ id: "p1", date: "2026-09-01", kind: "earn", source: "checkin", ref: "h1@2026-09-01", points: 1, note: "打卡" }];
+  db.replace("pointLogs", one);
+  db.replace("pointLogs", one);
+  ok(db.all().pointLogs.length === 1, "同一笔奖励重复写仍只有 1 条", db.all().pointLogs.length);
+  db.close();
+}
+
+/* ---- 9. 兑换关系：redemptions 指向 shop_items 与 point_logs ---- */
+{
+  const db = fresh();
+  db.replace("shopItems", [{ id: "s1", name: "奶茶", cost: 10, cat: "放松" }]);
+  db.replace("pointLogs", [{ id: "p1", date: "2026-09-01", kind: "spend", source: "redeem", ref: "s1@2026-09-01", points: 10, note: "兑换" }]);
+  db.replace("redemptions", [{ id: "r1", itemId: "s1", date: "2026-09-01", name: "奶茶", cost: 10, logId: "p1" }]);
+  const rd = db.all().redemptions[0];
+  ok(rd.itemId === "s1" && rd.logId === "p1", "兑换记录回指商品与流水", rd);
+  const r = db.softDelete("shopItems", ["s1"]);
+  ok(r.cascaded === 1, "下架商品级联下线它的兑换记录", r);
+  db.close();
+}
+
+/* ---- 10. purge：物理清除软删记录 ---- */
+{
+  const db = fresh();
+  db.replace("habits", [{ id: "h1", name: "跑步", group: "健康", active: true }]);
+  db.replace("habitLogs", { h1: { "2026-09-01": 1 } });
+  db.replace("habits", []);
+  ok(db.stats().collections.habitLogs.deleted === 1, "purge 前软删 1 条");
+  const p = db.purge(0);
+  ok((p.habit_logs || 0) === 1 && (p.habits || 0) === 1, "purge 物理清除了软删行", p);
+  ok(db.stats().collections.habitLogs.deleted === 0, "purge 后无残留", db.stats().collections.habitLogs);
+  db.close();
+}
+
+/* ---- 11. purge(30) 不动近期软删 ---- */
+{
+  const db = fresh();
+  db.replace("habits", [{ id: "h1", name: "跑步", group: "健康", active: true }]);
+  db.replace("habits", []);
+  ok(Object.keys(db.purge(30)).length === 0, "30 天内软删不被误清");
+  db.close();
+}
+
+/* ---- 12. settings 是键值表，覆盖与删除 ---- */
+{
+  const db = fresh();
+  db.replace("settings", { weekDims: ["健康"], weights: { week: 60, goal: 20, habit: 20 } });
+  ok(db.all().settings.weights.week === 60, "settings 读回嵌套对象", db.all().settings);
+  db.replace("settings", { weekDims: ["健康"] });
+  ok(db.all().settings.weights === undefined, "本次没带上的 settings 键被移除");
+  db.close();
+}
+
+/* ---- 13. importDump：onlyIfEmpty 只填空集合 ---- */
+{
+  const db = fresh();
+  db.replace("habits", [{ id: "mine", name: "已有习惯", group: "健康", active: true }]);
+  const rep = db.importDump({
+    habits: [{ id: "old", name: "旧数据习惯", group: "健康", active: true }],
+    yearGoals: [{ id: "y1", text: "读 24 本书", done: false }]
+  }, true);
+  ok(rep.habits === "skipped", "非空集合被跳过", rep.habits);
+  ok(db.all().habits.length === 1 && db.all().habits[0].id === "mine", "已有数据未被覆盖", db.all().habits);
+  ok(db.all().yearGoals.length === 1, "空集合被填充", db.all().yearGoals);
+  db.close();
+}
+
+/* ---- 14. 全部集合 round-trip 不丢形状 ---- */
+{
+  const db = fresh();
+  const dump = {
+    habits: [{ id: "h1", name: "跑步", group: "健康", active: true }],
+    habitLogs: { h1: { "2026-09-01": 1 } },
+    goals: { "2026-09": [{ id: "g1", text: "读完一本书", prio: "高", status: "", note: "" }] },
+    yearGoals: [{ id: "y1", text: "读 24 本书", done: false }],
+    weekScores: { "2026-W39": { 健康: 8 } },
+    weekSummaries: { "2026-W39": { highlights: "好", shortcomings: "差", next_plan: "继续", score: 8 } },
+    monthSummaries: { "2026-09": { highlights: "好", shortcomings: "差", next_plan: "继续" } },
+    funEvents: [{ id: "f1", date: "2026-09-01", content: "爬了山", tags: "户外" }],
+    transactions: [{ id: "t1", date: "2026-09-01", type: "out", category: "餐饮", amount: 45.5, note: "" }],
+    budgets: { "2026-09": 2000 },
+    pointLogs: [], shopItems: [], redemptions: [],
+    settings: { weekDims: ["健康"] }
+  };
+  const rep = db.importDump(dump, false);
+  const bad = Object.keys(rep).filter((k) => rep[k] && rep[k].error);
+  ok(bad.length === 0, "14 个集合全部导入无错", bad);
+  const back = db.all();
+  ok(JSON.stringify(back.goals) === JSON.stringify({ "2026-09": [{ id: "g1", text: "读完一本书", prio: "高", note: "", status: "", sort_order: 0 }] }), "goals 往返一致", back.goals);
+  ok(back.budgets["2026-09"] === 2000, "budgets 往返一致", back.budgets);
+  ok(back.weekScores["2026-W39"].健康 === 8, "weekScores 往返一致", back.weekScores);
+  ok(back.transactions[0].amount === 45.5, "transactions 往返一致", back.transactions);
+  db.close();
+}
+
+console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
+process.exit(fail ? 1 : 0);

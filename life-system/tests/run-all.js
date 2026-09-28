@@ -18,6 +18,7 @@ const SUITES = [
   "report.test.js",
   "server-sync.test.js",
   "consistency.test.js",
+  "db.test.js",
   "template.test.js",
   "verify-split.mjs"
 ];

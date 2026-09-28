@@ -1,4 +1,13 @@
-/* store.js — 生活系统存储层（localStorage 统一读写 + 导出/导入 + 旧版迁移）
+/* store.js — 生活系统存储层（数据库为主，localStorage 为镜像 / 降级）
+ *
+ * 两种模式：
+ *   db    —— 经本地服务（http:）读写 db/life-system.db，对象是关系表行，有生命周期
+ *   local —— file:// 直接打开，或服务不可用时，退回 localStorage（行为与 v3 之前一致）
+ *
+ * 对外 API 保持不变（load/save/uid/exportAll/importAll/downloadJSON/migrateFromV1），
+ * load 仍是同步的：boot() 先把数据灌进内存镜像，之后所有读都走镜像。
+ * save 是「写镜像 + 排隊写库」，400ms 合并，切后台 / 关页面前强制 flush。
+ *
  * 依赖：rules-config.js 的 RULES
  */
 (function (global) {
@@ -6,6 +15,20 @@
   const R = global.RULES;
 
   const KEYS = R.KEYS;
+  const KEY_LIST = Object.keys(KEYS);
+
+  /* 内存镜像：boot 之后一切读写的真相来源 */
+  const cache = {};
+  /* 模式：db / local */
+  let mode = "local";
+  let booted = false;
+  /* 待写库的集合 */
+  const dirty = new Set();
+  let flushTimer = null;
+  const FLUSH_DELAY = 400;
+
+  function log(m) { if (global.Logger) global.Logger.debug("[store] " + m); }
+  function warn(m) { if (global.Logger) global.Logger.warn("[store] " + m); }
 
   const defaults = {
     habits: [],
@@ -31,29 +54,125 @@
 
   function clone(v) { return JSON.parse(JSON.stringify(v)); }
 
-  function load(key) {
+  /* settings 结构合并：无论数据来自 localStorage 还是数据库，缺的字段一律补默认值 */
+  function mergeSettings(v) {
+    const s = v && typeof v === "object" ? v : {};
+    return Object.assign(clone(defaults.settings), s, {
+      weekDims: Array.isArray(s.weekDims) && s.weekDims.length ? s.weekDims : defaults.settings.weekDims,
+      outCats: Array.isArray(s.outCats) && s.outCats.length ? s.outCats : defaults.settings.outCats,
+      inCats: Array.isArray(s.inCats) && s.inCats.length ? s.inCats : defaults.settings.inCats,
+      weights: Object.assign({}, defaults.settings.weights, s.weights || {})
+    });
+  }
+
+  /* 从 localStorage 读一个集合（带损坏回退） */
+  function readLocal(key) {
     try {
       const raw = global.localStorage.getItem(KEYS[key]);
       if (!raw) return clone(defaults[key]);
-      const v = JSON.parse(raw);
-      if (key === "settings") {
-        // 结构合并：新增字段给默认值
-        return Object.assign(clone(defaults.settings), v, {
-          weekDims: Array.isArray(v.weekDims) && v.weekDims.length ? v.weekDims : defaults.settings.weekDims,
-          outCats: Array.isArray(v.outCats) && v.outCats.length ? v.outCats : defaults.settings.outCats,
-          inCats: Array.isArray(v.inCats) && v.inCats.length ? v.inCats : defaults.settings.inCats,
-          weights: Object.assign({}, defaults.settings.weights, v.weights || {})
-        });
-      }
-      return v;
+      return JSON.parse(raw);
     } catch (e) {
-      if (global.Logger) global.Logger.warn("Store.load 解析失败，回退默认值:", key, e.message);
+      warn("读取失败，回退默认值: " + key + " " + e.message);
       return clone(defaults[key]);
     }
   }
 
+  /* 镜像优先，未 boot 过则直接读 localStorage（保证 node 侧与旧调用路径可用） */
+  function load(key) {
+    let v = cache[key] !== undefined ? clone(cache[key]) : readLocal(key);
+    if (key === "settings") v = mergeSettings(v);
+    if (cache[key] === undefined) cache[key] = clone(v);
+    return v;
+  }
+
+  /* 写镜像 + 写 localStorage 镜像 + 排隊写库 */
   function save(key, value) {
-    global.localStorage.setItem(KEYS[key], JSON.stringify(value));
+    cache[key] = clone(value);
+    try { global.localStorage.setItem(KEYS[key], JSON.stringify(value)); }
+    catch (e) { warn("localStorage 写入失败: " + key + " " + e.message); }
+    if (mode === "db") markDirty(key);
+  }
+
+  function markDirty(key) {
+    dirty.add(key);
+    if (flushTimer) clearTimeout(flushTimer);
+    flushTimer = setTimeout(flush, FLUSH_DELAY);
+  }
+
+  /* 把脏集合推到服务端。返回 Promise<boolean> */
+  function flush() {
+    if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
+    if (mode !== "db" || !dirty.size) return Promise.resolve(true);
+    const jobs = [...dirty].map((k) =>
+      fetch("/api/db/" + k, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ value: cache[k] === undefined ? null : cache[k] }),
+        keepalive: true
+      })
+        .then((r) => { if (!r.ok) throw new Error(k + " " + r.status); dirty.delete(k); return true; })
+        .catch((e) => { warn("写库失败: " + e.message); return false; })
+    );
+    dirty.clear();
+    return Promise.all(jobs).then((rs) => rs.every(Boolean));
+  }
+
+  function hasLocalData() {
+    try { return KEY_LIST.some((k) => global.localStorage.getItem(KEYS[k]) !== null); }
+    catch (e) { return false; }
+  }
+
+  /* 首次接上数据库时，把 localStorage 里的旧数据灌进库（只填空集合，绝不覆盖） */
+  function migrateLocalToDb() {
+    if (!hasLocalData()) return Promise.resolve(null);
+    const dump = {};
+    KEY_LIST.forEach((k) => (dump[k] = load(k)));
+    return fetch("/api/db/import", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dump, onlyIfEmpty: true })
+    })
+      .then((r) => r.json())
+      .then((d) => { log("历史数据已入库: " + JSON.stringify(d.report || {})); return d; })
+      .catch((e) => { warn("历史数据入库失败: " + e.message); return null; });
+  }
+
+  function installFlushHooks() {
+    if (typeof global.addEventListener !== "function") return;
+    global.addEventListener("beforeunload", () => { flush(); });
+    global.addEventListener("visibilitychange", () => {
+      if (global.document && global.document.visibilityState === "hidden") flush();
+    });
+    /* 兜底：每 10 秒扫一次，防止 debounce 被异常打断导致丢写 */
+    setInterval(() => { if (dirty.size) flush(); }, 10000);
+  }
+
+  /* 启动：决定模式、灌镜像、迁移历史数据。返回 Promise<"db"|"local"> */
+  function boot() {
+    if (booted) return Promise.resolve(mode);
+    booted = true;
+    KEY_LIST.forEach((k) => { if (cache[k] === undefined) cache[k] = readLocal(k); });
+    const online = typeof global.location !== "undefined" && global.location.protocol === "http:";
+    if (!online || typeof global.fetch !== "function") {
+      mode = "local";
+      log("file:// 模式，数据走 localStorage");
+      return Promise.resolve(mode);
+    }
+    return fetch("/api/db/all")
+      .then((r) => r.json())
+      .then((d) => {
+        if (!d || !d.ok) throw new Error((d && d.msg) || "数据库不可用");
+        KEY_LIST.forEach((k) => { if (d.data[k] !== undefined) cache[k] = d.data[k]; });
+        mode = "db";
+        log("数据库模式已就绪");
+        return migrateLocalToDb();
+      })
+      .catch((e) => {
+        warn("数据库连接失败，降级到 localStorage: " + e.message);
+        mode = "local";
+        return null;
+      })
+      .then(() => { installFlushHooks(); return mode; });
   }
 
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -118,7 +237,7 @@
     return { ok: errors.length === 0, errors };
   }
 
-  /* 导入：覆盖全部，先做 schema 校验再写入 */
+  /* 导入：覆盖全部，先做 schema 校验再写入（镜像 + localStorage + 写库） */
   function importAll(dump) {
     const v = validateDump(dump);
     if (!v.ok) {
@@ -126,9 +245,10 @@
       throw new Error("文件格式不对：" + v.errors.slice(0, 3).join("；"));
     }
     Object.keys(KEYS).forEach((k) => {
-      if (dump[k] !== undefined) global.localStorage.setItem(KEYS[k], JSON.stringify(dump[k]));
+      if (dump[k] !== undefined) save(k, dump[k]);
     });
     if (global.Logger) global.Logger.info("Store.importAll 完成，版本:", dump.version || "?");
+    flush();
     return true;
   }
 
@@ -172,5 +292,12 @@
     return { ok: true, msg: "旧版数据已迁移" };
   }
 
-  global.Store = { load, save, uid, exportAll, importAll, downloadJSON, migrateFromV1, defaults };
+  global.Store = {
+    load, save, uid, exportAll, importAll, downloadJSON, migrateFromV1, defaults,
+    boot, flush,
+    /* 当前存储模式：db（SQLite）/ local（localStorage 降级） */
+    mode: () => mode,
+    /* 立即把所有集合写回数据库（设置页「同步到数据库」可用） */
+    flushAll: () => { KEY_LIST.forEach((k) => dirty.add(k)); return flush(); }
+  };
 })(window);

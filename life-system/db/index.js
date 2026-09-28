@@ -1,0 +1,404 @@
+/* db/index.js — 生活系统数据库层（node:sqlite，零外部依赖）
+ *
+ * 对外就五个动作：open / all / replace / stats / purge。
+ * 生命周期规则集中在本文件，业务代码不直接写 SQL：
+ *   - 写入 = upsert，已存在则更新并复活（清 deleted_at）
+ *   - 整表替换时「本次没带上的旧行」= 软删，并级联软删它的子表行
+ *   - purge() 才做物理删除，交由外键 ON DELETE 级联兜底
+ *
+ * 依赖：node:sqlite（Node 22.5+，实验特性）、./schema.js
+ */
+"use strict";
+const { DatabaseSync } = require("node:sqlite");
+const path = require("node:path");
+const fs = require("node:fs");
+const { SCHEMA_VERSION, TABLES, COLLECTIONS, CASCADES, ALL_KEYS } = require("./schema.js");
+
+const DEFAULT_FILE = path.join(__dirname, "life-system.db");
+
+/* SQLite datetime 格式（UTC，便于字符串比较） */
+function now() { return new Date().toISOString().slice(0, 19).replace("T", " "); }
+
+/* 表列名：前端字段经 colMap 转换后的真实列 */
+function col(def, frontName) {
+  return (def.colMap && def.colMap[frontName]) || frontName;
+}
+
+/* 读回前端时还原类型：SQLite 只有 INTEGER/REAL/TEXT */
+function hydrate(def, row) {
+  const out = {};
+  for (const front of def.cols || []) {
+    const c = col(def, front);
+    let v = row[c];
+    if (v === undefined) continue;
+    if ((def.bools || []).includes(front)) v = !!v;
+    else if ((def.nums || []).includes(front)) v = v === null ? null : Number(v);
+    out[front] = v;
+  }
+  if (def.kind === "mapScalar") {
+    out[def.keyCol] = row[def.keyCol];
+    out[def.valueCol] = Number(row[def.valueCol]);
+  }
+  return out;
+}
+
+class LifeDb {
+  constructor(file) {
+    this.file = file || DEFAULT_FILE;
+    this.db = null;
+  }
+
+  open() {
+    if (this.db) return this;
+    const dir = path.dirname(this.file);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    this.db = new DatabaseSync(this.file);
+    this.db.exec("PRAGMA foreign_keys = ON");
+    for (const sql of TABLES) this.db.exec(sql);
+    /* 结构版本：首次写入；版本不一致时记录（当前只有 v1，未来迁移在此分支） */
+    const cur = this.db.prepare("SELECT value FROM schema_meta WHERE key='version'").get();
+    if (!cur) {
+      this.db.prepare("INSERT INTO schema_meta(key, value) VALUES('version', ?)").run(String(SCHEMA_VERSION));
+    }
+    return this;
+  }
+
+  close() { if (this.db) { this.db.close(); this.db = null; } }
+
+  get version() {
+    const r = this.db.prepare("SELECT value FROM schema_meta WHERE key='version'").get();
+    return r ? Number(r.value) : 0;
+  }
+
+  /* ---------- 读：还原成前端熟悉的 dump 形状 ---------- */
+  all() {
+    this.open();
+    const dump = {};
+    for (const key of ALL_KEYS) dump[key] = this.read(key);
+    return dump;
+  }
+
+  read(key) {
+    this.open();
+    const def = COLLECTIONS[key];
+    if (!def) throw new Error("未知集合：" + key);
+    /* settings 是键值表，没有生命周期列，单独走 */
+    if (def.kind === "kv") {
+      const out = {};
+      for (const r of this.db.prepare("SELECT key, value FROM settings").all()) {
+        try { out[r.key] = JSON.parse(r.value); }
+        catch (e) { out[r.key] = r.value; }
+      }
+      return out;
+    }
+    const rows = this.db
+      .prepare("SELECT * FROM " + def.table + " WHERE deleted_at IS NULL")
+      .all();
+
+    switch (def.kind) {
+      case "rows":
+        return rows.map((r) => hydrate(def, r));
+
+      case "nested": {
+        const out = {};
+        for (const r of rows) {
+          const o = r[def.outer], i = r[def.inner];
+          if (!out[o]) out[o] = {};
+          out[o][i] = Number(r[def.valueCol]);
+        }
+        return out;
+      }
+
+      case "mapList": {
+        const out = {};
+        for (const r of rows) {
+          const k = r[def.keyCol];
+          if (!out[k]) out[k] = [];
+          out[k].push(hydrate(def, r));
+        }
+        return out;
+      }
+
+      case "mapObj": {
+        const out = {};
+        for (const r of rows) out[r[def.keyCol]] = hydrate(def, r);
+        return out;
+      }
+
+      case "mapScalar": {
+        const out = {};
+        for (const r of rows) out[r[def.keyCol]] = Number(r[def.valueCol]);
+        return out;
+      }
+
+      default: throw new Error("未支持的集合类型：" + def.kind);
+    }
+  }
+
+  /* ---------- 写：整表替换 + 生命周期 ---------- */
+  /* value 形状必须与 COLLECTIONS[key].kind 一致。
+   * 返回 { written, softDeleted, cascaded } */
+  replace(key, value) {
+    this.open();
+    const def = COLLECTIONS[key];
+    if (!def) throw new Error("未知集合：" + key);
+    const ts = now();
+
+    if (def.kind === "kv") return this._replaceKv(value, ts);
+
+    /* 1) 收集本次要写的行，同时记下「存在过的 id/键」用于软删判定 */
+    const seen = new Set();
+    const writes = [];
+
+    if (def.kind === "rows") {
+      for (const item of value || []) {
+        if (!item || !item.id) continue;
+        seen.add(item.id);
+        writes.push({ row: this._rowOf(def, item, {}), conflict: def.conflict || "id" });
+      }
+    } else if (def.kind === "nested") {
+      for (const [o, inner] of Object.entries(value || {})) {
+        for (const [i, v] of Object.entries(inner || {})) {
+          seen.add(o + " " + i);
+          writes.push({
+            row: {
+              id: o + "@" + i,
+              [def.outer]: o,
+              [def.inner]: i,
+              [def.valueCol]: Number(v) || 0
+            },
+            conflict: def.outer + ", " + def.inner
+          });
+        }
+      }
+    } else if (def.kind === "mapList") {
+      for (const [k, list] of Object.entries(value || {})) {
+        (list || []).forEach((item, idx) => {
+          if (!item || !item.id) return;
+          seen.add(item.id);
+          writes.push({ row: this._rowOf(def, item, { [def.keyCol]: k, sort_order: idx }), conflict: "id" });
+        });
+      }
+    } else if (def.kind === "mapObj") {
+      for (const [k, obj] of Object.entries(value || {})) {
+        if (!obj) continue;
+        seen.add(k);
+        writes.push({ row: this._rowOf(def, obj, { id: k, [def.keyCol]: k }), conflict: def.keyCol });
+      }
+    } else if (def.kind === "mapScalar") {
+      for (const [k, v] of Object.entries(value || {})) {
+        seen.add(k);
+        writes.push({
+          row: { id: k, [def.keyCol]: k, [def.valueCol]: Number(v) || 0 },
+          conflict: def.keyCol
+        });
+      }
+    }
+
+    /* 2) upsert：已存在则更新并复活（deleted_at 清空） */
+    const tx = this.db.exec.bind(this.db);
+    tx("BEGIN");
+    try {
+      let written = 0;
+      for (const w of writes) {
+        const cols = Object.keys(w.row);
+        const ph = cols.map(() => "?").join(", ");
+        const updates = cols
+          .filter((c) => c !== "id")
+          .map((c) => c + "=excluded." + c)
+          .concat(["updated_at=excluded.updated_at", "deleted_at=NULL"]);
+        const sql =
+          "INSERT INTO " + def.table + " (" + cols.join(", ") + ", created_at, updated_at) " +
+          "VALUES (" + ph + ", ?, ?) " +
+          "ON CONFLICT(" + w.conflict + ") DO UPDATE SET " + updates.join(", ");
+        this.db.prepare(sql).run(...cols.map((c) => this._bind(w.row[c])), ts, ts);
+        written++;
+      }
+      this.db.exec("COMMIT");
+      /* 3) 本次没带上的旧行 → 软删（含级联） */
+      const del = this._softDeleteMissing(def, seen, ts);
+      return { written, softDeleted: del.softDeleted, cascaded: del.cascaded };
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+
+  /* 把前端对象映射成表行（未给出的列不写，交给表默认值） */
+  _rowOf(def, item, extra) {
+    const row = Object.assign({}, extra);
+    for (const front of def.cols || []) {
+      if (item[front] === undefined) continue;
+      row[col(def, front)] = this._bind(item[front]);
+    }
+    /* mapObj / mapScalar 的键列已在 extra 里；rows 类型必须有 id */
+    return row;
+  }
+
+  _bind(v) {
+    if (typeof v === "boolean") return v ? 1 : 0;
+    if (v === undefined || v === null) return null;
+    return v;
+  }
+
+  _replaceKv(obj, ts) {
+    const tx = this.db.exec.bind(this.db);
+    tx("BEGIN");
+    try {
+      const seen = new Set();
+      for (const [k, v] of Object.entries(obj || {})) {
+        seen.add(k);
+        this.db.prepare(
+          "INSERT INTO settings(key, value, updated_at) VALUES(?, ?, ?) " +
+          "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at"
+        ).run(k, JSON.stringify(v), ts);
+      }
+      for (const r of this.db.prepare("SELECT key FROM settings").all()) {
+        if (!seen.has(r.key)) this.db.prepare("DELETE FROM settings WHERE key=?").run(r.key);
+      }
+      this.db.exec("COMMIT");
+      return { written: seen.size, softDeleted: 0, cascaded: 0 };
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+
+  /* 软删「本次未出现」的旧行，并级联子表。可传入 parents 精确指定（默认按 seen 差集） */
+  _softDeleteMissing(def, seen, ts) {
+    const alive = this.db
+      .prepare("SELECT * FROM " + def.table + " WHERE deleted_at IS NULL")
+      .all();
+
+    const gone = [];
+    for (const r of alive) {
+      let key;
+      if (def.kind === "rows") key = r.id;
+      else if (def.kind === "nested") key = r[def.outer] + " " + r[def.inner];
+      else if (def.kind === "mapList") key = r.id;
+      else key = r[def.keyCol];
+      if (!seen.has(key)) gone.push(r);
+    }
+    if (!gone.length) return { softDeleted: 0, cascaded: 0 };
+
+    const ids = gone.map((r) => r.id);
+    const ph = ids.map(() => "?").join(", ");
+    this.db.prepare(
+      "UPDATE " + def.table + " SET deleted_at=?, updated_at=? WHERE id IN (" + ph + ")"
+    ).run(ts, ts, ...ids);
+
+    /* 级联：父表行软删时，子表跟着软删 */
+    let cascaded = 0;
+    for (const c of CASCADES) {
+      if (c.parentTable !== def.table) continue;
+      cascaded += this.db.prepare(
+        "UPDATE " + c.childTable + " SET deleted_at=?, updated_at=? " +
+        "WHERE " + c.fk + " IN (" + ph + ") AND deleted_at IS NULL"
+      ).run(ts, ts, ...ids).changes;
+    }
+    return { softDeleted: gone.length, cascaded };
+  }
+
+  /* 显式删除某集合的若干 id（软删 + 级联）。供「删除一个习惯」这类单对象操作用 */
+  softDelete(key, ids) {
+    this.open();
+    const def = COLLECTIONS[key];
+    if (!def || !ids || !ids.length) return { softDeleted: 0, cascaded: 0 };
+    const ts = now();
+    const ph = ids.map(() => "?").join(", ");
+    const r = this.db.prepare(
+      "UPDATE " + def.table + " SET deleted_at=?, updated_at=? WHERE id IN (" + ph + ") AND deleted_at IS NULL"
+    ).run(ts, ts, ...ids);
+    let cascaded = 0;
+    for (const c of CASCADES) {
+      if (c.parentTable !== def.table) continue;
+      cascaded += this.db.prepare(
+        "UPDATE " + c.childTable + " SET deleted_at=?, updated_at=? " +
+        "WHERE " + c.fk + " IN (" + ph + ") AND deleted_at IS NULL"
+      ).run(ts, ts, ...ids).changes;
+    }
+    return { softDeleted: r.changes, cascaded };
+  }
+
+  /* 复活：把软删的行重新置为有效，并复活它的子表行 */
+  restore(key, ids) {
+    this.open();
+    const def = COLLECTIONS[key];
+    if (!def || !ids || !ids.length) return { restored: 0, cascaded: 0 };
+    const ts = now();
+    const ph = ids.map(() => "?").join(", ");
+    const r = this.db.prepare(
+      "UPDATE " + def.table + " SET deleted_at=NULL, updated_at=? WHERE id IN (" + ph + ") AND deleted_at IS NOT NULL"
+    ).run(ts, ...ids);
+    let cascaded = 0;
+    for (const c of CASCADES) {
+      if (c.parentTable !== def.table) continue;
+      cascaded += this.db.prepare(
+        "UPDATE " + c.childTable + " SET deleted_at=NULL, updated_at=? " +
+        "WHERE " + c.fk + " IN (" + ph + ") AND deleted_at IS NOT NULL"
+      ).run(ts, ...ids).changes;
+    }
+    return { restored: r.changes, cascaded };
+  }
+
+  /* ---------- 生命周期终态：物理清除软删记录 ---------- */
+  /* days：只清理软删时间早于 N 天前的；days=0 表示立刻清理全部软删行 */
+  purge(days) {
+    this.open();
+    const cutoff = new Date(Date.now() - Number(days || 0) * 864e5)
+      .toISOString().slice(0, 19).replace("T", " ");
+    const purged = {};
+    /* 先子后父，外键 ON DELETE CASCADE 兜底。settings 无生命周期列，跳过 */
+    const order = ["redemptions", "point_logs", "habit_logs", "shop_items", "habits"];
+    const tables = order
+      .concat(ALL_KEYS.filter((k) => COLLECTIONS[k].kind !== "kv").map((k) => COLLECTIONS[k].table))
+      .filter((t, i, a) => a.indexOf(t) === i);
+    for (const t of tables) {
+      /* <= 而非 <：days=0 时 cutoff 就是当下，同一秒内软删的行也要清掉 */
+      const r = this.db.prepare(
+        "DELETE FROM " + t + " WHERE deleted_at IS NOT NULL AND deleted_at <= ?"
+      ).run(cutoff);
+      if (r.changes) purged[t] = r.changes;
+    }
+    return purged;
+  }
+
+  /* ---------- 观测 ---------- */
+  stats() {
+    this.open();
+    const out = { version: this.version, file: this.file, collections: {} };
+    for (const key of ALL_KEYS) {
+      const def = COLLECTIONS[key];
+      const t = def.table;
+      if (def.kind === "kv") {
+        out.collections[key] = { alive: this.db.prepare("SELECT COUNT(*) AS n FROM " + t).get().n, deleted: 0 };
+        continue;
+      }
+      const alive = this.db.prepare("SELECT COUNT(*) AS n FROM " + t + " WHERE deleted_at IS NULL").get().n;
+      const dead = this.db.prepare("SELECT COUNT(*) AS n FROM " + t + " WHERE deleted_at IS NOT NULL").get().n;
+      out.collections[key] = { alive, deleted: dead };
+    }
+    return out;
+  }
+
+  /* ---------- 首次迁移：把 localStorage 旧数据灌进来 ---------- */
+  /* onlyIfEmpty=true 时，只填充「当前为空」的集合，绝不覆盖已有数据 */
+  importDump(dump, onlyIfEmpty) {
+    this.open();
+    const report = {};
+    for (const key of ALL_KEYS) {
+      if (dump[key] === undefined) continue;
+      if (onlyIfEmpty) {
+        const t = COLLECTIONS[key].table;
+        const n = this.db.prepare("SELECT COUNT(*) AS n FROM " + t).get().n;
+        if (n > 0) { report[key] = "skipped"; continue; }
+      }
+      /* 单个集合失败（例如子表引用了不存在的父行）不中断整体导入 */
+      try { report[key] = this.replace(key, dump[key]); }
+      catch (e) { report[key] = { error: e.message }; }
+    }
+    return report;
+  }
+}
+
+module.exports = { LifeDb, DEFAULT_FILE, now, hydrate, col };

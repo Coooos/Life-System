@@ -658,6 +658,26 @@
           </div>
           <div class="small">数据保存在浏览器本地，换浏览器/清缓存前先导出备份。</div>
         </div>
+
+        <div class="setting-block">
+          <h4>数据库（对象生命周期）</h4>
+          <div class="form-row">
+            <span class="small">存储模式：<b>{{ dbMode === 'db' ? 'SQLite 数据库' : 'localStorage（降级）' }}</b></span>
+            <button v-if="dbMode === 'db'" class="btn btn-sm" @click="loadDbStats">刷新状态</button>
+          </div>
+          <div v-if="dbMode === 'db'" class="db-stats">
+            <div v-for="(s,k) in dbStats" :key="k" class="db-row">
+              <span class="db-k">{{ k }}</span>
+              <span class="db-n">{{ s.alive }}</span>
+              <span class="db-d" v-if="s.deleted">已删 {{ s.deleted }}</span>
+            </div>
+          </div>
+          <div v-if="dbMode === 'db'" class="form-row">
+            <button class="btn btn-sm" @click="purgeDb">清理 30 天前已删记录</button>
+            <span class="small">删除走软删，可恢复；这里只清理长期躺在回收站里的旧数据。</span>
+          </div>
+          <div v-else class="small">用 run.bat 启动本地服务即自动切到 SQLite 数据库模式。</div>
+        </div>
       </div>
     </div>
 

@@ -556,6 +556,12 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
 }
 .sync-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .sync-path { font-size: 13px; color: var(--muted); font-family: var(--mono); word-break: break-all; }
+/* 数据库状态：集合名 / 存活条数 / 软删条数 */
+.db-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; margin: 8px 0; }
+.db-row { display: flex; align-items: center; gap: 6px; background: var(--accent-soft); border-radius: 8px; padding: 5px 9px; font-size: 13px; }
+.db-k { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.db-n { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent-deep); }
+.db-d { font-size: 12.5px; color: var(--muted); }
 .sync-state { font-size: 13px; color: var(--accent-deep); font-weight: 600; }
 
 .hint { font-size: 13px; color: var(--muted); }

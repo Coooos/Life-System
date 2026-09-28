@@ -30,6 +30,7 @@
         ],
         navOpen: false,
         wealthLoaded: false,
+
         wdH: 900,
         showSettings: false,
         MAX_HABITS: R.MAX_HABITS,
@@ -56,7 +57,8 @@
         backupDays: 0,
         msg: null,
         err: null,
-        reportBusy: false
+        reportBusy: false,
+        dbStats: null
       };
     },
 
@@ -66,6 +68,7 @@
       canAddHabit() { return E.canAddHabit({ habits: this.habits }); },
       canAddGoal() { return E.canAddGoal({ goals: this.goals }, this.gYM); },
       todayStr() { return E.today(); },
+      dbMode() { return S.mode(); },
       ringStats() {
         const o = this.overview;
         const p = (v) => Math.max(0, Math.min(100, v * 10));
@@ -94,7 +97,34 @@
           this._ensureWdFit();
         } else this._stopWdFit();
       },
-      openSettings() { this.showSettings = true; },
+      openSettings() {
+        this.showSettings = true;
+        if (S.mode() === "db") this.loadDbStats();
+      },
+
+      /* 数据库状态：各集合存活 / 软删条数 */
+      loadDbStats() {
+        fetch("/api/db/stats")
+          .then((r) => r.json())
+          .then((d) => { if (d && d.ok) this.dbStats = d.stats.collections; })
+          .catch((e) => { if (window.Logger) Logger.warn("数据库状态读取失败:", e.message); });
+      },
+      /* 生命周期终态：物理清除 30 天前软删的记录 */
+      purgeDb() {
+        fetch("/api/db/purge", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ days: 30 })
+        })
+          .then((r) => r.json())
+          .then((d) => {
+            if (!d || !d.ok) throw new Error((d && d.msg) || "清理失败");
+            const n = Object.values(d.purged || {}).reduce((a, b) => a + b, 0);
+            this.flash(n ? "已清理 " + n + " 条旧记录" : "没有需要清理的记录");
+            this.loadDbStats();
+          })
+          .catch((e) => this.flashErr("清理失败：" + e.message));
+      },
       fmtMoney(v) {
         if (v === null || v === undefined || isNaN(v)) return "—";
         return Number(Math.round(v * 100) / 100).toLocaleString("zh-CN");
@@ -320,5 +350,17 @@
     template: window.TPL.full
   };
 
-  Vue.createApp(App).mount("#app");
+  /* 数据先落地再挂载：db 模式要等数据库灌进内存镜像，file:// 模式立即返回 */
+  S.boot()
+    .catch(() => "local")
+    .then((m) => {
+      if (window.Logger) Logger.info("存储模式:", m);
+      Vue.createApp(App).mount("#app");
+    })
+    .catch((e) => {
+      if (window.Logger) Logger.error("启动失败:", e && e.message);
+      document.body.innerHTML =
+        '<div style="padding:40px;font:14px/1.8 system-ui">启动失败：' +
+        (e && e.message ? e.message : e) + '</div>';
+    });
 })();
