@@ -33,11 +33,7 @@
 
   <main class="main">
     <button class="nav-toggle" @click="navOpen=true">☰</button>
-    <header class="main-head">
-      <div>
-        <div class="crumb">{{ pageMeta.crumb }}</div>
-        <h1 class="main-title">{{ pageMeta.title }}</h1>
-      </div>
+    <header class="main-head main-head-slim">
       <div class="search-box">
         <span class="sb-search-ico">⌕</span>
         <input v-model="search" placeholder="搜索全部内容"
@@ -193,7 +189,7 @@
       <!-- 本月目标 -->
       <div class="card">
         <div class="card-title">
-          <h3><span class="t-ico t-sky">🎯</span>本月目标</h3>
+          <h3><span class="t-ico t-gold">🎯</span>本月目标</h3>
           <div class="month-switch">
             <button class="btn btn-sm" @click="shiftG(-1)">‹</button>
             <span class="switch-label">{{ gYM }}</span>
@@ -201,10 +197,10 @@
           </div>
         </div>
 
-        <!-- 进度横幅 -->
-        <div v-if="goalsOfMonth.length" class="goal-hero">
+        <!-- 进度横幅（全部完成时切换为庆祝态） -->
+        <div v-if="goalsOfMonth.length" class="goal-hero" :class="{'all-done': goalStats.total && goalStats.done===goalStats.total}">
           <div class="gh-ring">
-            <svg class="ring" viewBox="0 0 80 80">
+            <svg class="ring" :class="{'ring-on-dark': goalStats.total && goalStats.done===goalStats.total}" viewBox="0 0 80 80">
               <circle class="ring-bg" cx="40" cy="40" r="34.5"></circle>
               <circle class="ring-fg" cx="40" cy="40" r="34.5"
                 :stroke-dasharray="(goalStats.pct*216.8).toFixed(1) + ' 216.8'"></circle>
@@ -215,6 +211,7 @@
             <div class="gh-title">{{ goalEncourage }}</div>
             <div class="gh-sub">已完成 <b>{{ goalStats.done }}</b> / {{ goalStats.total }} · 还有 {{ goalStats.total - goalStats.done }} 个待完成</div>
           </div>
+          <div v-if="goalStats.total && goalStats.done===goalStats.total" class="gh-celebrate">🎉</div>
         </div>
 
         <!-- 空态 -->
@@ -264,7 +261,7 @@
       <div class="card">
         <div class="card-title">
           <h3><span class="t-ico t-green">🌱</span>{{ yYM }} 年度目标</h3>
-          <span class="badge badge-active">{{ yearGoalStats.done }}/{{ yearGoalStats.total }} 已完成</span>
+          <span class="badge badge-active">{{ Math.round(yearGoalStats.pct*100) }}% · {{ yearGoalStats.done }}/{{ yearGoalStats.total }} 已完成</span>
         </div>
         <div v-if="yearGoals.length" class="year-progress"><i :style="{width: (yearGoalStats.pct*100) + '%'}"></i></div>
 
@@ -557,8 +554,11 @@
 
       <div class="card">
         <div class="card-title">
-          <h3><span class="t-ico t-sky">🎁</span>积分商城 · 用努力兑换</h3>
-          <span class="small">1 分 ≈ ¥1 · 当前余额 {{ pointTotals.balance }}</span>
+          <h3><span class="t-ico t-gold">🎁</span>积分商城 · 用努力兑换</h3>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <span class="small">1 分 ≈ ¥1 · 余额 {{ pointTotals.balance }}</span>
+            <button class="btn btn-sm btn-ghost" title="按历史打卡 / 目标 / 复盘记录补算积分，幂等不会重复发放" @click="rebuildPoints(false)">↻ 补算历史积分</button>
+          </div>
         </div>
         <div class="goods-grid">
           <div v-for="it in shopGrid" :key="it.id" class="goods" :class="{off: !it.affordable, editing: editingId===it.id}">

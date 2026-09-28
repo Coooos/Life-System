@@ -108,6 +108,39 @@ ok(P.totals(rv1.logs, "2026-09-27").balance === 500, "撤销后积分退回、�
 const rv2 = P.revokeByLogId(rv1.logs, rv1.redemptions, spendLog.id);
 ok(rv2.refunded === 0 && rv2.logs.length === rv1.logs.length, "重复撤销幂等、不重复退分");
 
+/* ---- 历史积分补算 rebuild ---- */
+function rebuildStore() {
+  const hl = { h1: {} };
+  // 2026-08 全月全勤（连续 31 天）
+  for (let d = 1; d <= 31; d++) hl.h1["2026-08-" + String(d).padStart(2, "0")] = true;
+  // 2026-09 已连续打卡 7 天（21~27），与 8 月间断
+  for (let d = 21; d <= 27; d++) hl.h1["2026-09-" + String(d).padStart(2, "0")] = true;
+  return {
+    habits: [{ id: "h1", active: true }],
+    habitLogs: hl,
+    goals: { "2026-09": [{ id: "g1", text: "拿到offer", status: "done" }] },
+    yearGoals: [{ id: "y1", text: "找工作", done: true }, { id: "y2", text: "健身", done: false }],
+    weekScores: { "2026-W38": 8 },
+    monthSummaries: { "2026-09": { highlights: "进展不错", shortcomings: "", nextPlan: "" }, "2026-08": { highlights: "", shortcomings: "", nextPlan: "" } },
+    pointLogs: [],
+    settings: { weights: W }
+  };
+}
+const rb = P.rebuild(rebuildStore(), "2026-09-28");
+const has = (src, ref) => rb.logs.some((l) => l.source === src && l.ref === ref);
+ok(rb.logs.filter((l) => l.source === "checkin").length === 38, "rebuild 补打卡 38 天（8月31+9月7）", rb.logs.filter((l) => l.source === "checkin").length);
+ok(has("streak", "streak7@2026-08-07") && has("streak", "streak30@2026-08-30"), "rebuild 8月连续段补 7/30 里程碑");
+ok(has("streak", "streak7@2026-09-27"), "rebuild 9月连续 7 天里程碑");
+ok(has("goal", "goal@2026-09@g1"), "rebuild 补本月已完成目标 +30");
+ok(has("weekReview", "week@2026-W38"), "rebuild 补周复盘 +15");
+ok(has("monthSummary", "ms@2026-09") && !has("monthSummary", "ms@2026-08"), "rebuild 仅有内容的月总结 +30，空月不发");
+ok(has("yearGoal", "yg@y1") && !has("yearGoal", "yg@y2"), "rebuild 仅补已完成年度目标 +100");
+ok(has("fullMonth", "full@2026-08"), "rebuild 历史完整月（8月）补全勤奖 70");
+ok(!has("fullMonth", "full@2026-09") && !has("monthScore", "score@2026-09"), "rebuild 本月数据未定型，不结算全勤/评分");
+const rb2 = P.rebuild(Object.assign(rebuildStore(), { pointLogs: rb.logs }), "2026-09-28");
+ok(rb2.added.length === 0, "rebuild 幂等：第二次不补发", rb2.added.length);
+ok(rb.points === rb.added.reduce((a, b) => a + b.points, 0), "rebuild 返回总分与明细一致", rb.points);
+
 /* ---- 默认商品 ---- */
 ok(P.DEFAULT_ITEMS.length === 10, "默认商品 10 个");
 ok(P.DEFAULT_ITEMS.find((i) => i.id === "d-wish").cost === 500, "心愿大奖 500");

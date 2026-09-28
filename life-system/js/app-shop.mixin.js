@@ -126,6 +126,23 @@
         }
       },
 
+      /* 历史积分补算：扫描打卡/连续/目标/周复盘/月总结/年度目标/历史月结算，幂等不重发。
+       * silent=true 时不弹"无需补算"提示（用于首次进入自动补算） */
+      rebuildPoints(silent) {
+        const store = {
+          habits: this.habits, habitLogs: this.habitLogs, goals: this.goals,
+          yearGoals: this.yearGoals, weekScores: this.weekScores,
+          monthSummaries: this.monthSummaries, pointLogs: this.pointLogs, settings: this.settings
+        };
+        const r = P.rebuild(store, E.today());
+        if (r.added.length) { this.pointLogs = r.logs; this.savePointLogs(); }
+        if (!silent) {
+          if (r.added.length) this.flash("已补算历史积分：新增 " + r.added.length + " 条，共 +" + r.points + " 分");
+          else this.flash("没有需要补算的积分");
+        }
+        return r;
+      },
+
       /* ---- 商品编辑（固定 10 个，只改不增删） ---- */
       startEditItem(it) {
         this.editingId = it.id;
@@ -167,6 +184,11 @@
     mounted() {
       this.ensureDefaultItems();
       this.settleDue();
+      // 首次进入积分版（还没有任何"获得"流水）时，按历史记录自动补算一次；幂等，之后不再自动跑
+      if (!this.pointLogs.some((l) => l.kind !== "spend")) {
+        const r = this.rebuildPoints(true);
+        if (r.added.length) this.flash("已根据历史记录补算积分，共 +" + r.points + " 分");
+      }
     }
   };
 })();

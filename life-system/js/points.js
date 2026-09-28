@@ -142,6 +142,95 @@
         (r) => !(r.logId === logId || r.id === "r" + logId)
       );
       return { logs: list, redemptions: rds, refunded: hit ? hit.points : 0 };
+    },
+
+    /* 历史积分补算（幂等）：扫描已有数据，补发所有应得的 earn 流水。
+     * 用于积分功能上线后，把本月 / 历史已完成行为一次性补上；重复执行不重发。
+     * store: {habits,habitLogs,goals,yearGoals,weekScores,monthSummaries,pointLogs,settings}
+     * 返回 { logs, added, points } */
+    rebuild(store, today) {
+      let list = (store.pointLogs || []).slice();
+      const added = [];
+      const run = (e) => { const r = Points.award(list, e); list = r.logs; if (r.added) added.push(r.added); };
+      today = today || E.today();
+
+      /* 1) 打卡 +1（每个完成的 习惯×日期），并收集每习惯完成日期 */
+      const hl = store.habitLogs || {};
+      const doneDates = {};
+      Object.keys(hl).forEach((hid) => {
+        const arr = [];
+        Object.keys(hl[hid] || {}).forEach((d) => {
+          if (E.isDoneVal(hl[hid][d])) {
+            arr.push(d);
+            run({ source: "checkin", points: P.checkin, ref: hid + "@" + d, date: d, note: "每日打卡（补算）" });
+          }
+        });
+        doneDates[hid] = arr.sort();
+      });
+
+      /* 2) 连续里程碑：每习惯按日期扫连续段，恰好达到 7/30/100 的当天发奖 */
+      Object.keys(doneDates).forEach((hid) => {
+        let len = 0, prev = null;
+        doneDates[hid].forEach((d) => {
+          if (prev) {
+            const diff = Math.round((new Date(d + "T00:00:00") - new Date(prev + "T00:00:00")) / 86400000);
+            len = diff === 1 ? len + 1 : 1;
+          } else len = 1;
+          Object.keys(P.streak).forEach((n) => {
+            const k = +n;
+            if (len === k) run({ source: "streak", points: P.streak[n], ref: "streak" + k + "@" + d, date: d, note: "连续打卡 " + k + " 天（补算）" });
+          });
+          prev = d;
+        });
+      });
+
+      /* 3) 月度目标完成 */
+      const goals = store.goals || {};
+      Object.keys(goals).forEach((ym) => {
+        (goals[ym] || []).forEach((g) => {
+          if (g.status === "done") run({ source: "goal", points: P.goal, ref: "goal@" + ym + "@" + g.id, date: today, note: "完成目标：" + g.text });
+        });
+      });
+
+      /* 4) 周复盘（有该周评分即算完成） */
+      const ws = store.weekScores || {};
+      Object.keys(ws).forEach((wk) => {
+        run({ source: "weekReview", points: P.weekReview, ref: "week@" + wk, date: today, note: "完成 " + wk + " 周复盘（补算）" });
+      });
+
+      /* 5) 月总结（亮点/不足/计划任一非空才算） */
+      const ms = store.monthSummaries || {};
+      Object.keys(ms).forEach((ym) => {
+        const v = ms[ym] || {};
+        if (String(v.highlights || v.shortcomings || v.nextPlan || "").trim())
+          run({ source: "monthSummary", points: P.monthSummary, ref: "ms@" + ym, date: today, note: "写 " + ym + " 月总结（补算）" });
+      });
+
+      /* 6) 年度目标完成 */
+      (store.yearGoals || []).forEach((g) => {
+        if (g.done) run({ source: "yearGoal", points: P.yearGoal, ref: "yg@" + g.id, date: today, note: "完成年度目标：" + g.text });
+      });
+
+      /* 7) 历史完整月份结算（全勤 + 评分档）；本月数据未定型不结 */
+      const cur = E.currentMonthKey();
+      const ymSet = new Set();
+      Object.keys(doneDates).forEach((hid) => doneDates[hid].forEach((d) => { const ym = d.slice(0, 7); if (ym < cur) ymSet.add(ym); }));
+      Object.keys(goals).forEach((ym) => { if (ym < cur) ymSet.add(ym); });
+      Object.keys(ws).forEach((wk) => {
+        const m = /^(\d{4})-W(\d{2})$/.exec(wk);
+        if (m) { const mon = E.mondayOfWeek(+m[1], +m[2]); const ym = mon.slice(0, 7); if (ym < cur) ymSet.add(ym); }
+      });
+      [...ymSet].sort().forEach((ym) => {
+        const sub = {
+          habits: store.habits, habitLogs: store.habitLogs, goals: store.goals,
+          weekScores: store.weekScores, settings: store.settings, pointLogs: list
+        };
+        const r = Points.settleMonth(sub, ym);
+        list = r.logs;
+        r.added.forEach((x) => added.push(x));
+      });
+
+      return { logs: list, added, points: added.reduce((a, b) => a + b.points, 0) };
     }
   };
 
