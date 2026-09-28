@@ -33,10 +33,36 @@
 | 方法与路径 | 功能 | 关键校验 |
 |---|---|---|
 | `GET /api/health` | 健康检查 | — |
+| **`GET /api/db/all`** | 一次取回全部 14 个集合（前端 boot 用） | — |
+| **`POST /api/db/{集合名}`** | 整表替换（upsert + 未出现旧行软删 + 级联） | 集合名必须在 `DB_KEYS` 内，否则 404 |
+| **`GET /api/db/{集合名}`** | 读单个集合 | 同上 |
+| **`POST /api/db/import`** | 把 localStorage 旧数据灌进库 | `onlyIfEmpty`（默认 true）只填空集合，绝不覆盖 |
+| **`GET /api/db/stats`** | 各集合存活 / 软删条数 | — |
+| **`POST /api/db/purge`** | 物理清除软删记录 | `body.days` 默认 30 |
 | `POST /api/finance/{YYYY-MM}` | 把当月流水同步到 Obsidian 月度收支.md | 月份格式 `/^\d{4}-\d{2}$/`；目录必须存在；文件必须存在；**路径穿越防护** |
 | `GET /api/finance/{YYYY-MM}?dir=` | 查询目标文件是否存在与大小 | 同上 |
 | `POST /api/report/{YYYY-MM}` | 把前端生成的月度复盘报告 md 写入 `月度记录/{YYYY-MM}月度复盘报告.md` | 月份格式；目录存在；content 非空且 ≤20000 字符；**路径穿越防护** |
 | 静态 `/*` | 托管静态文件 | `/wealth/` 前缀映射到 `wealth/` 子目录（白名单）；路径穿越返回 403 |
+
+### 1.4 目录结构（2026-09-28 整理后）
+```
+life-system/
+├── index.html              唯一入口（主壳）
+├── css/style.css           v4 设计系统（Apple Watch 取向）
+├── js/                     logger / rules-config / engine / store / points / report
+│                           app-templates / app-life / app-finance / app-shop / app
+├── db/
+│   ├── schema.js           表结构 + 集合映射 + 级联关系（唯一结构来源）
+│   ├── index.js            LifeDb：upsert / 软删 / 级联 / 复活 / purge / importDump
+│   └── life-system.db      运行时生成，已 gitignore
+├── server.js               静态服务 + Obsidian 同步 API + 数据库 API
+├── server-sync.js          Obsidian 同步纯函数（可单测）
+├── run.bat                 一键启动
+├── wealth/                 理财子应用（index.html + js/ css/ lib/ data.js seed-data.js + scripts/）
+├── archive/                网页版 v1、app.js.bak（拆分前单体备份）
+└── tests/                  run-all.js + 7 个 *.test.js + verify-split.mjs + 2 个浏览器入口
+```
+**注意**：`app.js.bak` 已移到 `archive/`，`tests/verify-split.mjs` 的 ROOT 指向上级目录。
 
 ---
 
@@ -90,35 +116,81 @@ app.js                             Vue 应用层（mixins 合并 + 纯逻辑，t
 
 约定：所有函数第一个参数为 `store` 形状的对象（`{habits, habitLogs, ...}`），不依赖全局状态。
 
-### 2.4 store.js — window.Store
-- `load(key)`：解析失败回退默认值并 `Logger.warn`；`settings` 做结构合并（新字段给默认值）。
-- `save(key, value)`：直接 `JSON.stringify` 写入。
+### 2.4 store.js — window.Store（**SQLite 为主，localStorage 为镜像/降级**）
+两种模式：`db`（经本地服务读写 `db/life-system.db`）/ `local`（`file://` 或服务不可用）。
+
+- **`boot()`**（新增，必须先于 Vue 挂载）：把 localStorage 灌进内存镜像 → 若在 `http:` 下则 `GET /api/db/all` 覆盖镜像并置 `mode='db'` → 首次在线时把 localStorage 历史数据 `POST /api/db/import`（`onlyIfEmpty`，只填空集合）→ 安装 flush 钩子。`js/app.js` 的挂载包在 `Store.boot().then(...)` 里。
+- **`load(key)`**：同步读内存镜像（**签名不变，业务层零改动**）；`settings` 走 `mergeSettings()` 补默认值。
+- **`save(key, value)`**：写镜像 + 写 localStorage 镜像 + 标记脏；db 模式下 400ms debounce 后 `POST /api/db/{key}`。
+- **flush 时机**：debounce 400ms、`beforeunload`、`visibilitychange→hidden`、10s 定时兜底；`Store.flushAll()` 可强制全量写回。
 - `uid()`：时间戳+随机串。
+- **降级**：`file://`、fetch 失败、服务未起 → `mode='local'`，行为与 v3 之前一致。
 - `exportAll / importAll / downloadJSON`：`importAll` 先过 `validateDump` schema 校验（habits 数组元素需 id/name；对象型 key 拒绝数组；transactions 需 date/type/amount；yearGoals 元素需 id/text；pointLogs 元素需 source/points、shopItems 元素需 name/cost；新增键均**存在才校验**），不合格直接抛错不写入。
 - `migrateFromV1()`：旧版 `lifeSystem_v1` 键名映射迁移。
 
 ### 2.5 points.js — window.Points（积分纯函数，可单测）
-- `DEFAULT_ITEMS`（10 个默认商品，带 emoji/cat）、`totals(logs,today)` → {balance,earned,spent,todayEarned}。
+- `DEFAULT_ITEMS`（**12 个**默认商品，带 emoji/cat，按 cost 升序：10/20/40/40/50/100/120/**160**/**200**/300/300/500）、`totals(logs,today)` → {balance,earned,spent,todayEarned}。
+- **`mergeDefaultItems(items)`**（新增纯函数）：补齐已有默认商品缺失字段（emoji/cat，不覆盖用户编辑）+ 追加「默认清单里有、列表里没有」的新商品。返回 `{items, added}`，不改动入参。**上架新默认商品只改 `DEFAULT_ITEMS`，老用户刷新自动出现**（`ensureDefaultItems` 调它，且只在结果真变化时才落库）。
 - `hasRef / award`：按 source+ref 幂等加分；`earnCheckin`（每习惯每天）、`streakAwards`（连续 7/30/100，ref 带日期）。
 - `settleMonth(store,ym)`：全勤奖 + 月评分 ≥8/9 档（幂等）；`redeem`：校验余额，写 spend 流水 + 兑换记录（记录含 `logId` 关联 spend）；`revokeByLogId`：撤销兑换、删 spend 与记录、退分（幂等）。
 - `rebuild(store,today)`：**历史积分补算**（幂等），扫描 ①每习惯每个 done 日期的打卡 ②连续段恰达 7/30/100 的里程碑 ③各月 done 目标 ④有评分的周复盘 ⑤非空月总结（字段 highlights/shortcomings/nextPlan）⑥done 年度目标 ⑦所有早于本月的历史月份跑 settleMonth；本月不结算。返回 {logs,added,points}。
 
 ### 2.6 app.js / app-templates.js / app-shop.mixin.js — 应用层
 - app.js：`mixins:[LifeMixin,FinanceMixin,ShopMixin]`，纯逻辑（分区/设置/备份/通用保存）；`template: window.TPL.full`。
-- app-templates.js：head/today/goals/review/finance/wealth/shop/tail 八段，`TPL.full` 拼接。顶部 main-head 已**去除面包屑与鸡汤大标题**，仅保留右对齐全局搜索（`.main-head-slim`）；目标页进度横幅全完成时切 `.all-done` 绿色庆祝态（ring-on-dark 白环 + 🎉 + 对勾弹动）。
-- app-shop.mixin.js：积分三键 data、pointTotals/shopGrid/feedList/searchResults computed、award* 加分包装、settleDue（结算上月）、**rebuildPoints(silent)（历史补算，商城页「↻ 补算历史积分」按钮）**、商品固定 10 个的 startEditItem/saveEditItem、doRedeem/revokeRedeem；mounted 顺序 ensureDefaultItems → settleDue → 若尚无任何 earn 流水则自动 `rebuildPoints(true)` 一次（首次升级补历史，之后只靠手动按钮，幂等不重发）。
+- app-templates.js：head/today/goals/review/finance/wealth/shop/tail 八段，`TPL.full` 拼接。**顶部 `main-head` 横条已整条移除**（含全局搜索框）、`pageMeta` 鸡汤文案已删、`search/searchResults/blurSearch` 已清；`tests/template.test.js` 有「不回归」断言守护。目标页进度横幅全完成时切 `.all-done` 绿色庆祝态（ring-on-dark 白环 + 🎉 + 对勾弹动）。
+- app-shop.mixin.js：积分三键 data、pointTotals/shopGrid/feedList computed、award* 加分包装、settleDue（结算上月）、**rebuildPoints(silent)（历史补算，商城页「↻ 补算历史积分」按钮）**、startEditItem/saveEditItem、doRedeem/revokeRedeem；`ensureDefaultItems` 走 `P.mergeDefaultItems`（商品不再固定 10 个，默认清单可扩展）；mounted 顺序 ensureDefaultItems → settleDue → 若尚无任何 earn 流水则自动 `rebuildPoints(true)` 一次（首次升级补历史，之后只靠手动按钮，幂等不重发）。
+- app.js：`data()` 用 `S.load(...)`；新增 `dbMode/dbStats` 与 `loadDbStats/purgeDb`（设置弹窗「数据库（对象生命周期）」区块）。
 - `data()` 用 `S.load(...)` 初始化；表单态在对应 mixin（`hf/gf/ygf/ff` life、`tf/budgetInput` finance、`sf` shop）。
 - 关键方法：`toggleHabit/setHabitDay/toggleGoal/saveWeek/saveMonthSummary/toggleYearGoal`（life，完成时经 shop 发分）、`addTx/setBudget/syncToObsidian`（finance）、`goPage/_ensureWdFit/_stopWdFit`（基础壳）、`genMonthReport`（Report.build → POST /api/report，file:// 降级下载）。
 
 ---
 
-## 3. 数据模型（localStorage，`ls_*` 前缀）
+## 3. 数据模型（**SQLite 为准**，localStorage 为镜像 / 降级）
 
+**权威存储**：`db/life-system.db`（Node 22 内置 `node:sqlite`，无 npm 依赖）。结构定义在 `db/schema.js`（`TABLES` / `COLLECTIONS` / `CASCADES`），操作在 `db/index.js`（`LifeDb`）。
+**镜像**：`ls_*` 前缀的 localStorage 仍双写，用于 `file://` 降级、导出备份与首次入库迁移。
+
+### 3.1 表与集合映射（`db/schema.js` 的 `COLLECTIONS`）
+| 集合 key | 表 | kind | 说明 |
+|---|---|---|---|
+| `habits` | `habits` | rows | `group` → 列名 `group_name` |
+| `habitLogs` | `habit_logs` | nested | `{habit_id: {ymd: value}}`，唯一 `(habit_id, ymd)` |
+| `goals` | `goals` | mapList | `{ym: [{id,text,prio,note,status}]}` |
+| `yearGoals` | `year_goals` | rows | `yr` 可空 |
+| `weekScores` | `week_scores` | nested | `{week_key: {dim: value}}`，唯一 `(week_key, dim)` |
+| `weekSummaries` | `week_summaries` | mapObj | 唯一 `week_key` |
+| `monthSummaries` | `month_summaries` | mapObj | 唯一 `ym` |
+| `funEvents` | `fun_events` | rows | — |
+| `transactions` | `transactions` | rows | `type` CHECK in/out |
+| `budgets` | `budgets` | mapScalar | 唯一 `ym` |
+| `pointLogs` | `point_logs` | rows | **冲突目标 `(source, ref)`**（幂等键） |
+| `shopItems` | `shop_items` | rows | — |
+| `redemptions` | `redemptions` | rows | `itemId→item_id`、`logId→point_log_id` |
+| `settings` | `settings` | kv | 键值表，**无生命周期列**，读写/purge 需单独分支 |
+
+### 3.2 对象关系（外键真实生效）
+```
+habits      1 ──→ N  habit_logs      ON DELETE CASCADE
+shop_items  1 ──→ N  redemptions     ON DELETE SET NULL
+point_logs  1 ──→ N  redemptions     ON DELETE SET NULL
+```
+给不存在的习惯写打卡会被外键直接拒绝 → 导入必须父表优先（`ALL_KEYS` 顺序已保证），且单集合失败不中断整体导入。
+
+### 3.3 生命周期（每实体表都有 created_at / updated_at / deleted_at）
+| 动作 | 行为 |
+|---|---|
+| `replace(key, value)` | upsert 全部；已存在则更新并**复活**（`deleted_at=NULL`）；本次没带上的旧行软删 |
+| 级联 | 父行软删 → 子表行跟着软删（`CASCADES`：`habits→habit_logs`、`shopItems→redemptions`） |
+| `softDelete(key, ids)` | 显式软删 + 级联 |
+| `restore(key, ids)` | 复活 + 子行一起复活 |
+| `purge(days)` | **唯一**的物理删除入口，只清 `deleted_at <= now-days` 的行；先子后父，外键兜底 |
+
+### 3.4 前端形状（业务层看到的仍是这些结构）
 | key | 结构 |
 |---|---|
 | `ls_habits` | `[{id, name, group, active}]` |
 | `ls_habitLogs` | `{ [habitId]: { "YYYY-MM-DD": true/"done"\|"miss" } }` |
-| `ls_goals` | `{ [YYYY-MM]: [{id, text, status}] }`，status: `""/done/partial/undone` |
+| `ls_goals` | `{ [YYYY-MM]: [{id, text, prio, status, note}] }`，status: `""/done/partial/undone` |
 | `ls_yearGoals` | `[{id, text, done}]`（年度目标，最多 5 条，供月度 AI 复盘报告引用） |
 | `ls_weekScores` | `{ [YYYY-Www]: { 维度: 0-10 } }`（星数×2 存储） |
 | `ls_weekSummaries` | `{ [YYYY-Www]: {text, override, total} }` |
@@ -126,7 +198,7 @@ app.js                             Vue 应用层（mixins 合并 + 纯逻辑，t
 | `ls_funEvents` | `[{id, date, content, tags}]` |
 | `ls_transactions` | `[{id, date, type: "in"\|"out", category, amount, note}]` |
 | `ls_pointLogs` | `[{id,date,kind:"earn"\|"spend",source,points,ref,note}]`（积分流水，source+ref 幂等） |
-| `ls_shopItems` | `[{id,emoji,name,cost,cat,desc}]`（商城商品，固定 10 个只改不增删，1 分≈¥1） |
+| `ls_shopItems` | `[{id,emoji,name,cost,cat,desc}]`（商城商品，**默认 12 个可扩展**，1 分≈¥1） |
 | `ls_redemptions` | `[{id,logId,date,itemId,name,cost}]`（兑换记录，logId 关联 spend 流水，可撤销） |
 | `ls_budgets` | `{ [YYYY-MM]: number }` |
 | `ls_settings` | `{weekDims, outCats, inCats, weights, obsDir, ...}` |
@@ -168,13 +240,15 @@ app.js                             Vue 应用层（mixins 合并 + 纯逻辑，t
 - `store.js`：`wd_*` 读写，`load/save/exportJSON/importJSON`。
 - `data-loader.js`：解析 `data.js` 行情与 `wd-export.json` 持仓净值。
 - `seed-data.js`：2026-08-21 持仓快照，可导入/重置。
-- 行情抓取：`wealth/fetch_data.py`（python 脚本，落到 `data.js`，已 gitignore）。
+- 行情抓取：`wealth/scripts/fetch_data.py`（python 脚本，落到 `data.js`，已 gitignore）；`wealth/scripts/run.bat` 单独跑理财。样式 `wealth/css/style.css` 已与主壳 v4 对齐（字号/圆角/变量）。
 
 ---
 
 ## 5. server.js（本地服务）
 
-- 静态托管 + finance/report API（见 §1.3）。
+- 静态托管 + finance/report API + **数据库 API**（见 §1.3）。
+- **数据库在进程启动时打开**：`const DB = new LifeDb(path.join(__dirname,"db","life-system.db")); DB.open();`。两个模块：`db/schema.js`（结构）、`db/index.js`（`LifeDb`）。改结构只动 `db/schema.js`；改生命周期行为只动 `db/index.js`。
+- 测试：`node tests/db.test.js`（33 断言，建表/外键/级联/复活/幂等/purge/迁移/14 集合往返）。
 - **Obsidian 同步逻辑在 `server-sync.js`（纯函数模块，node 可单测）**：`updateMd / detailTable / escCell / fmtNum`；server.js 只做 API 胶水（路由、读文件、调 updateMd、写盘+备份）。改同步策略改 server-sync.js，跑 `node server-sync.test.js`（21 断言）。
 - **同步策略（updateMd）**：
   1. 不改正文任何合计数字（日常零散支出不记录，自动填会误导）；
@@ -194,10 +268,21 @@ app.js                             Vue 应用层（mixins 合并 + 纯逻辑，t
 |---|---|
 | 规则数字唯一来源 | 主壳 `RULES` / wealth `WDRULES`，改规则不动 engine/app |
 | 计算只在 engine | app.js 不写计算逻辑，只编排；report.js 也只调 engine 汇总 |
-| 存储只在 store | 键统一走 `R.KEYS`，不散落字面量 |
-| 老数据兼容 | 「收入」分类、旧同步小节、v1 迁移、yearGoals 缺省导入都有兼容路径，改动必须考虑 |
+| **存储只在 store / db** | 业务代码不写 SQL、不碰 localStorage 字面量；`load/save` 保持**同步**签名 |
+| **结构只在 db/schema.js** | 加表 = `TABLES` + `COLLECTIONS` + `RULES.KEYS`；有父子关系再写 `CASCADES` |
+| 老数据兼容 | 「收入」分类、旧同步小节、v1 迁移、yearGoals 缺省导入、localStorage→SQLite 迁移都有兼容路径，改动必须考虑 |
 | iframe 边界 | 主壳不加载 wealth 引擎；`file://` 下跨域读不到 iframe 高度，保持默认 900px |
-| 本地优先 | 全部数据 localStorage；写盘仅 Obsidian 同步/月度报告（有备份或用户主动触发） |
+| 本地优先 | 数据在 `db/life-system.db` + localStorage 镜像；写盘仅 Obsidian 同步/月度报告（有备份或用户主动触发） |
+| **不要恢复顶部标语栏 / 全局搜索** | 用户明确要求移除（原 `main-head` 整条 + `pageMeta`） |
+
+### 6.1 UI 设计系统 v4（Apple Watch 取向，2026-09-28 起）
+- **字号**：正文 15.5px / line-height 1.7；辅助文字下限 13px（原有一堆 10–12px）；卡片标题 17px。
+- **圆角**：卡片 22px、按钮 13px、商品卡 20px、侧边栏项 14px。
+- **大数字**（`tabular-nums` + 负字距）：月评分 58px、积分余额 40px、财务统计 28px、商品积分 20px。
+- **可爱感来源**：圆角 + 彩色 emoji 圆底（侧边栏图标、卡片标题图标、商品封面、空态）。**不加渐变叠加或多余装饰**。
+- **去冗余**：背景渐变由三层简化为两层；间距/内边距统一加大。
+- `wealth/css/style.css` 同步对齐。
+- 批量改 `font-size` 后必须复查「小盒子里的大字」（如热力图格子里的数字，需同步放大格子）。 |
 
 ---
 
@@ -209,3 +294,10 @@ app.js                             Vue 应用层（mixins 合并 + 纯逻辑，t
 - [2026-09-27] HEAD~4 → 函数 ok(life-system/consistency.test.js)；函数 validateDump(life-system/js/store.js)；函数 escCell(life-system/server-sync.js)；函数 fmtNum(life-system/server-sync.js)；函数 detailTable(life-system/server-sync.js)；函数 updateMd(life-system/server-sync.js)；函数 ok(life-system/server-sync.test.js)；函数 ok(life-system/store.test.js)；函数 throws(life-system/store.test.js)；函数 extractKeys(life-system/verify-split.mjs)；方法 _ensureWdFit(life-system/js/app.js)；方法 _stopWdFit(life-system/js/app.js)；… → 文档体系 / 文档体系 / §2 加载顺序 / §1.1 主壳页面 + §2.5 app 层 / §2.3 Engine 函数清单 / §2.2 RULES / §2.4 Store + §3 数据模型 / §1.3 API + §5 server
 
 - [2026-09-28] 48f66d8 + f0707c7 → points.js 新增 `rebuild` 历史积分补算（首次进入自动跑一次 + 商城「↻ 补算历史积分」按钮，全幂等）；ShopMixin 新增 rebuildPoints、商品编辑/兑换撤销；目标页进度横幅全完成切 `.all-done` 绿色庆祝态、对勾弹动、完成项淡绿；全局去除面包屑与鸡汤大标题（`.main-head-slim` 仅留搜索）；卡片图标放大改彩色渐变；points 单测 26→42 → §2.5 / §2.6 / §3
+
+- [2026-09-28] **（未提交，工作区）**四项改动 →
+  1. **引入 SQLite 数据库**：新增 `db/schema.js`（14 表 + 集合映射 + 级联）+ `db/index.js`（LifeDb：upsert/软删/级联/复活/purge/importDump）；`server.js` 新增 `/api/db/{all|stats|import|purge|:key}`；`js/store.js` 改为「内存镜像 + 写透」（`boot/flush/mode/flushAll`，`load/save` 签名不变）；`file://` 自动降级 localStorage，首次在线自动迁移（onlyIfEmpty）。新增 `tests/db.test.js`（33 断言）→ §1.3 / §1.4 / §2.4 / §3 / §5 / §6
+  2. **目录整理**：全部测试移入 `tests/`（新增 `run-all.js` 一键跑）；`js/app.js.bak` → `archive/`；wealth 脚本 → `wealth/scripts/`；新增 `.gitignore`。`verify-split.mjs` 的 ROOT/bak 路径已改 → §1.4
+  3. **移除顶部标语栏**：`main-head` 整条删除（含全局搜索）、`pageMeta` 及 `search*` 相关代码与 CSS 清理；`KNOWN_REMOVED` 白名单同步；新增 `tests/template.test.js`（36 断言，标签配对 + 标语栏不回归）→ §2.6 / §6
+  4. **商城上架 2 个中高档奖励**：密室/桌游 160、鞋或好衣服 200（填 120→300 空档），默认商品 10→12；新增纯函数 `Points.mergeDefaultItems()` 让老用户自动补齐，points 单测 42→54 → §2.5 / §2.6 / §3.4
+  5. **UI v4 风格统一**：Apple Watch 取向——字号/圆角/间距全面加大，大数字改用 `tabular-nums` + 负字距，侧边栏图标与商品 emoji 加圆底，背景去冗余；wealth 同步对齐 → §6.1

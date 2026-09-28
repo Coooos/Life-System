@@ -118,9 +118,9 @@
 
 - 全离线、无云端、仅电脑端浏览器。
 - 零构建、零 npm 依赖；Vue3 走本地 `lib/`，改完刷新即生效。
-- 数据存 localStorage（`ls_*` 生活财务 / `wd_*` 理财），清浏览器前先导出备份。
+- 数据以 SQLite（`db/life-system.db`）为准，对象建模为表 + 外键关系，删除走软删并级联子对象，可恢复、可定期物理清理；`file://` 打开时降级到 localStorage（`ls_*` 生活财务 / `wd_*` 理财）。
 - 内置分级日志（`Logger.setLevel('debug')` 开全量），关键路径可调试。
-- 引擎纯函数可单测：`node engine.test.js`。
+- 引擎与数据库纯逻辑可单测：`node tests/run-all.js`。
 
 ## 8. 明确不做
 

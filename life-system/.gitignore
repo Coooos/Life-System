@@ -10,3 +10,6 @@ wealth/data.js
 # 备份与临时产物
 .备份/
 *.bak.tmp
+
+# AI 助手工作目录（会话记忆，非项目内容）
+.workbuddy/

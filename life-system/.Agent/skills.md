@@ -13,13 +13,13 @@
 1. **需求落文档**：先在 `REQUIREMENTS.md` 对应小节写功能与规则（✅/🚧/📋 标记），锁定「要什么」。
 2. **规则进唯一来源**：涉及数字/阈值/分类 → 主壳改 `js/rules-config.js`（RULES），理财改 `wealth/js/rules-config.js`（WDRULES），并标注出处。
 3. **计算进 engine**：业务计算写成纯函数加入 `js/engine.js`（或 `wealth/js/engine.js`），不碰 DOM/localStorage。
-4. **存储进 store**：新数据模型在 `js/store.js` defaults + `RULES.KEYS` 注册；需要迁移走 `migrateFromV1` 模式（保留源数据）。
+4. **存储进 store / db**：新数据模型要**同时**做三件事——① `js/store.js` 的 `defaults` + `RULES.KEYS` 注册；② `db/schema.js` 的 `TABLES` 建表 + `COLLECTIONS` 集合映射（有父子关系再写 `CASCADES`）；③ 需要迁移走 `migrateFromV1` / `importDump` 模式（保留源数据）。
 5. **交互进 app**：`js/app.js` 加 data/computed/methods/模板。
-6. **写测试**：纯函数 → `engine.test.js` 加断言（node 直跑）；浏览器行为 → `test.html` / `wealth/test.html` 手工用例。
+6. **写测试**：纯函数 → `tests/*.test.js` 加断言；浏览器行为 → `tests/test.html` / `tests/wealth-browser.html` 手工用例。
 7. **更新文档**：README（功能表）/ ARCHITECTURE（模块与数据流）同步；用 `git-diff-knowledge-update` 更新 `.Agent/knowledge.md`。
 8. **提交**：见 SOP-6。
 
-**验收**：`node engine.test.js` 全绿；三个分页各自打开手测；文档已同步；无未声明的行为变化。
+**验收**：`node tests/run-all.js` 全绿；三个分页各自打开手测；文档已同步；无未声明的行为变化。
 
 ---
 
@@ -72,14 +72,37 @@
 
 **触发**：任何影响计算/存储/同步的改动，或版本号变更。
 
-1. **单元**：`cd life-system && node engine.test.js`（主壳引擎断言全绿）。
-2. **浏览器**：开 `http://127.0.0.1:8848/test.html` 与 `/wealth/test.html` 手测。
-3. **回归清单**：打卡三态、月评分、年度热力图、记账+预算、Obsidian 同步（备份生成）、理财档位/评分。
+1. **一键全量**：`node tests/run-all.js`（9 个套件，逐个 spawn 独立进程，末行汇总）。
+   | 套件 | 断言 |
+   |---|---|
+   | `engine` / `store` / `points` / `report` / `server-sync` / `consistency` / `db` | 29 / 27 / 54 / 28 / 21 / 9 / 33 |
+   | `template.test.js` | 36（模板标签配对 + 标语栏不回归） |
+   | `verify-split.mjs` | 对比 `archive/app.js.bak` 与全部 mixins，无缺失 / 无重名 |
+2. **浏览器**：开 `http://127.0.0.1:8848/tests/test.html` 与 `/tests/wealth-browser.html` 手测。
+3. **回归清单**：打卡三态、月评分、年度热力图、记账+预算、Obsidian 同步（备份生成）、理财档位/评分、**数据库模式（设置弹窗显示「SQLite 数据库」）、刷新后数据仍在**。
 4. **版本**：`rules-config.js` 的 `VERSION` 按语义化 bump（修复=patch，功能=minor）。
 5. **文档**：README/REQUIREMENTS 功能表勾选状态同步；knowledge.md 变更日志追加。
 6. **提交**：见 SOP-6。
 
 **验收**：所有测试通过；版本号已 bump；文档与代码一致。
+
+> 调试前必查：改了 `server.js` 要先确认 8848 上的进程是新的（`netstat -ano | grep 8848`），否则会打到旧进程（端口冲突会自动递进到 8849）。
+
+---
+
+## SOP-8 改动数据库结构 / 生命周期
+
+**触发**：加表、加字段、改集合形状、加父子关系、改软删/级联/purge 行为。
+
+1. **只改 `db/schema.js`**：`TABLES` 加建表语句（实体表必须带 `created_at/updated_at/deleted_at`）、`COLLECTIONS` 加集合映射（选对 kind：rows/nested/mapList/mapObj/mapScalar/kv）、有父子关系再往 `CASCADES` 加一条。
+2. **同步 `RULES.KEYS`**：前端集合 key 必须也在 `js/rules-config.js` 的 `KEYS` 里注册，否则 store 不会管它。
+3. **行为改在 `db/index.js`**：upsert / 软删 / 级联 / 复活 / purge 的规则都在这里，业务代码不写 SQL。
+4. **注意特殊分支**：`settings` 是 kv 表**没有生命周期列**，`read`/`stats`/`purge` 都要跳过 `deleted_at`。
+5. **补断言**：`tests/db.test.js` 至少覆盖——建表、外键拦截、级联软删、复活、整表替换触发级联、purge 与「近期不被误清」、14 集合 round-trip。
+6. **验写入**：任何 `UPDATE ... SET a=?, b=?` 都要数一遍占位符个数，并用返回的 `changes` 断言，不要只看「没报错」。
+7. **记经验**：新坑进 `.Agent/experience.md`。
+
+**验收**：`node tests/db.test.js` 全绿；设置弹窗「数据库」区块能正确显示各集合存活/软删条数。
 
 ---
 
@@ -100,15 +123,18 @@
 
 **触发**：每次提交涉及代码结构变化（新增/改名/删除函数、模块、API、路由、存储键、规则块）后；或用户说「根据 git diff 更新 knowledge」。
 
-1. **确保已提交**：先 `git add` + `git commit`（或至少工作区有明确 diff 范围）。
+> **注意**：git 仓库根在**上级目录** `D:\桌面\个人体系笔记\1-Life&Wealth\Tools`（不是 life-system 本身），所有 git 命令的路径前缀都带 `life-system/`。
+
+1. **确保已提交**：先 `git add` + `git commit`（或至少工作区有明确 diff 范围，可直接用 `HEAD` 比对未提交改动）。
 2. **生成变更摘要**：
    - 手动：`node .Agent/skills/git-diff-knowledge-update/sync-knowledge.mjs --range=HEAD`
    - 或直接调用该 skill，按 SKILL.md 指引执行。
-3. **审查建议**：核对输出的「受影响章节」，确认无遗漏（尤其 §2 模块函数清单、§3 数据模型、§4 wealth 规则块、§5 server API）。
-4. **应用更新**：`--apply` 自动追加变更日志；主体章节的实质改动由 agent 手动更新。
+   - 输出开头会被一串 `LF will be replaced by CRLF` 警告刷屏，**往下拉看正文**。
+3. **审查建议**：核对输出的「受影响章节」，确认无遗漏（尤其 §1.3 API、§1.4 目录、§2 模块函数清单、§3 数据模型与生命周期、§4 wealth 规则块、§5 server、§6.1 UI）。
+4. **应用更新**：`--apply` 自动追加变更日志；**主体章节的实质改动必须由 agent 手动更新**——脚本只会列变更文件，不会替你改写内容。改完要回头检查有没有把「曾经正确、现在已错」的描述留着（例如数据模型从 localStorage 迁到 SQLite 后，旧的口径描述就是错误信息，必须改掉而不只是追加）。
 5. **提交文档**：knowledge.md 与代码同一提交或紧随其后提交。
 
-**验收**：knowledge.md 与最新代码一致；变更日志有时间、范围、摘要、受影响章节。
+**验收**：knowledge.md 与最新代码一致；无过时/错误描述残留；变更日志有时间、范围、摘要、受影响章节。
 
 ---
 
@@ -119,6 +145,13 @@
 | `README.md` | 使用说明、功能表、快速开始 | 每次功能/文档变化 |
 | `REQUIREMENTS.md` | 需求与规则（要什么） | 功能变化时 |
 | `ARCHITECTURE.md` | 分层与数据流（怎么做） | 结构变化时 |
-| `.Agent/knowledge.md` | 路由/模块/数据模型事实清单 | 每次代码变化（skill 自动） |
-| `.Agent/experience.md` | 失败经验与防再犯 | 每次踩坑 |
+| `.Agent/knowledge.md` | 路由/模块/数据模型/生命周期事实清单 | 每次代码变化（skill 列 diff + agent 手动改写） |
+| `.Agent/experience.md` | 失败经验与防再犯 | 每次踩坑，当场记 |
 | `.Agent/skills.md` | 本文件（SOP 流程） | 流程变化时 |
+| `.Agent/skills/` | 可执行 skill（`git-diff-knowledge-update`） | 需要时 |
+
+### 附：踩坑后要同步的四个地方
+1. `tests/` 里补断言（能固化的坑必须固化）；
+2. `.Agent/experience.md` 追加一条（根因 + 防再犯）；
+3. 若改变了架构事实 → `.Agent/knowledge.md` 对应章节；
+4. 若改变了流程/路径 → `.Agent/skills.md`。

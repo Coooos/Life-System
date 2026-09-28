@@ -28,7 +28,7 @@ node server.js
 
 ## 特性
 
-- **纯本地**：所有数据存浏览器 localStorage（`ls_*` / `wd_*` 两套命名空间），清浏览器前用「设置 → 导出备份」。
+- **纯本地**：数据存在本机 SQLite 文件 `db/life-system.db`（`file://` 打开时自动降级到浏览器 localStorage，命名空间 `ls_*` / `wd_*`），换机器前用「设置 → 导出备份」。
 - **零构建**：Vue3 用本地 `lib/vue.global.prod.js`，改代码刷新即生效。
 - **可观测**：内置分级日志（控制台 `Logger.setLevel('debug')` 开全量）。
 - **可扩展**：架构、模块边界、扩展指引见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
@@ -40,7 +40,7 @@ node server.js
 - **加分项**：每日打卡 +1；连续 7 / 30 / 100 天里程碑（+10 / 50 / 150）；完成本月目标 +30；完成周复盘 +15；月评分 ≥8 / ≥9（+60 / 100）；月度全勤 +70；写月总结 +30；勾选年度目标 +100。
 - **月度结算**：进入系统时自动结算**上一个完整月**（全勤奖 + 月评分达标），本月数据未定型不结算，重复进入不重发。
 - **历史积分补算**：积分功能上线前已完成的打卡 / 连续里程碑 / 目标 / 周复盘 / 月总结 / 年度目标，首次进入时**自动补算一次**；商城页另有「↻ 补算历史积分」按钮可随时手动重建。全程幂等，重复点击不重发。
-- **积分商城**：用积分兑换奖励，含「放松类」（奶茶/咖啡 10、游戏 20、追剧/躺平 40/50…）、电影 40、大餐 120、短途游/SPA 300、心愿大奖 500；余额不足自动禁用，兑换写流水与记录；商品可自行上下架。
+- **积分商城**：12 档奖励，按积分升序 —— 奶茶/咖啡 10、游戏 20、电影 40、追剧放空 40、躺平 50、小东西 100、大餐 120、**密室/桌游 160**、**鞋或好衣服 200**、短途游 300、SPA 300、心愿大奖 500。余额不足自动禁用，兑换写流水与记录，商品可自行编辑。档位覆盖「随手小奖 → 中等 → 努力攒一个月的大奖」，中间不留空档。
 - 一个**满分月**（全勤 + 评分 ≥9 + 完成目标 / 复盘 / 总结）的累计积分，刚好够一次 500 分的心愿大奖。
 
 ## 月度 AI 复盘（豆包评判）
@@ -59,28 +59,42 @@ node server.js
   - 原文件每次同步前自动备份到「.备份」文件夹
 - 目录可在设置里改（默认指向你的 Obsidian 库）
 
+## 数据存在哪
+
+跑 `run.bat` / `node server.js` 时，数据落在 **`db/life-system.db`**（SQLite，Node 22 内置 `node:sqlite`，不装任何依赖）。
+
+- 一个对象一张表，关系用外键表达：打卡 → 所属习惯、兑换 → 所属商品 + 对应扣分流水。
+- 生命周期：写入即 upsert，删除是软删并级联子对象，可恢复；只有「设置 → 数据库 → 清理」才物理删除 30 天前软删的记录。
+- 直接双击 `index.html`（`file://`）时自动降级到浏览器 localStorage，功能不受影响；下次用服务打开时历史数据会自动灌进库（只填空集合，不覆盖）。
+- 结构定义集中在 `db/schema.js`，加表 / 加关系只改这一个文件。
+
 ## 目录
 
 - 功能需求与规则：[REQUIREMENTS.md](./REQUIREMENTS.md)
 - 架构、模块边界、扩展指引：[ARCHITECTURE.md](./ARCHITECTURE.md)
-- 核心：`index.html`（主壳）+ `js/`（logger/rules/engine/store/points/report/app-templates/app-life/app-finance/app-shop/app）+ `wealth/`（理财子应用）+ `server.js`（本地服务）+ `server-sync.js`（Obsidian 同步纯函数）。
+- 核心：`index.html`（主壳）+ `js/`（logger/rules/engine/store/points/report/app-templates/app-life/app-finance/app-shop/app）+ `db/`（schema/index）+ `wealth/`（理财子应用）+ `server.js`（本地服务与数据库 API）+ `server-sync.js`（Obsidian 同步纯函数）+ `tests/`（全部测试）。
 
 ## 数据与隐私
 
-- 不上传任何服务器；唯一写本机文件的是「财务 → 同步到 Obsidian」，目标目录在设置里可改。
-- 行情数据：理财模块的市场行情由 `wealth/fetch_data.py` 抓取并落在 `wealth/data.js`（已 gitignore）；抓取失败时可在理财「设置」手动填数降级。
+- 不上传任何服务器；写本机文件的只有「财务 → 同步到 Obsidian」和 `db/life-system.db`。
+- 行情数据：理财模块的市场行情由 `wealth/scripts/fetch_data.py` 抓取并落在 `wealth/data.js`；抓取失败时可在理财「设置」手动填数降级。
 
 ## 自检
 
-- 主壳引擎：`cd life-system && node engine.test.js`（29 断言）
-- Obsidian 同步逻辑：`node server-sync.test.js`（21 断言）
-- 前后端口径一致性：`node consistency.test.js`（9 断言）
-- 数据导入校验：`node store.test.js`（27 断言）
-- 月度报告生成器：`node report.test.js`（28 断言）
-- 积分系统：`node points.test.js`（42 断言）
-- app.js 拆分完整性：`node verify-split.mjs`
-- 浏览器端：打开 `/test.html`
-- 理财子应用：打开 `/wealth/test.html`
+```bash
+node tests/run-all.js     # 一键跑全部：8 个套件 / 189 断言
+```
+
+- 主壳引擎：`node tests/engine.test.js`（29 断言）
+- Obsidian 同步逻辑：`node tests/server-sync.test.js`（21 断言）
+- 前后端口径一致性：`node tests/consistency.test.js`（9 断言）
+- 数据导入校验：`node tests/store.test.js`（27 断言）
+- 月度报告生成器：`node tests/report.test.js`（28 断言）
+- 积分系统：`node tests/points.test.js`（42 断言）
+- 数据库（关系 / 级联 / 生命周期）：`node tests/db.test.js`（33 断言）
+- app.js 拆分完整性：`node tests/verify-split.mjs`
+- 浏览器端：打开 `/tests/test.html`
+- 理财子应用：打开 `/tests/wealth-browser.html`
 
 ## 历史
 

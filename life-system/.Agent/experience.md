@@ -118,6 +118,54 @@
 - **影响**：不扣分（积分只奖不罚），但会拉低本月习惯培养度与全勤判定；月度只结算上月，故不影响已结算月份。
 - **涉及文件**：`js/engine.js`（habitScore/热力图）、`js/app-life.mixin.js`（addHabit 补 createdAt）
 
+### [2026-09-28] 写文件时混进 NUL 字节，字符串拼接「明明相等却匹配不上」
+- **场景**：`db/index.js` 里用 `seen.add(o + " " + i)` 收集复合键，再与读库得到的 `r.habit_id + " " + r.ymd` 比对，判定哪些行该软删。
+- **现象 / 失败**：3 条打卡写入后立刻被判定为「本次没带上」全部软删，只剩 1 条存活。打印出来看两个字符串一模一样。
+- **根因**：写文件时那个空格位置实际写入的是 **NUL 字节 `\x00`**（`seen` 里是 `"h1\u00002026-09-01"`），肉眼和打印都看不出来，`Set.has()` 自然不命中。
+- **修复**：`python -c "b=open(f,'rb').read(); print(b.count(b'\x00'))"` 定位，替换成普通空格。**顺手全项目扫了一遍**（js/css/html），确认无残留。
+- **防再犯**：字符串拼接做「键」时，分隔符用不可能出现在 id 里的可见字符；遇到「看起来相等却匹配不上」优先怀疑不可见字符。批量写文件后扫 NUL 是低成本保险。
+- **涉及文件**：`db/index.js`
+
+### [2026-09-28] SQL 绑定参数个数与占位符不一致 → 静默影响 0 行
+- **场景**：`UPDATE t SET deleted_at=?, updated_at=? WHERE id IN (?)`。
+- **现象 / 失败**：`softDelete()` 返回 `softDeleted: 0`，级联看起来「没生效」，但**不报错**。调了一轮才发现。
+- **根因**：SQL 里 `SET` 有两个 `?` 占位符，`run(ts, ...ids)` 只传了一个 ts——第二个 `?` 绑到了 id，第三个 `?` 没参数。SQLite 静默按「无匹配」处理。
+- **修复**：改成 `run(ts, ts, ...ids)`。
+- **防再犯**：**任何 `UPDATE ... SET a=?, b=?` 都要数一遍 `?` 个数**；写完立刻用返回的 `changes` 做断言验证，不要只看「没报错」。
+- **涉及文件**：`db/index.js`（`softDelete` / `_softDeleteMissing`）
+
+### [2026-09-28] purge 用 `<` 比较，同一秒内软删的行永远清不掉
+- **场景**：`purge(0)` 清理刚软删的测试数据。
+- **现象 / 失败**：`deleted` 计数是 2，但 `purge(0)` 返回空对象——数据清不掉。
+- **根因**：`days=0` 时 cutoff 就是当下，而 `deleted_at` 也在同一秒；`deleted_at < cutoff` 为 false。
+- **修复**：改成 `<=`。
+- **防再犯**：时间窗口的边界一律想清楚开闭；「立刻清理」这类语义用 `<=` 而不是 `<`。
+- **涉及文件**：`db/index.js`（`purge`）
+
+### [2026-09-28] db 模式下 settings 读回空对象，默认维度/分类全丢
+- **场景**：接上 SQLite 后首次打开设置弹窗。
+- **现象 / 失败**：`settings` 表是空的，`Store.load('settings')` 返回 `{}`，`settings.weekDims` 为 undefined，周评分维度渲染不出来。
+- **根因**：原来的默认值合并逻辑写在 `readLocal()` 里，只覆盖 localStorage 路径；db 路径读回来直接用了原始值。
+- **修复**：抽出 `mergeSettings(v)`，**无论数据来自 localStorage 还是数据库一律补默认值**，`load()` 统一调用。
+- **防再犯**：「补默认值」这类归一化必须放在**读取的唯一出口**上，不能分散在各个数据源的分支里。
+- **涉及文件**：`js/store.js`
+
+### [2026-09-28] 旧 node 服务占着端口，新服务静默起在下一个端口
+- **场景**：改完 `server.js` 重启，curl 8848 一直返回旧行为（`{"ok":false,"msg":"unknown api"}`）。
+- **现象 / 失败**：新加的 `/api/db/*` 全部 404，但服务明明「启动成功」。
+- **根因**：上一个 `node server.js` 进程没杀掉占着 8848；`server.js` 的 EADDRINUSE 处理会**自动递进到 8849**，日志里那行「已启动 http://127.0.0.1:8849」被我一堆 warning 冲掉了没看见。于是 curl 打的一直是旧进程。
+- **修复**：`netstat -ano | grep 8848` 找到 PID，`Stop-Process -Force` 杀掉后重启。
+- **防再犯**：**改服务端代码后调试前，先确认端口上的进程是新的**；日志被 warning 淹没时用 `netstat` 交叉验证，别只看「启动成功」字样。
+- **涉及文件**：`server.js`（与既有「端口被占用」条目互补：那条是用户视角的启动失败，这条是开发者视角的打到旧进程）
+
+### [2026-09-28] 上架新默认商品，老用户永远看不到
+- **场景**：给积分商城新增两个默认奖励。
+- **现象 / 失败**：`DEFAULT_ITEMS` 加了，但已有商品的用户刷新后商城毫无变化。
+- **根因**：`ensureDefaultItems()` 只在商城**为空**时才预置默认清单；已有商品时只补 emoji/cat 字段，从不追加新商品。
+- **修复**：抽出纯函数 `Points.mergeDefaultItems(items)`——补字段 + 按 id 追加缺失的默认项，**不覆盖用户改过的 name/cost**，自定义商品保留；mixin 只在结果真变化时才落库（避免每次进商城都写一次库）。补了 8 条单测（补齐/幂等/不覆盖/自定义保留）。
+- **防再犯**：「默认清单」类数据要有**增量补齐**语义，不能只在空态初始化；能写成纯函数就写，方便单测。
+- **涉及文件**：`js/points.js`、`js/app-shop.mixin.js`、`tests/points.test.js`
+
 ### [2026-09] 浏览器自动化两点：生产 Vue 实例不可直调、find 结果勿直接打印
 - **场景**：用 browser-use（computer_use_tool plane=bu）做端到端实测，想跳过 UI 直接切页 / 读状态。
 - **现象 / 失败**：①`document.querySelector('#app').__vue_app__._instance` 在 `lib/vue.global.prod.js` 生产构建下为 `null`，读 `.proxy` 报 TypeError，无法用 JS 直接调 `goPage` 等方法。②`bu.find("积分商城")` 的返回里含 emoji（◎）代理对，直接 `print` 触发 `PY_UNICODE_ENCODE_ERROR: surrogates not allowed`，整个 cell 失败。
