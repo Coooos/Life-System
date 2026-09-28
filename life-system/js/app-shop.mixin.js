@@ -1,5 +1,5 @@
 /* app-shop.mixin.js — 积分商城 mixin
- * 归属：积分统计 / 加分包装 / 连续里程碑 / 月度结算 / 商品编辑 / 兑换与撤销 / 全局搜索
+ * 归属：积分统计 / 加分包装 / 连续里程碑 / 月度结算 / 商品编辑 / 兑换与撤销
  * 依赖：points.js（纯函数）/ engine.js / store.js；挂到 window.ShopMixin
  * 生活 mixin 在行为完成时调用本 mixin 的 award* 方法（全部幂等，只奖不罚）
  */
@@ -15,9 +15,7 @@
         redemptions: S.load("redemptions"),
         shopCats: ["放松", "娱乐", "餐饮", "体验", "实物", "自定义"],
         editingId: null,
-        ef: { emoji: "", name: "", cost: null, cat: "放松", desc: "" },
-        search: "",
-        searchFocus: false
+        ef: { emoji: "", name: "", cost: null, cat: "放松", desc: "" }
       };
     },
 
@@ -34,28 +32,9 @@
           .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
           .slice(0, 50);
       },
-      /* 轻量全局搜索：目标 / 年度目标 / 趣事 / 月总结 / 记账 / 习惯 / 商品 */
-      searchResults() {
-        const q = this.search.trim().toLowerCase();
-        if (!q) return [];
-        const out = [];
-        const add = (type, text, sub) => {
-          if (text && text.toLowerCase().includes(q)) out.push({ type, text, sub: sub || "" });
-        };
-        (this.goals[this.mYM] || []).forEach((g) => add("目标", g.text, this.mYM));
-        this.yearGoals.forEach((g) => add("年度目标", g.text, ""));
-        this.funEvents.forEach((e) => add("趣事", e.content, e.date));
-        const ms = this.monthSummaries[this.mYM];
-        if (ms) { add("月总结·亮点", ms.highlights, this.mYM); add("月总结·反思", ms.shortcomings, this.mYM); add("月总结·计划", ms.nextPlan, this.mYM); }
-        this.transactions.forEach((t) => add("记账", t.note || t.category, t.date));
-        this.habits.forEach((h) => { if (h.active) add("习惯", h.name, h.group); });
-        this.shopItems.forEach((i) => add("商品", i.name, i.cost + " 分"));
-        return out.slice(0, 12);
-      }
     },
 
     methods: {
-      blurSearch() { setTimeout(() => { this.searchFocus = false; }, 150); },
       savePointLogs() { S.save("pointLogs", this.pointLogs); },
       saveShopItems() { S.save("shopItems", this.shopItems); },
       saveRedemptions() { S.save("redemptions", this.redemptions); },

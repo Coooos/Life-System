@@ -33,20 +33,6 @@
 
   <main class="main">
     <button class="nav-toggle" @click="navOpen=true">☰</button>
-    <header class="main-head main-head-slim">
-      <div class="search-box">
-        <span class="sb-search-ico">⌕</span>
-        <input v-model="search" placeholder="搜索全部内容"
-               @focus="searchFocus=true" @blur="blurSearch">
-        <div v-if="searchFocus && searchResults.length" class="search-pop">
-          <div v-for="(r,i) in searchResults" :key="i" class="sr-item">
-            <span class="sr-type">{{ r.type }}</span>
-            <span class="sr-text">{{ r.text }}</span>
-            <span class="sr-sub">{{ r.sub }}</span>
-          </div>
-        </div>
-      </div>
-    </header>
 
     <div v-if="msg" class="msg msg-ok">{{ msg }}</div>
     <div v-if="err" class="msg msg-err">{{ err }}</div>

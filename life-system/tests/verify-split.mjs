@@ -46,8 +46,12 @@ const allNew = new Set([
 ]);
 
 /* 已知有意移除（架构演进，非遗漏）：
- * pages —— 旧顶部 tab 数组，v3 改为侧边栏 navGroups + 单个 page 字符串 */
-const KNOWN_REMOVED = new Set(["pages"]);
+ * pages —— 旧顶部 tab 数组，v3 改为侧边栏 navGroups + 单个 page 字符串
+ * pageMeta / search / searchFocus / searchResults / blurSearch —— 顶部标语栏与其全局搜索框已整体移除 */
+const KNOWN_REMOVED = new Set([
+  "pages",
+  "pageMeta", "search", "searchFocus", "searchResults", "blurSearch"
+]);
 const missing = [...oldKeys.methods, ...oldKeys.data].filter((k) => !allNew.has(k) && !KNOWN_REMOVED.has(k));
 /* 真冲突 = 同一个方法名在两个及以上文件出现（data() 是各 mixin 生命周期钩子，排除） */
 const conflicts = [];

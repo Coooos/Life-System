@@ -32,7 +32,6 @@
         wealthLoaded: false,
         wdH: 900,
         showSettings: false,
-        searchFocus: false,
         MAX_HABITS: R.MAX_HABITS,
         MAX_GOALS: R.MAX_GOALS,
         MAX_YEAR_GOALS: R.MAX_YEAR_GOALS,
@@ -67,17 +66,6 @@
       canAddHabit() { return E.canAddHabit({ habits: this.habits }); },
       canAddGoal() { return E.canAddGoal({ goals: this.goals }, this.gYM); },
       todayStr() { return E.today(); },
-      pageMeta() {
-        const map = {
-          today: { title: "你的生活，正在有序生长", crumb: "日常序章 · LIFE OS" },
-          goals: { title: "目标，给生活一个方向", crumb: "成长 · 目标" },
-          review: { title: "复盘，看清来时的路", crumb: "成长 · 复盘" },
-          finance: { title: "财务，量入为出", crumb: "财务 · 记账" },
-          wealth: { title: "理财，稳健前行", crumb: "财务 · 理财" },
-          shop: { title: "用努力兑换奖励", crumb: "系统 · 积分商城" }
-        };
-        return map[this.page] || map.today;
-      },
       ringStats() {
         const o = this.overview;
         const p = (v) => Math.max(0, Math.min(100, v * 10));
