@@ -3,9 +3,9 @@
  */
 "use strict";
 global.window = global;                       // 让纯函数模块挂到 global（node 环境）
-global.RULES = require("./js/rules-config.js"); // 先挂 RULES（engine/report 依赖）
-global.Engine = require("./js/engine.js");
-const Report = require("./js/report.js");
+global.RULES = require("../js/rules-config.js"); // 先挂 RULES（engine/report 依赖）
+global.Engine = require("../js/engine.js");
+const Report = require("../js/report.js");
 
 let pass = 0, fail = 0;
 function ok(name, cond) {

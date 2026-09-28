@@ -1,0 +1,12 @@
+# 数据库文件（运行时生成，含个人数据）
+db/*.db
+db/*.db-journal
+db/*.db-wal
+db/*.db-shm
+
+# 理财行情缓存（抓取生成）
+wealth/data.js
+
+# 备份与临时产物
+.备份/
+*.bak.tmp

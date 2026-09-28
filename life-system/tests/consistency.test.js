@@ -4,9 +4,9 @@
  */
 "use strict";
 
-const RULES = require("./js/rules-config.js");
-const Engine = require("./js/engine.js");
-const { updateMd } = require("./server-sync.js");
+const RULES = require("../js/rules-config.js");
+const Engine = require("../js/engine.js");
+const { updateMd } = require("../server-sync.js");
 
 let pass = 0, fail = 0;
 function ok(cond, name, extra) {

@@ -14,8 +14,8 @@ global.localStorage = {
 global.window = global; // store.js 的 IIFE 挂到 global
 global.Logger = { debug(){}, info(){}, warn(){}, error(){}, setLevel(){} };
 
-require("./js/rules-config.js");
-require("./js/store.js");
+require("../js/rules-config.js");
+require("../js/store.js");
 const Store = global.Store;
 
 let pass = 0, fail = 0;

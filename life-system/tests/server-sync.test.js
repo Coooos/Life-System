@@ -3,7 +3,7 @@
  * 覆盖：updateMd 的小节追加/替换、跨月过滤、旧格式兼容、正文保护、转义、小计
  */
 "use strict";
-const { updateMd } = require("./server-sync.js");
+const { updateMd } = require("../server-sync.js");
 
 let pass = 0, fail = 0;
 function ok(cond, name, extra) {

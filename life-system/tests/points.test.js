@@ -3,10 +3,10 @@
  */
 "use strict";
 global.window = global;
-require("./js/rules-config.js");
-require("./js/engine.js");
-require("./js/store.js");
-require("./js/points.js");
+require("../js/rules-config.js");
+require("../js/engine.js");
+require("../js/store.js");
+require("../js/points.js");
 
 const E = global.Engine, R = global.RULES, P = global.Points;
 let pass = 0, fail = 0;

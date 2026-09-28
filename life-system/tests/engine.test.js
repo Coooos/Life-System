@@ -3,8 +3,8 @@
  */
 "use strict";
 global.window = global;
-require("./js/rules-config.js");
-require("./js/engine.js");
+require("../js/rules-config.js");
+require("../js/engine.js");
 
 const E = global.Engine, R = global.RULES;
 let pass = 0, fail = 0;

@@ -8,9 +8,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.join(__dirname);
+const ROOT = path.join(__dirname, "..");
 const files = {
-  bak: readFileSync(path.join(ROOT, "js", "app.js.bak"), "utf8"),
+  bak: readFileSync(path.join(ROOT, "archive", "app.js.bak"), "utf8"),
   app: readFileSync(path.join(ROOT, "js", "app.js"), "utf8"),
   life: readFileSync(path.join(ROOT, "js", "app-life.mixin.js"), "utf8"),
   fin: readFileSync(path.join(ROOT, "js", "app-finance.mixin.js"), "utf8"),
