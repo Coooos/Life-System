@@ -129,8 +129,10 @@ app.js                             Vue 应用层（mixins 合并 + 纯逻辑，t
 - `migrateFromV1()`：旧版 `lifeSystem_v1` 键名映射迁移。
 
 ### 2.5 points.js — window.Points（积分纯函数，可单测）
-- `DEFAULT_ITEMS`（**12 个**默认商品，带 emoji/cat，按 cost 升序：10/20/40/40/50/100/120/**160**/**200**/300/300/500）、`totals(logs,today)` → {balance,earned,spent,todayEarned}。
-- **`mergeDefaultItems(items)`**（新增纯函数）：补齐已有默认商品缺失字段（emoji/cat，不覆盖用户编辑）+ 追加「默认清单里有、列表里没有」的新商品。返回 `{items, added}`，不改动入参。**上架新默认商品只改 `DEFAULT_ITEMS`，老用户刷新自动出现**（`ensureDefaultItems` 调它，且只在结果真变化时才落库）。
+- `DEFAULT_ITEMS`（**10 个**默认商品，带 emoji/cat，按 cost 升序：10/20/40/40/50/100/120/300/300/500）、`totals(logs,today)` → {balance,earned,spent,todayEarned}。
+- **`RETIRED_ITEMS`**：已下架的默认商品快照（含下架前的完整定义）。**下架不能只从 `DEFAULT_ITEMS` 删**——老用户商城里已补齐的那几件会变成「自定义商品」赖着不走，必须同时登记到这里。
+- **`mergeDefaultItems(items)`**（纯函数）：三件事——① 已下架且**用户没改过**（name/cost/emoji/cat/desc 与快照逐字段一致）的商品移除，改过的当自定义商品保留；② 已有默认商品补齐缺失字段（emoji/cat，不覆盖用户编辑）；③ 追加「默认清单里有、列表里没有」的新商品。返回 `{items, added, removed}`，不改动入参。
+  **上架 / 下架只改这两个常量即可**，老用户刷新自动同步（`ensureDefaultItems` 调它，且只在结果真变化时才落库）。
 - `hasRef / award`：按 source+ref 幂等加分；`earnCheckin`（每习惯每天）、`streakAwards`（连续 7/30/100，ref 带日期）。
 - `settleMonth(store,ym)`：全勤奖 + 月评分 ≥8/9 档（幂等）；`redeem`：校验余额，写 spend 流水 + 兑换记录（记录含 `logId` 关联 spend）；`revokeByLogId`：撤销兑换、删 spend 与记录、退分（幂等）。
 - `rebuild(store,today)`：**历史积分补算**（幂等），扫描 ①每习惯每个 done 日期的打卡 ②连续段恰达 7/30/100 的里程碑 ③各月 done 目标 ④有评分的周复盘 ⑤非空月总结（字段 highlights/shortcomings/nextPlan）⑥done 年度目标 ⑦所有早于本月的历史月份跑 settleMonth；本月不结算。返回 {logs,added,points}。
@@ -198,7 +200,7 @@ point_logs  1 ──→ N  redemptions     ON DELETE SET NULL
 | `ls_funEvents` | `[{id, date, content, tags}]` |
 | `ls_transactions` | `[{id, date, type: "in"\|"out", category, amount, note}]` |
 | `ls_pointLogs` | `[{id,date,kind:"earn"\|"spend",source,points,ref,note}]`（积分流水，source+ref 幂等） |
-| `ls_shopItems` | `[{id,emoji,name,cost,cat,desc}]`（商城商品，**默认 12 个可扩展**，1 分≈¥1） |
+| `ls_shopItems` | `[{id,emoji,name,cost,cat,desc}]`（商城商品，**默认 10 个可扩展**，1 分≈¥1） |
 | `ls_redemptions` | `[{id,logId,date,itemId,name,cost}]`（兑换记录，logId 关联 spend 流水，可撤销） |
 | `ls_budgets` | `{ [YYYY-MM]: number }` |
 | `ls_settings` | `{weekDims, outCats, inCats, weights, obsDir, ...}` |
@@ -299,5 +301,5 @@ point_logs  1 ──→ N  redemptions     ON DELETE SET NULL
   1. **引入 SQLite 数据库**：新增 `db/schema.js`（14 表 + 集合映射 + 级联）+ `db/index.js`（LifeDb：upsert/软删/级联/复活/purge/importDump）；`server.js` 新增 `/api/db/{all|stats|import|purge|:key}`；`js/store.js` 改为「内存镜像 + 写透」（`boot/flush/mode/flushAll`，`load/save` 签名不变）；`file://` 自动降级 localStorage，首次在线自动迁移（onlyIfEmpty）。新增 `tests/db.test.js`（33 断言）→ §1.3 / §1.4 / §2.4 / §3 / §5 / §6
   2. **目录整理**：全部测试移入 `tests/`（新增 `run-all.js` 一键跑）；`js/app.js.bak` → `archive/`；wealth 脚本 → `wealth/scripts/`；新增 `.gitignore`。`verify-split.mjs` 的 ROOT/bak 路径已改 → §1.4
   3. **移除顶部标语栏**：`main-head` 整条删除（含全局搜索）、`pageMeta` 及 `search*` 相关代码与 CSS 清理；`KNOWN_REMOVED` 白名单同步；新增 `tests/template.test.js`（36 断言，标签配对 + 标语栏不回归）→ §2.6 / §6
-  4. **商城上架 2 个中高档奖励**：密室/桌游 160、鞋或好衣服 200（填 120→300 空档），默认商品 10→12；新增纯函数 `Points.mergeDefaultItems()` 让老用户自动补齐，points 单测 42→54 → §2.5 / §2.6 / §3.4
+  4. **商城上架 2 个中高档奖励后又下架**：密室/桌游 160、鞋或好衣服 200 先上架（填 120→300 空档），随后按用户要求移除；新增纯函数 `Points.mergeDefaultItems()`（补字段 / 追加新商品 / 清理下架商品）与 `RETIRED_ITEMS` 常量。最终默认商品仍为 10 个，points 单测 42→60 → §2.5 / §2.6 / §3.4
   5. **UI v4 风格统一**：Apple Watch 取向——字号/圆角/间距全面加大，大数字改用 `tabular-nums` + 负字距，侧边栏图标与商品 emoji 加圆底，背景去冗余；wealth 同步对齐 → §6.1

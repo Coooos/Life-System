@@ -16,17 +16,30 @@
     { id: "d-lie", emoji: "😴", name: "完全躺平一天", cost: 50, cat: "放松", desc: "彻底休息" },
     { id: "d-thing", emoji: "🛍️", name: "一件想买的小东西（≤¥100）", cost: 100, cat: "实物", desc: "本月限一次" },
     { id: "d-meal", emoji: "🍲", name: "一顿大餐（火锅/日料）", cost: 120, cat: "餐饮", desc: "好好吃一顿" },
-    { id: "d-escape", emoji: "🎳", name: "密室逃脱 / 桌游一局", cost: 160, cat: "娱乐", desc: "约上朋友，玩到尽兴" },
-    { id: "d-shoes", emoji: "👟", name: "一双心动的鞋 / 一件好衣服", cost: 200, cat: "实物", desc: "攒够了就去拿下" },
     { id: "d-trip", emoji: "🚗", name: "周末短途 / 一日游", cost: 300, cat: "体验", desc: "出门走走" },
     { id: "d-spa", emoji: "💆", name: "一次按摩 / SPA", cost: 300, cat: "体验", desc: "放松身体" },
     { id: "d-wish", emoji: "🏆", name: "心愿大奖（自定义大额）", cost: 500, cat: "自定义", desc: "卓越月的大奖" }
   ];
 
+  /* 已下架的默认商品：只从默认清单删掉还不够——老用户商城里已经补齐过的那几件会
+   * 变成「自定义商品」赖着不走。这里保留下架前的定义快照，mergeDefaultItems 会把它清掉。
+   * 判定：只有当商品的 name/cost/emoji/cat/desc 与快照完全一致（即用户没改过）才移除，
+   * 改过的一律保留，尊重用户编辑。 */
+  const RETIRED_ITEMS = [
+    { id: "d-escape", emoji: "🎳", name: "密室逃脱 / 桌游一局", cost: 160, cat: "娱乐", desc: "约上朋友，玩到尽兴" },
+    { id: "d-shoes", emoji: "👟", name: "一双心动的鞋 / 一件好衣服", cost: 200, cat: "实物", desc: "攒够了就去拿下" }
+  ];
+
   function uid() { return global.Store ? global.Store.uid() : Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+
+  /* 商品是否与下架快照逐字段一致（即用户从未编辑过） */
+  function sameAsRetired(it, d) {
+    return ["emoji", "name", "cost", "cat", "desc"].every((f) => it[f] === d[f]);
+  }
 
   const Points = {
     DEFAULT_ITEMS,
+    RETIRED_ITEMS,
 
     /* 统计：余额 / 累计获得 / 已花费 / 今日获得 */
     totals(logs, today) {
@@ -39,20 +52,33 @@
       return { balance: earned - spent, earned, spent, todayEarned };
     },
 
-    /* 用默认清单补齐商品列表：
+    /* 按默认清单对齐商品列表，做三件事：
      * 1) 已存在的默认商品补齐缺失字段（emoji / cat），不覆盖用户编辑过的值；
-     * 2) 默认清单里有、列表里没有的新商品追加进去（后续上架新奖励，老用户刷新即可看到）。
-     * 纯函数，不改动入参。返回 { items, added } —— added 是本次新增的商品 id 列表 */
+     * 2) 默认清单里有、列表里没有的新商品追加进去（上架新奖励，老用户刷新即可看到）；
+     * 3) 已下架的默认商品，若用户没改过则移除（改过的一律保留）。
+     * 纯函数，不改动入参。返回 { items, added, removed }
+     *   added   —— 本次新增的商品 id
+     *   removed —— 本次下架清理掉的商品 id */
     mergeDefaultItems(items) {
-      const list = (items || []).slice();
-      const out = list.map((it) => {
+      /* 1) 下架清理 + 补字段 */
+      const out = [];
+      const removed = [];
+      (items || []).forEach((it) => {
+        const retired = RETIRED_ITEMS.find((x) => x.id === it.id);
+        if (retired) {
+          if (sameAsRetired(it, retired)) { removed.push(it.id); return; }
+          out.push(it);           // 用户改过 → 当自定义商品保留
+          return;
+        }
         const d = DEFAULT_ITEMS.find((x) => x.id === it.id);
-        if (!d) return it;
+        if (!d) { out.push(it); return; }
         const ni = Object.assign({}, it);
         if (!ni.emoji && d.emoji) ni.emoji = d.emoji;
         if (!ni.cat && d.cat) ni.cat = d.cat;
-        return ni;
+        out.push(ni);
       });
+
+      /* 2) 追加缺失的默认商品 */
       const has = new Set(out.map((x) => x.id));
       const added = [];
       DEFAULT_ITEMS.forEach((d) => {
@@ -60,7 +86,7 @@
         out.push(JSON.parse(JSON.stringify(d)));
         added.push(d.id);
       });
-      return { items: out, added };
+      return { items: out, added, removed };
     },
 
     /* 是否已发过某奖励（source + ref 幂等） */

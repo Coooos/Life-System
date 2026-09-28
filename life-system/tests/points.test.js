@@ -142,28 +142,41 @@ ok(rb2.added.length === 0, "rebuild 幂等：第二次不补发", rb2.added.leng
 ok(rb.points === rb.added.reduce((a, b) => a + b.points, 0), "rebuild 返回总分与明细一致", rb.points);
 
 /* ---- 默认商品 ---- */
-ok(P.DEFAULT_ITEMS.length === 12, "默认商品 12 个", P.DEFAULT_ITEMS.length);
+ok(P.DEFAULT_ITEMS.length === 10, "默认商品 10 个", P.DEFAULT_ITEMS.length);
 ok(P.DEFAULT_ITEMS.find((i) => i.id === "d-wish").cost === 500, "心愿大奖 500");
 ok(P.DEFAULT_ITEMS.find((i) => i.id === "d-milktea").cost === 10, "奶茶/咖啡 10");
 ok(P.DEFAULT_ITEMS.filter((i) => i.cat === "放松").length >= 4, "放松类商品保留");
-/* 中高档位：填补 120（大餐）与 300（短途游）之间的空档 */
-const esc = P.DEFAULT_ITEMS.find((i) => i.id === "d-escape");
-const shoes = P.DEFAULT_ITEMS.find((i) => i.id === "d-shoes");
-ok(esc && esc.cost === 160, "新增中高档：密室/桌游 160", esc && esc.cost);
-ok(shoes && shoes.cost === 200, "新增中高档：鞋/好衣服 200", shoes && shoes.cost);
+ok(!P.DEFAULT_ITEMS.some((i) => i.id === "d-escape"), "密室/桌游已下架");
+ok(!P.DEFAULT_ITEMS.some((i) => i.id === "d-shoes"), "鞋/好衣服已下架");
 ok(P.DEFAULT_ITEMS.every((i, n, a) => n === 0 || a[n - 1].cost <= i.cost), "默认商品按积分升序排列");
 ok(new Set(P.DEFAULT_ITEMS.map((i) => i.id)).size === P.DEFAULT_ITEMS.length, "商品 id 无重复");
 
 /* ---- 老用户补齐新上架的默认商品 ---- */
-const OLD_TEN = P.DEFAULT_ITEMS.filter((i) => i.id !== "d-escape" && i.id !== "d-shoes");
+const OLD_TEN = P.DEFAULT_ITEMS.slice();
 const mg = P.mergeDefaultItems(OLD_TEN);
-ok(mg.added.length === 2, "老用户补齐 2 个新商品", mg.added);
-ok(mg.added.includes("d-escape") && mg.added.includes("d-shoes"), "补齐的是密室/桌游与鞋");
-ok(mg.items.length === 12, "补齐后共 12 个", mg.items.length);
+ok(mg.added.length === 0, "清单无新增时不追加", mg.added);
+ok(mg.items.length === 10, "对齐后共 10 个", mg.items.length);
 ok(OLD_TEN.length === 10, "入参未被改动（纯函数）");
 
 const mg2 = P.mergeDefaultItems(mg.items);
-ok(mg2.added.length === 0 && mg2.items.length === 12, "再次补齐不重复新增", mg2.added);
+ok(mg2.added.length === 0 && mg2.items.length === 10, "重复对齐不变化", mg2.added);
+
+/* ---- 下架清理：老用户商城里已补齐的商品要被移除 ---- */
+const ESC = { id: "d-escape", emoji: "🎳", name: "密室逃脱 / 桌游一局", cost: 160, cat: "娱乐", desc: "约上朋友，玩到尽兴" };
+const SHOES = { id: "d-shoes", emoji: "👟", name: "一双心动的鞋 / 一件好衣服", cost: 200, cat: "实物", desc: "攒够了就去拿下" };
+const withRetired = OLD_TEN.concat([Object.assign({}, ESC), Object.assign({}, SHOES)]);
+const mr = P.mergeDefaultItems(withRetired);
+ok(mr.removed.length === 2, "下架的 2 个商品被清理", mr.removed);
+ok(mr.removed.includes("d-escape") && mr.removed.includes("d-shoes"), "清理的是密室/桌游与鞋");
+ok(mr.items.length === 10 && !mr.items.some((i) => i.id === "d-escape" || i.id === "d-shoes"), "清理后商城只剩 10 个");
+ok(withRetired.length === 12, "入参未被改动（纯函数）");
+ok(P.mergeDefaultItems(mr.items).removed.length === 0, "清理后再跑不会重复触发");
+
+/* 用户改过名的下架商品 → 当作自定义商品保留 */
+const editedRetired = OLD_TEN.concat([Object.assign({}, ESC, { name: "和朋友打保龄球", cost: 88 })]);
+const mr2 = P.mergeDefaultItems(editedRetired);
+ok(mr2.removed.length === 0, "改过的下架商品不被移除", mr2.removed);
+ok(mr2.items.some((i) => i.id === "d-escape" && i.name === "和朋友打保龄球"), "改过的下架商品原样保留");
 
 /* 用户改过的字段不被覆盖 */
 const edited = OLD_TEN.map((i) => (i.id === "d-milktea" ? Object.assign({}, i, { name: "我的奶茶", cost: 66 }) : i));
@@ -173,7 +186,7 @@ ok(mg3.items.find((i) => i.id === "d-milktea").cost === 66, "用户自定义积�
 /* 自定义商品（非默认 id）保留 */
 const withCustom = OLD_TEN.concat([{ id: "my-1", name: "自定义奖励", cost: 88, cat: "自定义" }]);
 const mg4 = P.mergeDefaultItems(withCustom);
-ok(mg4.items.length === 13 && mg4.items.some((i) => i.id === "my-1"), "自定义商品保留并追加新默认");
+ok(mg4.items.length === 11 && mg4.items.some((i) => i.id === "my-1"), "自定义商品保留", mg4.items.length);
 
 console.log("\n==== points: " + pass + " 通过, " + fail + " 失败 ====");
 process.exit(fail ? 1 : 0);
