@@ -98,14 +98,15 @@ app.js                             Vue 应用层（mixins 合并 + 纯逻辑，t
 - `migrateFromV1()`：旧版 `lifeSystem_v1` 键名映射迁移。
 
 ### 2.5 points.js — window.Points（积分纯函数，可单测）
-- `DEFAULT_ITEMS`（10 个默认商品）、`totals(logs,today)` → {balance,earned,spent,todayEarned}。
+- `DEFAULT_ITEMS`（10 个默认商品，带 emoji/cat）、`totals(logs,today)` → {balance,earned,spent,todayEarned}。
 - `hasRef / award`：按 source+ref 幂等加分；`earnCheckin`（每习惯每天）、`streakAwards`（连续 7/30/100，ref 带日期）。
-- `settleMonth(store,ym)`：全勤奖 + 月评分 ≥8/9 档（幂等）；`redeem`：校验余额，写 spend 流水 + 兑换记录。
+- `settleMonth(store,ym)`：全勤奖 + 月评分 ≥8/9 档（幂等）；`redeem`：校验余额，写 spend 流水 + 兑换记录（记录含 `logId` 关联 spend）；`revokeByLogId`：撤销兑换、删 spend 与记录、退分（幂等）。
+- `rebuild(store,today)`：**历史积分补算**（幂等），扫描 ①每习惯每个 done 日期的打卡 ②连续段恰达 7/30/100 的里程碑 ③各月 done 目标 ④有评分的周复盘 ⑤非空月总结（字段 highlights/shortcomings/nextPlan）⑥done 年度目标 ⑦所有早于本月的历史月份跑 settleMonth；本月不结算。返回 {logs,added,points}。
 
 ### 2.6 app.js / app-templates.js / app-shop.mixin.js — 应用层
 - app.js：`mixins:[LifeMixin,FinanceMixin,ShopMixin]`，纯逻辑（分区/设置/备份/通用保存）；`template: window.TPL.full`。
-- app-templates.js：head/today/goals/review/finance/wealth/shop/tail 八段，`TPL.full` 拼接。
-- app-shop.mixin.js：积分三键 data、pointTotals/shopGrid/searchResults computed、award* 加分包装、settleDue（结算上月）、doRedeem/addShopItem/removeShopItem；mounted 调 ensureDefaultItems + settleDue。
+- app-templates.js：head/today/goals/review/finance/wealth/shop/tail 八段，`TPL.full` 拼接。顶部 main-head 已**去除面包屑与鸡汤大标题**，仅保留右对齐全局搜索（`.main-head-slim`）；目标页进度横幅全完成时切 `.all-done` 绿色庆祝态（ring-on-dark 白环 + 🎉 + 对勾弹动）。
+- app-shop.mixin.js：积分三键 data、pointTotals/shopGrid/feedList/searchResults computed、award* 加分包装、settleDue（结算上月）、**rebuildPoints(silent)（历史补算，商城页「↻ 补算历史积分」按钮）**、商品固定 10 个的 startEditItem/saveEditItem、doRedeem/revokeRedeem；mounted 顺序 ensureDefaultItems → settleDue → 若尚无任何 earn 流水则自动 `rebuildPoints(true)` 一次（首次升级补历史，之后只靠手动按钮，幂等不重发）。
 - `data()` 用 `S.load(...)` 初始化；表单态在对应 mixin（`hf/gf/ygf/ff` life、`tf/budgetInput` finance、`sf` shop）。
 - 关键方法：`toggleHabit/setHabitDay/toggleGoal/saveWeek/saveMonthSummary/toggleYearGoal`（life，完成时经 shop 发分）、`addTx/setBudget/syncToObsidian`（finance）、`goPage/_ensureWdFit/_stopWdFit`（基础壳）、`genMonthReport`（Report.build → POST /api/report，file:// 降级下载）。
 
@@ -121,12 +122,12 @@ app.js                             Vue 应用层（mixins 合并 + 纯逻辑，t
 | `ls_yearGoals` | `[{id, text, done}]`（年度目标，最多 5 条，供月度 AI 复盘报告引用） |
 | `ls_weekScores` | `{ [YYYY-Www]: { 维度: 0-10 } }`（星数×2 存储） |
 | `ls_weekSummaries` | `{ [YYYY-Www]: {text, override, total} }` |
-| `ls_monthSummaries` | `{ [YYYY-MM]: {h, s, p} }`（亮点/不足/计划） |
+| `ls_monthSummaries` | `{ [YYYY-MM]: {highlights, shortcomings, nextPlan} }`（亮点/不足/计划；表单草稿 monthDraft 用 h/s/p） |
 | `ls_funEvents` | `[{id, date, content, tags}]` |
 | `ls_transactions` | `[{id, date, type: "in"\|"out", category, amount, note}]` |
 | `ls_pointLogs` | `[{id,date,kind:"earn"\|"spend",source,points,ref,note}]`（积分流水，source+ref 幂等） |
-| `ls_shopItems` | `[{id,name,cost,cat,desc}]`（商城商品，1 分≈¥1） |
-| `ls_redemptions` | `[{id,date,itemId,name,cost}]`（兑换记录） |
+| `ls_shopItems` | `[{id,emoji,name,cost,cat,desc}]`（商城商品，固定 10 个只改不增删，1 分≈¥1） |
+| `ls_redemptions` | `[{id,logId,date,itemId,name,cost}]`（兑换记录，logId 关联 spend 流水，可撤销） |
 | `ls_budgets` | `{ [YYYY-MM]: number }` |
 | `ls_settings` | `{weekDims, outCats, inCats, weights, obsDir, ...}` |
 

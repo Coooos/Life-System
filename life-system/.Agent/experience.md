@@ -118,6 +118,14 @@
 - **影响**：不扣分（积分只奖不罚），但会拉低本月习惯培养度与全勤判定；月度只结算上月，故不影响已结算月份。
 - **涉及文件**：`js/engine.js`（habitScore/热力图）、`js/app-life.mixin.js`（addHabit 补 createdAt）
 
+### [2026-09] 浏览器自动化两点：生产 Vue 实例不可直调、find 结果勿直接打印
+- **场景**：用 browser-use（computer_use_tool plane=bu）做端到端实测，想跳过 UI 直接切页 / 读状态。
+- **现象 / 失败**：①`document.querySelector('#app').__vue_app__._instance` 在 `lib/vue.global.prod.js` 生产构建下为 `null`，读 `.proxy` 报 TypeError，无法用 JS 直接调 `goPage` 等方法。②`bu.find("积分商城")` 的返回里含 emoji（◎）代理对，直接 `print` 触发 `PY_UNICODE_ENCODE_ERROR: surrogates not allowed`，整个 cell 失败。
+- **根因**：生产构建不暴露内部实例；观测结果文本可能含未配对代理对，envelope 做 utf-8 编码时崩溃。
+- **修复 / 规避**：①切页/点按钮一律走真实 UI（窄屏先 `click_xy` 点 ☰ 开抽屉，再点侧边栏项），或用 `bu.js` 执行 `[...document.querySelectorAll('.sb-item')].find(x=>x.textContent.includes('积分商城')).click()` 这种 DOM 点击，不依赖 Vue 实例。②读数据用 `bu.js` 返回纯 ASCII 的 `JSON.stringify` 数字结果，不要 `print(find()/snapshot())` 原始对象。
+- **防再犯**：浏览器实测脚本默认不打印可能含 emoji 的观测原文；需要断言就用 JS 读 localStorage / 文本并只回传数字、ASCII 字段。
+- **涉及文件**：测试流程（非项目代码）；被测页 `index.html`、`js/app-shop.mixin.js`
+
 ---
 
 ## 复盘规则
