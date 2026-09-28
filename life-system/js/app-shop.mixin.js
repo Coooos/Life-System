@@ -39,23 +39,19 @@
       saveShopItems() { S.save("shopItems", this.shopItems); },
       saveRedemptions() { S.save("redemptions", this.redemptions); },
 
-      /* 商品为空时预置默认 10 个；已存在则按 id 补齐默认新字段（emoji/cat），不覆盖用户编辑 */
+      /* 商品为空时预置默认清单；已存在则补齐字段 + 追加新上架的默认商品（不覆盖用户编辑） */
       ensureDefaultItems() {
         if (!Array.isArray(this.shopItems) || !this.shopItems.length) {
           this.shopItems = JSON.parse(JSON.stringify(P.DEFAULT_ITEMS));
           this.saveShopItems();
           return;
         }
-        let changed = false;
-        this.shopItems = this.shopItems.map((it) => {
-          const d = P.DEFAULT_ITEMS.find((x) => x.id === it.id);
-          if (!d) return it;
-          const ni = Object.assign({}, it);
-          if (!ni.emoji && d.emoji) { ni.emoji = d.emoji; changed = true; }
-          if (!ni.cat && d.cat) { ni.cat = d.cat; changed = true; }
-          return ni;
-        });
-        if (changed) this.saveShopItems();
+        const r = P.mergeDefaultItems(this.shopItems);
+        /* 只在真有变化时落库，避免每次进入商城都产生一次写 */
+        if (JSON.stringify(r.items) !== JSON.stringify(this.shopItems)) {
+          this.shopItems = r.items;
+          this.saveShopItems();
+        }
       },
 
       /* ---- 加分包装（供 life mixin 调用，幂等）；返回本次新增总分 ---- */

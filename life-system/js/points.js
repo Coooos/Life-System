@@ -16,6 +16,8 @@
     { id: "d-lie", emoji: "😴", name: "完全躺平一天", cost: 50, cat: "放松", desc: "彻底休息" },
     { id: "d-thing", emoji: "🛍️", name: "一件想买的小东西（≤¥100）", cost: 100, cat: "实物", desc: "本月限一次" },
     { id: "d-meal", emoji: "🍲", name: "一顿大餐（火锅/日料）", cost: 120, cat: "餐饮", desc: "好好吃一顿" },
+    { id: "d-escape", emoji: "🎳", name: "密室逃脱 / 桌游一局", cost: 160, cat: "娱乐", desc: "约上朋友，玩到尽兴" },
+    { id: "d-shoes", emoji: "👟", name: "一双心动的鞋 / 一件好衣服", cost: 200, cat: "实物", desc: "攒够了就去拿下" },
     { id: "d-trip", emoji: "🚗", name: "周末短途 / 一日游", cost: 300, cat: "体验", desc: "出门走走" },
     { id: "d-spa", emoji: "💆", name: "一次按摩 / SPA", cost: 300, cat: "体验", desc: "放松身体" },
     { id: "d-wish", emoji: "🏆", name: "心愿大奖（自定义大额）", cost: 500, cat: "自定义", desc: "卓越月的大奖" }
@@ -35,6 +37,30 @@
         else { earned += v; if (l.date === today) todayEarned += v; }
       });
       return { balance: earned - spent, earned, spent, todayEarned };
+    },
+
+    /* 用默认清单补齐商品列表：
+     * 1) 已存在的默认商品补齐缺失字段（emoji / cat），不覆盖用户编辑过的值；
+     * 2) 默认清单里有、列表里没有的新商品追加进去（后续上架新奖励，老用户刷新即可看到）。
+     * 纯函数，不改动入参。返回 { items, added } —— added 是本次新增的商品 id 列表 */
+    mergeDefaultItems(items) {
+      const list = (items || []).slice();
+      const out = list.map((it) => {
+        const d = DEFAULT_ITEMS.find((x) => x.id === it.id);
+        if (!d) return it;
+        const ni = Object.assign({}, it);
+        if (!ni.emoji && d.emoji) ni.emoji = d.emoji;
+        if (!ni.cat && d.cat) ni.cat = d.cat;
+        return ni;
+      });
+      const has = new Set(out.map((x) => x.id));
+      const added = [];
+      DEFAULT_ITEMS.forEach((d) => {
+        if (has.has(d.id)) return;
+        out.push(JSON.parse(JSON.stringify(d)));
+        added.push(d.id);
+      });
+      return { items: out, added };
     },
 
     /* 是否已发过某奖励（source + ref 幂等） */
