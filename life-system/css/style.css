@@ -296,45 +296,107 @@ body {
 .prio-中 { background: var(--amber-soft); color: var(--amber); }
 .prio-低 { background: #eef2f7; color: var(--muted); }
 
-/* ---------- 目标卡（滴答清单风格） ---------- */
-.goal-row {
-  display: flex; align-items: flex-start; gap: 10px;
-  padding: 9px 8px; border-bottom: 1px solid var(--line);
-  border-radius: 10px; transition: background .15s;
+/* ---------- 目标页 v3.1（卡片化 · 滴答清单风格，粗线宽） ---------- */
+/* 月份切换 */
+.month-switch { display: flex; align-items: center; gap: 6px; }
+.switch-label { font-weight: 800; min-width: 70px; text-align: center; font-variant-numeric: tabular-nums; }
+
+/* 进度横幅 */
+.goal-hero {
+  display: flex; align-items: center; gap: 18px;
+  background: linear-gradient(135deg, #eef4fb, #e4eef9);
+  border: 2px solid #d6e4f3; border-radius: 16px; padding: 14px 18px; margin-bottom: 16px;
 }
-.goal-row:hover { background: #f5f8fc; }
-.goal-row:last-child { border-bottom: none; }
-.goal-check {
-  width: 20px; height: 20px; border-radius: 50%; flex-shrink: 0;
-  border: 2px solid #c2cedb; background: #fff; cursor: pointer;
-  display: flex; align-items: center; justify-content: center;
-  margin-top: 1px; padding: 0; transition: all .15s;
+.gh-ring { position: relative; width: 86px; height: 86px; flex: none; }
+.gh-ring .ring { width: 86px; height: 86px; }
+.gh-ring-txt { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.gh-ring-txt b { font-size: 19px; font-weight: 800; color: var(--accent-deep); }
+.gh-info { flex: 1; min-width: 0; }
+.gh-title { font-size: 16px; font-weight: 800; color: var(--text); }
+.gh-sub { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+.gh-sub b { color: var(--accent-deep); font-weight: 800; }
+
+/* 目标卡片列表 */
+.goal-list { display: flex; flex-direction: column; gap: 10px; }
+.goal-item {
+  display: flex; align-items: flex-start; gap: 12px;
+  background: #f7f9fc; border: 2px solid #e6edf6; border-radius: 15px;
+  padding: 13px 14px; transition: border-color .15s, background .15s;
 }
-.goal-check:hover { border-color: var(--green); }
-.goal-check.on { background: var(--green); border-color: var(--green); }
-.goal-check-ic { color: #fff; font-size: 12px; font-weight: 700; line-height: 1; }
-.goal-main { flex: 1; min-width: 0; }
-.goal-line { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
-.goal-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
-.d-高 { background: #ef5350; }
-.d-中 { background: #42a5f5; }
-.d-低 { background: #9e9e9e; }
-.goal-text { font-size: 13.5px; line-height: 1.45; transition: color .15s; }
+.goal-item:hover { border-color: #bcd0ea; background: #f3f8fd; }
+.goal-item.done { background: #f3f5f7; border-color: #e9edf1; }
+.goal-body { flex: 1; min-width: 0; }
+.goal-top { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.goal-text { font-size: 14.5px; line-height: 1.5; transition: color .15s; }
 .goal-text.done { color: var(--muted); text-decoration: line-through; }
-.goal-state { font-size: 11px; padding: 0 7px; border-radius: 999px; cursor: pointer; user-select: none; }
+.goal-states { margin-top: 5px; display: flex; gap: 6px; }
+.goal-state { font-size: 11.5px; padding: 2px 10px; border-radius: 999px; cursor: pointer; user-select: none; font-weight: 700; }
 .st-partial { background: var(--amber-soft); color: var(--amber); }
 .st-undone { background: var(--rose-soft); color: var(--rose); }
-.goal-note { margin-top: 6px; animation: goalNoteIn .18s ease; }
-@keyframes goalNoteIn { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
-.goal-note input {
-  width: 100%; box-sizing: border-box; border: 1.5px solid var(--line);
-  border-radius: 9px; padding: 7px 11px; font-size: 13px;
-  background: #fbfdff; color: var(--text); transition: border-color .15s, background .15s;
+.goal-result { margin-top: 9px; }
+.goal-result input {
+  width: 100%; box-sizing: border-box; background: #fff;
+  border: 2px solid var(--line); border-radius: 10px; padding: 8px 12px; font-size: 13px;
 }
-.goal-note input:focus { border-color: var(--accent); background: #fff; outline: none; }
-.goal-note input::placeholder { color: #a3afc2; }
-.goal-del { opacity: .4; transition: opacity .15s; }
-.goal-row:hover .goal-del { opacity: 1; }
+.goal-result input:focus { border-color: var(--accent); outline: none; }
+.goal-result input::placeholder { color: #a3afc2; }
+
+/* 圆形勾选按钮（大、好点） */
+.goal-radio {
+  width: 42px; height: 42px; border-radius: 50%; flex: none;
+  border: 2.5px solid #c2cedb; background: #fff; cursor: pointer; padding: 0;
+  display: flex; align-items: center; justify-content: center; transition: all .15s;
+}
+.goal-radio span { font-size: 20px; font-weight: 800; line-height: 1; color: #fff; }
+.goal-radio:hover { border-color: var(--green); transform: scale(1.05); }
+.goal-radio.on { background: var(--green); border-color: var(--green); }
+.goal-radio.sm { width: 30px; height: 30px; border-width: 2px; }
+.goal-radio.sm span { font-size: 15px; }
+
+/* 优先级标签 */
+.prio-badge { font-size: 11px; font-weight: 800; border-radius: 8px; padding: 2px 8px; line-height: 1.4; }
+.prio-badge.p-高 { background: var(--rose-soft); color: var(--rose); }
+.prio-badge.p-中 { background: var(--accent-soft); color: var(--accent-deep); }
+.prio-badge.p-低 { background: #eceff3; color: #8b97a7; }
+
+/* 删除按钮（默认淡，hover 红） */
+.goal-del-x {
+  width: 32px; height: 32px; border-radius: 9px; flex: none;
+  border: none; background: transparent; color: #b3bdc9; cursor: pointer;
+  font-size: 14px; transition: all .15s; opacity: .5;
+}
+.goal-del-x:hover { color: var(--rose); background: var(--rose-soft); opacity: 1; }
+.goal-del-x.sm { width: 26px; height: 26px; font-size: 12px; }
+
+/* 添加目标（虚线卡） */
+.goal-add {
+  margin-top: 12px; text-align: center; cursor: pointer;
+  border: 2px dashed #c2d3ea; border-radius: 14px; padding: 12px;
+  font-size: 14px; font-weight: 700; color: var(--accent-deep); transition: all .15s;
+}
+.goal-add:hover { background: var(--accent-soft); border-color: var(--accent); }
+.goal-add-sub { font-size: 12px; font-weight: 500; color: var(--muted); margin-left: 4px; }
+.goal-add-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+
+/* 年度目标：粗进度条 + 小卡网格 */
+.year-progress { height: 12px; background: #eef2f7; border-radius: 8px; overflow: hidden; margin-bottom: 14px; }
+.year-progress > i { display: block; height: 100%; background: linear-gradient(90deg, var(--green), #55b785); border-radius: 8px; transition: width .4s; }
+.yg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.yg-item {
+  display: flex; align-items: center; gap: 9px;
+  background: #f7f9fc; border: 2px solid #e6edf6; border-radius: 13px; padding: 10px 12px;
+  transition: border-color .15s, background .15s;
+}
+.yg-item:hover { border-color: #bcd0ea; }
+.yg-item.done { background: #f3f5f7; border-color: #e9edf1; }
+.yg-text { flex: 1; min-width: 0; font-size: 13.5px; line-height: 1.4; }
+.yg-item.done .yg-text { color: var(--muted); text-decoration: line-through; }
+.yg-add {
+  display: flex; align-items: center; justify-content: center;
+  border: 2px dashed #c2d3ea; border-radius: 13px; padding: 10px; min-height: 44px;
+  cursor: pointer; font-size: 13.5px; font-weight: 700; color: var(--accent-deep); transition: all .15s;
+}
+.yg-add:hover { background: var(--accent-soft); border-color: var(--accent); }
 
 /* ---------- 徽章 ---------- */
 .badge {

@@ -20,6 +20,8 @@
         hf: { name: "", group: "健康" },
         gf: { text: "", prio: "中" },
         ygf: { text: "" },
+        goalAdding: false,      // 本月目标“添加表单”展开态
+        yearAdding: false,      // 年度目标“添加表单”展开态
         ff: { date: today, content: "", tags: "" },
         funFilter: "",
         weekDraft: null,
@@ -54,6 +56,15 @@
       yearGoalStats() {
         const done = this.yearGoals.filter((g) => g.done).length;
         return { done, total: this.yearGoals.length, pct: this.yearGoals.length ? done / this.yearGoals.length : 0 };
+      },
+      canAddYear() { return this.yearGoals.length < this.MAX_YEAR_GOALS; },
+      // 进度横幅鼓励文案（随完成进度变化，增加温度）
+      goalEncourage() {
+        const t = this.goalStats;
+        if (!t.total) return "设定本月第一个目标";
+        if (t.pct >= 1) return "全部完成，太棒了！🎉";
+        if (t.done > 0) return "已完成 " + t.done + " 个，继续保持～";
+        return "新的一月，从第一个目标开始";
       },
       weekDims() { return this.settings.weekDims; },
       weekRange() {
@@ -191,6 +202,7 @@
         if (!this.goals[this.gYM]) this.goals[this.gYM] = [];
         this.goals[this.gYM].push({ id: S.uid(), text, prio: this.gf.prio, status: "", note: "" });
         this.gf.text = "";
+        this.goalAdding = false;
         this.saveGoals();
         this.flash("已添加目标：" + text);
       },
@@ -206,6 +218,9 @@
         this.goals[this.gYM] = (this.goals[this.gYM] || []).filter((x) => x.id !== id);
         this.saveGoals();
       },
+      // 展开/收起本月目标添加表单
+      openGoalAdd() { this.goalAdding = true; },
+      cancelGoalAdd() { this.goalAdding = false; this.gf.text = ""; },
 
       /* ---- 年度目标（ls_yearGoals，供月度 AI 复盘报告引用） ---- */
       saveYearGoals() { S.save("yearGoals", this.yearGoals); },
@@ -218,6 +233,7 @@
         }
         this.yearGoals.push({ id: S.uid(), text, done: false });
         this.ygf.text = "";
+        this.yearAdding = false;
         this.saveYearGoals();
         this.flash("已添加年度目标：" + text);
       },
@@ -232,6 +248,9 @@
         this.yearGoals = this.yearGoals.filter((x) => x.id !== id);
         this.saveYearGoals();
       },
+      // 展开/收起年度目标添加表单
+      openYearAdd() { this.yearAdding = true; },
+      cancelYearAdd() { this.yearAdding = false; this.ygf.text = ""; },
 
       /* ---- 周复盘 ---- */
       shiftW(d) {

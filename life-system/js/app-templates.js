@@ -190,92 +190,102 @@
 
   T.goals = `
     <section v-if="page==='goals'">
-      <div class="grid-2">
-        <div class="card">
-          <div class="card-title">
-            <h3><span class="t-ico t-sky">🎯</span>本月目标</h3>
-            <div style="display:flex;align-items:center;gap:6px">
-              <button class="btn btn-sm" @click="shiftG(-1)">‹</button>
-              <span style="font-weight:700;min-width:64px;text-align:center">{{ gYM }}</span>
-              <button class="btn btn-sm" @click="shiftG(1)">›</button>
-            </div>
+      <!-- 本月目标 -->
+      <div class="card">
+        <div class="card-title">
+          <h3><span class="t-ico t-sky">🎯</span>本月目标</h3>
+          <div class="month-switch">
+            <button class="btn btn-sm" @click="shiftG(-1)">‹</button>
+            <span class="switch-label">{{ gYM }}</span>
+            <button class="btn btn-sm" @click="shiftG(1)">›</button>
           </div>
-          <div v-if="goalsOfMonth.length" class="bar-row">
-            <span class="lbl">完成度</span>
-            <svg class="ring ring-sm" viewBox="0 0 36 36">
-              <circle class="ring-bg" cx="18" cy="18" r="15.9"></circle>
-              <circle class="ring-fg" cx="18" cy="18" r="15.9"
-                :style="{strokeDasharray: (goalStats.pct*100).toFixed(1) + ' 100'}"></circle>
-            </svg>
-            <span class="val">{{ (goalStats.pct*100).toFixed(0) }}%</span>
-          </div>
-          <div v-if="!goalsOfMonth.length" class="empty-state">
-            <span class="es-emoji es-warm">🎯</span>
-            <span class="es-title">本月还没有目标</span>
-            <span class="es-text">设定 1-3 个本月想完成的目标，完成后自动计入月度评分与积分</span>
-          </div>
-          <div v-for="g in goalsOfMonth" :key="g.id" class="goal-row">
-            <button class="goal-check" :class="{on: g.status==='done'}" @click="toggleGoal(g)"
-                    :title="g.status==='done' ? '标记为未完成' : '标记完成'">
-              <span v-if="g.status==='done'" class="goal-check-ic">✓</span>
-            </button>
-            <div class="goal-main">
-              <div class="goal-line">
-                <span class="goal-dot" :class="'d-'+g.prio"></span>
-                <span class="goal-text" :class="{done: g.status==='done'}">{{ g.text }}</span>
-                <span v-if="g.status==='partial'" class="goal-state st-partial" title="点击恢复" @click="clearGoalState(g)">部分</span>
-                <span v-else-if="g.status==='undone'" class="goal-state st-undone" title="点击恢复" @click="clearGoalState(g)">未达成</span>
-              </div>
-              <div v-if="g.status==='done'" class="goal-note">
-                <input v-model="g.note" placeholder="记录完成说明 · 结果与收获…" @change="saveGoals" @blur="saveGoals">
-              </div>
-            </div>
-            <button class="btn btn-sm btn-danger goal-del" @click="removeGoal(g.id)">✕</button>
-          </div>
-          <div class="form-row" style="margin-top:10px">
-            <input v-model="gf.text" placeholder="目标内容" style="flex:1;min-width:120px" @keyup.enter="addGoal">
-            <select v-model="gf.prio" style="width:64px"><option value="高">高</option><option value="中">中</option><option value="低">低</option></select>
-            <button class="btn btn-primary btn-sm" @click="addGoal" :disabled="!canAddGoal">添加</button>
-          </div>
-          <div v-if="!canAddGoal" class="small" style="color:var(--rose)">每月最多 {{ MAX_GOALS }} 个目标，先删除一个。</div>
         </div>
 
-        <div class="card">
-          <div class="card-title">
-            <h3><span class="t-ico t-sky">🎯</span>{{ yYM }} 年度目标</h3>
-            <span class="small">进展 {{ yearGoalStats.done }}/{{ yearGoalStats.total }}</span>
-          </div>
-          <div v-if="yearGoals.length" class="bar-row">
-            <span class="lbl">完成度</span>
-            <svg class="ring ring-sm" viewBox="0 0 36 36">
-              <circle class="ring-bg" cx="18" cy="18" r="15.9"></circle>
-              <circle class="ring-fg" cx="18" cy="18" r="15.9"
-                :style="{strokeDasharray: (yearGoalStats.pct*100).toFixed(1) + ' 100'}"></circle>
+        <!-- 进度横幅 -->
+        <div v-if="goalsOfMonth.length" class="goal-hero">
+          <div class="gh-ring">
+            <svg class="ring" viewBox="0 0 80 80">
+              <circle class="ring-bg" cx="40" cy="40" r="34.5"></circle>
+              <circle class="ring-fg" cx="40" cy="40" r="34.5"
+                :stroke-dasharray="(goalStats.pct*216.8).toFixed(1) + ' 216.8'"></circle>
             </svg>
-            <span class="val">{{ (yearGoalStats.pct*100).toFixed(0) }}%</span>
+            <div class="gh-ring-txt"><b>{{ Math.round(goalStats.pct*100) }}%</b></div>
           </div>
-          <div v-if="!yearGoals.length" class="empty-state">
-            <span class="es-emoji es-warm">🌱</span>
-            <span class="es-title">还没有年度目标</span>
-            <span class="es-text">设定 1-5 条今年想完成的目标，月度 AI 复盘会把它们作为评判基准</span>
+          <div class="gh-info">
+            <div class="gh-title">{{ goalEncourage }}</div>
+            <div class="gh-sub">已完成 <b>{{ goalStats.done }}</b> / {{ goalStats.total }} · 还有 {{ goalStats.total - goalStats.done }} 个待完成</div>
           </div>
-          <div v-for="g in yearGoals" :key="g.id" class="goal-row">
-            <button class="goal-check" :class="{on: g.done}" @click="toggleYearGoal(g)"
-                    :title="g.done ? '标记为未完成' : '标记完成'">
-              <span v-if="g.done" class="goal-check-ic">✓</span>
+        </div>
+
+        <!-- 空态 -->
+        <div v-if="!goalsOfMonth.length && !goalAdding" class="empty-state">
+          <span class="es-emoji es-warm">🎯</span>
+          <span class="es-title">本月还没有目标</span>
+          <span class="es-text">设定 1-3 个本月想完成的目标，完成后自动计入月度评分与积分</span>
+        </div>
+        <!-- 目标卡片 -->
+        <div v-if="goalsOfMonth.length" class="goal-list">
+          <div v-for="g in goalsOfMonth" :key="g.id" class="goal-item" :class="{done: g.status==='done'}">
+            <button class="goal-radio" :class="{on: g.status==='done'}"
+                    :title="g.status==='done' ? '标记为未完成' : '标记完成'" @click="toggleGoal(g)">
+              <span v-if="g.status==='done'">✓</span>
             </button>
-            <div class="goal-main">
-              <div class="goal-line">
-                <span class="goal-text" :class="{done: g.done}">{{ g.text }}</span>
+            <div class="goal-body">
+              <div class="goal-top">
+                <span class="prio-badge" :class="'p-' + g.prio">{{ g.prio }}</span>
+                <span class="goal-text" :class="{done: g.status==='done'}">{{ g.text }}</span>
+              </div>
+              <div class="goal-states">
+                <span v-if="g.status==='partial'" class="goal-state st-partial" @click="clearGoalState(g)">部分完成</span>
+                <span v-else-if="g.status==='undone'" class="goal-state st-undone" @click="clearGoalState(g)">未达成</span>
+              </div>
+              <div v-if="g.status==='done'" class="goal-result">
+                <input v-model="g.note" placeholder="记录完成说明：结果与收获…" @change="saveGoals" @blur="saveGoals">
               </div>
             </div>
-            <button class="btn btn-sm btn-danger goal-del" @click="removeYearGoal(g.id)">✕</button>
+            <button class="goal-del-x" title="删除目标" @click="removeGoal(g.id)">✕</button>
           </div>
-          <div class="form-row" style="margin-top:10px">
-            <input v-model="ygf.text" placeholder="年度目标内容" style="flex:1;min-width:120px" @keyup.enter="addYearGoal">
-            <button class="btn btn-primary btn-sm" @click="addYearGoal">添加</button>
+        </div>
+
+        <!-- 添加目标 -->
+        <div v-if="canAddGoal && !goalAdding" class="goal-add" @click="openGoalAdd">
+          ＋ 添加本月目标<span class="goal-add-sub">（还可加 {{ MAX_GOALS - goalsOfMonth.length }} 个）</span>
+        </div>
+        <div v-if="goalAdding" class="goal-add-form">
+          <input v-model="gf.text" placeholder="想在本月完成什么？" style="flex:1;min-width:160px" @keyup.enter="addGoal">
+          <select v-model="gf.prio" style="width:84px"><option value="高">高</option><option value="中">中</option><option value="低">低</option></select>
+          <button class="btn btn-primary btn-sm" @click="addGoal">添加</button>
+          <button class="btn btn-sm btn-ghost" @click="cancelGoalAdd">取消</button>
+        </div>
+        <div v-if="!canAddGoal" class="small" style="color:var(--muted);margin-top:10px">本月目标已满 {{ goalsOfMonth.length }}/{{ MAX_GOALS }}，完成或删除一个后可再添加。</div>
+      </div>
+
+      <!-- 年度目标 -->
+      <div class="card">
+        <div class="card-title">
+          <h3><span class="t-ico t-green">🌱</span>{{ yYM }} 年度目标</h3>
+          <span class="badge badge-active">{{ yearGoalStats.done }}/{{ yearGoalStats.total }} 已完成</span>
+        </div>
+        <div v-if="yearGoals.length" class="year-progress"><i :style="{width: (yearGoalStats.pct*100) + '%'}"></i></div>
+
+        <div v-if="!yearGoals.length && !yearAdding" class="empty-mini">🌱 还没有年度目标，添加 1-{{ MAX_YEAR_GOALS }} 条今年想完成的大事，月度复盘会把它们作为评判基准</div>
+
+        <div class="yg-grid">
+          <div v-for="g in yearGoals" :key="g.id" class="yg-item" :class="{done: g.done}">
+            <button class="goal-radio sm" :class="{on: g.done}"
+                    :title="g.done ? '标记为未完成' : '标记完成'" @click="toggleYearGoal(g)">
+              <span v-if="g.done">✓</span>
+            </button>
+            <span class="yg-text">{{ g.text }}</span>
+            <button class="goal-del-x sm" title="删除" @click="removeYearGoal(g.id)">✕</button>
           </div>
-          <div v-if="yearGoals.length >= MAX_YEAR_GOALS" class="small" style="color:var(--rose)">年度目标最多 {{ MAX_YEAR_GOALS }} 条，先删除一条。</div>
+          <div v-if="canAddYear && !yearAdding" class="yg-add" @click="openYearAdd">＋ 添加年度目标</div>
+        </div>
+
+        <div v-if="yearAdding" class="goal-add-form">
+          <input v-model="ygf.text" placeholder="今年想完成的大事…" style="flex:1;min-width:160px" @keyup.enter="addYearGoal">
+          <button class="btn btn-primary btn-sm" @click="addYearGoal">添加</button>
+          <button class="btn btn-sm btn-ghost" @click="cancelYearAdd">取消</button>
         </div>
       </div>
     </section>
