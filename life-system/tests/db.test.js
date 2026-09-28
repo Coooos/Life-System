@@ -46,11 +46,36 @@ function fresh() { return new LifeDb(":memory:").open(); }
 {
   const db = fresh();
   db.replace("habits", [{ id: "h1", name: "跑步", group: "健康", active: true }]);
-  db.replace("habitLogs", { h1: { "2026-09-01": 1, "2026-09-02": 2 } });
+  db.replace("habitLogs", { h1: { "2026-09-01": true, "2026-09-02": "miss" } });
   const logs = db.all().habitLogs;
-  ok(JSON.stringify(logs) === JSON.stringify({ h1: { "2026-09-01": 1, "2026-09-02": 2 } }), "habitLogs 读回形状与前端一致", logs);
+  ok(JSON.stringify(logs) === JSON.stringify({ h1: { "2026-09-01": true, "2026-09-02": "miss" } }), "habitLogs 读回形状与前端一致", logs);
   const h = db.all().habits[0];
   ok(h.group === "健康" && h.active === true, "group / active 往返不变", h);
+  db.close();
+}
+
+/* ---- 4b. 打卡值必须保真：true / "miss" 不能被转成数字，否则判定全失效 ---- */
+{
+  const db = fresh();
+  db.replace("habits", [{ id: "h1", name: "跑步", group: "健康", active: true }]);
+  db.replace("habitLogs", { h1: { "2026-09-01": true, "2026-09-02": "miss", "2026-09-03": "done" } });
+  const logs = db.all().habitLogs;
+  ok(logs.h1["2026-09-01"] === true, "true 往返后仍是 true（严格相等）", logs.h1["2026-09-01"]);
+  ok(logs.h1["2026-09-02"] === "miss", '"miss" 往返后仍是 miss', logs.h1["2026-09-02"]);
+  ok(logs.h1["2026-09-03"] === "done", '"done" 往返后仍是 done', logs.h1["2026-09-03"]);
+  ok(JSON.stringify(logs) === JSON.stringify({ h1: { "2026-09-01": true, "2026-09-02": "miss", "2026-09-03": "done" } }), "打卡三态整体往返不变", logs);
+  /* 周分是数字，不能被字符串化 */
+  db.replace("weekScores", { "2026-W39": { 健康: 8, 情绪: 6 } });
+  ok(db.all().weekScores["2026-W39"].健康 === 8, "周分数字往返不变", db.all().weekScores);
+  db.close();
+}
+
+/* ---- 4c. 旧库兼容：INTEGER 列里存过的 1 要还原成 true ---- */
+{
+  const db = fresh();
+  db.replace("habits", [{ id: "h1", name: "跑步", group: "健康", active: true }]);
+  db.db.exec("INSERT INTO habit_logs(id, habit_id, ymd, value, created_at, updated_at) VALUES('old','h1','2026-09-01',1,'2026-01-01','2026-01-01')");
+  ok(db.all().habitLogs.h1["2026-09-01"] === true, "旧数据 value=1 还原为 true", db.all().habitLogs);
   db.close();
 }
 

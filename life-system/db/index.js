@@ -24,6 +24,22 @@ function col(def, frontName) {
   return (def.colMap && def.colMap[frontName]) || frontName;
 }
 
+/* nested 值的编解码。
+ * 打卡的值是 true / "done" / "miss"，周分的值是数字——早期版本一律 Number() 存，
+ * 把 true 存成了 1，读回来 `1 === true` 为 false，导致全部打卡判定失效。
+ * 现在统一用 JSON 编码写入，保证类型往返不变。 */
+function encodeValue(v) { return JSON.stringify(v); }
+
+function decodeValue(raw, legacyBool) {
+  let v = raw;
+  if (typeof raw === "string") {
+    try { v = JSON.parse(raw); } catch (e) { v = raw; }
+  }
+  /* 旧库兼容：INTEGER 列里存过的 1 还原为 true（0 分不清是空还是 miss，保持 0） */
+  if (legacyBool && v === 1) v = true;
+  return v;
+}
+
 /* 读回前端时还原类型：SQLite 只有 INTEGER/REAL/TEXT */
 function hydrate(def, row) {
   const out = {};
@@ -104,7 +120,7 @@ class LifeDb {
         for (const r of rows) {
           const o = r[def.outer], i = r[def.inner];
           if (!out[o]) out[o] = {};
-          out[o][i] = Number(r[def.valueCol]);
+          out[o][i] = decodeValue(r[def.valueCol], def.legacyBool);
         }
         return out;
       }
@@ -165,7 +181,7 @@ class LifeDb {
               id: o + "@" + i,
               [def.outer]: o,
               [def.inner]: i,
-              [def.valueCol]: Number(v) || 0
+              [def.valueCol]: encodeValue(v)
             },
             conflict: def.outer + ", " + def.inner
           });

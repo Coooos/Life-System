@@ -493,6 +493,9 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
 .bar-row { display: flex; align-items: center; gap: 10px; font-size: 14px; margin-bottom: 6px; }
 .bar-row .lbl { width: 96px; color: var(--muted); font-weight: 600; font-size: 13.5px; }
 .bar-row .bar { flex: 1; }
+/* 分类占比的进度条直接挂在 bar-row 下（模板里用的是 .progress 而不是 .bar），
+   少了 flex:1 它会塌缩成 0 宽，条就完全看不见 */
+.bar-row .progress { flex: 1; }
 .bar-row .val { width: 62px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; font-size: 13.5px; }
 
 /* ---------- 时间线 / 明细 ---------- */

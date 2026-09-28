@@ -123,10 +123,13 @@
   }
 
   /* 首次接上数据库时，把 localStorage 里的旧数据灌进库（只填空集合，绝不覆盖） */
+  /* 迁移必须从 localStorage 直接读（readLocal），不能用 load()——
+     load() 读的是内存镜像，此时镜像已被 /api/db/all 覆盖成数据库的数据，
+     拿它去「导入」等于用数据库自己覆盖自己，localStorage 的历史数据永远进不了库。 */
   function migrateLocalToDb() {
     if (!hasLocalData()) return Promise.resolve(null);
     const dump = {};
-    KEY_LIST.forEach((k) => (dump[k] = load(k)));
+    KEY_LIST.forEach((k) => (dump[k] = readLocal(k)));
     return fetch("/api/db/import", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -135,6 +138,39 @@
       .then((r) => r.json())
       .then((d) => { log("历史数据已入库: " + JSON.stringify(d.report || {})); return d; })
       .catch((e) => { warn("历史数据入库失败: " + e.message); return null; });
+  }
+
+  /* 一次性修复：早期版本把打卡值 true/"miss" 存成了 1/0，界面上全部判定为未打卡。
+     现在 db 层已保真，但库里已有的坏数据要修一次——localStorage 镜像里存的是正确值，
+     用它整表覆盖写回即可。只执行一次（用 ls_repairedValueTypes 打标记）。 */
+  const REPAIR_FLAG = "ls_repairedValueTypes";
+  function repairLegacyLogValues() {
+    if (mode !== "db") return Promise.resolve(null);
+    let flag = null;
+    try { flag = global.localStorage.getItem(REPAIR_FLAG); } catch (e) { /* ignore */ }
+    if (flag) return Promise.resolve(null);
+    const local = readLocal("habitLogs");
+    const n = Object.keys(local || {}).length;
+    if (!n) {
+      try { global.localStorage.setItem(REPAIR_FLAG, new Date().toISOString()); } catch (e) { /* ignore */ }
+      return Promise.resolve(null);
+    }
+    log("修复历史打卡值类型，习惯数 " + n);
+    return fetch("/api/db/habitLogs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ value: local })
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d && d.ok) {
+          cache.habitLogs = clone(local);
+          try { global.localStorage.setItem(REPAIR_FLAG, new Date().toISOString()); } catch (e) { /* ignore */ }
+          log("打卡值修复完成: " + JSON.stringify({ written: d.written, softDeleted: d.softDeleted }));
+        } else warn("打卡值修复失败: " + ((d && d.msg) || "unknown"));
+        return d;
+      })
+      .catch((e) => { warn("打卡值修复失败: " + e.message); return null; });
   }
 
   function installFlushHooks() {
@@ -165,7 +201,7 @@
         KEY_LIST.forEach((k) => { if (d.data[k] !== undefined) cache[k] = d.data[k]; });
         mode = "db";
         log("数据库模式已就绪");
-        return migrateLocalToDb();
+        return migrateLocalToDb().then(repairLegacyLogValues);
       })
       .catch((e) => {
         warn("数据库连接失败，降级到 localStorage: " + e.message);

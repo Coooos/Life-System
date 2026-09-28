@@ -174,6 +174,38 @@
 - **防再犯**：浏览器实测脚本默认不打印可能含 emoji 的观测原文；需要断言就用 JS 读 localStorage / 文本并只回传数字、ASCII 字段。
 - **涉及文件**：测试流程（非项目代码）；被测页 `index.html`、`js/app-shop.mixin.js`
 
+### [2026-09-29] 数据层把布尔值当数字存，让全部打卡判定失效
+- **场景**：给 `habit_logs` 建表时把 `value` 定义成 `INTEGER`，nested 集合写入统一做 `Number(v) || 0`。
+- **现象 / 失败**：界面上打卡热力图**一整片红 ×**、连续天数 0、习惯培养度 0.0、月评分偏低。数据行数看着正常，一眼看不出是数据问题。
+- **根因**：打卡的值域是 `true / "done" / "miss"`，而 `Number(true) = 1`、`Number("miss") = NaN → 0`。读回来是 `1/0`，而判定是**严格相等** `isDoneVal(v) => v === true`、`isMissVal(v) => v === "miss"` —— `1 === true` 为 false，全部判定落空。**数字和布尔混进同一列，语义就被悄悄抹掉了。**
+- **修复**：nested 的值统一用 `JSON.stringify` 写入、读时 `JSON.parse`，类型往返保真（`true→true`、`"miss"→"miss"`、数字 `8→8`）；`habit_logs.value` 列改为 `TEXT`。旧库兼容：读回时 `1` 还原为 `true`（`0` 分不清是空还是 miss，保持 0）。另加一次性修复：用 localStorage 镜像整表覆盖写回（镜像里是正确值），打标记只跑一次。
+- **防再犯**：**建表时先确认字段的值域，再选列类型**；只要值域里可能出现布尔 / 字符串 / 枚举，一律存 TEXT 或 JSON 编码，绝不做 `Number()` 强转。凡是"判定用严格相等"的字段，写入前必须验证往返类型不变——`tests/db.test.js` 已固化 `true/"miss"/"done"` 三条往返断言。
+- **涉及文件**：`db/schema.js`、`db/index.js`、`js/store.js`、`tests/db.test.js`
+
+### [2026-09-29] flex 子项没给 flex:1，进度条宽度塌缩成 0
+- **场景**：财务页「支出分类 / 收入来源」的占比条。
+- **现象 / 失败**：分类名和金额都在，**中间的条完全看不见**，页面看着像只是两列文字。
+- **根因**：模板里写的是 `<div class="progress">`，但 CSS 只给 `.bar-row .bar { flex: 1 }` 定义了伸展——`.progress` 自己是 `height:9px` 没有 flex，作为 flex 子项宽度由内容决定，而它的子元素 `<i>` 是百分比宽度 → 宽度 0。
+- **修复**：补 `.bar-row .progress { flex: 1 }`。
+- **防再犯**：模板里的类名要和 CSS 的**选择器路径**对得上；往 flex 行里塞新元素时，先确认它的伸展规则。`progress` 这类"自适应宽度"的组件，默认就该带 `flex: 1`。
+- **涉及文件**：`css/style.css`
+
+### [2026-09-29] iframe 里的子页面用 min-height:100vh，主壳高度再也收不回去
+- **场景**：理财子应用以 iframe 嵌在主壳里，主壳用 ResizeObserver 读 `contentDocument.body.scrollHeight` 做高度自适应。
+- **现象 / 失败**：进理财页后底部留一大片空白，内容只有 460px，iframe 却始终占满。
+- **根因**：`wealth/css/style.css` 的 `body { min-height: 100vh }` —— 在 iframe 里 `100vh` 等于 **iframe 自身高度**，于是 `scrollHeight` 永远不小于当前高度，自适应只会越撑越大、永远收不回来，形成自锁。
+- **修复**：去掉 `min-height: 100vh`，让 body 高度由内容决定。
+- **防再犯**：**要被 iframe 嵌入的页面不要用 `vh` 单位做最小高度**（会与父级测量互相套娃）。要么用内容高度，要么由父级传高度进来。
+- **涉及文件**：`wealth/css/style.css`
+
+### [2026-09-29] 迁移函数读「已被覆盖的缓存」，等于自己覆盖自己
+- **场景**：`store.boot()` 首次接上 SQLite 时，把 localStorage 历史数据灌进库。
+- **现象 / 失败**：localStorage 里明明有数据，数据库却一直是空的，历史记录像是凭空消失。
+- **根因**：boot 的顺序是「cache ← localStorage」→「cache ← /api/db/all（数据库数据，此时为空）」→ 调 `migrateLocalToDb()`，而它内部用 `load(k)` 读的是**内存镜像**，此刻镜像已是数据库的空数据 → 拿空数据去「导入」，自然什么也没进来。
+- **修复**：迁移函数改为直接读 `readLocal(k)`（localStorage 原文），不经过镜像。
+- **防再犯**：**迁移 / 备份类逻辑要明确数据来源，直接从原始存储读**，不要顺手用业务层的读方法——业务层的读方法可能已被其它流程污染。这类 bug 静默无报错，必须用真实数据端到端跑一次才能发现。
+- **涉及文件**：`js/store.js`
+
 ### [2026-09-28] 下架默认商品不能只删默认清单
 - **场景**：给商城上架了两个默认奖励后，用户要求去掉。
 - **现象 / 失败**：只把 `DEFAULT_ITEMS` 里那两项删掉是不够的——老用户的商城**已经补齐过**，这两件会失去「默认商品」身份，被 `mergeDefaultItems` 当作**自定义商品原样保留**，永远删不掉。

@@ -28,12 +28,14 @@ const TABLES = [
     active INTEGER NOT NULL DEFAULT 1,
     ${LIFECYCLE}
   )`,
-  /* 一条打卡 = 某个习惯在某天的值（1 完成 / 2 未完成 / 0 空）。同一习惯同一天唯一。 */
+  /* 一条打卡 = 某个习惯在某天的值。同一习惯同一天唯一。
+   * 值域是 true / "done" / "miss"（engine.isDoneVal / isMissVal 严格相等判定），
+   * 所以必须存 TEXT 保真——早期版本用 INTEGER 存成 1/0，会让所有打卡判定失效。 */
   `CREATE TABLE IF NOT EXISTS habit_logs (
     id TEXT PRIMARY KEY,
     habit_id TEXT NOT NULL REFERENCES habits(id) ON DELETE CASCADE,
     ymd TEXT NOT NULL,
-    value INTEGER NOT NULL DEFAULT 0,
+    value TEXT NOT NULL DEFAULT '0',
     ${LIFECYCLE},
     UNIQUE (habit_id, ymd)
   )`,
@@ -190,7 +192,9 @@ const COLLECTIONS = {
   },
   habitLogs: {
     table: "habit_logs", kind: "nested",
-    outer: "habit_id", inner: "ymd", valueCol: "value", nums: ["value"]
+    outer: "habit_id", inner: "ymd", valueCol: "value",
+    /* legacyBool：早期用 INTEGER 存过 1/0，读回时 1 还原成 true（0 无法区分，保持 0） */
+    legacyBool: true
   },
   goals: {
     table: "goals", kind: "mapList", keyCol: "ym",

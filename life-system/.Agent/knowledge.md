@@ -289,6 +289,14 @@ point_logs  1 ──→ N  redemptions     ON DELETE SET NULL
 ---
 
 ## 7. 变更日志
+
+- [2026-09-29] **修复 4 个 bug**（界面评审时用真实数据实测发现）→ §3.3 / §2.4 / §6.1
+  1. **打卡值语义丢失（严重）**：`habit_logs.value` 原为 INTEGER 且写入做了 `Number(v)`，把 `true` 存成 `1`、`"miss"` 存成 `0`；而 `engine.isDoneVal` 是严格相等 `v === true`，`1 === true` 为 false → 全部打卡判定失效（热力图全红、连续天数 0、习惯培养度 0、月评分偏低）。修：值列改 TEXT + JSON 编解码保真，读回时旧数据 `1 → true` 兼容；另加一次性修复（用 localStorage 镜像整表覆盖写回，打 `ls_repairedValueTypes` 标记）。
+  2. **财务分类占比条宽度塌缩**：模板用 `.progress` 但 CSS 伸展只给了 `.bar-row .bar` → 补 `.bar-row .progress { flex: 1 }`。
+  3. **理财 iframe 高度无法收缩**：`wealth/css` 的 `body{min-height:100vh}` 在 iframe 里等于自身高度，自适应自锁 → 去掉。
+  4. **localStorage 历史数据进不了库**：`migrateLocalToDb` 用 `load()`（已被 `/api/db/all` 覆盖的镜像）而非 `readLocal()` → 修正数据来源。
+  - db 单测 33→39（新增 `true/"miss"/"done"` 往返保真 + 旧数据 1→true 兼容）
+
 - [2026-09-27] HEAD~3 → 函数 uid(life-system/js/points.js)；函数 ok(life-system/points.test.js)；函数 fullStore(life-system/points.test.js)；函数 scoreStore(life-system/points.test.js)；方法 pageMeta(life-system/js/app.js)；方法 goPage(life-system/js/app.js)；方法 if(life-system/js/app.js)；方法 habitStreak(life-system/js/app.js)；常量 toDone(life-system/js/app-life.mixin.js)；常量 toDone(life-system/js/app-life.mixin.js)；常量 E(life-system/js/app-shop.mixin.js)；常量 q(life-system/js/app-shop.mixin.js)；… → 文档体系 / 文档体系 / 文档体系 / §2 加载顺序 / §1.1 主壳页面 + §2.5 app 层 / §2.2 RULES / §2.4 Store + §3 数据模型
 
 - [2026-09-27] HEAD~3 → 函数 ok(life-system/report.test.js)；函数 has(life-system/report.test.js)；函数 makeStore(life-system/report.test.js)；函数 reportFile(life-system/server.js)；方法 genMonthReport(life-system/js/app.js)；方法 if(life-system/js/app.js)；方法 downloadMd(life-system/js/app.js)；常量 done(life-system/js/app-life.mixin.js)；常量 text(life-system/js/app-life.mixin.js)；常量 store(life-system/js/app.js)；常量 md(life-system/js/app.js)；常量 filename(life-system/js/app.js)；… → 文档体系 / 文档体系 / 文档体系 / §2 加载顺序 / §1.1 主壳页面 + §2.5 app 层 / §2.2 RULES / §2.4 Store + §3 数据模型 / §1.3 API + §5 server

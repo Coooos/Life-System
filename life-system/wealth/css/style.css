@@ -29,7 +29,8 @@ body {
     radial-gradient(1200px 520px at 88% -12%, rgba(59, 111, 181, .08), transparent 60%),
     radial-gradient(900px 420px at -10% 6%, rgba(59, 111, 181, .05), transparent 55%),
     linear-gradient(180deg, var(--bg), var(--bg-1));
-  min-height: 100vh;
+  /* 不能用 min-height:100vh —— 本页是嵌在主壳 iframe 里的，100vh 等于 iframe 自身高度，
+     会让 scrollHeight 永远撑满、主壳的高度自适应再也收不回去，底部留一大片空白 */
   -webkit-font-smoothing: antialiased;
 }
 #app { max-width: 1080px; margin: 0 auto; padding: 16px; }
