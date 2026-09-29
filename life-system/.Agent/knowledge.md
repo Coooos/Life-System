@@ -277,18 +277,39 @@ point_logs  1 ──→ N  redemptions     ON DELETE SET NULL
 | 本地优先 | 数据在 `db/life-system.db` + localStorage 镜像；写盘仅 Obsidian 同步/月度报告（有备份或用户主动触发） |
 | **不要恢复顶部标语栏 / 全局搜索** | 用户明确要求移除（原 `main-head` 整条 + `pageMeta`） |
 
-### 6.1 UI 设计系统 v4（Apple Watch 取向，2026-09-28 起）
-- **字号**：正文 15.5px / line-height 1.7；辅助文字下限 13px（原有一堆 10–12px）；卡片标题 17px。
-- **圆角**：卡片 22px、按钮 13px、商品卡 20px、侧边栏项 14px。
-- **大数字**（`tabular-nums` + 负字距）：月评分 58px、积分余额 40px、财务统计 28px、商品积分 20px。
-- **可爱感来源**：圆角 + 彩色 emoji 圆底（侧边栏图标、卡片标题图标、商品封面、空态）。**不加渐变叠加或多余装饰**。
-- **去冗余**：背景渐变由三层简化为两层；间距/内边距统一加大。
-- `wealth/css/style.css` 同步对齐。
-- 批量改 `font-size` 后必须复查「小盒子里的大字」（如热力图格子里的数字，需同步放大格子）。 |
+### 6.1 UI 设计系统 v5（Apple Watch 取向，2026-09-29 定稿）
+**改样式先改 `:root` 变量，别再写魔法数字**：
+
+| 类别 | 取值 |
+|---|---|
+| 圆角四级 | `--radius-lg` 22 / `--radius-md` 14 / `--radius-sm` 10 / `--radius-pill` |
+| 间距八度 | `--sp-1..8` = 4/8/12/16/20/24/32/48 |
+| 字号阶梯 | `--fs-hero` clamp(48,6vw,72) / `--fs-num` 40 / `--fs-num3` 28 / `--fs-title` 17 / `--fs-body` 15.5 / `--fs-note` 13.5 |
+
+- **信息层级**：每屏一个最大数字，主数字与辅助数字拉开 2 倍以上（今日页月评分 72px 居左，辅助 2×2 网格 28px）。
+- **图标一套**：彩色 emoji + 圆底。侧边栏 🌅🎯🔄💰📈🎁🙂（28px）、卡片标题 44px、商品封面 44px、统计卡 30px。
+- **选中态**：侧边栏用轻胶囊 + 左侧 3px 高亮条；理财 tab 用实色（不用渐变）。
+- **颜色语义分区隔离**：主壳 红=未完成/警告；理财 iframe 内 红=上涨（股市惯例，**不改**），靠 `.wd-shell` 容器划边界。
+- **空态统一**：一律 `.empty-state`（emoji 圆底 + 标题 + 引导文案）。
+- **降噪**：上限提示用 `.hint-inline`（淡底灰字），删除按钮 hover 才显影。
+- 新增纯函数 `Engine.sortCatEntries(map)`：分类占比按金额降序（金额相同按名称稳定排序）。
+- 周评分趋势为**纯 CSS 迷你柱状图**（`.trend-*`），零依赖，不引图表库。
+- 批量改 `font-size` 后必须复查「小盒子里的大字」（如热力图格子，需同步放大格子）。
 
 ---
 
 ## 7. 变更日志
+
+- [2026-09-29] **UI v5 深度重排**（9 个提交，plan 见 `.workbuddy/plan-ui-v5.md`）→ §5.1 / §6.1
+  1. `style(tokens,sidebar)` 落地圆角四级 / 间距八度 / 字号阶梯变量；侧边栏图标统一彩色 emoji + 圆底，选中态改轻胶囊 + 左侧高亮条
+  2. `feat(today)` 月评分主数字 72px 居左 + 辅助 2×2 网格；月份切换 5 处内联写法统一为 `.month-switch`；热力图格子 60px、今天描边 3px；趣事改时间线（竖线 + 圆点 + 日期胶囊）
+  3. `feat(goals)` 年度目标完成态：删除线 → 绿色勾选 + 「已达成」徽章（删除线语义像「作废」）
+  4. `feat(review)` 周评分趋势改纯 CSS 迷你柱状图；星级 24px
+  5. `feat(finance)` 统计卡 40px；分类占比按金额降序 + 最大项高亮（新增 `Engine.sortCatEntries`）
+  6. `style(shop)` 三统计卡改 emoji 圆底
+  7. `style(wealth)` logo emoji 化 + tab 实色选中 + **删除底部标语**（风控数字零改动的红线已用 git diff 验证：`wealth/js/` 无改动）
+  8. `style(sweep)` 空态统一 `.empty-state`、去冗余口号、上限提示降噪为 `.hint-inline`
+  - 测试：engine 29→34（分类排序）；`node tests/run-all.js` 全程保持 9 套件全绿
 
 - [2026-09-29] **修复 4 个 bug**（界面评审时用真实数据实测发现）→ §3.3 / §2.4 / §6.1
   1. **打卡值语义丢失（严重）**：`habit_logs.value` 原为 INTEGER 且写入做了 `Number(v)`，把 `true` 存成 `1`、`"miss"` 存成 `0`；而 `engine.isDoneVal` 是严格相等 `v === true`，`1 === true` 为 false → 全部打卡判定失效（热力图全红、连续天数 0、习惯培养度 0、月评分偏低）。修：值列改 TEXT + JSON 编解码保真，读回时旧数据 `1 → true` 兼容；另加一次性修复（用 localStorage 镜像整表覆盖写回，打 `ls_repairedValueTypes` 标记）。

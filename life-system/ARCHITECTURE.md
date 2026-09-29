@@ -117,6 +117,23 @@ app.js         → Store.boot() → Vue.createApp({mixins:[Life,Finance,Shop]}).
   - 「财务 → 同步到 Obsidian」：POST `/api/finance/YYYY-MM` → 更新 `月度记录/YYYY-MM月度收支.md` 并备份到 `.备份/`；
   - 「生活 → 生成月度复盘报告」：前端 `Report.build` 生成 Markdown → POST `/api/report/YYYY-MM` → 写入 `月度记录/YYYY-MM月度复盘报告.md`（文件方式打开时降级为浏览器下载）。
 
+## 5.1 UI 设计系统 v5（Apple Watch 取向）
+
+**改样式先改变量，别再写魔法数字。** 全部 token 在 `css/style.css` 的 `:root`：
+
+| 类别 | 取值 |
+|---|---|
+| 圆角四级 | `--radius-lg` 22（卡片）/ `--radius-md` 14（按钮·输入）/ `--radius-sm` 10（小元素）/ `--radius-pill` |
+| 间距八度 | `--sp-1..8` = 4 / 8 / 12 / 16 / 20 / 24 / 32 / 48 |
+| 字号阶梯 | `--fs-hero` clamp(48,6vw,72) 主数字 / `--fs-num` 40 / `--fs-num3` 28 / `--fs-title` 17 / `--fs-body` 15.5 / `--fs-note` 13.5 |
+
+- **信息层级**：每屏一个最大数字，主数字与辅助数字拉开 2 倍以上（月评分 72px vs 辅助 28px）。
+- **图标一套**：全部彩色 emoji + 圆底（侧边栏 28px、卡片标题 44px、商品封面 44px、统计卡 30px）。
+- **颜色语义分区隔离**：主壳 红=未完成/警告；理财 iframe 内 红=上涨（股市惯例），靠 `.wd-shell` 容器在视觉上划清边界，**不改理财惯例**。
+- **空态统一**：一律用 `.empty-state`（emoji 圆底 + 标题 + 引导文案），不再出现一行灰字或裸文案。
+- **降噪**：上限类提示用 `.hint-inline`（淡底块、灰字），不用红色常驻；删除按钮 hover 才显影。
+- 理财子应用 `wealth/css/style.css` 同步同一套变量与观感。
+
 ## 6. 理财 iframe 边界
 
 - 主壳 `index.html` **不加载** wealth 的引擎脚本；wealth/index.html 在 iframe 里自己加载自己的。
