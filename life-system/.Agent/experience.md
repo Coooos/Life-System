@@ -206,6 +206,26 @@
 - **防再犯**：**迁移 / 备份类逻辑要明确数据来源，直接从原始存储读**，不要顺手用业务层的读方法——业务层的读方法可能已被其它流程污染。这类 bug 静默无报错，必须用真实数据端到端跑一次才能发现。
 - **涉及文件**：`js/store.js`
 
+### [2026-09-29] 给已有表加列：只改建表语句，旧库永远拿不到新列
+- **场景**：给 `habits` 加 `archived` 列（习惯归档功能）。改了 `db/schema.js` 的 `TABLES` 建表 SQL 与 `COLLECTIONS.cols`，测试全绿——因为测试用的都是 `:memory:` 新建库。
+- **现象 / 失败**：**测试全绿，用户本机必崩**。用户的 `db/life-system.db` 是早就存在的旧文件，建表语句是 `CREATE TABLE IF NOT EXISTS`，表已存在就整条跳过 → 表里没有 `archived` 列 → 之后所有 `INSERT` 直接报 `table habits has no column named archived`。
+- **根因**：`CREATE TABLE IF NOT EXISTS` 对**已存在的表完全不起作用**。项目的结构定义「唯一来源」是 `schema.js`，但那只对**新建库**成立；对存量库没有任何迁移机制。
+- **修复**：
+  1. `schema.js` 新增 `COLUMN_UPGRADES` 迁移登记表（表名 → `[{col, ddl}]`），加列必须在此登记；
+  2. `db/index.js` 新增 `ensureColumns()`：`PRAGMA table_info(table)` 查已有列，缺则 `ALTER TABLE ADD COLUMN`，open() 时自动跑，幂等，结果落在 `this.migrated`；
+  3. 新列一律带默认值或允许 NULL（`archived INTEGER NOT NULL DEFAULT 0`），否则旧行违反 NOT NULL；
+  4. 测试里**造一个真旧库**（按加列前的 DDL 建表 + 塞一行老数据）→ open() 断言 `migrated` 含该列 → 断言补列后**能写入且往返保真** → 再 open 一次断言不重复 ALTER。
+- **防再犯**：**内存库测不出迁移问题**——凡是改表结构，测试必须包含「用旧结构造库 → 用新代码打开」。这也是本项目唯一一类「测试全绿但线上必崩」的改动，务必单独覆盖。
+- **涉及文件**：`db/schema.js`、`db/index.js`、`tests/db.test.js`
+
+### [2026-09-29] 开放「自由删除」前，先看有没有「自动补齐」逻辑在对冲
+- **场景**：商城以前是固定 10 个只改不增删，要改成自由增删。
+- **现象 / 失败**：加完删除按钮后，删掉「奶茶」刷新一下它又回来了。因为 `ensureDefaultItems` → `mergeDefaultItems` 会把「默认清单里有、本地没有」的商品追加回去——这是**上个月专门做的特性**（上新奖励老用户可见），此刻正好与删除对冲。
+- **根因**：`mergeDefaultItems` 只认「默认清单」，不区分「从来没有过」和「用户主动删掉了」。同一个设计，站在「上架」视角是优点，站在「下架」视角就是 bug。
+- **修复**：新增 `settings.shopRetired`（用户删掉的默认商品 id 数组）。`removeShopItem` 删默认商品时登记 id，`mergeDefaultItems(items, retired)` 跳过它们；再配一个「↺ 恢复默认」清空账本。第二参数可选，不传时行为与旧版一致（老调用方零改动）。
+- **防再犯**：**加「删除」功能前，先搜一遍有没有会把它加回来的代码**（自动补齐、默认值注入、migrate）。语义上要能区分「从未存在」与「主动移除」，否则删了等于没删。凡是「有默认值的集合」，两个方向都要设计并各自写断言。
+- **涉及文件**：`js/points.js`、`js/app-shop.mixin.js`、`js/store.js`、`tests/points.test.js`
+
 ### [2026-09-28] 下架默认商品不能只删默认清单
 - **场景**：给商城上架了两个默认奖励后，用户要求去掉。
 - **现象 / 失败**：只把 `DEFAULT_ITEMS` 里那两项删掉是不够的——老用户的商城**已经补齐过**，这两件会失去「默认商品」身份，被 `mergeDefaultItems` 当作**自定义商品原样保留**，永远删不掉。

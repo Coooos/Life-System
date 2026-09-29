@@ -109,12 +109,26 @@ app.js                             Vue 应用层（mixins 合并 + 纯逻辑，t
 |---|---|
 | 日期/ISO周 | `today / ymd / monthKey / currentMonthKey / parseMonth / shiftMonth / daysInMonth / isValidDate / isoWeekKey / currentWeekKey / mondayOfWeek / shiftWeek` |
 | 打卡状态 | `isDoneVal / isMissVal`（存储值：`true`/"done"=✓，`"miss"`=×，不存在=空） |
-| 约束 | `activeHabitCount / canAddHabit / canAddGoal` |
+| 约束 | `activeHabitCount / canAddHabit / canAddGoal`（占名额 = `active && !archived`） |
+| 习惯三态 | `habitBuckets / statHabits / setHabitArchived / habitDoneDays` |
 | 评分 | `r1 / weekAvgScore / weekTotalScore / monthWeekAvg / goalScore / habitScore / monthScore`（月评分=周均60%+目标20%+习惯20%） |
-| 统计 | `monthHabitRate / calcStreak / financeStats / budgetLeft` |
+| 统计 | `monthHabitRate / calcStreak / financeStats / budgetLeft / sortCatEntries` |
 | 展示数据 | `monthHeatmap / recentWeekScores / yearHeatmap`（GitHub 贡献图风格） |
 
 约定：所有函数第一个参数为 `store` 形状的对象（`{habits, habitLogs, ...}`），不依赖全局状态。
+例外：`setHabitArchived(storeOrList, id, archived)` 第一个参数既接受 store 也接受习惯数组（传错形状会静默返回空数组，所以做了兼容）。
+
+**习惯三态口径（重要，改统计类函数前必读）**：
+
+| 状态 | 字段 | 今日列表 | 占名额 | 参与统计 | 可见位置 |
+|---|---|---|---|---|---|
+| 启用 | `active:true` | ✅ | ✅ | ✅ | 主列表 |
+| 停用 | `active:false, archived:false` | ❌ | ❌ | **✅** | 「已停用」区 |
+| 归档 | `archived:true`（归档时顺手 `active=false`） | ❌ | ❌ | ❌ | 「已归档」折叠区 |
+
+- `habitScore / calcStreak / monthHeatmap / yearHeatmap` **必须用 `statHabits(store)`（非归档）过滤，不要用 `.filter(h => h.active)`**——
+  否则本月停用一个习惯，上个月的热力图与习惯分就会整片空白（数据还在，只是被过滤掉了）。
+- `habitDoneDays(store, habitId)`：某习惯跨所有月份的累计完成天数，停用区 / 归档区显示「历史完成 N 天」用，让人敢归档。
 
 ### 2.4 store.js — window.Store（**SQLite 为主，localStorage 为镜像/降级**）
 两种模式：`db`（经本地服务读写 `db/life-system.db`）/ `local`（`file://` 或服务不可用）。
@@ -131,16 +145,24 @@ app.js                             Vue 应用层（mixins 合并 + 纯逻辑，t
 ### 2.5 points.js — window.Points（积分纯函数，可单测）
 - `DEFAULT_ITEMS`（**10 个**默认商品，带 emoji/cat，按 cost 升序：10/20/40/40/50/100/120/300/300/500）、`totals(logs,today)` → {balance,earned,spent,todayEarned}。
 - **`RETIRED_ITEMS`**：已下架的默认商品快照（含下架前的完整定义）。**下架不能只从 `DEFAULT_ITEMS` 删**——老用户商城里已补齐的那几件会变成「自定义商品」赖着不走，必须同时登记到这里。
-- **`mergeDefaultItems(items)`**（纯函数）：三件事——① 已下架且**用户没改过**（name/cost/emoji/cat/desc 与快照逐字段一致）的商品移除，改过的当自定义商品保留；② 已有默认商品补齐缺失字段（emoji/cat，不覆盖用户编辑）；③ 追加「默认清单里有、列表里没有」的新商品。返回 `{items, added, removed}`，不改动入参。
-  **上架 / 下架只改这两个常量即可**，老用户刷新自动同步（`ensureDefaultItems` 调它，且只在结果真变化时才落库）。
+- **`mergeDefaultItems(items, retired)`**（纯函数）：四件事——① 已下架且**用户没改过**（name/cost/emoji/cat/desc 与快照逐字段一致）的商品移除，改过的当自定义商品保留；② 已有默认商品补齐缺失字段（emoji/cat，不覆盖用户编辑）；③ 追加「默认清单里有、列表里没有、且**不在 retired 里**、且**未达上限**」的新商品；④ 超上限的默认项记进 `skipped`。返回 `{items, added, removed, skipped}`，不改动入参。
+  `retired` 是「用户主动删掉的默认商品 id」账本（存 `settings.shopRetired`）。**第二参数可选**：不传时行为与旧版一致（老调用方不受影响）。
+  **上架 / 下架只改 `DEFAULT_ITEMS` / `RETIRED_ITEMS` 两个常量即可**，老用户刷新自动同步（`ensureDefaultItems` 调它，且只在结果真变化时才落库）。
+- **商品增删纯函数**（上限来自 `RULES.MAX_SHOP_ITEMS = 15`）：
+  - `maxShopItems()` / `canAddShopItem(items)`
+  - `addShopItem(items, draft)` → `{ok, items, item, msg}`：校验名称非空、积分 > 0、未超上限；自动生成 `my-` 前缀 id
+  - `removeShopItem(items, id, retired)` → `{items, retired, item}`：**删默认商品时自动把 id 记进 retired**，否则下次 `mergeDefaultItems` 就把它补回来了
+  - 删除商品不影响兑换历史：`redemptions` 存了 `name` / `cost` 快照，外键置空只影响 `itemId`
 - `hasRef / award`：按 source+ref 幂等加分；`earnCheckin`（每习惯每天）、`streakAwards`（连续 7/30/100，ref 带日期）。
 - `settleMonth(store,ym)`：全勤奖 + 月评分 ≥8/9 档（幂等）；`redeem`：校验余额，写 spend 流水 + 兑换记录（记录含 `logId` 关联 spend）；`revokeByLogId`：撤销兑换、删 spend 与记录、退分（幂等）。
 - `rebuild(store,today)`：**历史积分补算**（幂等），扫描 ①每习惯每个 done 日期的打卡 ②连续段恰达 7/30/100 的里程碑 ③各月 done 目标 ④有评分的周复盘 ⑤非空月总结（字段 highlights/shortcomings/nextPlan）⑥done 年度目标 ⑦所有早于本月的历史月份跑 settleMonth；本月不结算。返回 {logs,added,points}。
 
 ### 2.6 app.js / app-templates.js / app-shop.mixin.js — 应用层
 - app.js：`mixins:[LifeMixin,FinanceMixin,ShopMixin]`，纯逻辑（分区/设置/备份/通用保存）；`template: window.TPL.full`。
-- app-templates.js：head/today/goals/review/finance/wealth/shop/tail 八段，`TPL.full` 拼接。**顶部 `main-head` 横条已整条移除**（含全局搜索框）、`pageMeta` 鸡汤文案已删、`search/searchResults/blurSearch` 已清；`tests/template.test.js` 有「不回归」断言守护。目标页进度横幅全完成时切 `.all-done` 绿色庆祝态（ring-on-dark 白环 + 🎉 + 对勾弹动）。
-- app-shop.mixin.js：积分三键 data、pointTotals/shopGrid/feedList computed、award* 加分包装、settleDue（结算上月）、**rebuildPoints(silent)（历史补算，商城页「↻ 补算历史积分」按钮）**、startEditItem/saveEditItem、doRedeem/revokeRedeem；`ensureDefaultItems` 走 `P.mergeDefaultItems`（商品不再固定 10 个，默认清单可扩展）；mounted 顺序 ensureDefaultItems → settleDue → 若尚无任何 earn 流水则自动 `rebuildPoints(true)` 一次（首次升级补历史，之后只靠手动按钮，幂等不重发）。
+- app-templates.js：head/today/goals/review/finance/wealth/shop/tail 八段，`TPL.full` 拼接。**顶部 `main-head` 横条已整条移除**（含全局搜索框）、`pageMeta` 鸡汤文案已删、`search/searchResults/blurSearch` 已清；`tests/template.test.js` 有「不回归」断言守护。目标页进度横幅全完成时切 `.all-done` **蓝色**庆祝态（目标页统一蓝色单色系，ring-on-dark 白环 + 🎉 + 对勾弹动）。
+- app-templates.js 今日页习惯卡结构：主列表（activeHabits）→ 添加表单 → **「已停用 (n)」区**（启用 / 归档 / 删除）→ **「已归档 (n)」折叠区**（`archiveOpen`，恢复 / 恢复并启用 / 彻底删除）；热力图在最底部。习惯行的归档与删除按钮 `opacity:0`，hover 习惯行才显影。
+- app-shop.mixin.js：积分三键 data、pointTotals/shopGrid/feedList computed、award* 加分包装、settleDue（结算上月）、**rebuildPoints(silent)（历史补算，商城页「↻ 补算历史积分」按钮）**、startEditItem/saveEditItem、doRedeem/revokeRedeem；`ensureDefaultItems` 走 `P.mergeDefaultItems(items, this.shopRetired)`；mounted 顺序 ensureDefaultItems → settleDue → 若尚无任何 earn 流水则自动 `rebuildPoints(true)` 一次（首次升级补历史，之后只靠手动按钮，幂等不重发）。
+- 商城增删：`shopRetired` 是 **computed get/set**（直接读写 `settings.shopRetired` 并落库），不另存一份 data，避免两份状态不同步；`openAddItem/addShopItem/removeShopItem/restoreDefaultItems`，新增态用 `editingId === "__new__"` 复用编辑表单（`isAddingItem` 判定）。
 - app.js：`data()` 用 `S.load(...)`；新增 `dbMode/dbStats` 与 `loadDbStats/purgeDb`（设置弹窗「数据库（对象生命周期）」区块）。
 - `data()` 用 `S.load(...)` 初始化；表单态在对应 mixin（`hf/gf/ygf/ff` life、`tf/budgetInput` finance、`sf` shop）。
 - 关键方法：`toggleHabit/setHabitDay/toggleGoal/saveWeek/saveMonthSummary/toggleYearGoal`（life，完成时经 shop 发分）、`addTx/setBudget/syncToObsidian`（finance）、`goPage/_ensureWdFit/_stopWdFit`（基础壳）、`genMonthReport`（Report.build → POST /api/report，file:// 降级下载）。
@@ -186,11 +208,12 @@ point_logs  1 ──→ N  redemptions     ON DELETE SET NULL
 | `softDelete(key, ids)` | 显式软删 + 级联 |
 | `restore(key, ids)` | 复活 + 子行一起复活 |
 | `purge(days)` | **唯一**的物理删除入口，只清 `deleted_at <= now-days` 的行；先子后父，外键兜底 |
+| 加列迁移 | `ensureColumns()`：open() 时按 `COLUMN_UPGRADES` 用 `PRAGMA table_info` 检查缺列并 `ALTER TABLE ADD COLUMN`，幂等；本次补上的列名落在 `this.migrated`。**给已有表加字段必须在此登记**，光改 `TABLES` 对旧库无效 |
 
 ### 3.4 前端形状（业务层看到的仍是这些结构）
 | key | 结构 |
 |---|---|
-| `ls_habits` | `[{id, name, group, active}]` |
+| `ls_habits` | `[{id, name, group, active, archived}]`（三态见 §2.3；`archived` 是 2026-09-29 加的列） |
 | `ls_habitLogs` | `{ [habitId]: { "YYYY-MM-DD": true/"done"\|"miss" } }` |
 | `ls_goals` | `{ [YYYY-MM]: [{id, text, prio, status, note}] }`，status: `""/done/partial/undone` |
 | `ls_yearGoals` | `[{id, text, done}]`（年度目标，最多 5 条，供月度 AI 复盘报告引用） |
@@ -200,10 +223,10 @@ point_logs  1 ──→ N  redemptions     ON DELETE SET NULL
 | `ls_funEvents` | `[{id, date, content, tags}]` |
 | `ls_transactions` | `[{id, date, type: "in"\|"out", category, amount, note}]` |
 | `ls_pointLogs` | `[{id,date,kind:"earn"\|"spend",source,points,ref,note}]`（积分流水，source+ref 幂等） |
-| `ls_shopItems` | `[{id,emoji,name,cost,cat,desc}]`（商城商品，**默认 10 个可扩展**，1 分≈¥1） |
-| `ls_redemptions` | `[{id,logId,date,itemId,name,cost}]`（兑换记录，logId 关联 spend 流水，可撤销） |
+| `ls_shopItems` | `[{id,emoji,name,cost,cat,desc}]`（商城商品，默认 10 个 + 自定义，**总数上限 15**，1 分≈¥1） |
+| `ls_redemptions` | `[{id,logId,date,itemId,name,cost}]`（兑换记录，logId 关联 spend 流水，可撤销；**name/cost 是快照，删商品后历史仍完整**） |
 | `ls_budgets` | `{ [YYYY-MM]: number }` |
-| `ls_settings` | `{weekDims, outCats, inCats, weights, obsDir, ...}` |
+| `ls_settings` | `{weekDims, outCats, inCats, weights, obsDir, shopRetired, ...}`（`shopRetired` = 用户删掉的默认商品 id 数组） |
 
 **口径约定**：
 - 打卡三态：`true`/"done"=✓ 完成，`"miss"`=× 主动未完成，键不存在=空（未打卡）；过期未打卡只展示为自动×，不写数据。
@@ -290,8 +313,14 @@ point_logs  1 ──→ N  redemptions     ON DELETE SET NULL
 - **图标一套**：彩色 emoji + 圆底。侧边栏 🌅🎯🔄💰📈🎁🙂（28px）、卡片标题 44px、商品封面 44px、统计卡 30px。
 - **选中态**：侧边栏用轻胶囊 + 左侧 3px 高亮条；理财 tab 用实色（不用渐变）。
 - **颜色语义分区隔离**：主壳 红=未完成/警告；理财 iframe 内 红=上涨（股市惯例，**不改**），靠 `.wd-shell` 容器划边界。
-- **空态统一**：一律 `.empty-state`（emoji 圆底 + 标题 + 引导文案）。
-- **降噪**：上限提示用 `.hint-inline`（淡底灰字），删除按钮 hover 才显影。
+- **目标页：蓝色单色系**（`--blue-1..5` = `#1e3f6b` / `#2c548c` / `#3b6fb5` / `#eaf1f9` / `#f2f7fd`）。
+  优先级徽章、状态标签（部分完成 / 未达成）、完成态、勾选圆、年度进度条、`.all-done` 庆祝态、
+  卡片图标、空态底一律走蓝。**用明度分层级，不靠色相**：区分度由明度差 + 文字标签 + 图标三重保证。
+  其他页面的语义色不动（财务红=支出、习惯绿=打卡、商城徽章原样）。唯一保留的红色是删除按钮 hover（危险操作）。
+- **空态统一**：一律 `.empty-state`（emoji 圆底 + 标题 + 引导文案）；目标页空态底走 `.es-blue`。
+- **降噪**：上限提示用 `.hint-inline`（淡底灰字），归档 / 删除按钮 hover 才显影。
+- **卡片网格自适应**：`minmax(208px,1fr)` + 卡片 `height:100%` 同排等高；名称换行、描述 2 行截断、
+  emoji 封面 `clamp(34px,4.5vw,44px)`；表单类内容加 `.goods-wide` 独占整行。
 - 新增纯函数 `Engine.sortCatEntries(map)`：分类占比按金额降序（金额相同按名称稳定排序）。
 - 周评分趋势为**纯 CSS 迷你柱状图**（`.trend-*`），零依赖，不引图表库。
 - 批量改 `font-size` 后必须复查「小盒子里的大字」（如热力图格子，需同步放大格子）。
@@ -299,6 +328,20 @@ point_logs  1 ──→ N  redemptions     ON DELETE SET NULL
 ---
 
 ## 7. 变更日志
+
+- [2026-09-29 下午] **三项功能**（plan 见 `.workbuddy/plan-features-v6.md`，4 个提交）→ §2.3 / §2.5 / §2.6 / §3.3 / §3.4 / §6.1
+  1. `style(goals)` **目标页配色统一蓝色单色系**：新增 `--blue-1..5`，优先级 / 状态标签 / 完成态 /
+     勾选圆 / 年度进度条 / `.all-done` 庆祝态 / 图标 / 空态底全改蓝；用明度分层级不靠色相。
+     原为 5 个色系打架（玫红优先级、琥珀与玫红状态、绿完成态、金绿图标底）。
+  2. `feat(shop)` **商城自由增删 + 卡片自适应 + 上限 15**：
+     `RULES.MAX_SHOP_ITEMS = 15`；新增 `settings.shopRetired` 账本解决「删掉的默认商品被 `mergeDefaultItems` 自动补回」；
+     新增纯函数 `maxShopItems / canAddShopItem / addShopItem / removeShopItem`，`mergeDefaultItems` 加可选 `retired` 参数与上限护栏；
+     卡片同排等高 + 描述 2 行截断 + emoji `clamp()`；新增/编辑态 `.goods-wide` 独占整行；删除按钮移到右上角 hover 显影。points 单测 60→88。
+  3. `feat(habits)` **习惯三态（启用 / 停用 / 归档）**：原来 `active:false` 之后界面上毫无入口（停用=黑洞）。
+     habits 表加 `archived` 列 → **新增 `COLUMN_UPGRADES` + `ensureColumns()` 加列迁移**（建表是 `IF NOT EXISTS`，对旧库无效）；
+     engine 四处过滤从 `.filter(h => h.active)` 改为 `statHabits()`（非归档）——**停用仍算历史，归档才封存**；
+     新增 `habitBuckets / statHabits / setHabitArchived / habitDoneDays`；今日页加「已停用」区与「已归档」折叠区。engine 单测 34→56，db 39→52。
+  4. `docs` 本文档与 README / ARCHITECTURE 同步。
 
 - [2026-09-29] **UI v5 深度重排**（9 个提交，plan 见 `.workbuddy/plan-ui-v5.md`）→ §5.1 / §6.1
   1. `style(tokens,sidebar)` 落地圆角四级 / 间距八度 / 字号阶梯变量；侧边栏图标统一彩色 emoji + 圆底，选中态改轻胶囊 + 左侧高亮条

@@ -94,15 +94,40 @@
 
 **触发**：加表、加字段、改集合形状、加父子关系、改软删/级联/purge 行为。
 
-1. **只改 `db/schema.js`**：`TABLES` 加建表语句（实体表必须带 `created_at/updated_at/deleted_at`）、`COLLECTIONS` 加集合映射（选对 kind：rows/nested/mapList/mapObj/mapScalar/kv）、有父子关系再往 `CASCADES` 加一条。
-2. **同步 `RULES.KEYS`**：前端集合 key 必须也在 `js/rules-config.js` 的 `KEYS` 里注册，否则 store 不会管它。
-3. **行为改在 `db/index.js`**：upsert / 软删 / 级联 / 复活 / purge 的规则都在这里，业务代码不写 SQL。
-4. **注意特殊分支**：`settings` 是 kv 表**没有生命周期列**，`read`/`stats`/`purge` 都要跳过 `deleted_at`。
-5. **补断言**：`tests/db.test.js` 至少覆盖——建表、外键拦截、级联软删、复活、整表替换触发级联、purge 与「近期不被误清」、14 集合 round-trip。
-6. **验写入**：任何 `UPDATE ... SET a=?, b=?` 都要数一遍占位符个数，并用返回的 `changes` 断言，不要只看「没报错」。
-7. **记经验**：新坑进 `.Agent/experience.md`。
+1. **加表**：只改 `db/schema.js`——`TABLES` 加建表语句（实体表必须带 `created_at/updated_at/deleted_at`）、`COLLECTIONS` 加集合映射（选对 kind：rows/nested/mapList/mapObj/mapScalar/kv）、有父子关系再往 `CASCADES` 加一条。
+2. **给已有表加字段**（**最容易翻车，别漏**）：建表语句是 `CREATE TABLE IF NOT EXISTS`，**对已存在的旧库完全无效**——光改 `TABLES` 只会让新建库有这一列，用户本机的旧库没有，之后所有 INSERT 都会报 `no such column`。必须三处齐改：
+   - `TABLES` 的 DDL 补上该列（给新建库用）；
+   - `COLLECTIONS.cols`（+ `bools` / `nums`）补上该字段（给读写用）；
+   - **在 `COLUMN_UPGRADES` 里登记一条**（表名 → `{col, ddl}`），open() 的 `ensureColumns()` 会 `PRAGMA table_info` 检查并用 `ALTER TABLE ADD COLUMN` 补齐（幂等）；
+   - 新列必须带默认值或允许 NULL（`archived INTEGER NOT NULL DEFAULT 0`），否则旧行违反 NOT NULL。
+3. **同步 `RULES.KEYS`**：前端集合 key 必须也在 `js/rules-config.js` 的 `KEYS` 里注册，否则 store 不会管它。
+4. **行为改在 `db/index.js`**：upsert / 软删 / 级联 / 复活 / purge 的规则都在这里，业务代码不写 SQL。
+5. **注意特殊分支**：`settings` 是 kv 表**没有生命周期列**，`read`/`stats`/`purge` 都要跳过 `deleted_at`。
+6. **布尔 / 枚举字段**：值域里可能出现 `true`、字符串或枚举的一律存 TEXT 或布尔列（登记到 `bools`），**绝不做 `Number()` 强转**——强转会让读回值变成 1/0，而判定用的是严格相等（见 experience 的「打卡值语义丢失」）。改到这类字段时，断言必须用严格相等 + `typeof` 往返检查。
+7. **补断言**：`tests/db.test.js` 至少覆盖——建表、外键拦截、级联软删、复活、整表替换触发级联、purge 与「近期不被误清」、集合 round-trip；**加字段时额外加一段「用旧结构造库 → 新代码 open → 断言 `migrated` → 断言能写入且往返保真 → 再 open 一次断言不重复 ALTER」**。内存库测不出迁移问题，这段是唯一防线。
+8. **验写入**：任何 `UPDATE ... SET a=?, b=?` 都要数一遍占位符个数，并用返回的 `changes` 断言，不要只看「没报错」。
+9. **记经验**：新坑进 `.Agent/experience.md`。
 
-**验收**：`node tests/db.test.js` 全绿；设置弹窗「数据库」区块能正确显示各集合存活/软删条数。
+**验收**：`node tests/db.test.js` 全绿（含迁移段落）且 `node tests/run-all.js` 全绿；设置弹窗「数据库」区块能正确显示各集合存活/软删条数。
+
+---
+
+## SOP-9 商城奖励的增删
+
+**触发**：加 / 删一个**默认**奖励，或改用户自定义奖励的能力（上限、排序、字段）。
+
+**默认奖励（写进代码）**
+1. **上架**：`js/points.js` 的 `DEFAULT_ITEMS` 加一条（`{id,emoji,name,cost,cat,desc}`，id 用 `d-` 前缀）。老用户刷新时 `mergeDefaultItems` 会自动补齐。
+2. **下架**：**不能只从 `DEFAULT_ITEMS` 删**——已被补齐进老用户商城的那条会失去「默认商品」身份，被当作自定义商品永远留着。必须同时往 `RETIRED_ITEMS` 加一份**下架前的完整定义快照**（逐字段一致才清理，用户改过的一律保留）。
+3. **上限**：总数受 `RULES.MAX_SHOP_ITEMS`（15）约束，`mergeDefaultItems` 超限的默认项会进 `skipped`。
+
+**用户自定义奖励（走界面）**
+- 增 / 删走纯函数 `Points.addShopItem / removeShopItem`，校验与上限都在纯函数里，UI 只负责落库与提示。
+- 删**默认**商品时 `removeShopItem` 会把 id 记进 `settings.shopRetired`，否则刷新就被 `mergeDefaultItems` 补回来；「↺ 恢复默认」清空账本。
+- 删除不影响兑换历史：`redemptions` 存了 `name`/`cost` 快照。
+
+**两个方向都要有断言**（`tests/points.test.js`）：能加上、能删掉、删掉**不被补回**、清空账本**能恢复**、改过的不被清理、超限被跳过。
+**验收**：`node tests/points.test.js` 全绿；用带数据的副本截图确认卡片布局（长名称、同排等高、上限提示）。
 
 ---
 
