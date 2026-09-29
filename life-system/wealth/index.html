@@ -11,7 +11,7 @@
   <datalist id="sector-list"><option v-for="s in sectorOptions" :value="s"/></datalist>
   <header class="topbar">
     <div class="topbar-left">
-      <span class="logo">理财仪表盘</span>
+      <span class="logo"><span class="logo-ico">📈</span>理财仪表盘</span>
       <span class="topbar-sub" v-if="dataTime">行情 {{ dataTime }}</span>
       <span class="badge badge-warn" v-if="staleCount > 0" title="行情数据需要更新">🔔 {{ staleCount }} 项数据待更新</span>
     </div>
@@ -424,7 +424,6 @@
     </section>
   </main>
 
-  <footer class="foot">评分是下单前的刹车，不是下单后的安慰 · 不操作不是失败，不复盘才是</footer>
 </div>
 
 <script src="lib/vue.global.prod.js"></script>

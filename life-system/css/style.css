@@ -769,6 +769,14 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
 
 /* ===== 理财分页（wealth-dashboard 嵌入） ===== */
 .wd-page { padding: 2px 0 10px; }
+/* 理财 iframe 外壳：浅色描边圆角，视觉上与主壳「分区」——
+   这里面的红=涨是股市惯例，与主壳的红=警告语义相反，靠容器隔离避免误读 */
+.wd-shell {
+  background: var(--card); border: 1.5px solid var(--line);
+  border-radius: var(--radius-lg); padding: var(--sp-2);
+  box-shadow: var(--shadow); overflow: hidden;
+}
+.wd-shell iframe { border-radius: var(--radius-md); }
 .wd-frame {
   display: block; width: 100%; border: 0;
   border-radius: 14px; background: #fff;
@@ -938,13 +946,18 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
 .point-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-bottom: 20px; }
 .ps-card {
   background: #fff; border: 1.5px solid var(--line); border-radius: var(--radius);
-  padding: 20px 24px; box-shadow: var(--shadow); position: relative; overflow: hidden;
+  padding: var(--sp-5) var(--sp-6); box-shadow: var(--shadow);
 }
-.ps-card::before {
-  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px;
-  background: linear-gradient(var(--accent), #6f9bd4);
+.ps-k {
+  display: flex; align-items: center; gap: var(--sp-2);
+  font-size: var(--fs-note); color: var(--muted); font-weight: 700;
 }
-.ps-k { font-size: 14px; color: var(--muted); font-weight: 700; }
+.ps-k .t-ico {
+  width: 30px; height: 30px; border-radius: var(--radius-sm); flex: none;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 16px;
+  border: 1.5px solid rgba(255, 255, 255, .8);
+  box-shadow: 0 3px 8px rgba(31, 42, 55, .08);
+}
 /* Apple Watch 式大数字 */
 .ps-v {
   font-size: 40px; font-weight: 800; color: var(--accent-deep); margin-top: 4px;
@@ -972,6 +985,7 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
 .goods-desc { font-size: 13.5px; color: var(--muted); flex: 1; line-height: 1.55; }
 .goods-foot { display: flex; align-items: center; gap: 8px; }
 .goods-foot .btn-primary { flex: 1; justify-content: center; }
+.goods-foot .btn-sm { min-height: 38px; }
 /* 大 emoji：商品的“封面”，给一点圆底让它更可爱 */
 .goods-emoji {
   font-size: 44px; line-height: 1; text-align: center;

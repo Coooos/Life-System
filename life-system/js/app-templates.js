@@ -514,15 +514,13 @@
 
   T.wealth = `
     <section v-if="page==='wealth'" class="wd-page">
-      <div class="card" style="padding:6px">
+      <!-- 外层浅色容器：让「理财」这块独立世界与主壳视觉上分区，避免红绿语义与主壳混淆 -->
+      <div class="wd-shell">
         <iframe v-if="wealthLoaded" ref="wdFrame" src="wealth/index.html"
                 title="理财模块" scrolling="no"
-                style="width:100%;border:0;display:block;border-radius:10px"
+                style="width:100%;border:0;display:block"
                 :style="{height: wdH + 'px'}"></iframe>
         <div v-else class="empty">加载理财模块…</div>
-      </div>
-      <div class="small" style="margin-top:8px;color:var(--muted)">
-        理财为完整版嵌入（数据 wd_* 与独立版共用）；以 file:// 打开时高度为默认值，建议用 run.bat 启动服务获得自适应高度。
       </div>
     </section>
 `;
@@ -531,17 +529,17 @@
     <section v-if="page==='shop'">
       <div class="point-stats">
         <div class="ps-card">
-          <div class="ps-k">可兑换积分</div>
+          <div class="ps-k"><span class="t-ico t-gold">💰</span>可兑换积分</div>
           <div class="ps-v">{{ pointTotals.balance }} <span class="ps-u">分</span></div>
           <div class="ps-sub">当前可用余额</div>
         </div>
         <div class="ps-card">
-          <div class="ps-k">今日积分</div>
+          <div class="ps-k"><span class="t-ico t-sky">✨</span>今日积分</div>
           <div class="ps-v">{{ pointTotals.todayEarned }} <span class="ps-u">分</span></div>
           <div class="ps-sub">今天获得</div>
         </div>
         <div class="ps-card">
-          <div class="ps-k">总积分</div>
+          <div class="ps-k"><span class="t-ico t-green">🏆</span>总积分</div>
           <div class="ps-v">{{ pointTotals.earned }} <span class="ps-u">分</span></div>
           <div class="ps-sub">累计获得</div>
         </div>

@@ -17,7 +17,11 @@
   --accent-deep: #2c548c;
   --accent-soft: #eaf1f9;
   --radius: 22px;
-  --radius-sm: 14px;
+  --radius-md: 14px;
+  --radius-sm: 10px;
+  --radius-pill: 999px;
+  --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px;
+  --fs-num: 40px; --fs-num3: 28px; --fs-title: 17px; --fs-body: 15.5px; --fs-note: 13.5px;
   --shadow: 0 1px 2px rgba(25, 45, 80, .04), 0 10px 30px rgba(25, 45, 80, .07);
   --font: -apple-system, "Segoe UI", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
 }
@@ -38,7 +42,13 @@ body {
 /* 顶部栏 */
 .topbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 6px 2px 14px; }
 .topbar-left { display: flex; align-items: center; gap: 10px; }
-.logo { font-size: 18px; font-weight: 700; }
+.logo { font-size: 18px; font-weight: 700; display: inline-flex; align-items: center; gap: var(--sp-2); }
+.logo-ico {
+  width: 30px; height: 30px; border-radius: var(--radius-sm); flex: none;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 16px;
+  background: var(--accent-soft); border: 1.5px solid rgba(255,255,255,.8);
+  box-shadow: 0 3px 8px rgba(31,42,55,.08);
+}
 .topbar-sub { color: var(--muted); font-size: 13px; }
 .topbar-right { display: flex; align-items: center; gap: 14px; }
 .total-assets { font-weight: 800; font-size: 18px; font-variant-numeric: tabular-nums; }
@@ -63,8 +73,8 @@ body {
   border-radius: 999px; margin-bottom: 0; transition: .18s;
 }
 .tab-btn.active {
-  color: #fff; background: linear-gradient(135deg, var(--accent), #5b8bc9);
-  box-shadow: 0 4px 12px rgba(59, 111, 181, .3);
+  color: #fff; background: var(--accent);
+  box-shadow: 0 2px 6px rgba(59, 111, 181, .22);
 }
 .tab-dot { color: var(--up); font-size: 11.5px; vertical-align: top; }
 
