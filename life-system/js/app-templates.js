@@ -180,7 +180,7 @@
       <!-- 本月目标 -->
       <div class="card">
         <div class="card-title">
-          <h3><span class="t-ico t-gold">🎯</span>本月目标</h3>
+          <h3><span class="t-ico t-sky">🎯</span>本月目标</h3>
           <div class="month-switch">
             <button class="btn btn-sm" @click="shiftG(-1)">‹</button>
             <span class="switch-label">{{ gYM }}</span>
@@ -207,7 +207,7 @@
 
         <!-- 空态 -->
         <div v-if="!goalsOfMonth.length && !goalAdding" class="empty-state">
-          <span class="es-emoji es-warm">🎯</span>
+          <span class="es-emoji es-blue">🎯</span>
           <span class="es-title">本月还没有目标</span>
           <span class="es-text">设定 1-3 个本月想完成的目标，完成后自动计入月度评分与积分</span>
         </div>
@@ -251,13 +251,13 @@
       <!-- 年度目标 -->
       <div class="card">
         <div class="card-title">
-          <h3><span class="t-ico t-green">🌱</span>{{ yYM }} 年度目标</h3>
+          <h3><span class="t-ico t-sky">🌱</span>{{ yYM }} 年度目标</h3>
           <span class="badge badge-active">{{ Math.round(yearGoalStats.pct*100) }}% · {{ yearGoalStats.done }}/{{ yearGoalStats.total }} 已完成</span>
         </div>
         <div v-if="yearGoals.length" class="year-progress"><i :style="{width: (yearGoalStats.pct*100) + '%'}"></i></div>
 
         <div v-if="!yearGoals.length && !yearAdding" class="empty-state">
-          <span class="es-emoji es-green">🌱</span>
+          <span class="es-emoji es-blue">🌱</span>
           <span class="es-title">还没有年度目标</span>
           <span class="es-text">添加 1-{{ MAX_YEAR_GOALS }} 条今年想完成的大事，月度复盘会把它们作为评判基准</span>
         </div>
