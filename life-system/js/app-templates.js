@@ -265,6 +265,7 @@
               <span v-if="g.done">✓</span>
             </button>
             <span class="yg-text">{{ g.text }}</span>
+            <span v-if="g.done" class="yg-badge">已达成</span>
             <button class="goal-del-x sm" title="删除" @click="removeYearGoal(g.id)">✕</button>
           </div>
           <div v-if="canAddYear && !yearAdding" class="yg-add" @click="openYearAdd">＋ 添加年度目标</div>
