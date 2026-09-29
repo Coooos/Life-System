@@ -310,12 +310,15 @@
           <button v-if="weekDraft.override" class="btn btn-sm btn-ghost" @click="clearOverride">清除</button>
           <button class="btn btn-primary btn-sm" style="margin-left:auto" @click="saveWeek">保存</button>
         </div>
-        <div v-if="recentWeeks.length" style="margin-top:10px">
-          <div class="small" style="margin-bottom:4px">近 {{ recentWeeks.length }} 周趋势（星）</div>
-          <div v-for="r in recentWeeks" :key="r.wk" class="bar-row" style="margin-bottom:3px">
-            <span class="lbl" style="width:64px;font-size:11.5px">{{ r.wk }}</span>
-            <div class="progress"><i :style="{width:(r.score*10)+'%'}"></i></div>
-            <span class="val" style="width:40px;font-size:11.5px">★{{ (r.score/2).toFixed(1) }}</span>
+        <!-- 周评分趋势：纯 CSS 迷你柱状图，柱高 = 分数，本周高亮（不引任何图表库） -->
+        <div v-if="recentWeeks.length" class="trend">
+          <div class="trend-title">近 {{ recentWeeks.length }} 周评分趋势</div>
+          <div class="trend-bars">
+            <div v-for="r in recentWeeks" :key="r.wk" class="trend-col" :class="{cur: r.wk === wKey}">
+              <span class="trend-val">★{{ (r.score / 2).toFixed(1) }}</span>
+              <div class="trend-track"><i :style="{height: Math.min(100, r.score * 10) + '%'}"></i></div>
+              <span class="trend-wk">{{ r.wk }}</span>
+            </div>
           </div>
         </div>
       </div>
