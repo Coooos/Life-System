@@ -116,7 +116,7 @@
           </select>
           <button class="btn btn-primary btn-sm" @click="addHabit" :disabled="!canAddHabit">+ 添加习惯</button>
         </div>
-        <div v-if="!canAddHabit" class="small" style="color:var(--rose)">最多同时启用 {{ MAX_HABITS }} 个习惯，先停用或删除一个。</div>
+        <div v-if="!canAddHabit" class="small" style="color:var(--muted)">最多同时启用 {{ MAX_HABITS }} 个习惯，先停用或删除一个。</div>
 
         <div class="hm-head" style="margin-top:18px"><span v-for="w in weekDays" :key="w">{{ w }}</span></div>
         <div class="heatmap-wrap">
@@ -245,7 +245,7 @@
           <button class="btn btn-primary btn-sm" @click="addGoal">添加</button>
           <button class="btn btn-sm btn-ghost" @click="cancelGoalAdd">取消</button>
         </div>
-        <div v-if="!canAddGoal" class="small" style="color:var(--muted);margin-top:10px">本月目标已满 {{ goalsOfMonth.length }}/{{ MAX_GOALS }}，完成或删除一个后可再添加。</div>
+        <div v-if="!canAddGoal" class="hint-inline">本月目标已满 {{ goalsOfMonth.length }}/{{ MAX_GOALS }}，完成或删除一个后可再添加</div>
       </div>
 
       <!-- 年度目标 -->
@@ -256,7 +256,11 @@
         </div>
         <div v-if="yearGoals.length" class="year-progress"><i :style="{width: (yearGoalStats.pct*100) + '%'}"></i></div>
 
-        <div v-if="!yearGoals.length && !yearAdding" class="empty-mini">🌱 还没有年度目标，添加 1-{{ MAX_YEAR_GOALS }} 条今年想完成的大事，月度复盘会把它们作为评判基准</div>
+        <div v-if="!yearGoals.length && !yearAdding" class="empty-state">
+          <span class="es-emoji es-green">🌱</span>
+          <span class="es-title">还没有年度目标</span>
+          <span class="es-text">添加 1-{{ MAX_YEAR_GOALS }} 条今年想完成的大事，月度复盘会把它们作为评判基准</span>
+        </div>
 
         <div class="yg-grid">
           <div v-for="g in yearGoals" :key="g.id" class="yg-item" :class="{done: g.done}">
@@ -461,7 +465,11 @@
       <div class="grid-2">
         <div class="card">
           <div class="card-title"><h3><span class="t-ico t-amber">🍽️</span>支出分类</h3></div>
-          <div v-if="!outCatRows.length" class="empty-mini">🍜 还没有支出分类</div>
+          <div v-if="!outCatRows.length" class="empty-state">
+            <span class="es-emoji es-warm">🍜</span>
+            <span class="es-title">本月还没有支出</span>
+            <span class="es-text">记一笔大额消费后，这里会按金额排出占比</span>
+          </div>
           <div v-for="(r,i) in outCatRows" :key="r.k" class="bar-row">
             <span class="lbl">{{ r.k }}</span>
             <div class="progress"><i :class="{'bar-top': i===0}" :style="{width:(finStats.out?r.v/finStats.out*100:0)+'%'}"></i></div>
@@ -470,7 +478,11 @@
         </div>
         <div class="card">
           <div class="card-title"><h3><span class="t-ico t-sky">💵</span>收入来源</h3></div>
-          <div v-if="!inCatRows.length" class="empty-mini">💰 还没有收入来源</div>
+          <div v-if="!inCatRows.length" class="empty-state">
+            <span class="es-emoji es-green">💰</span>
+            <span class="es-title">本月还没有收入</span>
+            <span class="es-text">记一笔收入后，这里会按金额排出占比</span>
+          </div>
           <div v-for="(r,i) in inCatRows" :key="r.k" class="bar-row">
             <span class="lbl">{{ r.k }}</span>
             <div class="progress"><i :class="{'bar-top': i===0}" :style="{width:(finStats.inc?r.v/finStats.inc*100:0)+'%'}"></i></div>
@@ -547,7 +559,7 @@
 
       <div class="card">
         <div class="card-title">
-          <h3><span class="t-ico t-gold">🎁</span>积分商城 · 用努力兑换</h3>
+          <h3><span class="t-ico t-gold">🎁</span>积分商城</h3>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
             <span class="small">1 分 ≈ ¥1 · 余额 {{ pointTotals.balance }}</span>
             <button class="btn btn-sm btn-ghost" title="按历史打卡 / 目标 / 复盘记录补算积分，幂等不会重复发放" @click="rebuildPoints(false)">↻ 补算历史积分</button>
@@ -592,7 +604,11 @@
 
       <div class="card">
         <div class="card-title"><h3><span class="t-ico t-sky">📒</span>积分流水（含兑换）</h3><span class="small">最近 {{ feedList.length }} 条 · 兑换可撤销</span></div>
-        <div v-if="!feedList.length" class="empty-mini">还没有积分记录，去打卡或完成目标吧</div>
+        <div v-if="!feedList.length" class="empty-state">
+          <span class="es-emoji es-warm">🪙</span>
+          <span class="es-title">还没有积分记录</span>
+          <span class="es-text">去打卡或完成目标，积分会自动记在这里</span>
+        </div>
         <div v-for="l in feedList" :key="l.id" class="tx-row">
           <span class="tx-date">{{ l.date }}</span>
           <span class="badge" :class="l.kind==='spend'?'badge-undone':'badge-done'">{{ l.kind==='spend'?'兑换':'获得' }}</span>

@@ -1006,3 +1006,10 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
   .main { margin-left: 0; padding: 64px 18px 50px; }
   .point-stats { grid-template-columns: 1fr; gap: 12px; }
 }
+
+/* ---------- 降噪提示（原来与正文同权重，容易被当成错误） ---------- */
+.hint-inline {
+  font-size: var(--fs-note); color: var(--muted);
+  background: #f4f7fb; border-radius: var(--radius-md);
+  padding: var(--sp-2) var(--sp-3); margin-top: var(--sp-3);
+}
