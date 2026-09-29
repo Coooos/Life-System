@@ -63,9 +63,45 @@
     isMissVal(v) { return v === "miss"; },
 
     /* ============ 约束 ============ */
-    activeHabitCount(store) { return (store.habits || []).filter((h) => h.active).length; },
+    /* 占名额 = 启用且未归档（归档时已顺手置 active=false，这里再兜一层，防脏数据） */
+    activeHabitCount(store) { return ((store && store.habits) || []).filter((h) => h.active && !h.archived).length; },
     canAddHabit(store) { return Engine.activeHabitCount(store) < R.MAX_HABITS; },
     canAddGoal(store, ym) { return ((store.goals || {})[ym] || []).length < R.MAX_GOALS; },
+
+    /* ============ 习惯三态（启用 / 停用 / 归档） ============
+     * 语义：
+     *   启用 active:true                  → 出现在今日打卡列表，占名额，参与统计
+     *   停用 active:false, archived:false  → 不在今日列表、不占名额，**仍参与历史统计**
+     *                                        （否则本月停用一下，上个月的热力图就整片空白）
+     *   归档 archived:true                 → 封存：不进列表、不占名额、不参与统计；
+     *                                        打卡记录仍在库里，恢复后原样回来
+     * 纯函数，只读，可单测。 */
+    habitBuckets(store) {
+      const all = (store && store.habits) || [];
+      return {
+        active: all.filter((h) => h.active && !h.archived),
+        idle: all.filter((h) => !h.active && !h.archived),
+        archived: all.filter((h) => !!h.archived)
+      };
+    },
+    /* 参与统计的习惯 = 非归档（启用 + 停用都算，历史不能因为停用而消失） */
+    statHabits(store) { return ((store && store.habits) || []).filter((h) => !h.archived); },
+    /* 某个习惯的累计完成天数（跨所有月份）。停用区 / 归档区用它显示「历史完成 N 天」，
+     * 让人敢归档——数据看得见，不是黑洞。纯函数，可单测。 */
+    habitDoneDays(store, habitId) {
+      const logs = (store && store.habitLogs && store.habitLogs[habitId]) || {};
+      let n = 0;
+      for (const k of Object.keys(logs)) if (Engine.isDoneVal(logs[k])) n++;
+      return n;
+    },
+    /* 设置归档标记（纯函数，返回新数组，不改入参）；归档时顺手置 active=false。
+     * 第一个参数既接受 store（{habits:[]}）也接受习惯数组本身，避免调用时传错形状。 */
+    setHabitArchived(storeOrList, id, archived) {
+      const list = Array.isArray(storeOrList) ? storeOrList : ((storeOrList && storeOrList.habits) || []);
+      return list.map((h) =>
+        h.id === id ? Object.assign({}, h, { archived: !!archived, active: archived ? false : h.active }) : h
+      );
+    },
 
     /* ============ 评分（口径：周均值 / 6:2:2） ============ */
     r1(x) { return Math.round(x * 10) / 10; },
@@ -105,7 +141,7 @@
     // 习惯培养度 0-10 = 当月完成率*10（当月只统计到今天）
     habitScore(store, ym) {
       const p = Engine.parseMonth(ym); if (!p) return 0;
-      const habits = (store.habits || []).filter((h) => h.active);
+      const habits = Engine.statHabits(store);   /* 非归档参与统计；停用仍算历史 */
       if (!habits.length) return 0;
       const now = new Date();
       const maxDay = (p.y === now.getFullYear() && p.m === now.getMonth() + 1)
@@ -136,7 +172,7 @@
     monthHabitRate(store, ym) { return Engine.habitScore(store, ym) * 10; },
     calcStreak(store) {
       const logs = store.habitLogs || {};
-      const habits = (store.habits || []).filter((h) => h.active);
+      const habits = Engine.statHabits(store);   /* 非归档参与统计；停用仍算历史 */
       if (!habits.length) return 0;
       let streak = 0;
       const d = new Date();
@@ -187,7 +223,7 @@
       const p = Engine.parseMonth(ym); if (!p) return [];
       const days = Engine.daysInMonth(p.y, p.m);
       const logs = store.habitLogs || {};
-      const habits = (store.habits || []).filter((h) => h.active);
+      const habits = Engine.statHabits(store);   /* 非归档参与统计；停用仍算历史 */
       const now = new Date();
       const todayStr = Engine.ymd(now);
       const out = [];
@@ -230,7 +266,7 @@
     /* ============ 年度热力图（GitHub contribution 风格） ============ */
     yearHeatmap(store, y) {
       const logs = store.habitLogs || {};
-      const habits = (store.habits || []).filter((h) => h.active);
+      const habits = Engine.statHabits(store);   /* 非归档参与统计；停用仍算历史 */
       const todayStr = Engine.today();
       const start = new Date(y, 0, 1);
       const end = new Date(y, 11, 31);

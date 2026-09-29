@@ -12,7 +12,7 @@
 const { DatabaseSync } = require("node:sqlite");
 const path = require("node:path");
 const fs = require("node:fs");
-const { SCHEMA_VERSION, TABLES, COLLECTIONS, CASCADES, ALL_KEYS } = require("./schema.js");
+const { SCHEMA_VERSION, TABLES, COLLECTIONS, CASCADES, COLUMN_UPGRADES, ALL_KEYS } = require("./schema.js");
 
 const DEFAULT_FILE = path.join(__dirname, "life-system.db");
 
@@ -71,12 +71,35 @@ class LifeDb {
     this.db = new DatabaseSync(this.file);
     this.db.exec("PRAGMA foreign_keys = ON");
     for (const sql of TABLES) this.db.exec(sql);
+    this.migrated = this.ensureColumns();
     /* 结构版本：首次写入；版本不一致时记录（当前只有 v1，未来迁移在此分支） */
     const cur = this.db.prepare("SELECT value FROM schema_meta WHERE key='version'").get();
     if (!cur) {
       this.db.prepare("INSERT INTO schema_meta(key, value) VALUES('version', ?)").run(String(SCHEMA_VERSION));
     }
     return this;
+  }
+
+  /* 加列迁移：给已存在的旧库补上 TABLES 里新增的列。
+   * 建表用 CREATE TABLE IF NOT EXISTS，旧库不会因为改了 TABLES 就多出新列，
+   * 插入时直接报 "no such column"。这里按 COLUMN_UPGRADES 检查并 ALTER（幂等）。
+   * 返回本次真正补上的列名数组，便于日志与测试断言。 */
+  ensureColumns() {
+    const done = [];
+    for (const table of Object.keys(COLUMN_UPGRADES)) {
+      let info;
+      try {
+        info = this.db.prepare("PRAGMA table_info(" + table + ")").all();
+      } catch (e) { continue; }               // 表不存在，跳过
+      if (!info.length) continue;
+      const have = new Set(info.map((c) => c.name));
+      for (const up of COLUMN_UPGRADES[table]) {
+        if (have.has(up.col)) continue;
+        this.db.exec("ALTER TABLE " + table + " ADD COLUMN " + up.ddl);
+        done.push(table + "." + up.col);
+      }
+    }
+    return done;
   }
 
   close() { if (this.db) { this.db.close(); this.db = null; } }

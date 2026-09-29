@@ -171,11 +171,45 @@
         h.active = !h.active;
         this.saveHabits();
       },
+      /* 某项习惯的累计完成天数（停用区 / 归档区展示，让人敢归档） */
+      habitDays(id) { return E.habitDoneDays({ habitLogs: this.habitLogs }, id); },
       removeHabit(id) {
-        if (!confirm("删除习惯 [" + (this.habits.find((x) => x.id === id) || {}).name + "] 及其打卡记录？")) return;
+        const h = this.habits.find((x) => x.id === id) || {};
+        if (!confirm("彻底删除习惯 [" + h.name + "] 及其全部打卡记录？\n\n此操作不可恢复。如果只是暂时不想做，请用「归档」——数据会保留。")) return;
         this.habits = this.habits.filter((x) => x.id !== id);
         delete this.habitLogs[id];
         this.saveHabits(); this.saveLogs();
+      },
+
+      /* ---- 归档（三态之一）：不进列表、不占名额、不参与统计；打卡数据保留，可恢复 ---- */
+      archiveHabit(id) {
+        const h = this.habits.find((x) => x.id === id) || {};
+        if (!confirm("归档习惯 [" + h.name + "]？\n\n归档后它不再出现在打卡列表，也不计入月评分与热力图；\n已有的打卡记录会保留，随时可以在「已归档」里恢复。")) return;
+        this.habits = E.setHabitArchived({ habits: this.habits }, id, true);
+        this.saveHabits();
+        this.flash("已归档：" + h.name + "（在下方「已归档」里可恢复）");
+      },
+      restoreHabit(id) {
+        const h = this.habits.find((x) => x.id === id) || {};
+        /* 恢复成「停用」态：要重新打卡再手动启用，避免归档一堆习惯后
+         * 一恢复就全占满名额（名额只有 MAX_HABITS 个）。 */
+        this.habits = E.setHabitArchived({ habits: this.habits }, id, false);
+        this.saveHabits();
+        this.flash("已恢复：" + h.name + "（当前为停用，可在「已停用」里启用）");
+      },
+      /* 恢复并直接启用（名额已满时保持停用并提示） */
+      restoreAndActivateHabit(id) {
+        const h = this.habits.find((x) => x.id === id) || {};
+        const others = this.habits.filter((x) => x.id !== id);
+        if (!E.canAddHabit({ habits: others })) {
+          this.flashErr("启用名额已满 " + this.MAX_HABITS + " 个，先停用或归档一个再启用");
+          return;
+        }
+        this.habits = this.habits.map((x) =>
+          x.id === id ? Object.assign({}, x, { archived: false, active: true }) : x
+        );
+        this.saveHabits();
+        this.flash("已恢复并启用：" + h.name);
       },
       monthDots(id) {
         const p = E.parseMonth(this.cYM); if (!p) return "";

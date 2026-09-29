@@ -26,6 +26,7 @@ const TABLES = [
     name TEXT NOT NULL,
     group_name TEXT NOT NULL DEFAULT '健康',
     active INTEGER NOT NULL DEFAULT 1,
+    archived INTEGER NOT NULL DEFAULT 0,
     ${LIFECYCLE}
   )`,
   /* 一条打卡 = 某个习惯在某天的值。同一习惯同一天唯一。
@@ -187,8 +188,8 @@ const TABLES = [
 const COLLECTIONS = {
   habits: {
     table: "habits", kind: "rows",
-    cols: ["id", "name", "group", "active"],
-    colMap: { group: "group_name" }, bools: ["active"]
+    cols: ["id", "name", "group", "active", "archived"],
+    colMap: { group: "group_name" }, bools: ["active", "archived"]
   },
   habitLogs: {
     table: "habit_logs", kind: "nested",
@@ -251,6 +252,18 @@ const CASCADES = [
   { parent: "shopItems", parentTable: "shop_items", childTable: "redemptions", fk: "item_id" }
 ];
 
+/* 加列迁移表：表名 → [{ col, ddl }]。
+ *
+ * 为什么必须有这张表：建表语句是 `CREATE TABLE IF NOT EXISTS`，对**已存在的旧库**
+ * 完全不起作用——改了 TABLES 里的列，用户本机已有的 db 文件不会多出新列，
+ * 之后的 INSERT 会直接报 "table habits has no column named archived"。
+ * 每次给已有表加字段，除了改 TABLES 与 COLLECTIONS，还要在这里登记一条，
+ * open() 会用 PRAGMA table_info 检查并 ALTER TABLE 补齐（幂等，列存在就跳过）。
+ * 新增的列必须带默认值或允许 NULL，否则旧行会违反 NOT NULL。 */
+const COLUMN_UPGRADES = {
+  habits: [{ col: "archived", ddl: "archived INTEGER NOT NULL DEFAULT 0" }]
+};
+
 const ALL_KEYS = Object.keys(COLLECTIONS);
 
-module.exports = { SCHEMA_VERSION, TABLES, COLLECTIONS, CASCADES, ALL_KEYS, LIFECYCLE };
+module.exports = { SCHEMA_VERSION, TABLES, COLLECTIONS, CASCADES, COLUMN_UPGRADES, ALL_KEYS, LIFECYCLE };

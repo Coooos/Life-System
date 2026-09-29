@@ -947,11 +947,41 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
   background: linear-gradient(135deg, var(--accent), #5b8bc9); color: #fff;
   border-color: transparent; box-shadow: 0 4px 12px rgba(59, 111, 181, .35);
 }
-.hl-x, .hl-del {
+.hl-x, .hl-del, .hl-arch {
   flex: none; width: 28px; height: 28px; border-radius: 8px; border: none;
   background: transparent; color: var(--muted); cursor: pointer; font-size: 14px; transition: .15s;
 }
 .hl-x:hover, .hl-del:hover { color: var(--rose); background: var(--rose-soft); }
+/* 归档与删除默认不显影（一行四个按钮太吵），hover 习惯行才出现 */
+.hl-arch, .hl-del { opacity: 0; }
+.habit-line:hover .hl-arch, .habit-line:hover .hl-del { opacity: 1; }
+.hl-arch:hover { color: var(--accent-deep); background: var(--accent-soft); }
+
+/* ---------- 已停用 / 已归档习惯区 ---------- */
+.habit-pool { margin-top: var(--sp-3); border-top: 1px dashed var(--line); padding-top: var(--sp-3); }
+.habit-pool.archived { border-top-style: solid; }
+.pool-head {
+  display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap;
+  font-size: var(--fs-note); font-weight: 700; color: var(--muted);
+  margin-bottom: var(--sp-2);
+}
+.pool-head.pool-toggle {
+  width: 100%; border: none; background: none; cursor: pointer;
+  padding: 0; text-align: left; font-family: inherit;
+}
+.pool-caret { margin-left: auto; transition: transform .18s; font-size: 15px; }
+.pool-caret.open { transform: rotate(180deg); }
+.pool-note { font-weight: 500; opacity: .85; }
+.pool-item {
+  display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap;
+  padding: 8px 10px; border-radius: var(--radius-sm); background: #f7f9fc;
+  border: 1.5px solid #edf1f7; margin-bottom: 6px;
+}
+.pool-item.dim { opacity: .72; }
+.pool-name { flex: 1; min-width: 0; font-size: var(--fs-body); font-weight: 600; word-break: break-word; }
+.pool-sub { font-size: var(--fs-note); color: var(--muted); font-variant-numeric: tabular-nums; }
+.pool-item .btn-sm { min-height: 32px; }
+.pool-item .btn-x:hover { color: var(--rose); border-color: var(--rose); background: var(--rose-soft); }
 
 /* ---------- 积分中心三统计卡 ---------- */
 .point-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-bottom: 20px; }

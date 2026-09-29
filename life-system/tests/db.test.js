@@ -215,5 +215,71 @@ function fresh() { return new LifeDb(":memory:").open(); }
   db.close();
 }
 
+/* ---- 加列迁移：旧库没有 archived 列，open() 必须自动补上 ----
+ * 这是「改动已有表结构」最容易翻车的地方：建表用 CREATE TABLE IF NOT EXISTS，
+ * 旧库不会因为改了 schema.js 就多出新列，之后的 INSERT 会直接报 no such column。 */
+{
+  const os = require("node:os");
+  const path = require("node:path");
+  const fs = require("node:fs");
+  const { DatabaseSync } = require("node:sqlite");
+  const f = path.join(os.tmpdir(), "life-system-old-schema-" + Date.now() + ".db");
+
+  /* 造一个「历史版本」的库：habits 表按加列前的定义建，并塞一行老数据 */
+  const old = new DatabaseSync(f);
+  old.exec(`CREATE TABLE habits (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL,
+    group_name TEXT NOT NULL DEFAULT '健康',
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    deleted_at TEXT
+  )`);
+  old.exec("INSERT INTO habits(id,name,group_name,active) VALUES('old1','旧习惯','健康',1)");
+  old.close();
+
+  const db = new LifeDb(f).open();
+  ok(db.migrated.indexOf("habits.archived") >= 0, "旧库自动补上 habits.archived 列", db.migrated);
+
+  const before = db.read("habits");
+  ok(before.length === 1 && before[0].name === "旧习惯", "老数据仍在", before.map((h) => h.name));
+  ok(before[0].archived === false, "旧行的 archived 默认为 false");
+  ok(typeof before[0].archived === "boolean", "archived 读回布尔而不是 0/1", typeof before[0].archived);
+
+  /* 补列之后必须能写入——这才是「迁移是否真的解决问题」的判定 */
+  db.replace("habits", [
+    { id: "old1", name: "旧习惯", group: "健康", active: true, archived: false },
+    { id: "new1", name: "新习惯", group: "学习", active: false, archived: true }
+  ]);
+  const after = db.read("habits");
+  ok(after.length === 2, "补列后可正常写入", after.length);
+  ok(after.find((h) => h.id === "new1").archived === true, "archived=true 往返保真");
+  ok(after.find((h) => h.id === "old1").archived === false, "archived=false 往返保真");
+  db.close();
+
+  /* 幂等：再开一次不该重复 ALTER */
+  const db2 = new LifeDb(f).open();
+  ok(db2.migrated.length === 0, "列已存在时不再 ALTER（幂等）", db2.migrated);
+  ok(db2.read("habits").length === 2, "二次打开数据不丢");
+  db2.close();
+  fs.unlinkSync(f);
+}
+
+/* ---- habits.archived 在正常库里的类型往返 ---- */
+{
+  const db = fresh();
+  db.replace("habits", [
+    { id: "h1", name: "启用", group: "健康", active: true, archived: false },
+    { id: "h2", name: "停用", group: "健康", active: false, archived: false },
+    { id: "h3", name: "归档", group: "学习", active: false, archived: true }
+  ]);
+  const rows = db.read("habits");
+  ok(rows.length === 3, "三个习惯都写入", rows.length);
+  ok(rows.every((r) => typeof r.archived === "boolean"), "archived 全部是布尔类型", rows.map((r) => typeof r.archived));
+  ok(rows.filter((r) => r.archived).length === 1, "归档状态被正确区分");
+  ok(rows.filter((r) => r.active && !r.archived).length === 1, "启用态被正确区分");
+  db.close();
+}
+
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);

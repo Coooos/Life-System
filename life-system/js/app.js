@@ -34,6 +34,7 @@
 
         wdH: 900,
         showSettings: false,
+        archiveOpen: false,     // 今日页「已归档习惯」折叠区
         MAX_HABITS: R.MAX_HABITS,
         MAX_GOALS: R.MAX_GOALS,
         MAX_YEAR_GOALS: R.MAX_YEAR_GOALS,
@@ -64,7 +65,11 @@
     },
 
     computed: {
-      activeHabits() { return this.habits.filter((h) => h.active); },
+      activeHabits() { return this.habits.filter((h) => h.active && !h.archived); },
+      /* 停用：不在今日列表、不占名额，但历史统计仍算（否则上个月热力图会整片空白） */
+      idleHabits() { return this.habits.filter((h) => !h.active && !h.archived); },
+      /* 归档：封存，不进列表也不进统计；打卡记录仍在库里，可随时恢复 */
+      archivedHabits() { return this.habits.filter((h) => !!h.archived); },
       activeCount() { return E.activeHabitCount({ habits: this.habits }); },
       canAddHabit() { return E.canAddHabit({ habits: this.habits }); },
       canAddGoal() { return E.canAddGoal({ goals: this.goals }, this.gYM); },

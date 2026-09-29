@@ -100,7 +100,8 @@
               {{ isDone(h.id) ? '今日已打 ✓' : '去打卡' }}
             </button>
             <button class="hl-x" title="标记未完成 ×" @click="toggleMissHabit(h.id)">{{ isMissHabit(h.id) ? '×' : '∘' }}</button>
-            <button class="hl-del" title="删除习惯" @click="removeHabit(h.id)">✕</button>
+            <button class="hl-arch" title="归档（保留打卡数据，可恢复）" @click="archiveHabit(h.id)">📥</button>
+            <button class="hl-del" title="彻底删除" @click="removeHabit(h.id)">✕</button>
           </div>
         </div>
         <div v-else class="empty-state">
@@ -116,7 +117,40 @@
           </select>
           <button class="btn btn-primary btn-sm" @click="addHabit" :disabled="!canAddHabit">+ 添加习惯</button>
         </div>
-        <div v-if="!canAddHabit" class="small" style="color:var(--muted)">最多同时启用 {{ MAX_HABITS }} 个习惯，先停用或删除一个。</div>
+        <div v-if="!canAddHabit" class="hint-inline">最多同时启用 {{ MAX_HABITS }} 个习惯，先停用或归档一个（停用与归档不占名额）</div>
+
+        <!-- 已停用：不占名额，但历史统计仍然算它（删掉或归档会丢历史，所以放这里） -->
+        <div v-if="idleHabits.length" class="habit-pool">
+          <div class="pool-head">已停用 ({{ idleHabits.length }})<span class="pool-note">不占名额 · 历史统计仍计入</span></div>
+          <div v-for="h in idleHabits" :key="h.id" class="pool-item">
+            <span class="habit-group">{{ h.group }}</span>
+            <span class="pool-name">{{ h.name }}</span>
+            <span class="pool-sub">历史完成 {{ habitDays(h.id) }} 天</span>
+            <button class="btn btn-sm" :disabled="!canAddHabit" @click="toggleActive(h.id)">启用</button>
+            <button class="btn btn-sm btn-ghost" @click="archiveHabit(h.id)">📥 归档</button>
+            <button class="btn btn-sm btn-ghost btn-x" @click="removeHabit(h.id)">✕</button>
+          </div>
+        </div>
+
+        <!-- 已归档：封存。不进列表、不占名额、不计入统计，但打卡记录还在，可恢复 -->
+        <div v-if="archivedHabits.length" class="habit-pool archived">
+          <button class="pool-head pool-toggle" @click="archiveOpen = !archiveOpen">
+            <span>已归档 ({{ archivedHabits.length }})</span>
+            <span class="pool-note">已封存 · 不计入评分与热力图 · 点击{{ archiveOpen ? '收起' : '展开' }}</span>
+            <span class="pool-caret" :class="{open: archiveOpen}">⌄</span>
+          </button>
+          <template v-if="archiveOpen">
+            <div v-for="h in archivedHabits" :key="h.id" class="pool-item dim">
+              <span class="habit-group">{{ h.group }}</span>
+              <span class="pool-name">{{ h.name }}</span>
+              <span class="pool-sub">封存前完成 {{ habitDays(h.id) }} 天</span>
+              <button class="btn btn-sm" @click="restoreHabit(h.id)">恢复</button>
+              <button class="btn btn-sm btn-ghost" :disabled="!canAddHabit" @click="restoreAndActivateHabit(h.id)">恢复并启用</button>
+              <button class="btn btn-sm btn-ghost btn-x" @click="removeHabit(h.id)">✕</button>
+            </div>
+          </template>
+        </div>
+
 
         <div class="hm-head" style="margin-top:18px"><span v-for="w in weekDays" :key="w">{{ w }}</span></div>
         <div class="heatmap-wrap">

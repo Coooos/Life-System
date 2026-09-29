@@ -94,5 +94,73 @@ ok(Engine.sortCatEntries(null).length === 0, "占比排序：null 安全");
 const tie = Engine.sortCatEntries({ B类: 100, A类: 100 });
 ok(tie[0].k === "A类", "占比排序：金额相同时按名称稳定排序", tie.map((r) => r.k));
 
+/* ---- 习惯三态：启用 / 停用 / 归档 ---- */
+const HAB = {
+  habits: [
+    { id: "a", name: "启用中", group: "健康", active: true, archived: false },
+    { id: "b", name: "已停用", group: "健康", active: false, archived: false },
+    { id: "c", name: "已归档", group: "学习", active: false, archived: true }
+  ],
+  habitLogs: {}, weekScores: {}, goals: {}, budgets: {}, transactions: []
+};
+const bk = Engine.habitBuckets(HAB);
+ok(bk.active.length === 1 && bk.active[0].id === "a", "三分：启用 1 个", bk.active.map((h) => h.id));
+ok(bk.idle.length === 1 && bk.idle[0].id === "b", "三分：停用 1 个", bk.idle.map((h) => h.id));
+ok(bk.archived.length === 1 && bk.archived[0].id === "c", "三分：归档 1 个", bk.archived.map((h) => h.id));
+ok(Engine.habitBuckets(null).active.length === 0, "三分：null 安全");
+ok(Engine.habitBuckets({}).archived.length === 0, "三分：空 store 安全");
+
+/* 归档不进统计，停用仍进统计（否则上月热力图会空白） */
+ok(Engine.statHabits(HAB).length === 2, "参与统计 = 非归档（启用 + 停用）", Engine.statHabits(HAB).map((h) => h.id));
+ok(Engine.activeHabitCount(HAB) === 1, "占名额的仍只有启用态");
+
+/* 名额：归档与停用都不占，也不释放启用名额 */
+ok(Engine.canAddHabit(HAB) === true, "启用 1 个时还能加（上限 3）");
+const threeActive = { habits: [1, 2, 3].map((i) => ({ id: "x" + i, active: true, archived: false })) };
+ok(Engine.canAddHabit(threeActive) === false, "启用满 3 个时不能再加");
+const withArchived = { habits: threeActive.habits.concat([{ id: "z", active: false, archived: true }]) };
+ok(Engine.canAddHabit(withArchived) === false, "归档在旁也不会多出名额");
+const twoArchived = { habits: [{ id: "x1", active: true, archived: false }, { id: "x2", active: true, archived: true }, { id: "x3", active: true, archived: true }] };
+ok(Engine.activeHabitCount(twoArchived) === 1, "归档两个后占名额回到 1");
+
+/* setHabitArchived：纯函数 + 归档顺手置 active=false + 恢复成停用态 */
+const before = JSON.stringify(HAB.habits);
+const arc = Engine.setHabitArchived(HAB, "a", true);
+ok(arc.find((h) => h.id === "a").archived === true, "归档标记写入");
+ok(arc.find((h) => h.id === "a").active === false, "归档顺手取消启用");
+const back = Engine.setHabitArchived(arc, "a", false);
+ok(back.find((h) => h.id === "a").archived === false, "恢复清除归档标记");
+ok(back.find((h) => h.id === "a").active === false, "恢复后是停用态（需手动启用）");
+ok(JSON.stringify(HAB.habits) === before, "多轮转换后原数组未被改动（纯函数）");
+
+/* 归档后不进热力图，停用仍进 */
+const storeWithLogs = {
+  habits: [
+    { id: "k1", name: "打卡习惯", group: "健康", active: true, archived: false },
+    { id: "k2", name: "归档习惯", group: "健康", active: false, archived: true }
+  ],
+  habitLogs: {
+    k1: { "2026-09-01": true, "2026-09-02": true },
+    k2: { "2026-09-01": true, "2026-09-02": true }
+  },
+  weekScores: {}, goals: {}, budgets: {}, transactions: []
+};
+const hm = Engine.monthHeatmap(storeWithLogs, "2026-09");
+const sep01 = hm.find((c) => c.date === "2026-09-01");
+ok(sep01 && sep01.done === 1, "热力图只统计非归档习惯（9-01 完成数=1）", sep01 && sep01.done);
+ok(Engine.habitScore(storeWithLogs, "2026-09") > 0, "习惯分仍按非归档习惯计算");
+const idleStore = {
+  habits: [{ id: "k1", name: "停用习惯", active: false, archived: false }],
+  habitLogs: { k1: { "2026-09-01": true, "2026-09-02": true } },
+  weekScores: {}, goals: {}, budgets: {}, transactions: []
+};
+const hm2 = Engine.monthHeatmap(idleStore, "2026-09");
+ok(hm2.find((c) => c.date === "2026-09-01").done === 1, "停用的习惯仍计入历史热力图（不因停用而空白）");
+
+/* 累计完成天数（停用区 / 归档区展示用） */
+ok(Engine.habitDoneDays(storeWithLogs, "k2") === 2, "归档习惯的打卡记录仍在库里（2 天）", Engine.habitDoneDays(storeWithLogs, "k2"));
+ok(Engine.habitDoneDays(storeWithLogs, "不存在") === 0, "未知习惯返回 0");
+ok(Engine.habitDoneDays({ habitLogs: { x: { a: "miss", b: true, c: "done" } } }, "x") === 2, "miss 不计入完成天数");
+
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);
