@@ -13,18 +13,19 @@
     data() {
       return {
         page: "today",
+        /* 图标统一为彩色 emoji，与卡片标题的 emoji 圆底同一套视觉语言 */
         navGroups: [
-          { label: "今天", items: [{ key: "today", name: "今日", icon: "◔" }] },
+          { label: "今天", items: [{ key: "today", name: "今日", icon: "🌅" }] },
           { label: "成长", items: [
-            { key: "goals", name: "目标", icon: "◇" },
-            { key: "review", name: "复盘", icon: "↻" }
+            { key: "goals", name: "目标", icon: "🎯" },
+            { key: "review", name: "复盘", icon: "🔄" }
           ] },
           { label: "财务", items: [
-            { key: "finance", name: "财务", icon: "¥" },
+            { key: "finance", name: "财务", icon: "💰" },
             { key: "wealth", name: "理财", icon: "📈" }
           ] },
           { label: "系统", items: [
-            { key: "shop", name: "积分商城", icon: "◎" },
+            { key: "shop", name: "积分商城", icon: "🎁" },
             { key: "mine", name: "我的", icon: "🙂" }
           ] }
         ],

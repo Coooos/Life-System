@@ -1,6 +1,13 @@
-/* style.css — 生活系统 v4 设计系统
- * 风格取向：Apple Watch / iOS —— 大圆角、大数字、少分隔线、留白足；
- * 桌面显示器优先：正文 ≥15.5px，辅助文字 ≥13px；可爱感来自圆角与彩色 emoji 圆底，不加多余装饰。
+/* style.css — 生活系统 v5 设计系统
+ * 风格取向：Apple Watch / iOS —— 大数字、大圆角、少分隔线、留白足。
+ * 桌面显示器优先：正文 ≥15.5px，辅助文字 ≥13.5px。
+ *
+ * 规范（改样式优先改这里，别再写魔法数字）：
+ *   圆角四级   --radius-lg 卡片 / --radius-md 按钮·输入 / --radius-sm 小元素 / --radius-pill 胶囊
+ *   间距八度   4 / 8 / 12 / 16 / 20 / 24 / 32 / 48  → --sp-*
+ *   字号阶梯   --fs-hero 主数字 / --fs-num 次级 / --fs-num3 三级 / --fs-title 卡片标题 /
+ *              --fs-body 正文 / --fs-note 辅助
+ * 旧名 --radius / --radius-sm 保留为别名，避免一次性改不完造成断裂。
  */
 :root {
   --bg-0: #f5f7fb;
@@ -23,9 +30,34 @@
   --green-soft: #e7f4ec;
   --sidebar: #233248;
   --sidebar-soft: #2d4059;
-  --radius: 22px;
-  --radius-sm: 14px;
+
+  /* ---- 圆角四级 ---- */
+  --radius-lg: 22px;    /* 卡片 / hero / 弹层 */
+  --radius-md: 14px;    /* 按钮 / 输入框 / 侧边栏项 / 商品封面 */
+  --radius-sm: 10px;    /* 标签 / 徽章 / 热力图格子 / 小图标底 */
   --radius-pill: 999px;
+  --radius: var(--radius-lg);   /* 旧别名，逐步替换后移除 */
+  --radius-old-sm: var(--radius-md);
+
+  /* ---- 间距八度 ---- */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-7: 32px;
+  --sp-8: 48px;
+
+  /* ---- 字号阶梯（主数字与辅助数字拉开 2 倍以上，一眼看清） ---- */
+  --fs-hero: clamp(48px, 6vw, 72px);   /* 月评分 / 总积分 */
+  --fs-num: 40px;                      /* 统计卡数值 */
+  --fs-num3: 28px;                     /* 习惯培养度一类 */
+  --fs-title: 17px;                    /* 卡片标题 */
+  --fs-body: 15.5px;
+  --fs-note: 13.5px;
+  --fs-mono-num: tabular-nums;
+
   --shadow: 0 1px 2px rgba(25, 45, 80, .04), 0 8px 24px rgba(25, 45, 80, .06);
   --shadow-lift: 0 2px 4px rgba(25, 45, 80, .05), 0 16px 40px rgba(25, 45, 80, .11);
   --font: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
@@ -740,30 +772,41 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
   padding: 0 10px 6px;
 }
 .sb-item {
-  width: 100%; display: flex; align-items: center; gap: 12px;
+  width: 100%; display: flex; align-items: center; gap: var(--sp-3);
   border: none; background: none; cursor: pointer;
-  padding: 10px 12px; border-radius: 14px; margin-bottom: 3px;
-  color: #c0cddd; font-size: 15.5px; font-weight: 600; text-align: left;
-  transition: background .15s, color .15s, transform .15s;
+  padding: 10px var(--sp-3); border-radius: var(--radius-md);
+  margin-bottom: var(--sp-1);
+  color: #c0cddd; font-size: var(--fs-body); font-weight: 600; text-align: left;
+  position: relative;
+  transition: background .15s, color .15s;
 }
-/* 侧边栏图标：圆形柔光底，可爱又易辨认 */
+/* 侧边栏图标：统一彩色 emoji + 圆底，与卡片标题图标同一套语言 */
 .sb-item .sb-ico {
-  width: 28px; height: 28px; flex: none; border-radius: 10px;
+  width: 28px; height: 28px; flex: none; border-radius: var(--radius-sm);
   display: flex; align-items: center; justify-content: center;
-  font-size: 16px; background: rgba(255, 255, 255, .07); color: #a9bbd2;
+  font-size: 16px; background: rgba(255, 255, 255, .09);
   transition: .15s;
 }
 .sb-item:hover { background: rgba(255, 255, 255, .07); color: #fff; }
-.sb-item:hover .sb-ico { background: rgba(255, 255, 255, .13); color: #fff; }
+.sb-item:hover .sb-ico { background: rgba(255, 255, 255, .16); }
+/* 选中态：轻胶囊 + 左侧高亮条，去掉整块渐变（更轻、更 iOS） */
 .sb-item.active {
-  background: linear-gradient(135deg, rgba(59, 111, 181, .95), rgba(74, 127, 196, .9));
-  color: #fff; box-shadow: 0 6px 16px rgba(59, 111, 181, .38);
+  background: rgba(255, 255, 255, .10);
+  color: #fff;
 }
-.sb-item.active .sb-ico { background: rgba(255, 255, 255, .22); color: #fff; }
+.sb-item.active::before {
+  content: ""; position: absolute; left: 0; top: 50%; transform: translateY(-50%);
+  width: 3px; height: 20px; border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, #6f9bd4, var(--accent));
+}
+.sb-item.active .sb-ico { background: rgba(255, 255, 255, .18); }
+/* 备份按钮：提升为常驻卡片，不再是若隐若现的一行 */
 .sb-backup {
-  margin: 10px 16px 20px; border: 1px solid rgba(255, 255, 255, .14);
-  background: rgba(255, 255, 255, .05); color: #c4d1e4;
-  padding: 11px; border-radius: 14px; font-size: 14.5px; font-weight: 600; cursor: pointer;
+  margin: var(--sp-3) var(--sp-4) var(--sp-5);
+  border: 1px solid rgba(255, 255, 255, .14);
+  background: rgba(255, 255, 255, .06); color: #c4d1e4;
+  padding: var(--sp-3); border-radius: var(--radius-md);
+  font-size: 14.5px; font-weight: 600; cursor: pointer;
   transition: .15s;
 }
 .sb-backup:hover { background: rgba(255, 255, 255, .1); color: #fff; }
