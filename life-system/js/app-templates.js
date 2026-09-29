@@ -60,19 +60,16 @@
           </span>
         </template>
         <template v-else>
-          <div class="hb-score">
-            <svg class="ring ring-on-dark" viewBox="0 0 80 80">
-              <circle class="ring-bg" cx="40" cy="40" r="34.5"></circle>
-              <circle class="ring-fg" cx="40" cy="40" r="34.5"
-                :stroke-dasharray="(overview.score/10*216.8).toFixed(1) + ' 216.8'"></circle>
-            </svg>
-            <div class="hb-score-txt"><b>{{ overview.score.toFixed(1) }}</b><span>月评分 /10</span></div>
+          <!-- 主数字居左放到最大：一眼看清本月到底多少分，圆环交给数字本身表达 -->
+          <div class="hb-hero">
+            <b>{{ overview.score.toFixed(1) }}</b>
+            <span>月评分 / 10</span>
           </div>
           <div class="hb-stats">
             <div class="hb-item"><b>{{ overview.a.toFixed(1) }}</b><span>周评分平均</span></div>
             <div class="hb-item"><b>{{ overview.g.toFixed(1) }}</b><span>目标完成度</span></div>
             <div class="hb-item"><b>{{ overview.h.toFixed(1) }}</b><span>习惯培养度</span></div>
-            <div class="hb-item"><b>🔥 {{ overview.streak }}</b><span>连续天数</span></div>
+            <div class="hb-item"><b>{{ overview.streak }}</b><span>🔥 连续天数</span></div>
           </div>
           <div class="hb-meta">
             <span class="m-pill">{{ mYM }}</span>
@@ -84,10 +81,10 @@
 
       <div class="card">
         <div class="card-title">
-          <h3><span class="t-ico t-sky">✅</span>每日习惯 · 打卡</h3>
-          <div style="display:flex;align-items:center;gap:6px">
+          <h3><span class="t-ico t-green">✅</span>每日习惯打卡</h3>
+          <div class="month-switch">
             <button class="btn btn-sm" @click="shiftC(-1)">‹</button>
-            <span style="font-weight:700;min-width:64px;text-align:center">{{ cYM }}</span>
+            <span class="switch-label">{{ cYM }}</span>
             <button class="btn btn-sm" @click="shiftC(1)">›</button>
           </div>
         </div>
@@ -161,10 +158,18 @@
           <span class="es-title">还没有趣事</span>
           <span class="es-text">遇到开心、值得回味的小事，随手记下来</span>
         </div>
-        <div v-for="e in funList" :key="e.id" class="tl-item">
-          <span class="tl-date">{{ e.date }}</span>
-          <span class="tl-content">{{ e.content }}<template v-for="t in e.tags.split(',')" :key="t"><span v-if="t.trim()" class="tag">{{ t.trim() }}</span></template></span>
-          <button class="btn btn-sm btn-danger" @click="removeFun(e.id)">✕</button>
+        <!-- 时间线：左侧竖线 + 圆点，日期用胶囊，读起来像一条轨迹而不是表格 -->
+        <div v-if="funList.length" class="tl">
+          <div v-for="e in funList" :key="e.id" class="tl-node">
+            <span class="tl-dot"></span>
+            <div class="tl-body">
+              <div class="tl-head">
+                <span class="tl-date-pill">{{ e.date }}</span>
+                <button class="tl-del" title="删除" @click="removeFun(e.id)">✕</button>
+              </div>
+              <div class="tl-text">{{ e.content }}<template v-for="t in e.tags.split(',')" :key="t"><span v-if="t.trim()" class="tag">{{ t.trim() }}</span></template></div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -279,9 +284,9 @@
       <div class="card" v-if="weekDraft">
         <div class="card-title">
           <h3><span class="t-ico t-sky">📋</span>本周复盘</h3>
-          <div style="display:flex;align-items:center;gap:6px">
+          <div class="month-switch">
             <button class="btn btn-sm" @click="shiftW(-1)">‹</button>
-            <span style="font-weight:700;min-width:74px;text-align:center">{{ wKey }}</span>
+            <span class="switch-label">{{ wKey }}</span>
             <button class="btn btn-sm" @click="shiftW(1)">›</button>
           </div>
         </div>
@@ -317,9 +322,9 @@
       <div class="card">
         <div class="card-title">
           <h3><span class="t-ico t-sky">📝</span>本月总结</h3>
-          <div style="display:flex;align-items:center;gap:6px">
+          <div class="month-switch">
             <button class="btn btn-sm" @click="shiftM(-1)">‹</button>
-            <span style="font-weight:700;min-width:64px;text-align:center">{{ mYM }}</span>
+            <span class="switch-label">{{ mYM }}</span>
             <button class="btn btn-sm" @click="shiftM(1)">›</button>
           </div>
         </div>
@@ -350,9 +355,9 @@
         <div class="card-title">
           <h3><span class="t-ico t-sky">📅</span>年度打卡总览</h3>
           <div style="display:flex;align-items:center;gap:6px">
-            <div v-show="yearOpen" style="display:flex;align-items:center;gap:6px">
+            <div v-show="yearOpen" class="month-switch">
               <button class="btn btn-sm" @click="shiftY(-1)">‹</button>
-              <span style="font-weight:700;min-width:52px;text-align:center">{{ yYM }}</span>
+              <span class="switch-label">{{ yYM }}</span>
               <button class="btn btn-sm" @click="shiftY(1)">›</button>
             </div>
             <button class="btn btn-sm" @click="yearOpen=!yearOpen">{{ yearOpen ? '收起 ▴' : '展开 ▾' }}</button>
