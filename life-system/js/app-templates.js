@@ -560,15 +560,47 @@
       <div class="card">
         <div class="card-title">
           <h3><span class="t-ico t-gold">🎁</span>积分商城</h3>
-          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <div class="shop-tools">
             <span class="small">1 分 ≈ ¥1 · 余额 {{ pointTotals.balance }}</span>
+            <span class="shop-count" :class="{full: !canAddItem}">{{ shopItems.length }} / {{ shopLimit }}</span>
+            <button class="btn btn-sm" :disabled="!canAddItem" @click="openAddItem"
+                    :title="canAddItem ? '添加一个自定义奖励' : '已达上限 ' + shopLimit + ' 个'">＋ 新增奖励</button>
+            <button v-if="shopRetired.length" class="btn btn-sm btn-ghost" title="把删掉的默认奖励补回来（自定义奖励保留）" @click="restoreDefaultItems">↺ 恢复默认</button>
             <button class="btn btn-sm btn-ghost" title="按历史打卡 / 目标 / 复盘记录补算积分，幂等不会重复发放" @click="rebuildPoints(false)">↻ 补算历史积分</button>
           </div>
         </div>
+
+        <!-- 新增奖励：与编辑态共用一张卡的样式，排在网格最前 -->
+        <div v-if="isAddingItem" class="goods-grid" style="margin-bottom:14px">
+          <div class="goods editing goods-wide">
+            <div class="goods-edit-head">
+              <span class="goods-edit-title">新增奖励</span>
+              <span class="small">图标用 emoji 就行，1 分 ≈ ¥1</span>
+            </div>
+            <div class="form-row">
+              <label>图标</label><input v-model="ef.emoji" placeholder="🍰" style="width:76px">
+              <label>名称</label><input v-model="ef.name" placeholder="想兑换什么？" style="flex:1;min-width:160px" @keyup.enter="addShopItem">
+            </div>
+            <div class="form-row">
+              <label>积分</label><input v-model.number="ef.cost" type="number" placeholder="100" style="width:90px">
+              <label>分类</label>
+              <select v-model="ef.cat" style="width:104px"><option v-for="c in shopCats" :key="c">{{ c }}</option></select>
+              <label>说明</label><input v-model="ef.desc" placeholder="可选，一句话" style="flex:1;min-width:160px">
+            </div>
+            <div class="goods-foot">
+              <button class="btn btn-primary btn-sm" @click="addShopItem">＋ 添加</button>
+              <button class="btn btn-sm btn-ghost" @click="cancelEdit">取消</button>
+            </div>
+          </div>
+        </div>
+        <div v-if="!canAddItem" class="hint-inline">已达上限 {{ shopLimit }} 个奖励，先删掉一个再添加</div>
+
         <div class="goods-grid">
-          <div v-for="it in shopGrid" :key="it.id" class="goods" :class="{off: !it.affordable, editing: editingId===it.id}">
+          <div v-for="it in shopGrid" :key="it.id" class="goods"
+               :class="{off: !it.affordable, editing: editingId===it.id, 'goods-wide': editingId===it.id}">
             <!-- 浏览态 -->
             <template v-if="editingId!==it.id">
+              <button class="goods-del" title="删除这个奖励" @click="removeShopItem(it)">🗑</button>
               <div class="goods-emoji">{{ it.emoji || '🎁' }}</div>
               <div class="goods-top">
                 <span class="goods-cost">{{ it.cost }} 分</span>
@@ -585,14 +617,20 @@
             </template>
             <!-- 编辑态 -->
             <template v-else>
-              <div class="goods-edit-title">编辑奖励</div>
-              <div class="form-row"><label>图标</label><input v-model="ef.emoji" placeholder="一个 emoji" style="width:90px"></div>
-              <div class="form-row"><label>名称</label><input v-model="ef.name" style="flex:1;min-width:0"></div>
+              <div class="goods-edit-head">
+                <span class="goods-edit-title">编辑奖励</span>
+                <button class="btn btn-sm btn-ghost btn-x" title="删除这个奖励" @click="removeShopItem(it)">🗑 删除</button>
+              </div>
+              <div class="form-row">
+                <label>图标</label><input v-model="ef.emoji" placeholder="🍰" style="width:76px">
+                <label>名称</label><input v-model="ef.name" style="flex:1;min-width:160px" @keyup.enter="saveEditItem">
+              </div>
               <div class="form-row">
                 <label>积分</label><input v-model.number="ef.cost" type="number" style="width:90px">
-                <select v-model="ef.cat" style="width:96px"><option v-for="c in shopCats" :key="c">{{ c }}</option></select>
+                <label>分类</label>
+                <select v-model="ef.cat" style="width:104px"><option v-for="c in shopCats" :key="c">{{ c }}</option></select>
+                <label>说明</label><input v-model="ef.desc" style="flex:1;min-width:160px">
               </div>
-              <div class="form-row"><label>说明</label><input v-model="ef.desc" style="flex:1;min-width:0"></div>
               <div class="goods-foot">
                 <button class="btn btn-primary btn-sm" @click="saveEditItem">💾 保存</button>
                 <button class="btn btn-sm btn-ghost" @click="cancelEdit">取消</button>

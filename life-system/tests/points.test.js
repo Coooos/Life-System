@@ -188,5 +188,65 @@ const withCustom = OLD_TEN.concat([{ id: "my-1", name: "自定义奖励", cost: 
 const mg4 = P.mergeDefaultItems(withCustom);
 ok(mg4.items.length === 11 && mg4.items.some((i) => i.id === "my-1"), "自定义商品保留", mg4.items.length);
 
+/* ---- 上限（RULES.MAX_SHOP_ITEMS = 15） ---- */
+ok(P.maxShopItems() === 15, "上限来自 RULES.MAX_SHOP_ITEMS", P.maxShopItems());
+ok(P.canAddShopItem(P.DEFAULT_ITEMS) === true, "10 个时还能加");
+ok(P.canAddShopItem(new Array(15).fill(0).map((_, i) => ({ id: "x" + i }))) === false, "15 个时不能再加");
+
+/* 新增：校验 + 成功 */
+const bad1 = P.addShopItem(P.DEFAULT_ITEMS, { name: "  ", cost: 10 });
+ok(bad1.ok === false && bad1.items.length === 10, "空名称被拦下", bad1.msg);
+const bad2 = P.addShopItem(P.DEFAULT_ITEMS, { name: "奖励", cost: 0 });
+ok(bad2.ok === false, "积分 0 被拦下", bad2.msg);
+const bad3 = P.addShopItem(P.DEFAULT_ITEMS, { name: "奖励", cost: -5 });
+ok(bad3.ok === false, "负积分被拦下", bad3.msg);
+const full15 = P.DEFAULT_ITEMS.concat(new Array(5).fill(0).map((_, i) => ({ id: "my-" + i, name: "自定义" + i, cost: 10, cat: "自定义", emoji: "", desc: "" })));
+ok(full15.length === 15, "构造 15 个");
+const bad4 = P.addShopItem(full15, { name: "第 16 个", cost: 10 });
+ok(bad4.ok === false && bad4.items.length === 15, "超上限被拦下", bad4.msg);
+
+const add1 = P.addShopItem(P.DEFAULT_ITEMS, { emoji: "☕", name: "手冲咖啡", cost: 25, cat: "餐饮", desc: "周末自己冲" });
+ok(add1.ok === true && add1.items.length === 11, "新增成功", add1.msg);
+ok(add1.item.id.indexOf("my-") === 0, "自定义商品自动生成 my- 前缀 id", add1.item.id);
+ok(add1.item.name === "手冲咖啡" && add1.item.cost === 25, "字段写入正确");
+ok(P.DEFAULT_ITEMS.length === 10, "addShopItem 不改入参（纯函数）");
+
+/* ---- 删除：自定义商品直接删 ---- */
+const del1 = P.removeShopItem(add1.items, add1.item.id, []);
+ok(del1.item && del1.items.length === 10, "自定义商品被删除", del1.items.length);
+ok(del1.retired.length === 0, "删自定义商品不记 retired", del1.retired);
+
+/* ---- 关键：删默认商品后不能被自动补回来 ---- */
+const del2 = P.removeShopItem(P.DEFAULT_ITEMS, "d-milktea", []);
+ok(del2.items.length === 9, "默认商品被删除", del2.items.length);
+ok(del2.retired.indexOf("d-milktea") >= 0, "默认商品 id 记入 retired", del2.retired);
+const afterDel = P.mergeDefaultItems(del2.items, del2.retired);
+ok(afterDel.added.indexOf("d-milktea") < 0, "刷新后不会把删掉的默认商品补回来", afterDel.added);
+ok(afterDel.items.length === 9, "补齐后仍是 9 个", afterDel.items.length);
+/* 不带 retired 时行为不变（向后兼容：老调用方不传第二个参数） */
+ok(P.mergeDefaultItems(del2.items).items.length === 10, "不传 retired 时仍会补齐（向后兼容）");
+/* retired 后其它新默认商品照常补 */
+const onlyNine = P.DEFAULT_ITEMS.filter((i) => i.id !== "d-milktea" && i.id !== "d-spa");
+const mg5 = P.mergeDefaultItems(onlyNine, ["d-milktea"]);
+ok(mg5.added.indexOf("d-spa") >= 0, "retired 之外的新默认商品仍会补齐", mg5.added);
+ok(mg5.added.indexOf("d-milktea") < 0, "retired 内的不补");
+ok(!del2.items.some((i) => i.id === "d-milktea"), "removeShopItem 不改入参");
+/* 清空 retired 即可恢复 */
+const restored = P.mergeDefaultItems(del2.items, []);
+ok(restored.items.length === 10 && restored.added.indexOf("d-milktea") >= 0, "清空 retired 后默认奖励恢复");
+
+/* ---- 上限与合并同时作用：15 个自定义时不会被默认项挤爆 ---- */
+const allCustom = new Array(15).fill(0).map((_, i) => ({ id: "c" + i, name: "自定义" + i, cost: 10, cat: "自定义", emoji: "", desc: "" }));
+const mg6 = P.mergeDefaultItems(allCustom, []);
+ok(mg6.items.length === 15, "已达上限时不再追加默认项", mg6.items.length);
+ok(mg6.skipped.length === 10, "被跳过的是 10 个默认项", mg6.skipped.length);
+ok(mg6.items.every((i) => i.id.indexOf("c") === 0), "自定义商品一个不丢");
+
+/* ---- 兑换历史不受删除影响（redemptions 存的是 name/cost 快照） ---- */
+const red = [{ id: "r1", logId: "p1", date: "2026-09-25", itemId: "d-milktea", name: "一杯奶茶/咖啡", cost: 10 }];
+const delHist = P.removeShopItem(P.DEFAULT_ITEMS, "d-milktea", []);
+ok(red[0].name === "一杯奶茶/咖啡" && red[0].cost === 10, "删除商品后历史记录的 name/cost 快照仍在");
+ok(!delHist.items.some((i) => i.id === "d-milktea") && red.length === 1, "删除商品不影响兑换记录数组");
+
 console.log("\n==== points: " + pass + " 通过, " + fail + " 失败 ====");
 process.exit(fail ? 1 : 0);

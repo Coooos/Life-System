@@ -21,6 +21,14 @@
 
     computed: {
       pointTotals() { return P.totals(this.pointLogs, E.today()); },
+      /* 「用户主动删掉的默认商品 id」账本：直接读写 settings，避免两份状态不同步 */
+      shopRetired: {
+        get() { return (this.settings && this.settings.shopRetired) || []; },
+        set(v) { this.settings.shopRetired = v; this.saveSettings(); }
+      },
+      canAddItem() { return P.canAddShopItem(this.shopItems); },
+      shopLimit() { return P.maxShopItems(); },
+      isAddingItem() { return this.editingId === "__new__"; },
       shopGrid() {
         return this.shopItems.map((it) => Object.assign({}, it, {
           affordable: this.pointTotals.balance >= it.cost
@@ -39,19 +47,57 @@
       saveShopItems() { S.save("shopItems", this.shopItems); },
       saveRedemptions() { S.save("redemptions", this.redemptions); },
 
-      /* 商品为空时预置默认清单；已存在则补齐字段 + 追加新上架的默认商品（不覆盖用户编辑） */
+      /* 商品为空时预置默认清单；已存在则补齐字段 + 追加新上架的默认商品（不覆盖用户编辑，
+       * 也不补回用户主动删掉的）。shopRetired 是「用户删过的默认商品 id」账本。 */
       ensureDefaultItems() {
         if (!Array.isArray(this.shopItems) || !this.shopItems.length) {
           this.shopItems = JSON.parse(JSON.stringify(P.DEFAULT_ITEMS));
           this.saveShopItems();
           return;
         }
-        const r = P.mergeDefaultItems(this.shopItems);
+        const r = P.mergeDefaultItems(this.shopItems, this.shopRetired);
         /* 只在真有变化时落库，避免每次进入商城都产生一次写 */
         if (JSON.stringify(r.items) !== JSON.stringify(this.shopItems)) {
           this.shopItems = r.items;
           this.saveShopItems();
         }
+      },
+
+      /* ---- 商品增删（上限 R.MAX_SHOP_ITEMS）。纯函数在 points.js，这里只做落库与提示 ---- */
+      openAddItem() {
+        if (!P.canAddShopItem(this.shopItems)) {
+          this.flashErr("最多 " + P.maxShopItems() + " 个奖励，先删掉一个再添加");
+          return;
+        }
+        this.editingId = "__new__";
+        this.ef = { emoji: "", name: "", cost: null, cat: "自定义", desc: "" };
+      },
+      addShopItem() {
+        const r = P.addShopItem(this.shopItems, this.ef);
+        if (!r.ok) { this.flashErr(r.msg); return; }
+        this.shopItems = r.items;
+        this.editingId = null;
+        this.saveShopItems();
+        this.flash(r.msg);
+      },
+      removeShopItem(it) {
+        if (!confirm("确定删除奖励 [" + it.name + "]？\n\n已有的兑换记录会保留，不受影响。")) return;
+        const r = P.removeShopItem(this.shopItems, it.id, this.shopRetired);
+        if (!r.item) return;
+        this.shopItems = r.items;
+        this.shopRetired = r.retired;   // setter 会写回 settings 并落库
+        this.editingId = null;
+        this.saveShopItems();
+        this.flash("已删除：" + r.item.name);
+      },
+      /* 恢复默认奖励：清空「删过的账本」再补齐一次（默认 10 个全部回来，自定义保留） */
+      restoreDefaultItems() {
+        if (!confirm("恢复默认奖励？\n\n被删掉的默认奖励会全部补回来，你自定义添加的奖励保留。")) return;
+        this.shopRetired = [];
+        const r = P.mergeDefaultItems(this.shopItems, []);
+        this.shopItems = r.items;
+        this.saveShopItems();
+        this.flash(r.added.length ? "已恢复 " + r.added.length + " 个默认奖励" : "默认奖励已齐，无需恢复");
       },
 
       /* ---- 加分包装（供 life mixin 调用，幂等）；返回本次新增总分 ---- */

@@ -9,6 +9,7 @@
     MAX_HABITS: 3,   // 每月最多启用习惯数
     MAX_GOALS: 3,    // 每月最多目标数
     MAX_YEAR_GOALS: 5,  // 年度目标最多条数
+    MAX_SHOP_ITEMS: 15, // 商城奖励总数上限（默认 10 个 + 自定义最多 5 个）
 
     // 评分
     MIN_SCORE: 1,

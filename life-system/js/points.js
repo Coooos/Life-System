@@ -52,14 +52,59 @@
       return { balance: earned - spent, earned, spent, todayEarned };
     },
 
+    /* 商城奖励总数上限（唯一来源 RULES.MAX_SHOP_ITEMS） */
+    maxShopItems() { return (R && R.MAX_SHOP_ITEMS) || 15; },
+
+    /* 还能不能再加一个（总数未达上限） */
+    canAddShopItem(items) { return (items || []).length < Points.maxShopItems(); },
+
+    /* 新增商品（纯函数）：校验名称 / 积分 / 上限。
+     * 返回 { ok, items, item, msg }；失败时 items 原样返回。 */
+    addShopItem(items, draft) {
+      const list = (items || []).slice();
+      const d = draft || {};
+      const name = String(d.name || "").trim();
+      const cost = +d.cost;
+      if (!name) return { ok: false, items: list, item: null, msg: "奖励名称不能为空" };
+      if (!cost || cost <= 0) return { ok: false, items: list, item: null, msg: "积分必须大于 0" };
+      if (!Points.canAddShopItem(list)) {
+        return { ok: false, items: list, item: null, msg: "最多 " + Points.maxShopItems() + " 个奖励，先删掉一个再添加" };
+      }
+      const item = {
+        id: String(d.id || "").trim() || "my-" + uid(),
+        emoji: String(d.emoji || "").trim(),
+        name, cost,
+        cat: d.cat || "自定义",
+        desc: String(d.desc || "").trim()
+      };
+      list.push(item);
+      return { ok: true, items: list, item, msg: "已添加：" + name };
+    },
+
+    /* 删除商品（纯函数）。
+     * 删的是默认商品时，把 id 记进 retired —— 否则 mergeDefaultItems 下次刷新就把它补回来了。
+     * 返回 { items, retired, item }；id 不存在时原样返回。 */
+    removeShopItem(items, id, retired) {
+      const list = (items || []).slice();
+      const ret = (retired || []).slice();
+      const idx = list.findIndex((x) => x.id === id);
+      if (idx < 0) return { items: list, retired: ret, item: null };
+      const item = list.splice(idx, 1)[0];
+      if (DEFAULT_ITEMS.some((d) => d.id === id) && ret.indexOf(id) < 0) ret.push(id);
+      return { items: list, retired: ret, item };
+    },
+
     /* 按默认清单对齐商品列表，做三件事：
      * 1) 已存在的默认商品补齐缺失字段（emoji / cat），不覆盖用户编辑过的值；
-     * 2) 默认清单里有、列表里没有的新商品追加进去（上架新奖励，老用户刷新即可看到）；
+     * 2) 默认清单里有、列表里没有的新商品追加进去（上架新奖励，老用户刷新即可看到），
+     *    但跳过 retired（用户主动删掉的）与超上限的部分；
      * 3) 已下架的默认商品，若用户没改过则移除（改过的一律保留）。
-     * 纯函数，不改动入参。返回 { items, added, removed }
+     * 纯函数，不改动入参。返回 { items, added, removed, skipped }
      *   added   —— 本次新增的商品 id
-     *   removed —— 本次下架清理掉的商品 id */
-    mergeDefaultItems(items) {
+     *   removed —— 本次下架清理掉的商品 id
+     *   skipped —— 因上限未补入的默认商品 id */
+    mergeDefaultItems(items, retired) {
+      const retList = (retired || []).slice();
       /* 1) 下架清理 + 补字段 */
       const out = [];
       const removed = [];
@@ -78,15 +123,18 @@
         out.push(ni);
       });
 
-      /* 2) 追加缺失的默认商品 */
+      /* 2) 追加缺失的默认商品（跳过用户删过的、超上限的） */
       const has = new Set(out.map((x) => x.id));
       const added = [];
+      const skipped = [];
       DEFAULT_ITEMS.forEach((d) => {
         if (has.has(d.id)) return;
+        if (retList.indexOf(d.id) >= 0) return;       // 用户主动删过 → 不再补
+        if (out.length >= Points.maxShopItems()) { skipped.push(d.id); return; }  // 已达上限
         out.push(JSON.parse(JSON.stringify(d)));
         added.push(d.id);
       });
-      return { items: out, added, removed };
+      return { items: out, added, removed, skipped };
     },
 
     /* 是否已发过某奖励（source + ref 幂等） */
