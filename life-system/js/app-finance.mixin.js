@@ -20,6 +20,9 @@
 
     computed: {
       finStats() { return E.financeStats({ transactions: this.transactions }, this.fYM); },
+      /* 分类占比按金额降序，最大的一类排最前 */
+      outCatRows() { return E.sortCatEntries(this.finStats.cats); },
+      inCatRows() { return E.sortCatEntries(this.finStats.incCats); },
       budgetLeft() {
         return E.budgetLeft({ transactions: this.transactions, budgets: this.budgets }, this.fYM);
       },

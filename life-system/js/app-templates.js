@@ -409,11 +409,11 @@
   T.finance = `
     <section v-if="page==='finance'">
       <div class="card" style="padding:14px 18px">
-        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
-          <h3 style="font-size:15.5px;font-weight:700;display:flex;align-items:center;gap:8px"><span class="t-ico t-sky">💰</span>{{ fYM }} 财务</h3>
-          <div style="display:flex;align-items:center;gap:6px">
+        <div class="card-title">
+          <h3><span class="t-ico t-sky">💰</span>{{ fYM }} 财务</h3>
+          <div class="month-switch">
             <button class="btn btn-sm" @click="shiftF(-1)">‹ 上月</button>
-            <span style="font-weight:700">{{ fYM }}</span>
+            <span class="switch-label">{{ fYM }}</span>
             <button class="btn btn-sm" @click="shiftF(1)">下月 ›</button>
           </div>
         </div>
@@ -461,20 +461,20 @@
       <div class="grid-2">
         <div class="card">
           <div class="card-title"><h3><span class="t-ico t-amber">🍽️</span>支出分类</h3></div>
-          <div v-if="!Object.keys(finStats.cats).length" class="empty-mini">🍜 还没有支出分类</div>
-          <div v-for="(v,k) in finStats.cats" :key="k" class="bar-row">
-            <span class="lbl">{{ k }}</span>
-            <div class="progress"><i :style="{width:(finStats.out?v/finStats.out*100:0)+'%', background:'linear-gradient(90deg,#5b93d1,#8fb8e0)'}"></i></div>
-            <span class="val">¥{{ v.toFixed(2) }}</span>
+          <div v-if="!outCatRows.length" class="empty-mini">🍜 还没有支出分类</div>
+          <div v-for="(r,i) in outCatRows" :key="r.k" class="bar-row">
+            <span class="lbl">{{ r.k }}</span>
+            <div class="progress"><i :class="{'bar-top': i===0}" :style="{width:(finStats.out?r.v/finStats.out*100:0)+'%'}"></i></div>
+            <span class="val">¥{{ r.v.toFixed(2) }}</span>
           </div>
         </div>
         <div class="card">
           <div class="card-title"><h3><span class="t-ico t-sky">💵</span>收入来源</h3></div>
-          <div v-if="!Object.keys(finStats.incCats).length" class="empty-mini">💰 还没有收入来源</div>
-          <div v-for="(v,k) in finStats.incCats" :key="k" class="bar-row">
-            <span class="lbl">{{ k }}</span>
-            <div class="progress"><i :style="{width:(finStats.inc?v/finStats.inc*100:0)+'%'}"></i></div>
-            <span class="val">¥{{ v.toFixed(2) }}</span>
+          <div v-if="!inCatRows.length" class="empty-mini">💰 还没有收入来源</div>
+          <div v-for="(r,i) in inCatRows" :key="r.k" class="bar-row">
+            <span class="lbl">{{ r.k }}</span>
+            <div class="progress"><i :class="{'bar-top': i===0}" :style="{width:(finStats.inc?r.v/finStats.inc*100:0)+'%'}"></i></div>
+            <span class="val">¥{{ r.v.toFixed(2) }}</span>
           </div>
         </div>
       </div>

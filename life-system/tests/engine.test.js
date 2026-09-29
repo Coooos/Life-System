@@ -85,5 +85,14 @@ const todayCell = yh.cols.flat().find((c) => c && c.isToday);
 ok(todayCell && todayCell.isFuture === false, "今日格标记");
 ok(yh.monthPos.length === 12, "12 个月份标签");
 
+/* ---- 分类占比排序：按金额降序，最大的一类排最前 ---- */
+const sorted = Engine.sortCatEntries({ 餐饮: 320, 旅行: 1200, 购物: 899, 人情社交: 480 });
+ok(sorted[0].k === "旅行" && sorted[0].v === 1200, "占比排序：最大的一类排最前", sorted[0]);
+ok(sorted.map((r) => r.k).join(",") === "旅行,购物,人情社交,餐饮", "占比排序：完整降序", sorted.map((r) => r.k));
+ok(Engine.sortCatEntries({}).length === 0, "占比排序：空对象返回空数组");
+ok(Engine.sortCatEntries(null).length === 0, "占比排序：null 安全");
+const tie = Engine.sortCatEntries({ B类: 100, A类: 100 });
+ok(tie[0].k === "A类", "占比排序：金额相同时按名称稳定排序", tie.map((r) => r.k));
+
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);

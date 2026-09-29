@@ -512,7 +512,7 @@ body {
 
 /* ---------- 表单 ---------- */
 input, select, textarea {
-  border: 1.5px solid var(--line); border-radius: 13px; padding: 9px 14px;
+  border: 1.5px solid var(--line-strong); border-radius: var(--radius-md); padding: 9px 14px;
   font-size: 15px; font-family: inherit; background: #fff; color: var(--text);
   transition: border-color .15s, box-shadow .15s;
 }
@@ -534,12 +534,14 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
 .stat-card.s-bal::before { background: linear-gradient(var(--accent), #6f9bd4); }
 .stat-card.s-bud::before { background: linear-gradient(var(--amber), #f0b255); }
 .stat-card .k { font-size: 13.5px; color: var(--muted); font-weight: 600; }
-.stat-card .v { font-size: 28px; font-weight: 800; margin-top: 4px; font-variant-numeric: tabular-nums; letter-spacing: -.8px; line-height: 1.15; }
+.stat-card .v { font-size: var(--fs-num); font-weight: 800; margin-top: var(--sp-1); font-variant-numeric: tabular-nums; letter-spacing: -1.2px; line-height: 1.1; }
 .v-green { color: var(--green); } .v-red { color: var(--rose); } .v-accent { color: var(--accent-deep); } .v-amber { color: var(--amber); }
 
 /* ---------- 进度条 ---------- */
-.progress { height: 9px; background: #eef2f7; border-radius: 6px; overflow: hidden; }
-.progress > i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), #6f9bd4); border-radius: 6px; transition: width .3s; }
+.progress { height: 12px; background: #eef2f7; border-radius: var(--radius-pill); overflow: hidden; }
+.progress > i { display: block; height: 100%; background: linear-gradient(90deg, #8fb8e0, var(--accent)); border-radius: var(--radius-pill); transition: width .3s; }
+/* 占比最大的一项加深，一眼看出钱花在哪 */
+.progress > i.bar-top { background: linear-gradient(90deg, #e8b263, var(--amber)); }
 .bar-row { display: flex; align-items: center; gap: 10px; font-size: 14px; margin-bottom: 6px; }
 .bar-row .lbl { width: 96px; color: var(--muted); font-weight: 600; font-size: 13.5px; }
 .bar-row .bar { flex: 1; }
@@ -614,8 +616,8 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
 .sum-hint { font-size: 13px; color: var(--muted); }
 .tx-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
 .tx-row:last-child { border-bottom: none; }
-.tx-date { font-size: 13px; color: var(--muted); min-width: 84px; font-variant-numeric: tabular-nums; }
-.tx-amt { font-variant-numeric: tabular-nums; font-weight: 700; }
+.tx-date { font-size: var(--fs-note); color: var(--muted); min-width: 84px; font-variant-numeric: tabular-nums; }
+.tx-amt { font-variant-numeric: tabular-nums; font-weight: 800; font-size: var(--fs-body); }
 .tx-amt.in { color: var(--green); } .tx-amt.out { color: var(--rose); }
 
 /* ---------- 消息 ---------- */

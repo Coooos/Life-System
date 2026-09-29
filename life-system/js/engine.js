@@ -166,6 +166,15 @@
       st.bal = Engine.r1(st.inc - st.out);
       return st;
     },
+    /* 把 {分类: 金额} 转成按金额降序的 [{k, v}]。
+     * 分类占比要看「谁花得最多」，字典序会把最大的一类排到后面，读起来别扭。
+     * 金额相同时按分类名排序，保证顺序稳定（可测）。 */
+    sortCatEntries(map) {
+      return Object.keys(map || {})
+        .map((k) => ({ k, v: map[k] }))
+        .sort((a, b) => (b.v - a.v) || (a.k < b.k ? -1 : a.k > b.k ? 1 : 0));
+    },
+
     budgetLeft(store, ym) {
       const b = (store.budgets || {})[ym];
       if (typeof b !== "number") return null;
