@@ -689,6 +689,23 @@
           <button v-if="l.kind==='spend' && l.source==='redeem'" class="btn btn-xs btn-ghost" @click="revokeRedeem(l)">撤销</button>
         </div>
       </div>
+
+      <!-- 积分获取规则：默认收起，点击整行展开 -->
+      <div class="card rules-card">
+        <button class="rules-head" @click="rulesOpen=!rulesOpen" :aria-expanded="rulesOpen">
+          <span class="rh-left"><span class="t-ico t-amber">📜</span><b>积分获取规则</b></span>
+          <span class="rules-toggle">{{ rulesOpen ? '收起 ▴' : '点击展开 ▾' }}</span>
+        </button>
+        <div v-show="rulesOpen" class="rules-body">
+          <div v-for="(r,i) in pointRules" :key="i" class="rule-row">
+            <span class="rule-ico">{{ r.ico }}</span>
+            <span class="rule-name">{{ r.name }}</span>
+            <span class="rule-desc">{{ r.desc }}</span>
+            <span class="rule-pts">{{ r.pts }}</span>
+          </div>
+          <div class="rules-note">只奖不罚：加分自动判定、不重复发放；在商城兑换奖励会扣除对应积分。</div>
+        </div>
+      </div>
     </section>
 `;
 

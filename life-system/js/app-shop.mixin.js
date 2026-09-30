@@ -15,7 +15,8 @@
         redemptions: S.load("redemptions"),
         shopCats: ["放松", "娱乐", "餐饮", "体验", "实物", "自定义"],
         editingId: null,
-        ef: { emoji: "", name: "", cost: null, cat: "放松", desc: "" }
+        ef: { emoji: "", name: "", cost: null, cat: "放松", desc: "" },
+        rulesOpen: false          // 积分规则折叠区：默认收起，点击展开
       };
     },
 
@@ -40,6 +41,23 @@
           .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
           .slice(0, 50);
       },
+      /* 积分获取规则：分值直接取 RULES.POINTS，改配置后这里自动更新，无需改模板 */
+      pointRules() {
+        const P = R.POINTS;
+        return [
+          { ico: "✅", name: "每日打卡", desc: "每完成 1 个习惯 · 当天", pts: "+" + P.checkin },
+          { ico: "🔥", name: "连续 7 天", desc: "连续打卡里程碑", pts: "+" + P.streak[7] },
+          { ico: "🔥", name: "连续 30 天", desc: "连续打卡里程碑", pts: "+" + P.streak[30] },
+          { ico: "💯", name: "连续 100 天", desc: "连续打卡里程碑", pts: "+" + P.streak[100] },
+          { ico: "🏆", name: "月度全勤", desc: "整月所有习惯无缺席", pts: "+" + P.fullMonth },
+          { ico: "🎯", name: "完成本月目标", desc: "每完成 1 个", pts: "+" + P.goal },
+          { ico: "🌱", name: "完成年度目标", desc: "每勾选 1 个", pts: "+" + P.yearGoal },
+          { ico: "📋", name: "完成周复盘", desc: "每周", pts: "+" + P.weekReview },
+          { ico: "📝", name: "写月总结", desc: "每月", pts: "+" + P.monthSummary },
+          { ico: "🌟", name: "月评分 ≥ 8", desc: "月度评分达标，月结一次", pts: "+" + P.monthScore[8] },
+          { ico: "🌟", name: "月评分 ≥ 9", desc: "取较高档，月结一次", pts: "+" + P.monthScore[9] }
+        ];
+      }
     },
 
     methods: {
