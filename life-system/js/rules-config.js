@@ -40,8 +40,12 @@
       pointLogs: "ls_pointLogs",
       shopItems: "ls_shopItems",
       redemptions: "ls_redemptions",
+      anniversaries: "ls_anniversaries", // 生日 / 纪念日列表
       settings: "ls_settings"
     },
+
+    // 生日 / 纪念日提醒（纯本地：打开页面时检查；提前 N 天 + 当天）
+    REMIND: { leadDays: 5 },
 
     // 积分规则（只奖不罚；1 分 ≈ ¥1，商城按真实价格定）
     POINTS: {

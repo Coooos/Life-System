@@ -245,6 +245,30 @@
 - **防再犯**：拆提交**前先备份全部改动文件**（这次漏了 `wealth/css/`，回退后只能靠重放变换规则恢复）；分步结束后逐文件 diff 校验与备份一致，防止文件被留在中间态；每提交一步跑一次全量测试。
 - **涉及文件**：全项目（流程经验，非单点代码）
 
+### [2026-10-01] 给 RULES.KEYS 加键却漏 defaults，store 启动即整页白屏
+- **场景**：生日提醒需要一个「通知去重」缓存，随手把 `anniNotified` 加进了 `RULES.KEYS`，但 `store.js` 的 `defaults` 没有对应默认值。
+- **现象 / 失败**：页面加载后 `#app` 完全空白，控制台 `Uncaught SyntaxError: "undefined" is not valid JSON at JSON.parse → clone → readLocal → boot forEach`，Vue 根本没挂载。
+- **根因**：`readLocal` 在 localStorage 无值时 `return clone(defaults[key])`；键不在 defaults 里时 `clone(undefined)` = `JSON.parse(JSON.stringify(undefined))` = `JSON.parse(undefined)`，而 `JSON.parse(undefined)` 会把参数转成字符串 `"undefined"` 再解析 → 抛错。更糟的是外层 `catch` 里**又调了一次 `clone(defaults[key])`**，同样抛错，异常没被兜住直接中断 boot。
+- **修复**：内部去重缓存不属于用户数据，移出 `KEYS`，改在 mixin 里用独立 localStorage 键（`ls_anniNotified`）+ try/catch 私有读写，不进 SQLite、不进备份。
+- **防再犯**：① **往 `RULES.KEYS` 加一个键，就必须同步在 `store.js` defaults 给默认值、在 `db/schema.js` COLLECTIONS 给映射、在 validateDump 给校验**，三处成对；② 纯 UI 内部缓存（去重标记、临时态）不要进 KEYS；③ 新增数据键后先在浏览器空 localStorage 加载一次验证 boot。
+- **涉及文件**：`js/rules-config.js`、`js/store.js`、`db/schema.js`、`js/app-anniversary.mixin.js`
+
+### [2026-10-01] 农历闰月日期换算偏移：闰月在正常月之后，要补的是「正常月」天数
+- **场景**：实现农历转公历 `lunar2solar`，求闰某月某一天的公历日期。
+- **现象 / 失败**：2025 年闰六月初一算成 07-24，正确是 07-25，差一天；但正常月日期、春节中秋等全部正确。
+- **根因**：闰月排在「正常 m 月」之后。算闰月日期时，偏移量要先补上整个**正常 m 月**的天数（2025 六月 30 天），初稿误补成了**闰月自身**天数（29 天），少 1 天。
+- **修复**：闰月分支 `offset += monthDays(y,m)`（正常月天数），闰月日期上限才用 `leapDays(y)` 校验，两者用途不同不能混用。修复后用权威日期锁断言：闰六月初一 07-25、闰六月廿九（末日）08-22、七月初一 08-23 连续无缺。
+- **防再犯**：农历算法必须依赖 1900-2100 历表、不能凭记忆；用国务院放假安排公布的春节 / 端午 / 中秋 / 除夕 + 闰月年（2025 闰六月）做成单测基准，闰月要同时验证「初一 / 末日 / 下一个正常月初一」连续性。
+- **涉及文件**：`js/lunar.js`、`tests/anniversary.test.js`
+
+### [2026-10-01] 浏览器自动化：切 v-if / v-for 状态后同一步读不到新 DOM（Vue 异步更新）
+- **场景**：用 bu.js 点「公历 / 农历」分段按钮后，立刻在同一个同步脚本里查询刚由 `v-if` 渲染出的闰月勾选框、重建后的月日下拉。
+- **现象 / 失败**：`querySelector('.anni-leap input')` 返回 null；对重渲染前的旧 select 赋值也不生效。
+- **根因**：Vue 的 DOM 更新是异步（nextTick）的，触发响应式状态变化后，同一同步执行块内 DOM 还没 patch。
+- **修复**：把「点切换」和「读 / 填新控件」拆到两次工具调用，中间 `sleep(.3)` 等渲染；v-model 控件用原生 value setter + 派发 `input`/`change` 事件赋值。生产构建 `__vueParentComponent` 拿不到可调用方法的 proxy（与既有经验一致），二次触发类验证改走真实按钮或确定性代码审查。
+- **防再犯**：涉及 v-if 切换、v-for 重建的交互，一律「操作 → 等待 → 再读」两步；别在一个长 bu.js 里又改状态又读新节点。
+- **涉及文件**：无代码改动（测试手段经验）
+
 ---
 
 ## 复盘规则

@@ -43,6 +43,7 @@
     pointLogs: [],
     shopItems: [],
     redemptions: [],
+    anniversaries: [],
     budgets: {},
     settings: {
       weekDims: R.WEEK_DIMS.slice(),
@@ -250,9 +251,17 @@
       if (dump[k] !== undefined && (typeof dump[k] !== "object" || dump[k] === null || Array.isArray(dump[k])))
         errors.push(k + " 必须是对象（不能是数组）");
     });
-    ["funEvents", "transactions", "pointLogs", "redemptions", "shopItems"].forEach((k) => {
+    ["funEvents", "transactions", "pointLogs", "redemptions", "shopItems", "anniversaries"].forEach((k) => {
       if (dump[k] !== undefined && !Array.isArray(dump[k])) errors.push(k + " 必须是数组");
     });
+    if (Array.isArray(dump.anniversaries)) {
+      dump.anniversaries.forEach((a, i) => {
+        if (!a || typeof a !== "object" || typeof a.id !== "string" || typeof a.name !== "string")
+          errors.push("anniversaries[" + i + "] 缺少 id/name");
+        else if (["birthday", "anniversary", "once"].indexOf(a.type) < 0)
+          errors.push("anniversaries[" + i + "] type 非法");
+      });
+    }
     if (Array.isArray(dump.pointLogs)) {
       dump.pointLogs.forEach((l, i) => {
         if (!l || typeof l !== "object" || typeof l.source !== "string" || typeof l.points !== "number")

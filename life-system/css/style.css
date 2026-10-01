@@ -1140,3 +1140,58 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
   background: #f4f7fb; border: 1.5px solid #e7edf5; border-radius: 12px;
   padding: 10px 14px;
 }
+
+/* ---------- 生日与纪念日提醒卡 ---------- */
+.anni-up { display: flex; flex-direction: column; gap: 8px; }
+.anni-row {
+  display: flex; align-items: center; gap: 12px;
+  background: #f7f9fc; border: 1px solid var(--line);
+  border-radius: 14px; padding: 10px 14px;
+}
+.anni-row.today {
+  background: linear-gradient(135deg, #fdeee9, #fbe3dd);
+  border-color: #f3c9c1;
+  box-shadow: 0 8px 20px rgba(210, 91, 84, .12);
+}
+.anni-ico {
+  width: 40px; height: 40px; flex: none; border-radius: 12px;
+  background: #fff; border: 1.5px solid #f0d9d6;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 21px;
+}
+.anni-main { flex: 1; min-width: 0; }
+.anni-name { display: flex; align-items: center; gap: 8px; font-size: 15.5px; color: var(--text); flex-wrap: wrap; }
+.anni-name b { font-weight: 700; }
+.anni-age { font-size: 13px; color: var(--rose); font-weight: 700; }
+.anni-sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.anni-days {
+  flex: none; min-width: 78px; text-align: center;
+  font-size: 13.5px; font-weight: 700; color: var(--accent-deep);
+  background: var(--accent-soft); border-radius: 999px; padding: 5px 12px;
+  font-variant-numeric: tabular-nums;
+}
+.anni-days.now { color: #fff; background: linear-gradient(135deg, #e0807a, #d25b54); }
+.anni-next {
+  font-size: 14px; color: var(--text); line-height: 1.6;
+  background: #f7f9fc; border: 1px dashed var(--line-strong);
+  border-radius: 12px; padding: 11px 14px;
+}
+.anni-form {
+  margin-top: 12px; padding: 14px; background: #f7f9fc;
+  border: 1px solid var(--line); border-radius: 14px;
+}
+.anni-form .form-row:last-child { margin-bottom: 0; }
+.anni-all { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.anni-all-row { background: #fff; }
+.anni-all-row.passed { opacity: .55; }
+.anni-all-row .hl-x, .anni-all-row .hl-del { opacity: 1; }
+.anni-leap { display: inline-flex; align-items: center; gap: 5px; font-size: 14px; color: var(--text); user-select: none; }
+.anni-leap.off { color: var(--muted); opacity: .6; }
+.anni-on { background: var(--green-soft); color: var(--green); font-weight: 700; }
+/* 公历 / 农历 分段控件 */
+.seg { display: inline-flex; background: #e9edf3; border-radius: 10px; padding: 3px; gap: 2px; }
+.seg button {
+  border: none; background: transparent; cursor: pointer;
+  font-size: 13.5px; font-weight: 600; color: var(--muted);
+  padding: 6px 14px; border-radius: 8px;
+}
+.seg button.on { background: #fff; color: var(--accent-deep); box-shadow: 0 2px 6px rgba(31, 42, 55, .10); }

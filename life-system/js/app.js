@@ -8,7 +8,7 @@
   const E = window.Engine, R = window.RULES, S = window.Store;
 
   const App = {
-    mixins: [window.LifeMixin, window.FinanceMixin, window.ShopMixin],
+    mixins: [window.LifeMixin, window.FinanceMixin, window.ShopMixin, window.AnniMixin],
 
     data() {
       return {
@@ -338,6 +338,7 @@
         this.pointLogs = S.load("pointLogs");
         this.shopItems = S.load("shopItems");
         this.redemptions = S.load("redemptions");
+        this.anniversaries = S.load("anniversaries");
         this.settings = S.load("settings");
         if (this.weekDraft) this.loadWeekDraft();
         this.loadMonthDraft();

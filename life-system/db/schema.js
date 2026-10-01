@@ -161,6 +161,20 @@ const TABLES = [
     ${LIFECYCLE}
   )`,
 
+  /* ---------- 生日 / 纪念日（year 可空：只过月日、不算岁数） ---------- */
+  `CREATE TABLE IF NOT EXISTS anniversaries (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    type TEXT NOT NULL DEFAULT 'birthday',
+    lunar INTEGER NOT NULL DEFAULT 0,
+    year INTEGER,
+    month INTEGER NOT NULL DEFAULT 1,
+    day INTEGER NOT NULL DEFAULT 1,
+    leap INTEGER NOT NULL DEFAULT 0,
+    note TEXT NOT NULL DEFAULT '',
+    ${LIFECYCLE}
+  )`,
+
   /* ---------- 设置（键值，不走生命周期） ---------- */
   `CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
@@ -242,6 +256,11 @@ const COLLECTIONS = {
     table: "redemptions", kind: "rows",
     cols: ["id", "itemId", "date", "name", "cost", "logId"],
     colMap: { itemId: "item_id", logId: "point_log_id" }, nums: ["cost"]
+  },
+  anniversaries: {
+    table: "anniversaries", kind: "rows",
+    cols: ["id", "name", "type", "lunar", "year", "month", "day", "leap", "note"],
+    nums: ["year", "month", "day"], bools: ["lunar", "leap"]
   },
   settings: { table: "settings", kind: "kv" }
 };

@@ -49,8 +49,8 @@
 life-system/
 ├── index.html              唯一入口（主壳）
 ├── css/style.css           v4 设计系统（Apple Watch 取向）
-├── js/                     logger / rules-config / engine / store / points / report
-│                           app-templates / app-life / app-finance / app-shop / app
+├── js/                     logger / rules-config / engine / lunar / store / points / anniversary / report
+│                           app-templates / app-life / app-finance / app-shop / app-anniversary / app
 ├── db/
 │   ├── schema.js           表结构 + 集合映射 + 级联关系（唯一结构来源）
 │   ├── index.js            LifeDb：upsert / 软删 / 级联 / 复活 / purge / importDump
@@ -60,7 +60,7 @@ life-system/
 ├── run.bat                 一键启动
 ├── wealth/                 理财子应用（index.html + js/ css/ lib/ data.js seed-data.js + scripts/）
 ├── archive/                网页版 v1、app.js.bak（拆分前单体备份）
-└── tests/                  run-all.js + 7 个 *.test.js + verify-split.mjs + 2 个浏览器入口
+└── tests/                  run-all.js + 9 个 *.test.js + verify-split.mjs + 2 个浏览器入口
 ```
 **注意**：`app.js.bak` 已移到 `archive/`，`tests/verify-split.mjs` 的 ROOT 指向上级目录。
 
@@ -68,7 +68,7 @@ life-system/
 
 ## 2. 主壳模块职责与依赖链
 
-加载顺序（index.html）：`logger.js → lib/vue.global.prod.js → rules-config.js → engine.js → store.js → points.js → report.js → app-templates.js → app-life.mixin.js → app-finance.mixin.js → app-shop.mixin.js → app.js`
+加载顺序（index.html）：`logger.js → lib/vue.global.prod.js → rules-config.js → engine.js → lunar.js → store.js → points.js → anniversary.js → report.js → app-templates.js → app-life.mixin.js → app-finance.mixin.js → app-shop.mixin.js → app-anniversary.mixin.js → app.js`
 
 ```
 logger.js（window.Logger）         分级日志，最先加载
@@ -77,15 +77,19 @@ rules-config.js（window.RULES）    规则常量唯一来源（node 端 require
    ↓
 engine.js（window.Engine）         纯函数计算（不碰 DOM / localStorage）
    ↓
+lunar.js（window.Lunar）           农历转公历（1900-2100，零依赖历表，含闰月）
+   ↓
 store.js（window.Store）           localStorage 读写 + 导入导出 schema 校验 + 迁移
    ↓
 points.js（window.Points）         积分纯函数（余额/幂等加分/里程碑/月度结算/兑换/默认商品）
+   ↓
+anniversary.js（window.Anni）      生日/纪念日纯函数（下次发生/倒计时/近 N 天/满岁周年/校验，依赖 Lunar）
    ↓
 report.js（window.Report）         月度复盘报告生成器（build(store, ym) → Markdown，可单测）
    ↓
 app-templates.js（window.TPL）     按段定义模板，TPL.full
    ↓
-app-life / app-finance / app-shop .mixin.js（Life/Finance/Shop Mixin）各分区 data/computed/methods；life 完成行为时调 shop 的 award* 发分
+app-life / app-finance / app-shop / app-anniversary .mixin.js（Life/Finance/Shop/Anni Mixin）各分区 data/computed/methods；life 完成行为时调 shop 的 award* 发分
    ↓
 app.js                             Vue 应用层（mixins 合并 + 纯逻辑，template=TPL.full）
 ```
@@ -158,7 +162,7 @@ app.js                             Vue 应用层（mixins 合并 + 纯逻辑，t
 - `rebuild(store,today)`：**历史积分补算**（幂等），扫描 ①每习惯每个 done 日期的打卡 ②连续段恰达 7/30/100 的里程碑 ③各月 done 目标 ④有评分的周复盘 ⑤非空月总结（字段 highlights/shortcomings/nextPlan）⑥done 年度目标 ⑦所有早于本月的历史月份跑 settleMonth；本月不结算。返回 {logs,added,points}。
 
 ### 2.6 app.js / app-templates.js / app-shop.mixin.js — 应用层
-- app.js：`mixins:[LifeMixin,FinanceMixin,ShopMixin]`，纯逻辑（分区/设置/备份/通用保存）；`template: window.TPL.full`。
+- app.js：`mixins:[LifeMixin,FinanceMixin,ShopMixin,AnniMixin]`，纯逻辑（分区/设置/备份/通用保存）；`template: window.TPL.full`。`reloadAll()` 含 `anniversaries`（导入备份后刷新）。
 - app-templates.js：head/today/goals/review/finance/wealth/shop/tail 八段，`TPL.full` 拼接。**顶部 `main-head` 横条已整条移除**（含全局搜索框）、`pageMeta` 鸡汤文案已删、`search/searchResults/blurSearch` 已清；`tests/template.test.js` 有「不回归」断言守护。目标页进度横幅全完成时切 `.all-done` **蓝色**庆祝态（目标页统一蓝色单色系，ring-on-dark 白环 + 🎉 + 对勾弹动）。
 - app-templates.js 今日页习惯卡结构：主列表（activeHabits）→ 添加表单 → **「已停用 (n)」区**（启用 / 归档 / 删除）→ **「已归档 (n)」折叠区**（`archiveOpen`，恢复 / 恢复并启用 / 彻底删除）；热力图在最底部。习惯行的归档与删除按钮 `opacity:0`，hover 习惯行才显影。
 - app-shop.mixin.js：积分三键 data、pointTotals/shopGrid/feedList computed、award* 加分包装、settleDue（结算上月）、**rebuildPoints(silent)（历史补算，商城页「↻ 补算历史积分」按钮）**、startEditItem/saveEditItem、doRedeem/revokeRedeem；`ensureDefaultItems` 走 `P.mergeDefaultItems(items, this.shopRetired)`；mounted 顺序 ensureDefaultItems → settleDue → 若尚无任何 earn 流水则自动 `rebuildPoints(true)` 一次（首次升级补历史，之后只靠手动按钮，幂等不重发）。
@@ -166,6 +170,18 @@ app.js                             Vue 应用层（mixins 合并 + 纯逻辑，t
 - app.js：`data()` 用 `S.load(...)`；新增 `dbMode/dbStats` 与 `loadDbStats/purgeDb`（设置弹窗「数据库（对象生命周期）」区块）。
 - `data()` 用 `S.load(...)` 初始化；表单态在对应 mixin（`hf/gf/ygf/ff` life、`tf/budgetInput` finance、`sf` shop）。
 - 关键方法：`toggleHabit/setHabitDay/toggleGoal/saveWeek/saveMonthSummary/toggleYearGoal`（life，完成时经 shop 发分）、`addTx/setBudget/syncToObsidian`（finance）、`goPage/_ensureWdFit/_stopWdFit`（基础壳）、`genMonthReport`（Report.build → POST /api/report，file:// 降级下载）。
+
+### 2.7 lunar.js / anniversary.js / app-anniversary.mixin.js — 生日与纪念日提醒
+- **lunar.js（window.Lunar，零依赖，1900-2100）**：内置 201 项 `lunarInfo` 位编码历表（与 npm solarlunar / jjonline 同源）。`leapMonth(y)`（0=无闰）、`leapDays(y)`、`monthDays(y,m)`、`lYearDays(y)`、`lunar2solar(y,m,d,isLeap)→{y,m,d}|null`、`chinaMonth(m,isLeap)`（如「闰六月」「腊月」）、`chinaDay(d)`（如「十五」「廿九」）。**闰月排在正常月之后，求闰月日期偏移要补「正常月天数」而非闰月天数**；该年无此闰月 / 小月无三十时返回 `null`。
+- **anniversary.js（window.Anni，纯函数）**：记录类型 `TYPE_META`：birthday🎂 / anniversary💞（每年循环）/ once📌（一次性）。核心：
+  - `occurrenceInYear(a,year)`：事件在某公历年的发生日。公历 2/29 平年回落 2/28；农历用 `Lunar.lunar2solar`，**有闰月年且记录标 leap 才过闰月，无闰月年民间惯例回退正常月，腊月三十遇小月回退廿九**；返回带 `ly`（年序：公历=公历年，农历=农历年）。
+  - `nextOccurrence(a,today)`：今年已过滚明年；once 已过返回 `{passed:true}`。生日附 `age=ly-出生年`（满岁），纪念日附 `ordinal=ly-起始年`（满 N 周年）。
+  - `upcoming(list,today,lead=5)`（落在 0..lead 天，按天升序）、`sortedAll`（passed 的 once 沉底）、`nextOne`、`decorate`（附 occDate/days/isToday/dateLabel）、`dateLabel`（农历「八月十五」/公历「10月4日」）。
+  - 录入：`validate(input,today)` / `makeItem`（空名、4/31、once 缺年、闰月缺年或该年无此闰月等拒绝；公历 2/29 放行）、`withoutItem`。
+- **app-anniversary.mixin.js（window.AnniMixin）**：data `anniversaries(S.load)`、`notifMap`、`notifPerm`、表单态 `af/editingAnniId/anniFormOpen/anniManageOpen`；computed `anniUpcoming/anniAll/anniNext`、农历/公历月日下拉 `afMonthOptions/afDayOptions/afDayMax`、`afLeapPossible`（仅「农历+填年+该年确有此闰月」可勾闰月）。方法：增删改 `openAddAnni/startEditAnni/submitAnni/removeAnni/clampAfDay`、展示 `anniWhenText/anniExtraText`、通知 `enableNotif/checkAnniNotify/notifTitle`。
+  - **提醒窗口 `RULES.REMIND.leadDays = 5`（提前 5 天 + 当天）**。纯本地无服务器，只有打开页面时检查；`mounted` 在已授权时检查一次。
+  - **浏览器桌面通知**：`enableNotif` 必须在按钮点击手势内调 `Notification.requestPermission()`（兼容回调/Promise）；去重记录存**独立 localStorage 键 `ls_anniNotified`（不进 KEYS、不进 SQLite、不进备份）**，key=`id@发生日期`，每事件每次发生只弹一次。
+- 今日页 `T.today` **最顶部**（月评分 hero 之前）插入 `.anni-card`：近期区（当天 `.today` 玫瑰高亮 + 「就是今天」，否则蓝色「还有 N 天」胶囊）、无近期时提示最近一个、添加表单（名称/类型/公历农历分段/年可选/月日下拉/闰月勾选/备注）、「全部日子」折叠列表（编辑✎/删除✕）。CSS 类前缀 `.anni-*` + 公历农历分段 `.seg`。
 
 ---
 
@@ -190,6 +206,7 @@ app.js                             Vue 应用层（mixins 合并 + 纯逻辑，t
 | `pointLogs` | `point_logs` | rows | **冲突目标 `(source, ref)`**（幂等键） |
 | `shopItems` | `shop_items` | rows | — |
 | `redemptions` | `redemptions` | rows | `itemId→item_id`、`logId→point_log_id` |
+| `anniversaries` | `anniversaries` | rows | nums `year/month/day`、bools `lunar/leap`；**`year` 可空（NULL 保留，不转 0）** |
 | `settings` | `settings` | kv | 键值表，**无生命周期列**，读写/purge 需单独分支 |
 
 ### 3.2 对象关系（外键真实生效）
@@ -225,6 +242,8 @@ point_logs  1 ──→ N  redemptions     ON DELETE SET NULL
 | `ls_pointLogs` | `[{id,date,kind:"earn"\|"spend",source,points,ref,note}]`（积分流水，source+ref 幂等） |
 | `ls_shopItems` | `[{id,emoji,name,cost,cat,desc}]`（商城商品，默认 10 个 + 自定义，**总数上限 15**，1 分≈¥1） |
 | `ls_redemptions` | `[{id,logId,date,itemId,name,cost}]`（兑换记录，logId 关联 spend 流水，可撤销；**name/cost 是快照，删商品后历史仍完整**） |
+| `ls_anniversaries` | `[{id,name,type:"birthday"\|"anniversary"\|"once",lunar:Bool,year:Number\|null,month:1-12,day:1-31,leap:Bool,note}]`（生日/纪念日；农历时 month/day/leap 为农历，year 为农历年；year 可空=只过月日不算岁数；once 需年且只提醒一次） |
+| `ls_anniNotified` | `{ "id@YYYY-MM-DD": true }`（**桌面通知去重缓存，纯 localStorage，不在 KEYS、不入 SQLite、不进备份**；key 带发生日期，跨年自动重新提醒） |
 | `ls_budgets` | `{ [YYYY-MM]: number }` |
 | `ls_settings` | `{weekDims, outCats, inCats, weights, obsDir, shopRetired, ...}`（`shopRetired` = 用户删掉的默认商品 id 数组） |
 
@@ -328,6 +347,14 @@ point_logs  1 ──→ N  redemptions     ON DELETE SET NULL
 ---
 
 ## 7. 变更日志
+
+- [2026-10-01] **feat(anniversary) 生日 / 纪念日提醒**（今日页顶部卡片，公历 + 农历，提前 5 天 + 当天，应用内 + 浏览器桌面通知）→ §1.1 / §2.7 / §3.1 / §3.4
+  1. 新增 `js/lunar.js`（window.Lunar，零依赖，1900-2100，201 项 lunarInfo 历表，`lunar2solar` 含闰月，`chinaMonth/chinaDay`）；闰月偏移补「正常月天数」、无此闰月 / 小月三十返回 null。
+  2. 新增 `js/anniversary.js`（window.Anni 纯函数：`occurrenceInYear/nextOccurrence/upcoming/sortedAll/decorate/makeItem/validate`；生日满岁、纪念日周年、2/29 与农历闰月 / 腊月三十回落）。
+  3. 新增 `js/app-anniversary.mixin.js`（window.AnniMixin，增删改 + 农历公历表单 + Notification 授权 / 去重）；今日页 `T.today` 顶部插 `.anni-card`，CSS `.anni-*` / `.seg`。
+  4. `RULES.KEYS.anniversaries`、`RULES.REMIND.leadDays=5`；store defaults + validateDump；**db/schema.js 新增 `anniversaries` 表与 rows 映射**（year 可空，nums/bools 还原）。
+  5. 通知去重走**独立 localStorage 键 `ls_anniNotified`（不入 KEYS / SQLite / 备份）**；index.html 插 3 个 script，app.js mixins 加 AnniMixin、reloadAll 刷 anniversaries。
+  6. 新增 `tests/anniversary.test.js`（45 断言，权威农历节日锁死）；全量 9 套件 + verify-split 全绿，浏览器端到端实测通过。
 
 - [2026-09-29 下午] **三项功能**（plan 见 `.workbuddy/plan-features-v6.md`，4 个提交）→ §2.3 / §2.5 / §2.6 / §3.3 / §3.4 / §6.1
   1. `style(goals)` **目标页配色统一蓝色单色系**：新增 `--blue-1..5`，优先级 / 状态标签 / 完成态 /
