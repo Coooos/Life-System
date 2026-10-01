@@ -392,6 +392,129 @@
     </section>
 `;
 
+  T.dashboard = `
+    <section v-if="page==='dashboard'">
+      <div class="card dash-card">
+        <div class="card-title">
+          <h3><span class="t-ico dash-title-ico">📊</span>月度仪表盘</h3>
+          <div class="month-switch">
+            <button class="btn btn-sm" @click="shiftDash(-1)" aria-label="上一月">‹</button>
+            <span class="switch-label">{{ dashYM }}</span>
+            <button class="btn btn-sm" @click="shiftDash(1)" aria-label="下一月">›</button>
+          </div>
+        </div>
+
+        <div v-if="dashEmpty" class="empty-state">
+          <span class="es-emoji">📊</span>
+          <span class="es-title">这个月还没有数据</span>
+          <span class="es-text">添加习惯、目标并开始打卡后，这里会自动汇总完成率、连续天数和积分</span>
+        </div>
+
+        <template v-else>
+          <!-- KPI 四卡 -->
+          <div class="dash-kpi">
+            <div class="dk-card dk-score">
+              <div class="dk-score-l">
+                <b>{{ dash.score.total.toFixed(1) }}</b>
+                <span>月评分 / 10</span>
+              </div>
+              <div class="dk-score-r">
+                <span>周评分 {{ scoreText(dash.score.week) }}</span>
+                <span>目标 {{ dash.score.goal.toFixed(1) }}</span>
+                <span>习惯 {{ dash.score.habit.toFixed(1) }}</span>
+              </div>
+            </div>
+
+            <div class="dk-card">
+              <span class="dk-ico dk-blue">🎯</span>
+              <b>{{ pctText(dash.goals.rate) }}</b>
+              <span class="dk-k">目标完成率</span>
+              <div class="progress dk-bar"><i :style="{width:(dash.goals.rate===null?0:Math.round(dash.goals.rate*100))+'%'}"></i></div>
+              <span class="dk-sub">已完成 {{ dash.goals.done }}/{{ dash.goals.total }}<template v-if="dash.goals.partial"> · 进行中 {{ dash.goals.partial }}</template></span>
+            </div>
+
+            <div class="dk-card">
+              <span class="dk-ico dk-green">✅</span>
+              <b>{{ pctText(dash.habits.rate) }}</b>
+              <span class="dk-k">习惯打卡率</span>
+              <div class="progress dk-bar"><i class="bar-green" :style="{width:(dash.habits.rate===null?0:Math.round(dash.habits.rate*100))+'%'}"></i></div>
+              <span class="dk-sub">打卡 {{ dash.habits.doneSlots }}/{{ dash.habits.totalSlots }} 格 · {{ dash.habits.activeCount }} 个习惯</span>
+            </div>
+
+            <div class="dk-card">
+              <span class="dk-ico dk-amber">⭐</span>
+              <b>{{ dash.points.earned }}</b>
+              <span class="dk-k">当月积分</span>
+              <div class="dk-pt"><span class="v-green">+{{ dash.points.earned }}</span><span class="v-red">−{{ dash.points.spent }}</span></div>
+              <span class="dk-sub">余额 {{ dash.points.balance }} 分</span>
+            </div>
+          </div>
+
+          <!-- 坚持 + 评分构成 -->
+          <div class="dash-cols">
+            <div class="dash-box">
+              <div class="db-title">🔥 坚持情况</div>
+              <div class="ds-hero"><b>{{ dash.streak.current }}</b><span>天 · 当前连续</span></div>
+              <div class="ds-grid">
+                <div><b>{{ dash.habits.bestStreak }}</b><span>本月最长连续</span></div>
+                <div><b>{{ dash.habits.checkinDays }}<i>/{{ dash.elapsed }}</i></b><span>打卡天数</span></div>
+                <div><b>{{ dash.habits.fullDays }}</b><span>全勤天数</span></div>
+              </div>
+            </div>
+
+            <div class="dash-box">
+              <div class="db-title">月评分构成 <span class="db-note">权重 {{ dash.score.weights.week }}:{{ dash.score.weights.goal }}:{{ dash.score.weights.habit }}</span></div>
+              <div class="bar-row"><span class="lbl">周评分平均</span><div class="progress"><i :style="{width:(dash.score.week===null?0:dash.score.week*10)+'%'}"></i></div><span class="val">{{ scoreText(dash.score.week) }}</span></div>
+              <div class="bar-row"><span class="lbl">目标完成度</span><div class="progress"><i :style="{width:dash.score.goal*10+'%'}"></i></div><span class="val">{{ dash.score.goal.toFixed(1) }}</span></div>
+              <div class="bar-row"><span class="lbl">习惯培养度</span><div class="progress"><i class="bar-green" :style="{width:dash.score.habit*10+'%'}"></i></div><span class="val">{{ dash.score.habit.toFixed(1) }}</span></div>
+              <div class="db-note" style="margin-top:8px">当前月按截至今天统计，历史月按整月统计；周评分未填时计 0</div>
+            </div>
+          </div>
+
+          <!-- 本月每日打卡柱 -->
+          <div class="dash-box">
+            <div class="db-title">本月每日打卡 <span class="db-note">柱高＝当天完成习惯的比例</span></div>
+            <div class="dash-bars">
+              <div v-for="d in dash.habits.daily" :key="d.date" class="dbar-col" :class="{future:d.isFuture,today:d.isToday}" :title="d.date+' 完成 '+d.done+'/'+d.total">
+                <i class="dbar" :class="{full:d.pct===1&&d.total>0,part:d.pct>0&&d.pct<1}" :style="{height:dashH(d)+'%'}"></i>
+                <span class="dbar-day" v-if="d.day===1||d.day%5===0||d.isToday">{{ d.day }}</span>
+              </div>
+            </div>
+            <div class="dash-legend">
+              <span class="lg lg-full"></span>全勤<span class="lg lg-part"></span>部分<span class="lg lg-none"></span>未打<span class="lg lg-future"></span>未到
+            </div>
+          </div>
+
+          <!-- 目标明细 + 近6月积分 -->
+          <div class="dash-cols">
+            <div class="dash-box">
+              <div class="db-title">本月目标 <button class="btn btn-sm btn-ghost db-more" @click="goPage('goals')">去目标页 ›</button></div>
+              <div v-if="dash.goals.rows.length" class="dgoal-list">
+                <div v-for="g in dash.goals.rows" :key="g.id" class="dgoal-row">
+                  <span class="dgoal-badge" :class="goalBadge(g).cls">{{ goalBadge(g).txt }}</span>
+                  <span class="dgoal-prio" :class="'prio-' + g.prio">{{ g.prio }}</span>
+                  <span class="dgoal-text">{{ g.text }}</span>
+                </div>
+              </div>
+              <div v-else class="db-empty">本月还没有目标</div>
+            </div>
+
+            <div class="dash-box">
+              <div class="db-title">近 6 个月获得积分</div>
+              <div class="dpt-bars">
+                <div v-for="t in dash.pointsTrend" :key="t.ym" class="dpt-col" :class="{cur:t.ym===dashYM}">
+                  <span class="dpt-v">{{ t.earned || '' }}</span>
+                  <i class="dpt-bar" :style="{height:ptH(t.earned)+'%'}"></i>
+                  <span class="dpt-m">{{ t.ym.slice(5) }}月</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </template>
+      </div>
+    </section>
+`;
+
   T.review = `
     <section v-if="page==='review'">
       <div class="card" v-if="weekDraft">
@@ -872,6 +995,6 @@
 </div>
 `;
 
-  T.full = [T.head, T.today, T.goals, T.review, T.finance, T.wealth, T.shop, T.tail].join("\n");
+  T.full = [T.head, T.today, T.goals, T.dashboard, T.review, T.finance, T.wealth, T.shop, T.tail].join("\n");
   window.TPL = T;
 })();

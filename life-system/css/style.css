@@ -1195,3 +1195,81 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
   padding: 6px 14px; border-radius: 8px;
 }
 .seg button.on { background: #fff; color: var(--accent-deep); box-shadow: 0 2px 6px rgba(31, 42, 55, .10); }
+
+/* ============ 月度仪表盘 ============ */
+.dash-title-ico { background: var(--accent-soft); }
+/* KPI 四卡 */
+.dash-kpi { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr; gap: 14px; margin: 14px 0 16px; }
+.dk-card {
+  position: relative; background: #fff; border: 1px solid #e7edf5; border-radius: 16px;
+  padding: 16px 16px 14px; box-shadow: 0 2px 10px rgba(31, 42, 55, .04);
+  display: flex; flex-direction: column; gap: 6px; overflow: hidden;
+}
+.dk-ico { width: 38px; height: 38px; border-radius: 11px; display: flex; align-items: center; justify-content: center; font-size: 19px; }
+.dk-blue { background: var(--accent-soft); }
+.dk-green { background: var(--green-soft); }
+.dk-amber { background: #fdf2e0; }
+.dk-card > b { font-size: 32px; font-weight: 800; color: var(--accent-deep); line-height: 1.05; font-variant-numeric: tabular-nums; letter-spacing: -1px; }
+.dk-k { font-size: 13px; color: var(--muted); font-weight: 600; }
+.dk-bar { margin-top: 2px; }
+.dk-sub { font-size: 12.5px; color: var(--muted); }
+.dk-pt { display: flex; gap: 10px; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.progress > i.bar-green { background: linear-gradient(90deg, #7bc79c, var(--green)); }
+/* 深色月评分主卡（全页唯一重色，视觉重心） */
+.dk-score { background: linear-gradient(135deg, var(--accent-deep), var(--accent)); border: none; color: #fff; justify-content: center; }
+.dk-score-l { display: flex; flex-direction: column; gap: 3px; }
+.dk-score-l b { font-size: 46px; color: #fff; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -1.5px; }
+.dk-score-l span { font-size: 13px; color: rgba(255, 255, 255, .85); }
+.dk-score-r { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.dk-score-r span { font-size: 12px; font-weight: 700; color: var(--accent-deep); background: rgba(255, 255, 255, .88); border-radius: 999px; padding: 3px 10px; }
+/* 两列盒子 */
+.dash-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+.dash-box { background: #fff; border: 1px solid #e7edf5; border-radius: 16px; padding: 16px 18px; box-shadow: 0 2px 10px rgba(31, 42, 55, .04); }
+.db-title { font-size: 15px; font-weight: 800; color: var(--accent-deep); display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.db-note { font-size: 12px; font-weight: 600; color: var(--muted); }
+.db-more { font-weight: 700; flex: none; }
+.db-empty { font-size: 13.5px; color: var(--muted); padding: 8px 0; }
+/* 坚持情况 */
+.ds-hero { display: flex; align-items: baseline; gap: 8px; margin-bottom: 14px; }
+.ds-hero b { font-size: 40px; font-weight: 800; color: var(--rose); line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -1px; }
+.ds-hero span { font-size: 13.5px; color: var(--muted); font-weight: 600; }
+.ds-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.ds-grid > div { background: var(--accent-soft); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.ds-grid b { font-size: 22px; font-weight: 800; color: var(--accent-deep); font-variant-numeric: tabular-nums; }
+.ds-grid b i { font-style: normal; font-size: 13px; font-weight: 700; color: var(--muted); }
+.ds-grid span { font-size: 12px; color: var(--muted); font-weight: 600; }
+/* 本月每日打卡柱 */
+.dash-bars { display: flex; align-items: flex-end; gap: 3px; height: 118px; padding-top: 6px; }
+.dbar-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; min-width: 0; }
+.dbar { width: 100%; max-width: 16px; border-radius: 4px 4px 2px 2px; background: #e6ebf2; min-height: 2px; display: block; transition: height .25s; }
+.dbar.part { background: linear-gradient(180deg, #8fb8e0, var(--accent)); }
+.dbar.full { background: linear-gradient(180deg, #5b8bc9, var(--accent-deep)); }
+.dbar-col.today .dbar { box-shadow: 0 0 0 2px rgba(210, 91, 84, .35); }
+.dbar-col.future .dbar { background: #f1f4f8; }
+.dbar-day { font-size: 9.5px; color: var(--muted); margin-top: 4px; height: 12px; font-variant-numeric: tabular-nums; }
+.dbar-col.today .dbar-day { color: var(--rose); font-weight: 800; }
+.dash-legend { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); margin-top: 10px; flex-wrap: wrap; }
+.dash-legend .lg { width: 11px; height: 11px; border-radius: 3px; display: inline-block; margin-left: 10px; }
+.lg-full { background: var(--accent-deep); }
+.lg-part { background: var(--accent); }
+.lg-none { background: #e6ebf2; }
+.lg-future { background: #f1f4f8; }
+/* 目标明细 */
+.dgoal-list { display: flex; flex-direction: column; gap: 9px; }
+.dgoal-row { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.dgoal-badge { font-size: 11.5px; font-weight: 700; padding: 2px 9px; border-radius: 999px; flex: none; }
+.dgoal-prio { font-size: 11px; font-weight: 800; padding: 1px 7px; border-radius: 6px; flex: none; background: #eef2f7; color: var(--muted); }
+.dgoal-prio.prio-高 { background: var(--rose-soft); color: var(--rose); }
+.dgoal-prio.prio-中 { background: var(--accent-soft); color: var(--accent-deep); }
+.dgoal-text { color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 近 6 月积分柱 */
+.dpt-bars { display: flex; align-items: flex-end; gap: 12px; height: 150px; padding-top: 10px; }
+.dpt-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 5px; }
+.dpt-v { font-size: 12px; font-weight: 800; color: var(--accent-deep); font-variant-numeric: tabular-nums; }
+.dpt-bar { width: 60%; max-width: 34px; border-radius: 6px 6px 2px 2px; background: linear-gradient(180deg, #8fb8e0, var(--accent)); min-height: 2px; display: block; }
+.dpt-col.cur .dpt-bar { background: linear-gradient(180deg, #5b8bc9, var(--accent-deep)); }
+.dpt-m { font-size: 11.5px; color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+.dpt-col.cur .dpt-m { color: var(--accent-deep); font-weight: 800; }
+/* 响应式 */
+@media (max-width: 980px) { .dash-kpi { grid-template-columns: 1fr 1fr; } .dk-score { grid-column: 1 / -1; } }
+@media (max-width: 720px) { .dash-cols { grid-template-columns: 1fr; } .dash-kpi { grid-template-columns: 1fr 1fr; gap: 10px; } .dpt-bars { gap: 6px; } }

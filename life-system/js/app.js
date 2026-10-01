@@ -8,7 +8,7 @@
   const E = window.Engine, R = window.RULES, S = window.Store;
 
   const App = {
-    mixins: [window.LifeMixin, window.FinanceMixin, window.ShopMixin, window.AnniMixin],
+    mixins: [window.LifeMixin, window.FinanceMixin, window.ShopMixin, window.AnniMixin, window.DashMixin],
 
     data() {
       return {
@@ -17,6 +17,7 @@
         navGroups: [
           { label: "今天", items: [{ key: "today", name: "今日", icon: "🌅" }] },
           { label: "成长", items: [
+            { key: "dashboard", name: "仪表盘", icon: "📊" },
             { key: "goals", name: "目标", icon: "🎯" },
             { key: "review", name: "复盘", icon: "🔄" }
           ] },

@@ -17,3 +17,7 @@ node_modules/
 
 # 备份目录（server.js Obsidian 同步自动生成 .备份/）
 .备份/
+
+# 本地 SQLite 运行库与备份（含个人数据，禁止提交）
+life-system/db/*.db
+life-system/db/*.bak*

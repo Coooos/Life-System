@@ -269,6 +269,35 @@
 - **防再犯**：涉及 v-if 切换、v-for 重建的交互，一律「操作 → 等待 → 再读」两步；别在一个长 bu.js 里又改状态又读新节点。
 - **涉及文件**：无代码改动（测试手段经验）
 
+### [2026-10-01]【严重】浏览器端到端造数写进共享运行库，整表 replace 软删了用户真实数据
+- **场景**：做月度仪表盘时在 `http://localhost:8848` 用 `Store.save(...)` 注入一套 9 月测试数据（习惯/打卡/目标/周评分/积分）做端到端验证。
+- **现象 / 失败**：注入后用户真实的 3 个习惯、3 个九月目标、6 条积分流水被「删除」，周评分五维分数被覆盖。误以为 localhost 与用户日常的 127.0.0.1 是两套数据。
+- **根因**：① `server.js` 的 `new LifeDb(path.join(__dirname,'db','life-system.db'))` 是**全局唯一文件，不区分浏览器源（localhost / 127.0.0.1 共用同一个 SQLite）**；浏览器源只隔离 localStorage，不隔离后端库。② `LifeDb.replace`（即 `Store.save` 在 db 模式的落点）是**整表替换**：upsert 本次行、把「本次没带上的旧存活行」全部软删并级联子表。我只传了测试 id，真实行因此被软删。③ 第一次打开看到 localStorage 几乎空（db 模式不在 localStorage 留 `ls_*` 镜像），误判「库是空的」，其实数据真相在后端。
+- **修复**：软删可恢复——`LifeDb.restore(key, ids)` 复活并级联复活子行；测试行按 id 用 SQL 物理删（`DELETE FROM habits WHERE id IN ('h1','h2')`，外键 `ON DELETE CASCADE` 连带 `habit_logs`）。逐表 dump（含 `deleted_at IS NOT NULL`）核对真实行/测试行后：复活 3 习惯 + 3 目标 + 6 积分，物理删 h1/h2 及其 45 条打卡、g1–g4、t0–t58、week_scores 的 d1–d5。**唯一不可恢复的损失**：week_scores 中文维度行被第二次同 id upsert 覆盖了 value（覆盖不是软删，旧值不留），又无污染前备份/本地镜像/导出文件，只能清空这 4 周五维分（文字周总结完好，可据文字重打）。
+- **防再犯（硬规则）**：
+  1. 浏览器端到端**绝不往运行库造数**。用 `new LifeDb(':memory:')`、临时 db 副本，或 `file://` 独立源；要起服务就复制一份 `db/*.db` 到临时路径并让服务指向它。
+  2. 造数前先 `GET /api/db/stats` 或 dump 确认库是否为空；**localStorage 空 ≠ 后端库空**（db 模式以 SQLite 为真相）。
+  3. 动库前先复制备份 `db/life-system.db`。
+  4. 万一污染：先 `restore` 复活软删行，再按测试 id 精确物理删，**不要用 `purge(0)` 全清**（会连用户主动删的软删行一起删）。
+  5. 理财 `wd_*` 在浏览器 localStorage（不经 Store/db），与生活库分离，清理时切勿误删 127.0.0.1 源。
+- **涉及文件**：`db/index.js`（replace/restore/softDelete）、`db/schema.js`（CASCADES）、`server.js`（唯一 DB 路径）
+
+### [2026-10-01] weekScores 维度键是中文（健康/学习工作/情绪/社交/财务），造数用 d1..d5 会读不到
+- **场景**：仪表盘造周评分测试数据时，把 `weekScores[wk]` 写成 `{d1:8,d2:7,...}`。
+- **现象 / 失败**：仪表盘「周评分平均」显「—」，月评分只剩目标/习惯分量（总分偏低）。
+- **根因**：`engine.weekAvgScore` 按 `RULES.WEEK_DIMS.map(d => ws[d])` 取值，而 `WEEK_DIMS = ["健康","学习工作","情绪","社交","财务"]` 是**中文键**；d1..d5 这些键永远读不到，等同未填。
+- **修复**：造数改用中文键；并注意 `pointsByMonth`/周复盘奖励对应的是 `W36..W39`（有周总结/奖励的周），不要多造 W40。
+- **防再犯**：写任何 `weekScores` 造数或导入前，先读 `RULES.WEEK_DIMS` 真实键名（settings.weekDims 可自定义，别写死）。
+- **涉及文件**：`js/rules-config.js`（WEEK_DIMS）、`js/engine.js`（weekAvgScore/monthWeekAvg）
+
+### [2026-10-01] 浏览器自动化补充三坑：窄屏抽屉 ref 点击无效、bu.js 重复声明、emoji 回传编码
+- **场景**：718px 窄视口下点侧边栏「仪表盘」、用 bu.js 抓页面文本。
+- **现象 / 失败**：① `bu.click(ref)` 返回成功但页面不跳转（侧边栏是抽屉，按钮不可见）；② bu.js 里同时 `const q=...` 和末尾 `function q` 报 `Identifier 'q' has already been declared`；③ 直接回传含 emoji 的整段 `innerText` 触发 `PY_UNICODE_ENCODE_ERROR`，cell 无输出。
+- **根因**：① 窄屏侧栏抽屉关闭时 ref 命中的是隐藏元素；② 同一 IIFE 内函数声明提升与 const 重名；③ emoji 代理对在回传链路编码失败。
+- **修复**：① 窄屏导航用 `bu.js` 直接 `document.querySelectorAll('.sb-item').find(x=>x.textContent.includes('仪表盘')).click()` 触发 Vue `@click`；② 箭头函数 `const q=(s,r)=>(r||document).querySelector(s)`，不要再声明同名 function；③ 只回传数字/中文文本节点（避开 `.dk-ico`、`.db-title` 里的 emoji），回传前可正则剥 emoji。
+- **防再犯**：结构化读字段（map 出 b/k/sub 文本）优于整段 innerText；导航/切状态后拆 cell + sleep。
+- **涉及文件**：无代码改动（测试手段经验）
+
 ---
 
 ## 复盘规则

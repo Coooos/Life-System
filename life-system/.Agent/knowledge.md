@@ -14,7 +14,7 @@
 | 分组 | page 值（图标·名称） | 渲染方式 |
 |---|---|---|
 | 今天 | `today` ◔ 今日 | 月评分条 + 习惯打卡行 + 热力图 + 趣事（默认页） |
-| 成长 | `goals` ◇ 目标、`review` ↻ 复盘 | 本月/年度目标；周复盘、月总结、年度总览 |
+| 成长 | `dashboard` 📊 仪表盘、`goals` ◇ 目标、`review` ↻ 复盘 | **月度仪表盘**（月评分 / 目标完成率 / 习惯打卡率 / 连续 / 积分聚合，可切月回看历史）；本月/年度目标；周复盘、月总结、年度总览 |
 | 财务 | `finance` ¥ 财务、`wealth` 📈 理财 | 记账 + Obsidian 同步；理财 `<iframe>` 懒加载 |
 | 系统 | `shop` ◎ 积分商城、`mine` 🙂 我的 | 积分统计/商品/兑换（独立卡片页）；mine 打开设置弹层不切页 |
 
@@ -49,8 +49,8 @@
 life-system/
 ├── index.html              唯一入口（主壳）
 ├── css/style.css           v4 设计系统（Apple Watch 取向）
-├── js/                     logger / rules-config / engine / lunar / store / points / anniversary / report
-│                           app-templates / app-life / app-finance / app-shop / app-anniversary / app
+├── js/                     logger / rules-config / engine / lunar / store / points / anniversary / report / dashboard
+│                           app-templates / app-life / app-finance / app-shop / app-anniversary / app-dashboard / app
 ├── db/
 │   ├── schema.js           表结构 + 集合映射 + 级联关系（唯一结构来源）
 │   ├── index.js            LifeDb：upsert / 软删 / 级联 / 复活 / purge / importDump
@@ -60,7 +60,7 @@ life-system/
 ├── run.bat                 一键启动
 ├── wealth/                 理财子应用（index.html + js/ css/ lib/ data.js seed-data.js + scripts/）
 ├── archive/                网页版 v1、app.js.bak（拆分前单体备份）
-└── tests/                  run-all.js + 9 个 *.test.js + verify-split.mjs + 2 个浏览器入口
+└── tests/                  run-all.js + 10 个 *.test.js（含 dashboard）+ verify-split.mjs + 2 个浏览器入口
 ```
 **注意**：`app.js.bak` 已移到 `archive/`，`tests/verify-split.mjs` 的 ROOT 指向上级目录。
 
@@ -68,7 +68,7 @@ life-system/
 
 ## 2. 主壳模块职责与依赖链
 
-加载顺序（index.html）：`logger.js → lib/vue.global.prod.js → rules-config.js → engine.js → lunar.js → store.js → points.js → anniversary.js → report.js → app-templates.js → app-life.mixin.js → app-finance.mixin.js → app-shop.mixin.js → app-anniversary.mixin.js → app.js`
+加载顺序（index.html）：`logger.js → lib/vue.global.prod.js → rules-config.js → engine.js → lunar.js → store.js → points.js → anniversary.js → report.js → dashboard.js → app-templates.js → app-life.mixin.js → app-finance.mixin.js → app-shop.mixin.js → app-anniversary.mixin.js → app-dashboard.mixin.js → app.js`
 
 ```
 logger.js（window.Logger）         分级日志，最先加载
@@ -87,9 +87,11 @@ anniversary.js（window.Anni）      生日/纪念日纯函数（下次发生/�
    ↓
 report.js（window.Report）         月度复盘报告生成器（build(store, ym) → Markdown，可单测）
    ↓
+dashboard.js（window.Dash）        月度仪表盘聚合纯函数（月评分/目标率/习惯率/连续/积分趋势，依赖 E/R，不碰 DOM）
+   ↓
 app-templates.js（window.TPL）     按段定义模板，TPL.full
    ↓
-app-life / app-finance / app-shop / app-anniversary .mixin.js（Life/Finance/Shop/Anni Mixin）各分区 data/computed/methods；life 完成行为时调 shop 的 award* 发分
+app-life / app-finance / app-shop / app-anniversary / app-dashboard .mixin.js（Life/Finance/Shop/Anni/Dash Mixin）各分区 data/computed/methods；life 完成行为时调 shop 的 award* 发分
    ↓
 app.js                             Vue 应用层（mixins 合并 + 纯逻辑，template=TPL.full）
 ```
@@ -162,8 +164,8 @@ app.js                             Vue 应用层（mixins 合并 + 纯逻辑，t
 - `rebuild(store,today)`：**历史积分补算**（幂等），扫描 ①每习惯每个 done 日期的打卡 ②连续段恰达 7/30/100 的里程碑 ③各月 done 目标 ④有评分的周复盘 ⑤非空月总结（字段 highlights/shortcomings/nextPlan）⑥done 年度目标 ⑦所有早于本月的历史月份跑 settleMonth；本月不结算。返回 {logs,added,points}。
 
 ### 2.6 app.js / app-templates.js / app-shop.mixin.js — 应用层
-- app.js：`mixins:[LifeMixin,FinanceMixin,ShopMixin,AnniMixin]`，纯逻辑（分区/设置/备份/通用保存）；`template: window.TPL.full`。`reloadAll()` 含 `anniversaries`（导入备份后刷新）。
-- app-templates.js：head/today/goals/review/finance/wealth/shop/tail 八段，`TPL.full` 拼接。**顶部 `main-head` 横条已整条移除**（含全局搜索框）、`pageMeta` 鸡汤文案已删、`search/searchResults/blurSearch` 已清；`tests/template.test.js` 有「不回归」断言守护。目标页进度横幅全完成时切 `.all-done` **蓝色**庆祝态（目标页统一蓝色单色系，ring-on-dark 白环 + 🎉 + 对勾弹动）。
+- app.js：`mixins:[LifeMixin,FinanceMixin,ShopMixin,AnniMixin,DashMixin]`，纯逻辑（分区/设置/备份/通用保存）；`template: window.TPL.full`。`reloadAll()` 含 `anniversaries`（导入备份后刷新）。`navGroups` 成长组顺序为 `dashboard(📊仪表盘) → goals(🎯目标) → review(🔄复盘)`。
+- app-templates.js：head/today/goals/**dashboard**/review/finance/wealth/shop/tail 九段，`TPL.full` 拼接。**顶部 `main-head` 横条已整条移除**（含全局搜索框）、`pageMeta` 鸡汤文案已删、`search/searchResults/blurSearch` 已清；`tests/template.test.js` 有「不回归」断言守护。目标页进度横幅全完成时切 `.all-done` **蓝色**庆祝态（目标页统一蓝色单色系，ring-on-dark 白环 + 🎉 + 对勾弹动）。
 - app-templates.js 今日页习惯卡结构：主列表（activeHabits）→ 添加表单 → **「已停用 (n)」区**（启用 / 归档 / 删除）→ **「已归档 (n)」折叠区**（`archiveOpen`，恢复 / 恢复并启用 / 彻底删除）；热力图在最底部。习惯行的归档与删除按钮 `opacity:0`，hover 习惯行才显影。
 - app-shop.mixin.js：积分三键 data、pointTotals/shopGrid/feedList computed、award* 加分包装、settleDue（结算上月）、**rebuildPoints(silent)（历史补算，商城页「↻ 补算历史积分」按钮）**、startEditItem/saveEditItem、doRedeem/revokeRedeem；`ensureDefaultItems` 走 `P.mergeDefaultItems(items, this.shopRetired)`；mounted 顺序 ensureDefaultItems → settleDue → 若尚无任何 earn 流水则自动 `rebuildPoints(true)` 一次（首次升级补历史，之后只靠手动按钮，幂等不重发）。
 - 商城增删：`shopRetired` 是 **computed get/set**（直接读写 `settings.shopRetired` 并落库），不另存一份 data，避免两份状态不同步；`openAddItem/addShopItem/removeShopItem/restoreDefaultItems`，新增态用 `editingId === "__new__"` 复用编辑表单（`isAddingItem` 判定）。
@@ -182,6 +184,23 @@ app.js                             Vue 应用层（mixins 合并 + 纯逻辑，t
   - **提醒窗口 `RULES.REMIND.leadDays = 5`（提前 5 天 + 当天）**。纯本地无服务器，只有打开页面时检查；`mounted` 在已授权时检查一次。
   - **浏览器桌面通知**：`enableNotif` 必须在按钮点击手势内调 `Notification.requestPermission()`（兼容回调/Promise）；去重记录存**独立 localStorage 键 `ls_anniNotified`（不进 KEYS、不进 SQLite、不进备份）**，key=`id@发生日期`，每事件每次发生只弹一次。
 - 今日页 `T.today` **最顶部**（月评分 hero 之前）插入 `.anni-card`：近期区（当天 `.today` 玫瑰高亮 + 「就是今天」，否则蓝色「还有 N 天」胶囊）、无近期时提示最近一个、添加表单（名称/类型/公历农历分段/年可选/月日下拉/闰月勾选/备注）、「全部日子」折叠列表（编辑✎/删除✕）。CSS 类前缀 `.anni-*` + 公历农历分段 `.seg`。
+
+### 2.8 dashboard.js / app-dashboard.mixin.js — 月度仪表盘
+- **dashboard.js（window.Dash，纯函数，依赖 window.Engine / window.RULES，不碰 DOM）**：
+  - `monthPoints(logs, ym)` → `{earned, spent, net, earnN, spendN}`（按 `date.slice(0,7)===ym` 聚合，spend=兑换）；`balance(logs)`（全时 earned−spent）。
+  - `pointsByMonth(logs, endYM, n)` → 升序 `[{ym, earned, spent, net, earnN, spendN}]`，末月=endYM（用 `E.shiftMonth`，空月补 0）。
+  - `habitDaily(store, ym, today)` → 每日 `[{day, date, done, total, pct, isToday, isFuture}]`（包 `E.monthHeatmap`，isFuture=date>today）。
+  - `month(store, ym, today)` → `{ym, days, elapsed, isCurrent, isFuture, goals, habits, streak, points, pointsTrend, score}`：
+    - `elapsed`：历史月=整月天数、当前月=今天号、未来月=0（**槽位只累计非未来天**）。
+    - `goals:{total,done,partial,pending,rate(done/total 或 null),score(0-10),rows}`，rows **未完成在前、完成沉底**。
+    - `habits:{count(statHabits 非归档，含停用),activeCount(active 且非归档),rate(doneSlots/totalSlots 或 null),score(rate*10),doneSlots,totalSlots,checkinDays,fullDays,bestStreak,daily}`；`checkinDays`=当天 done>0、`fullDays`=当天 done===非归档习惯总数、`bestStreak`=本月最长「有打卡」连续。
+    - `streak:{current}` 用 `E.calcStreak`（**全局，不随查看月变**）；`points={balance,...monthPoints}`；`pointsTrend`=近 6 月。
+    - `score:{total(权威 E.monthScore), week(E.monthWeekAvg 或 null), goal(E.goalScore), habit(自算 rate*10，与打卡率卡自洽), weights(settings.weights||RULES.WEIGHTS)}`。
+  - `isEmpty(m)`：`activeCount===0 && goals.total===0 && score.total===0`。
+  - **目标完成率与习惯打卡率刻意分开两个率，不合成单一综合率**；无目标/无习惯时率为 `null`（UI 显「—」），不是 0。
+- **app-dashboard.mixin.js（window.DashMixin）**：data `dashYM:E.currentMonthKey()`（**独立月份状态**，与今日 cYM/目标 gYM/复盘 mYM 互不影响）；computed `dash`（组装 store 子集调 `D.month`）、`dashEmpty`、`ptMax`（近 6 月 earned 最大值，至少 1）；methods `shiftDash(d)`、`dashH(d)`（未来 0、有打卡保底 6%、全勤 100）、`ptH(v)`、`pctText(r)`（null→「—」否则四舍五入 %）、`scoreText(v)`（null→「—」否则一位小数）、`goalBadge(g)`（done→已完成绿、partial→进行中蓝、余→未开始灰）。
+- **模板 `T.dashboard`（page==='dashboard'）**：`.card.dash-card` → card-title（📊 + `.month-switch`）→ 空态 `.empty-state` → `.dash-kpi` 四卡（`.dk-score` 深蓝渐变主卡=月评分+周/目标/习惯胶囊；后三白卡=🎯目标完成率蓝条 / ✅习惯打卡率绿条 / ⭐当月积分+余额）→ 坚持情况（当前连续 hero + 本月最长/打卡天数 x/elapsed/全勤）与月评分构成（3 条 `.bar-row` + 权重）→ 整宽本月每日打卡柱（`.dash-bars`，full 深蓝/part 蓝/未打灰/未来浅灰，今天玫瑰描边）→ 本月目标明细（进行中在前，跳目标页）+ 近 6 月积分柱（当月高亮）。CSS 类前缀 `.dash-* / .dk-* / .dbar-* / .dgoal-* / .dpt-*`（全页唯一重色是 `.dk-score` 深蓝渐变，其余白卡，符合「不要特别蓝」）。
+- **专注时长本期不做**：项目尚无番茄/专注模块，页面不留占位灰卡；未来做番茄钟时再加卡片。
 
 ---
 
@@ -318,6 +337,7 @@ point_logs  1 ──→ N  redemptions     ON DELETE SET NULL
 | iframe 边界 | 主壳不加载 wealth 引擎；`file://` 下跨域读不到 iframe 高度，保持默认 900px |
 | 本地优先 | 数据在 `db/life-system.db` + localStorage 镜像；写盘仅 Obsidian 同步/月度报告（有备份或用户主动触发） |
 | **不要恢复顶部标语栏 / 全局搜索** | 用户明确要求移除（原 `main-head` 整条 + `pageMeta`） |
+| **测试造数严禁写运行库** | `db/life-system.db` 对 localhost / 127.0.0.1 **全局共享、不区分浏览器源**；`Store.save` 是整表 `replace`，会软删本次没带的旧行（覆盖即软删真实数据）。浏览器端到端造数必须用 `:memory:` / 临时 db 副本 / `file://` 独立源；若误写，软删行可用 `LifeDb.restore` 复活、测试行按 id 物理删（详见 experience.md） |
 
 ### 6.1 UI 设计系统 v5（Apple Watch 取向，2026-09-29 定稿）
 **改样式先改 `:root` 变量，别再写魔法数字**：
@@ -347,6 +367,13 @@ point_logs  1 ──→ N  redemptions     ON DELETE SET NULL
 ---
 
 ## 7. 变更日志
+
+- [2026-10-01] **feat(dashboard) 月度仪表盘**（成长组新增独立页，月评分 / 目标完成率 / 习惯打卡率 / 连续天数 / 积分聚合成一页，顶部切月可回看历史月）→ §1.1 / §1.4 / §2 加载顺序与依赖链 / §2.6 / §2.8
+  1. 新增 `js/dashboard.js`（window.Dash 纯函数，依赖 E/R 不碰 DOM：`monthPoints/balance/pointsByMonth/habitDaily/month/isEmpty`）。**目标完成率与习惯打卡率分开两个率**，无目标/无习惯时为 `null`（显「—」）；当前月按截至今天、历史月按整月、未来月留空；当前连续用全局 `calcStreak` 不随查看月变。新增 `tests/dashboard.test.js`（37 断言）。
+  2. 新增 `js/app-dashboard.mixin.js`（window.DashMixin：独立月份状态 `dashYM`、`dash/dashEmpty/ptMax`、`shiftDash/dashH/ptH/pctText/scoreText/goalBadge`）。
+  3. `app-templates.js` 新增 `T.dashboard`（TPL 由八段变九段，`T.full` 在 goals 与 review 之间插入）；`app.js` navGroups 成长组首位加 `dashboard(📊仪表盘)`、mixins 末尾加 DashMixin；`index.html` 在 report.js 后插 dashboard.js、app-anniversary.mixin 后插 app-dashboard.mixin；`style.css` 追加 `.dash-*/.dk-*/.dbar-*/.dgoal-*/.dpt-*`（唯一重色 `.dk-score` 深蓝渐变主卡，其余白卡，响应式 980/720px）。
+  4. **专注时长本期不做**（项目尚无番茄/专注模块，页面不留占位灰卡，未来做番茄钟时再加）。全量 10 套件 + verify-split 全绿；浏览器端到端（丰富态数值 + 真实数据 null 边界）实测通过。
+  5. 测试期间曾误将造数整表 `save` 进共享运行库导致真实数据被软删，已用 `LifeDb.restore` + 按 id 物理删测试行完整恢复（教训见 §6 红线与 experience.md）。
 
 - [2026-10-01] **feat(anniversary) 生日 / 纪念日提醒**（今日页顶部卡片，公历 + 农历，提前 5 天 + 当天，应用内 + 浏览器桌面通知）→ §1.1 / §2.7 / §3.1 / §3.4
   1. 新增 `js/lunar.js`（window.Lunar，零依赖，1900-2100，201 项 lunarInfo 历表，`lunar2solar` 含闰月，`chinaMonth/chinaDay`）；闰月偏移补「正常月天数」、无此闰月 / 小月三十返回 null。
