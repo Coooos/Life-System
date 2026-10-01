@@ -13,7 +13,6 @@
       <div class="sb-mark">L</div>
       <div>
         <div class="sb-name">生活系统</div>
-        <div class="sb-sub">LIFE OS</div>
       </div>
     </div>
     <nav class="sb-nav">
