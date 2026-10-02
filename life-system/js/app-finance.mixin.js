@@ -14,7 +14,8 @@
         tf: { date: today, type: "out", category: "餐饮", amount: null, note: "" },
         budgetInput: "",
         syncState: null,   // {ok, msg}
-        syncBusy: false
+        syncBusy: false,
+        syncLastAt: null
       };
     },
 
@@ -25,6 +26,25 @@
       inCatRows() { return E.sortCatEntries(this.finStats.incCats); },
       budgetLeft() {
         return E.budgetLeft({ transactions: this.transactions, budgets: this.budgets }, this.fYM);
+      },
+      syncTarget() {
+        return (this.obsDir || "月度记录").replace(/[\\/]$/, "") + "/" + this.fYM + "月度收支.md";
+      },
+      financeInsight() {
+        const s = this.finStats;
+        if (!s.inc && !s.out) {
+          return { tone: "neutral", title: "本月还没有足够数据", text: "先记录一笔收入或大额支出，月底再看结余和预算。" };
+        }
+        if (s.bal < 0) {
+          return { tone: "danger", title: "本月支出已超过收入", text: "当前缺口 ¥" + Math.abs(s.bal).toFixed(2) + "，建议检查支出分类。" };
+        }
+        if (this.budgetLeft !== null && this.budgetLeft < 0) {
+          return { tone: "warning", title: "本月已超预算", text: "已超出 ¥" + Math.abs(this.budgetLeft).toFixed(2) + "，可以先查看支出分类。" };
+        }
+        if (this.budgetLeft !== null) {
+          return { tone: "positive", title: "本月结余 ¥" + s.bal.toFixed(2), text: "预算还剩 ¥" + this.budgetLeft.toFixed(2) + "，继续保持当前节奏。" };
+        }
+        return { tone: "positive", title: "本月结余 ¥" + s.bal.toFixed(2), text: "还没有设置预算；如果需要控制支出，可以在下方设置本月预算。" };
       },
       txList() {
         return this.transactions
@@ -69,10 +89,11 @@
         this.saveTxs();
         this.flash("已记账");
       },
-      removeTx(id) {
-        if (!confirm("删除这笔记录？")) return;
+      async removeTx(id) {
+        if (!(await this.askConfirm("删除这笔记录？", "删除后这笔收支记录将从本月统计中移除。", { confirmText: "删除", danger: true }))) return;
         this.transactions = this.transactions.filter((t) => t.id !== id);
         this.saveTxs();
+        this.flash("已删除记录");
       },
       setBudget() {
         const v = +this.budgetInput;
@@ -107,6 +128,7 @@
           this.syncState = data.ok
             ? { ok: true, msg: data.msg }
             : { ok: false, msg: data.msg || "同步失败" };
+          if (data.ok) this.syncLastAt = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
         } catch (e) {
           if (window.Logger) Logger.error("Obsidian 同步异常:", e.message);
           this.syncState = { ok: false, msg: "无法连接本地服务：" + e.message };
