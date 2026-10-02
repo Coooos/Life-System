@@ -51,8 +51,10 @@ ok(E.weekAvgScore({ weekScores: {} }, "2026-W01") === null, "无数据周 -> nul
 
 /* ---- 约束 ---- */
 const c = { habits: [], goals: {} };
-for (let i = 0; i < 3; i++) c.habits.push({ id: "h" + i, active: true });
-ok(E.activeHabitCount(c) === 3 && !E.canAddHabit(c), "第 4 个习惯被拦截");
+/* 填到上限：写死 3 的话上限一改就红（这次 3→5 正好踩到），一律从 R 取 */
+for (let i = 0; i < R.MAX_HABITS; i++) c.habits.push({ id: "h" + i, active: true });
+ok(E.activeHabitCount(c) === R.MAX_HABITS && !E.canAddHabit(c),
+   "启用满 " + R.MAX_HABITS + " 个后不能再加", { count: E.activeHabitCount(c), max: R.MAX_HABITS });
 c.habits[0].active = false;
 ok(E.canAddHabit(c), "停用一个后可再添加");
 c.goals["2026-09"] = [{ id: "a" }, { id: "b" }, { id: "c" }];
@@ -114,12 +116,15 @@ ok(Engine.habitBuckets({}).archived.length === 0, "三分：空 store 安全");
 ok(Engine.statHabits(HAB).length === 2, "参与统计 = 非归档（启用 + 停用）", Engine.statHabits(HAB).map((h) => h.id));
 ok(Engine.activeHabitCount(HAB) === 1, "占名额的仍只有启用态");
 
-/* 名额：归档与停用都不占，也不释放启用名额 */
-ok(Engine.canAddHabit(HAB) === true, "启用 1 个时还能加（上限 3）");
-const threeActive = { habits: [1, 2, 3].map((i) => ({ id: "x" + i, active: true, archived: false })) };
-ok(Engine.canAddHabit(threeActive) === false, "启用满 3 个时不能再加");
-const withArchived = { habits: threeActive.habits.concat([{ id: "z", active: false, archived: true }]) };
-ok(Engine.canAddHabit(withArchived) === false, "归档在旁也不会多出名额");
+/* 名额：归档与停用都不占，也不释放启用名额。
+ * 上限一律从 R.MAX_HABITS 动态取——写死数字的话，改一次规则就要改一次断言（这次 3→5 正好踩到）。 */
+const MAXH = R.MAX_HABITS;
+const mkActive = (n) => ({ habits: Array.from({ length: n }, (_, i) => ({ id: "x" + i, active: true, archived: false })) });
+ok(Engine.canAddHabit(HAB) === true, "启用 1 个时还能加（上限 " + MAXH + "）", MAXH);
+ok(Engine.canAddHabit(mkActive(MAXH - 1)) === true, "启用 " + (MAXH - 1) + " 个时还能加最后一个", MAXH);
+ok(Engine.canAddHabit(mkActive(MAXH)) === false, "启用满 " + MAXH + " 个时不能再加", MAXH);
+const withArchived = { habits: mkActive(MAXH).habits.concat([{ id: "z", active: false, archived: true }]) };
+ok(Engine.canAddHabit(withArchived) === false, "归档在旁也不会多出名额", MAXH);
 const twoArchived = { habits: [{ id: "x1", active: true, archived: false }, { id: "x2", active: true, archived: true }, { id: "x3", active: true, archived: true }] };
 ok(Engine.activeHabitCount(twoArchived) === 1, "归档两个后占名额回到 1");
 

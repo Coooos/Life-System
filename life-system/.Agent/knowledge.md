@@ -102,7 +102,8 @@ app.js                             Vue 应用层（mixins 合并 + 纯逻辑，t
 - 约定：所有模块直接用 `window.Logger`，不重复造日志。
 
 ### 2.2 rules-config.js — window.RULES（唯一数字来源）
-- 硬约束：`MAX_HABITS: 3`、`MAX_GOALS: 3`、`MAX_YEAR_GOALS: 5`。
+- 硬约束：`MAX_HABITS: 5`（每月最多**启用**习惯数，停用与归档都不占名额）、`MAX_GOALS: 3`、`MAX_YEAR_GOALS: 5`、`MAX_SHOP_ITEMS: 15`。
+  **改上限时测试不要写死数字**：`tests/engine.test.js` 的名额断言一律从 `R.MAX_HABITS` 动态构造满额数组（3→5 时踩过一次）。
 - 评分：`WEEK_DIMS`（健康/学习工作/情绪/社交/财务）、`WEIGHTS: {week:60, goal:20, habit:20}`。
 - 积分：`POINTS`（checkin 1 / fullMonth 70 / streak{7:10,30:50,100:150} / goal 30 / weekReview 15 / monthScore{8:60,9:100} / monthSummary 30 / yearGoal 100）。
 - 分类：`DEFAULT_GROUPS`、`OUT_CATS`（与 Obsidian 模板对齐）、`IN_CATS`、`OBS_CATS`。
