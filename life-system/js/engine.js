@@ -131,12 +131,32 @@
       if (!sum.length) return null;
       return Engine.r1(sum.reduce((a, b) => a + b, 0) / sum.length);
     },
-    // 目标完成度 0-10 = 达成数/总数*10；无目标返回 0
+    // 目标完成度 0-10 = 各目标进度平均值*10；旧目标按状态兼容
     goalScore(store, ym) {
       const gs = (store.goals || {})[ym] || [];
       if (!gs.length) return 0;
-      const done = gs.filter((g) => g.status === "done").length;
-      return Engine.r1((done / gs.length) * 10);
+      const sum = gs.reduce((total, g) => total + Engine.goalProgress(g), 0);
+      return Engine.r1((sum / gs.length) * 10);
+    },
+    goalProgress(g) {
+      if (!g) return 0;
+      if (g.progress && typeof g.progress === "object") {
+        const current = Number(g.progress.current);
+        const target = Number(g.progress.target);
+        if (Number.isFinite(current) && Number.isFinite(target) && target > 0) {
+          return Math.max(0, Math.min(1, current / target));
+        }
+      }
+      if (g.progress_current !== undefined || g.progress_target !== undefined) {
+        const current = Number(g.progress_current);
+        const target = Number(g.progress_target);
+        if (Number.isFinite(current) && Number.isFinite(target) && target > 0) {
+          return Math.max(0, Math.min(1, current / target));
+        }
+      }
+      if (g.status === "done") return 1;
+      if (g.status === "partial") return 0.5;
+      return 0;
     },
     // 习惯培养度 0-10 = 当月完成率*10（当月只统计到今天）
     habitScore(store, ym) {

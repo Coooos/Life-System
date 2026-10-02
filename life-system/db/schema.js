@@ -9,7 +9,7 @@
  */
 "use strict";
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 /* 生命周期字段：所有实体表共用的列定义片段 */
 const LIFECYCLE = `
@@ -51,6 +51,9 @@ const TABLES = [
     prio TEXT NOT NULL DEFAULT '',
     note TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT '',
+    progress_current REAL NOT NULL DEFAULT 0,
+    progress_target REAL NOT NULL DEFAULT 1,
+    due_date TEXT NOT NULL DEFAULT '',
     sort_order INTEGER NOT NULL DEFAULT 0,
     ${LIFECYCLE}
   )`,
@@ -213,7 +216,8 @@ const COLLECTIONS = {
   },
   goals: {
     table: "goals", kind: "mapList", keyCol: "ym",
-    cols: ["id", "text", "prio", "note", "status", "sort_order"], nums: ["sort_order"]
+    cols: ["id", "text", "prio", "note", "status", "progress_current", "progress_target", "dueDate", "sort_order"],
+    colMap: { dueDate: "due_date" }, nums: ["progress_current", "progress_target", "sort_order"]
   },
   yearGoals: {
     table: "year_goals", kind: "rows",
@@ -280,7 +284,12 @@ const CASCADES = [
  * open() 会用 PRAGMA table_info 检查并 ALTER TABLE 补齐（幂等，列存在就跳过）。
  * 新增的列必须带默认值或允许 NULL，否则旧行会违反 NOT NULL。 */
 const COLUMN_UPGRADES = {
-  habits: [{ col: "archived", ddl: "archived INTEGER NOT NULL DEFAULT 0" }]
+  habits: [{ col: "archived", ddl: "archived INTEGER NOT NULL DEFAULT 0" }],
+  goals: [
+    { col: "progress_current", ddl: "progress_current REAL NOT NULL DEFAULT 0" },
+    { col: "progress_target", ddl: "progress_target REAL NOT NULL DEFAULT 1" },
+    { col: "due_date", ddl: "due_date TEXT NOT NULL DEFAULT ''" }
+  ]
 };
 
 const ALL_KEYS = Object.keys(COLLECTIONS);

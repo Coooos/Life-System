@@ -288,7 +288,7 @@
       const goals = store.goals || {};
       Object.keys(goals).forEach((ym) => {
         (goals[ym] || []).forEach((g) => {
-          if (g.status === "done") run({ source: "goal", points: P.goal, ref: "goal@" + ym + "@" + g.id, date: today, note: "完成目标：" + g.text });
+          if (E.goalProgress(g) >= 1) run({ source: "goal", points: P.goal, ref: "goal@" + ym + "@" + g.id, date: today, note: "完成目标：" + g.text });
         });
       });
 

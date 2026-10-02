@@ -208,7 +208,7 @@ function fresh() { return new LifeDb(":memory:").open(); }
   const bad = Object.keys(rep).filter((k) => rep[k] && rep[k].error);
   ok(bad.length === 0, "14 个集合全部导入无错", bad);
   const back = db.all();
-  ok(JSON.stringify(back.goals) === JSON.stringify({ "2026-09": [{ id: "g1", text: "读完一本书", prio: "高", note: "", status: "", sort_order: 0 }] }), "goals 往返一致", back.goals);
+  ok(JSON.stringify(back.goals) === JSON.stringify({ "2026-09": [{ id: "g1", text: "读完一本书", prio: "高", note: "", status: "", progress_current: 0, progress_target: 1, dueDate: "", sort_order: 0 }] }), "goals 往返一致", back.goals);
   ok(back.budgets["2026-09"] === 2000, "budgets 往返一致", back.budgets);
   ok(back.weekScores["2026-W39"].健康 === 8, "weekScores 往返一致", back.weekScores);
   ok(back.transactions[0].amount === 45.5, "transactions 往返一致", back.transactions);

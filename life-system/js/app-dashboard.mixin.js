@@ -47,8 +47,9 @@
       scoreText(v) { return v === null || v === undefined ? "—" : (+v).toFixed(1); },
       /* 目标状态徽章文案 / 样式 */
       goalBadge(g) {
-        if (g.status === "done") return { cls: "badge-done", txt: "已完成" };
-        if (g.status === "partial") return { cls: "badge-active", txt: "进行中" };
+        const pct = Math.round(E.goalProgress(g) * 100);
+        if (pct >= 100) return { cls: "badge-done", txt: "已完成" };
+        if (pct > 0) return { cls: "badge-active", txt: pct + "%" };
         return { cls: "badge-undone", txt: "未开始" };
       }
     }

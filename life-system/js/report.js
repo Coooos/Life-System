@@ -57,7 +57,10 @@
       push("## 二、本月事实");
       push("- 月评分：**" + score.toFixed(1) + " / 10**" + (a !== null ? "（周评分平均 " + a.toFixed(1) + "，目标完成度 " + g.toFixed(1) + "，习惯培养度 " + h.toFixed(1) + "）" : "（本月还没有周评分，评分仅来自目标/习惯或为 0）"));
       push("- 打卡完成率：**" + E.monthHabitRate(store, ym).toFixed(0) + "%**" + (habits.length ? "（习惯：" + habits.map((x) => x.name).join("、") + "）" : "（还没有启用习惯）"));
-      push("- 本月目标：" + (goals.length ? goals.map((gg) => (gg.status === "done" ? "✓" : "✗") + gg.text).join("；") : "未设定"));
+      push("- 本月目标：" + (goals.length ? goals.map((gg) => {
+        const pct = Math.round(E.goalProgress(gg) * 100);
+        return (pct >= 100 ? "✓" : "○") + gg.text + "（进度 " + pct + "%）";
+      }).join("；") : "未设定"));
       push("- 生活趣事：" + (funs.length ? funs.slice(0, 5).map((f) => f.date + " " + f.content).join("；") : "无"));
       push("- 财务：收入 ¥" + fin.inc.toFixed(2) + "，支出 ¥" + fin.out.toFixed(2) + "，结余 ¥" + fin.bal.toFixed(2) + (bud !== null ? "，预算剩余 ¥" + bud.toFixed(2) : "，未设预算"));
       push("");

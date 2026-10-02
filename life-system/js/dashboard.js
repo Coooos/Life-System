@@ -84,12 +84,13 @@
 
     /* ---- 目标 ---- */
     const gs = (s.goals && s.goals[ym]) || [];
-    const gDone = gs.filter((g) => g.status === "done").length;
-    const gPartial = gs.filter((g) => g.status === "partial").length;
+    const gDone = gs.filter((g) => E.goalProgress(g) >= 1).length;
+    const gPartial = gs.filter((g) => { const p = E.goalProgress(g); return p > 0 && p < 1; }).length;
+    const gProgress = gs.reduce((sum, g) => sum + E.goalProgress(g), 0);
     const gRows = [
-      ...gs.filter((g) => g.status !== "done"),
-      ...gs.filter((g) => g.status === "done")
-    ].map((g) => ({ id: g.id, text: g.text, prio: g.prio || "中", status: g.status || "" }));
+      ...gs.filter((g) => E.goalProgress(g) < 1),
+      ...gs.filter((g) => E.goalProgress(g) >= 1)
+    ].map((g) => ({ id: g.id, text: g.text, prio: g.prio || "中", status: g.status || "", progress: E.goalProgress(g) }));
 
     /* ---- 习惯（截至今天 / 整月） ---- */
     const habitCount = E.statHabits(s).length;            // 非归档（含停用），参与统计
@@ -128,7 +129,7 @@
       goals: {
         total: gs.length, done: gDone, partial: gPartial,
         pending: gs.length - gDone - gPartial,
-        rate: gs.length ? gDone / gs.length : null,
+        rate: gs.length ? gProgress / gs.length : null,
         score: goalScore10,
         rows: gRows
       },
