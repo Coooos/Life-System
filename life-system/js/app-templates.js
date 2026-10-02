@@ -33,8 +33,8 @@
   <main class="main">
     <button class="nav-toggle" @click="navOpen=true">☰</button>
 
-    <div v-if="msg" class="msg msg-ok">{{ msg }}</div>
-    <div v-if="err" class="msg msg-err">{{ err }}</div>
+    <div v-if="msg" class="msg msg-ok" role="status" aria-live="polite">{{ msg }}</div>
+    <div v-if="err" class="msg msg-err" role="alert">{{ err }}</div>
 
     <div v-if="showBackupTip" class="backup-tip">
       <span class="bt-ico">📦</span>
@@ -47,6 +47,23 @@
 
   T.today = `
     <section v-if="page==='today'">
+      <div class="today-command-center">
+        <div class="today-command-main">
+          <span class="today-kicker">{{ todayStr }}</span>
+          <h1>今天，先完成最重要的一步</h1>
+          <p v-if="todayActionCount">还有 <b>{{ todayActionCount }}</b> 项待完成 · 已完成 {{ todayDoneCount }} 个习惯</p>
+          <p v-else>今天的行动已经完成，可以安心记录一点值得记住的事。</p>
+        </div>
+        <div class="today-command-action">
+          <button v-if="nextTodayAction && nextTodayAction.type==='habit'" class="btn btn-primary today-primary-action" @click="toggleTodayHabit(nextTodayAction.id)">
+            {{ nextTodayAction.label }}
+          </button>
+          <button v-else-if="nextTodayAction" class="btn btn-primary today-primary-action" @click="goPage('goals')">{{ nextTodayAction.label }}</button>
+          <button v-else class="btn btn-primary" @click="focusFun">记录一件趣事</button>
+          <button class="today-more" @click="goPage('dashboard')">查看本月状态 →</button>
+        </div>
+      </div>
+
       <!-- 生日与纪念日：提前 5 天 + 当天提醒（纯本地，打开页面时检查） -->
       <div class="card anni-card">
         <div class="card-title">
@@ -153,6 +170,13 @@
         </template>
       </div>
 
+      <div class="today-week-brief">
+        <div><span>本周进展</span><b>{{ weekSavedScore === null ? '待填写' : weekSavedScore.toFixed(1) + ' / 5' }}</b></div>
+        <div><span>待填写维度</span><b>{{ reviewMissingDims }}</b></div>
+        <div><span>连续打卡</span><b>{{ streak }} 天</b></div>
+        <button class="btn btn-sm btn-ghost" @click="goPage('review')">去复盘 →</button>
+      </div>
+
       <div class="card">
         <div class="card-title">
           <h3><span class="t-ico t-green">✅</span>每日习惯打卡</h3>
@@ -226,8 +250,9 @@
         </div>
 
 
-        <div class="hm-head" style="margin-top:18px"><span v-for="w in weekDays" :key="w">{{ w }}</span></div>
-        <div class="heatmap-wrap">
+        <div class="heatmap-scroll">
+          <div class="hm-head" style="margin-top:18px"><span v-for="w in weekDays" :key="w">{{ w }}</span></div>
+          <div class="heatmap-wrap">
           <div v-for="c in heatmapCells" :key="c.blank ? 'b'+c.i : c.date"
                :class="['hm-cell', c.blank ? 'blank' : 'd' + Math.min(c.done,3), {today:c.isToday, sel:c.date===selDate}]"
                :title="!c.blank ? cellTip(c) : ''"
@@ -241,6 +266,7 @@
                    @click="setHabitDay(m.id, c.date, $event)">{{ m.miss && !m.done ? '×' : m.idx }}</b>
               </span>
             </template>
+          </div>
           </div>
         </div>
         <div class="hm-legend">
@@ -256,7 +282,7 @@
         <div class="card-title">
           <h3><span class="t-ico t-sky">💖</span>生活趣事</h3>
           <div class="form-row" style="margin:0;gap:6px">
-            <input v-model="ff.content" placeholder="记一件今天值得记住的事…" style="width:260px;max-width:40vw" @keyup.enter="addFun">
+            <input class="fun-input" v-model="ff.content" placeholder="记一件今天值得记住的事…" style="width:260px;max-width:40vw" @keyup.enter="addFun">
             <input v-model="ff.tags" placeholder="标签" style="width:100px">
             <button class="btn btn-primary btn-sm" @click="addFun">记下</button>
           </div>
@@ -297,7 +323,7 @@
         </div>
 
         <!-- 进度横幅（全部完成时切换为庆祝态） -->
-        <div v-if="goalsOfMonth.length" class="goal-hero" :class="{'all-done': goalStats.total && goalStats.done===goalStats.total}">
+        <div v-if="goalsOfMonth.length" class="goal-hero" :class="{'all-done': goalStats.total && goalStats.pct>=1}">
           <div class="gh-ring">
             <svg class="ring" :class="{'ring-on-dark': goalStats.total && goalStats.done===goalStats.total}" viewBox="0 0 80 80">
               <circle class="ring-bg" cx="40" cy="40" r="34.5"></circle>
@@ -310,7 +336,7 @@
             <div class="gh-title">{{ goalEncourage }}</div>
             <div class="gh-sub">已完成 <b>{{ goalStats.done }}</b> / {{ goalStats.total }} · 还有 {{ goalStats.total - goalStats.done }} 个待完成</div>
           </div>
-          <div v-if="goalStats.total && goalStats.done===goalStats.total" class="gh-celebrate">🎉</div>
+            <div v-if="goalStats.total && goalStats.pct>=1" class="gh-celebrate">🎉</div>
         </div>
 
         <!-- 空态 -->
@@ -321,21 +347,29 @@
         </div>
         <!-- 目标卡片 -->
         <div v-if="goalsOfMonth.length" class="goal-list">
-          <div v-for="g in goalsOfMonth" :key="g.id" class="goal-item" :class="{done: g.status==='done'}">
-            <button class="goal-radio" :class="{on: g.status==='done'}"
-                    :title="g.status==='done' ? '标记为未完成' : '标记完成'" @click="toggleGoal(g)">
-              <span v-if="g.status==='done'">✓</span>
+          <div v-for="g in goalsOfMonth" :key="g.id" class="goal-item" :class="{done: goalProgressPct(g)>=100}">
+            <button class="goal-radio" :class="{on: goalProgressPct(g)>=100}"
+                    :title="goalProgressPct(g)>=100 ? '标记为未完成' : '标记完成'" @click="toggleGoal(g)">
+              <span v-if="goalProgressPct(g)>=100">✓</span>
             </button>
             <div class="goal-body">
               <div class="goal-top">
                 <span class="prio-badge" :class="'p-' + g.prio">{{ g.prio }}</span>
-                <span class="goal-text" :class="{done: g.status==='done'}">{{ g.text }}</span>
+                <span class="goal-text" :class="{done: goalProgressPct(g)>=100}">{{ g.text }}</span>
               </div>
+              <div class="goal-progress-row">
+                <input class="goal-progress-current" type="number" min="0" :max="g.progress.target" v-model.number="g.progress.current" @change="updateGoalProgress(g, g.progress.current)">
+                <span>/</span>
+                <input class="goal-progress-target" type="number" min="1" v-model.number="g.progress.target" @change="updateGoalProgress(g, g.progress.current)">
+                <span class="goal-progress-pct">{{ goalProgressPct(g) }}%</span>
+              </div>
+              <div class="progress goal-progress-bar"><i :style="{width: goalProgressPct(g) + '%'}"></i></div>
+              <div v-if="g.dueDate" class="goal-due">截止 {{ g.dueDate }}</div>
               <div class="goal-states">
-                <span v-if="g.status==='partial'" class="goal-state st-partial" @click="clearGoalState(g)">部分完成</span>
-                <span v-else-if="g.status==='undone'" class="goal-state st-undone" @click="clearGoalState(g)">未达成</span>
+                <span v-if="goalProgressPct(g)>0 && goalProgressPct(g)<100" class="goal-state st-partial">进行中</span>
+                <span v-else-if="goalProgressPct(g)===0" class="goal-state st-undone">未开始</span>
               </div>
-              <div v-if="g.status==='done'" class="goal-result">
+              <div v-if="goalProgressPct(g)>=100" class="goal-result">
                 <input v-model="g.note" placeholder="记录完成说明：结果与收获…" @change="saveGoals" @blur="saveGoals">
               </div>
             </div>
@@ -349,6 +383,9 @@
         </div>
         <div v-if="goalAdding" class="goal-add-form">
           <input v-model="gf.text" placeholder="想在本月完成什么？" style="flex:1;min-width:160px" @keyup.enter="addGoal">
+          <label class="goal-add-number">当前 <input v-model.number="gf.current" type="number" min="0" style="width:62px"></label>
+          <label class="goal-add-number">目标 <input v-model.number="gf.target" type="number" min="1" style="width:62px"></label>
+          <label class="goal-add-date">截止 <input v-model="gf.dueDate" type="date"></label>
           <select v-model="gf.prio" style="width:84px"><option value="高">高</option><option value="中">中</option><option value="低">低</option></select>
           <button class="btn btn-primary btn-sm" @click="addGoal">添加</button>
           <button class="btn btn-sm btn-ghost" @click="cancelGoalAdd">取消</button>
@@ -517,6 +554,22 @@
 
   T.review = `
     <section v-if="page==='review'">
+      <div v-if="weekDraft" class="review-brief">
+        <div class="review-brief-main">
+          <span class="review-kicker">{{ wKey }} · {{ weekRange }} 起</span>
+          <b>{{ weekSavedScore === null ? '还没有保存本周评分' : '本周已记录 ' + weekSavedScore.toFixed(1) + ' / 5' }}</b>
+          <span v-if="reviewScoreDelta !== null" class="review-delta" :class="{'is-up': reviewScoreDelta > 0, 'is-down': reviewScoreDelta < 0}">
+            较上周 {{ reviewScoreDelta > 0 ? '上升' : reviewScoreDelta < 0 ? '下降' : '持平' }} {{ Math.abs(reviewScoreDelta).toFixed(1) }} 分
+          </span>
+          <span v-else class="review-delta">填写并保存后即可看到周趋势</span>
+        </div>
+        <div class="review-brief-item">
+          <b>{{ reviewMissingDims }}</b><span>个维度待填写</span>
+        </div>
+        <div class="review-brief-item">
+          <b>{{ reviewPointReady ? '+' + reviewPointValue : '已获得' }}</b><span>{{ reviewPointReady ? '完成复盘可得积分' : '本周复盘积分' }}</span>
+        </div>
+      </div>
       <div class="card" v-if="weekDraft">
         <div class="card-title">
           <h3><span class="t-ico t-sky">📋</span>本周复盘</h3>
@@ -661,6 +714,11 @@
         <div class="stat-card s-bud"><div class="k">预算剩余</div><div class="v v-amber">{{ budgetLeft === null ? '未设' : '¥' + budgetLeft.toFixed(2) }}</div></div>
       </div>
 
+      <div class="finance-insight" :class="'insight-' + financeInsight.tone" role="status">
+        <span class="insight-mark">{{ financeInsight.tone === 'danger' ? '!' : financeInsight.tone === 'warning' ? '△' : financeInsight.tone === 'positive' ? '✓' : 'i' }}</span>
+        <div><b>{{ financeInsight.title }}</b><span>{{ financeInsight.text }}</span></div>
+      </div>
+
       <div class="card">
         <div class="card-title"><h3><span class="t-ico t-sky">➕</span>记一笔</h3></div>
         <div class="form-row">
@@ -742,6 +800,7 @@
                 {{ syncBusy ? '同步中…' : '一键同步本月' }}
               </button>
             </div>
+            <div class="sync-meta"><span>本次写入：{{ syncTarget }}</span><span v-if="syncLastAt">最近同步：{{ syncLastAt }}</span></div>
             <div v-if="!hasServer" class="sync-state" style="color:var(--rose)">以文件方式打开时无法同步：请用 run.bat 启动（会打开本地服务）。</div>
             <div v-else-if="syncState" class="sync-state" :style="{color: syncState.ok===false ? 'var(--rose)' : 'var(--accent-deep)'}">
               {{ syncState.msg }}
@@ -759,6 +818,16 @@
     <section v-if="page==='wealth'" class="wd-page">
       <!-- 外层浅色容器：让「理财」这块独立世界与主壳视觉上分区，避免红绿语义与主壳混淆 -->
       <div class="wd-shell">
+        <div class="wd-context" role="region" aria-label="理财模块说明">
+          <div class="wd-context-copy">
+            <span class="wd-context-mark">📈</span>
+            <div>
+              <strong>理财决策台</strong>
+              <span>行情、仓位、评分和交易台账集中维护</span>
+            </div>
+          </div>
+          <button class="btn btn-sm btn-ghost" type="button" @click="goPage('today')">返回今日</button>
+        </div>
         <iframe v-if="wealthLoaded" ref="wdFrame" src="wealth/index.html"
                 title="理财模块" scrolling="no"
                 style="width:100%;border:0;display:block"
@@ -775,6 +844,8 @@
           <div class="ps-k"><span class="t-ico t-gold">💰</span>可兑换积分</div>
           <div class="ps-v">{{ pointTotals.balance }} <span class="ps-u">分</span></div>
           <div class="ps-sub">当前可用余额</div>
+          <div v-if="nextReward" class="ps-next">距离「{{ nextReward.name }}」还差 {{ nextReward.cost - pointTotals.balance }} 分</div>
+          <div v-else class="ps-next ps-next-ok">已可兑换全部奖励</div>
         </div>
         <div class="ps-card">
           <div class="ps-k"><span class="t-ico t-sky">✨</span>今日积分</div>
@@ -788,7 +859,12 @@
         </div>
       </div>
 
-      <div class="card">
+      <div class="seg-tabs" role="tablist" aria-label="积分商城内容">
+        <button class="seg-tab" :class="{active: shopTab==='rewards'}" role="tab" :aria-selected="shopTab==='rewards'" @click="shopTab='rewards'">奖励</button>
+        <button class="seg-tab" :class="{active: shopTab==='feed'}" role="tab" :aria-selected="shopTab==='feed'" @click="shopTab='feed'">积分流水</button>
+      </div>
+
+      <div v-if="shopTab==='rewards'" class="card">
         <div class="card-title">
           <h3><span class="t-ico t-gold">🎁</span>积分商城</h3>
           <div class="shop-tools">
@@ -871,7 +947,7 @@
         </div>
       </div>
 
-      <div class="card">
+      <div v-if="shopTab==='feed'" class="card">
         <div class="card-title"><h3><span class="t-ico t-sky">📒</span>积分流水（含兑换）</h3><span class="small">最近 {{ feedList.length }} 条 · 兑换可撤销</span></div>
         <div v-if="!feedList.length" class="empty-state">
           <span class="es-emoji es-warm">🪙</span>
@@ -986,6 +1062,20 @@
             <span class="small">删除走软删，可恢复；这里只清理长期躺在回收站里的旧数据。</span>
           </div>
           <div v-else class="small">用 run.bat 启动本地服务即自动切到 SQLite 数据库模式。</div>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="confirmDialog" class="overlay confirm-overlay" @click.self="resolveConfirm(false)">
+      <div class="modal confirm-modal" role="dialog" aria-modal="true" :aria-label="confirmDialog.title">
+        <div class="modal-head">
+          <h3>{{ confirmDialog.title }}</h3>
+          <button class="close-x" aria-label="取消" @click="resolveConfirm(false)">✕</button>
+        </div>
+        <p class="confirm-message">{{ confirmDialog.message }}</p>
+        <div class="confirm-actions">
+          <button class="btn btn-ghost" autofocus @click="resolveConfirm(false)">{{ confirmDialog.cancelText }}</button>
+          <button class="btn" :class="confirmDialog.danger ? 'btn-danger' : 'btn-primary'" @click="resolveConfirm(true)">{{ confirmDialog.confirmText }}</button>
         </div>
       </div>
     </div>

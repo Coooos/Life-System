@@ -121,8 +121,8 @@
         this.anniFormOpen = false;
         this.editingAnniId = null;
       },
-      removeAnni(a) {
-        if (!confirm("确定删除 [" + a.name + "] 的" + (a.meta ? a.meta.label : "提醒") + "？")) return;
+      async removeAnni(a) {
+        if (!(await this.askConfirm("删除 [" + a.name + "] 的" + (a.meta ? a.meta.label : "提醒") + "？", "删除后这个生日或纪念日提醒将无法恢复。", { confirmText: "删除", danger: true }))) return;
         this.anniversaries = A.withoutItem(this.anniversaries, a.id);
         if (this.editingAnniId === a.id) { this.editingAnniId = null; this.anniFormOpen = false; }
         this.saveAnni();

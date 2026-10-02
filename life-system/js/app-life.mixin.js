@@ -18,7 +18,7 @@
         yearOpen: false,       // 年度打卡大图默认折叠，低频回顾再展开
         selDate: today,
         hf: { name: "", group: "健康" },
-        gf: { text: "", prio: "中" },
+        gf: { text: "", prio: "中", current: 0, target: 1, dueDate: "" },
         ygf: { text: "" },
         goalAdding: false,      // 本月目标“添加表单”展开态
         yearAdding: false,      // 年度目标“添加表单”展开态
@@ -46,12 +46,13 @@
       goalsOfMonth() {
         const list = this.goals[this.gYM] || [];
         // 自动排序：未完成置顶，已完成沉底；各自保持原添加顺序
-        return [...list.filter((g) => g.status !== "done"), ...list.filter((g) => g.status === "done")];
+        return [...list.filter((g) => window.Engine.goalProgress(g) < 1), ...list.filter((g) => window.Engine.goalProgress(g) >= 1)];
       },
       goalStats() {
         const gs = this.goalsOfMonth;
-        const done = gs.filter((g) => g.status === "done").length;
-        return { done, total: gs.length, pct: gs.length ? done / gs.length : 0 };
+        const done = gs.filter((g) => window.Engine.goalProgress(g) >= 1).length;
+        const progress = gs.reduce((sum, g) => sum + window.Engine.goalProgress(g), 0);
+        return { done, total: gs.length, pct: gs.length ? progress / gs.length : 0 };
       },
       yearGoalStats() {
         const done = this.yearGoals.filter((g) => g.done).length;
@@ -77,6 +78,25 @@
         if (!dims.length) return null;
         return E.r1(dims.reduce((a, b) => a + b, 0) / dims.length);
       },
+      weekSavedScore() {
+        return E.weekAvgScore({ weekScores: this.weekScores }, this.wKey);
+      },
+      previousWeekScore() {
+        return E.weekAvgScore({ weekScores: this.weekScores }, E.shiftWeek(this.wKey, -1));
+      },
+      reviewScoreDelta() {
+        if (this.weekSavedScore === null || this.previousWeekScore === null) return null;
+        return E.r1(this.weekSavedScore - this.previousWeekScore);
+      },
+      reviewMissingDims() {
+        if (!this.weekDraft) return this.weekDims.length;
+        return this.weekDims.filter((d) => !(+this.weekDraft.dims[d] > 0)).length;
+      },
+      reviewPointReady() {
+        const ref = "week@" + this.wKey;
+        return !(this.pointLogs || []).some((l) => l && l.ref === ref);
+      },
+      reviewPointValue() { return R.POINTS.weekReview; },
       recentWeeks() {
         return E.recentWeekScores({ weekScores: this.weekScores }, 8);
       },
@@ -122,6 +142,16 @@
       selectDate(d) { this.selDate = d; },
       shiftC(d) { this.cYM = E.shiftMonth(this.cYM, d); },
       isDone(id) { return E.isDoneVal(this.habitLogs[id] && this.habitLogs[id][this.selDate]); },
+      isDoneToday(id) { return E.isDoneVal(this.habitLogs[id] && this.habitLogs[id][E.today()]); },
+      toggleTodayHabit(id) {
+        const selected = this.selDate;
+        const wasDone = this.isDoneToday(id);
+        const habit = this.activeHabits.find((h) => h.id === id);
+        this.selDate = E.today();
+        this.toggleHabit(id);
+        this.selDate = selected;
+        if (habit && this.flash) this.flash(wasDone ? "已取消打卡：" + habit.name : "已完成：" + habit.name);
+      },
       isMissHabit(id) { return E.isMissVal(this.habitLogs[id] && this.habitLogs[id][this.selDate]); },
       // ✓ 按钮：已完成再点取消，否则记完成（同时清掉 ×）
       toggleHabit(id) {
@@ -173,18 +203,18 @@
       },
       /* 某项习惯的累计完成天数（停用区 / 归档区展示，让人敢归档） */
       habitDays(id) { return E.habitDoneDays({ habitLogs: this.habitLogs }, id); },
-      removeHabit(id) {
+      async removeHabit(id) {
         const h = this.habits.find((x) => x.id === id) || {};
-        if (!confirm("彻底删除习惯 [" + h.name + "] 及其全部打卡记录？\n\n此操作不可恢复。如果只是暂时不想做，请用「归档」——数据会保留。")) return;
+        if (!(await this.askConfirm("彻底删除习惯 [" + h.name + "] 及其全部打卡记录？", "此操作不可恢复。如果只是暂时不想做，请用「归档」——数据会保留。", { confirmText: "彻底删除", danger: true }))) return;
         this.habits = this.habits.filter((x) => x.id !== id);
         delete this.habitLogs[id];
         this.saveHabits(); this.saveLogs();
       },
 
       /* ---- 归档（三态之一）：不进列表、不占名额、不参与统计；打卡数据保留，可恢复 ---- */
-      archiveHabit(id) {
+      async archiveHabit(id) {
         const h = this.habits.find((x) => x.id === id) || {};
-        if (!confirm("归档习惯 [" + h.name + "]？\n\n归档后它不再出现在打卡列表，也不计入月评分与热力图；\n已有的打卡记录会保留，随时可以在「已归档」里恢复。")) return;
+        if (!(await this.askConfirm("归档习惯 [" + h.name + "]？", "归档后它不再出现在打卡列表，也不计入月评分与热力图；\n已有的打卡记录会保留，随时可以在「已归档」里恢复。", { confirmText: "归档", danger: false }))) return;
         this.habits = E.setHabitArchived({ habits: this.habits }, id, true);
         this.saveHabits();
         this.flash("已归档：" + h.name + "（在下方「已归档」里可恢复）");
@@ -229,32 +259,41 @@
       addGoal() {
         const text = this.gf.text.trim();
         if (!text) { this.flashErr("目标内容不能为空"); return; }
+        const current = Number(this.gf.current), target = Number(this.gf.target);
+        if (!Number.isFinite(current) || current < 0 || !Number.isFinite(target) || target <= 0 || current > target) {
+          this.flashErr("目标进度必须满足：当前值 ≥ 0、目标值 > 0，且当前值不能超过目标值"); return;
+        }
         if (!E.canAddGoal({ goals: this.goals }, this.gYM)) {
           this.flashErr("每月最多 " + this.MAX_GOALS + " 个目标，请先删除一个");
           return;
         }
         if (!this.goals[this.gYM]) this.goals[this.gYM] = [];
-        this.goals[this.gYM].push({ id: S.uid(), text, prio: this.gf.prio, status: "", note: "" });
+        const goal = { id: S.uid(), text, prio: this.gf.prio, status: "", note: "", progress: { kind: "count", current, target }, progress_current: current, progress_target: target, dueDate: this.gf.dueDate || "" };
+        this.syncGoalStatus(goal);
+        this.goals[this.gYM].push(goal);
         this.gf.text = "";
+        this.gf.current = 0; this.gf.target = 1; this.gf.dueDate = "";
         this.goalAdding = false;
         this.saveGoals();
         this.flash("已添加目标：" + text);
       },
       toggleGoal(g) {
-        const toDone = g.status !== "done";
-        g.status = toDone ? "done" : "";
+        const toDone = window.Engine.goalProgress(g) < 1;
+        if (toDone) g.progress.current = g.progress.target;
+        else g.progress.current = 0;
+        this.syncGoalStatus(g);
         this.saveGoals();
         if (toDone) this.awardGoal(g);
       },
       clearGoalState(g) { g.status = ""; this.saveGoals(); },
-      removeGoal(id) {
-        if (!confirm("删除该目标？")) return;
+      async removeGoal(id) {
+        if (!(await this.askConfirm("删除该目标？", "删除后目标及其当前进度会从本月列表中移除。", { confirmText: "删除", danger: true }))) return;
         this.goals[this.gYM] = (this.goals[this.gYM] || []).filter((x) => x.id !== id);
         this.saveGoals();
       },
       // 展开/收起本月目标添加表单
       openGoalAdd() { this.goalAdding = true; },
-      cancelGoalAdd() { this.goalAdding = false; this.gf.text = ""; },
+      cancelGoalAdd() { this.goalAdding = false; this.gf.text = ""; this.gf.current = 0; this.gf.target = 1; this.gf.dueDate = ""; },
 
       /* ---- 年度目标（ls_yearGoals，供月度 AI 复盘报告引用） ---- */
       saveYearGoals() { S.save("yearGoals", this.yearGoals); },
@@ -277,8 +316,8 @@
         this.saveYearGoals();
         if (toDone) this.awardYearGoal(g);
       },
-      removeYearGoal(id) {
-        if (!confirm("删除该年度目标？")) return;
+      async removeYearGoal(id) {
+        if (!(await this.askConfirm("删除该年度目标？", "删除后该年度目标及其完成状态将被移除。", { confirmText: "删除", danger: true }))) return;
         this.yearGoals = this.yearGoals.filter((x) => x.id !== id);
         this.saveYearGoals();
       },

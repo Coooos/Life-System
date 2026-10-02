@@ -15,6 +15,7 @@
         redemptions: S.load("redemptions"),
         shopCats: ["放松", "娱乐", "餐饮", "体验", "实物", "自定义"],
         editingId: null,
+        shopTab: "rewards",
         ef: { emoji: "", name: "", cost: null, cat: "放松", desc: "" },
         rulesOpen: false          // 积分规则折叠区：默认收起，点击展开
       };
@@ -34,6 +35,12 @@
         return this.shopItems.map((it) => Object.assign({}, it, {
           affordable: this.pointTotals.balance >= it.cost
         }));
+      },
+      nextReward() {
+        const balance = this.pointTotals.balance;
+        return this.shopItems
+          .filter((it) => +it.cost > balance)
+          .sort((a, b) => (+a.cost - balance) - (+b.cost - balance))[0] || null;
       },
       /* 合并时间线：积分流水（含兑换支出）按日期倒序；兑换项可在右侧一键撤销 */
       feedList() {
@@ -98,8 +105,8 @@
         this.saveShopItems();
         this.flash(r.msg);
       },
-      removeShopItem(it) {
-        if (!confirm("确定删除奖励 [" + it.name + "]？\n\n已有的兑换记录会保留，不受影响。")) return;
+      async removeShopItem(it) {
+        if (!(await this.askConfirm("删除奖励 [" + it.name + "]？", "已有的兑换记录会保留，不受影响。", { confirmText: "删除", danger: true }))) return;
         const r = P.removeShopItem(this.shopItems, it.id, this.shopRetired);
         if (!r.item) return;
         this.shopItems = r.items;
@@ -109,8 +116,8 @@
         this.flash("已删除：" + r.item.name);
       },
       /* 恢复默认奖励：清空「删过的账本」再补齐一次（默认 10 个全部回来，自定义保留） */
-      restoreDefaultItems() {
-        if (!confirm("恢复默认奖励？\n\n被删掉的默认奖励会全部补回来，你自定义添加的奖励保留。")) return;
+      async restoreDefaultItems() {
+        if (!(await this.askConfirm("恢复默认奖励？", "被删掉的默认奖励会全部补回来，你自定义添加的奖励保留。", { confirmText: "恢复", danger: false }))) return;
         this.shopRetired = [];
         const r = P.mergeDefaultItems(this.shopItems, []);
         this.shopItems = r.items;
@@ -211,8 +218,8 @@
         this.savePointLogs(); this.saveRedemptions();
         this.flash(r.msg + "（-" + item.cost + " 分）");
       },
-      revokeRedeem(log) {
-        if (!confirm("撤销这次兑换？" + log.points + " 分将退回余额")) return;
+      async revokeRedeem(log) {
+        if (!(await this.askConfirm("撤销这次兑换？", log.points + " 分将退回余额。", { confirmText: "撤销", danger: true }))) return;
         const r = P.revokeByLogId(this.pointLogs, this.redemptions, log.id);
         this.pointLogs = r.logs; this.redemptions = r.redemptions;
         this.savePointLogs(); this.saveRedemptions();

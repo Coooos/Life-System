@@ -17,17 +17,16 @@
         navGroups: [
           { label: "今天", items: [{ key: "today", name: "今日", icon: "🌅" }] },
           { label: "成长", items: [
-            { key: "dashboard", name: "仪表盘", icon: "📊" },
             { key: "goals", name: "目标", icon: "🎯" },
-            { key: "review", name: "复盘", icon: "🔄" }
+            { key: "review", name: "周/月复盘", icon: "🔄" }
           ] },
           { label: "财务", items: [
-            { key: "finance", name: "财务", icon: "💰" },
+            { key: "finance", name: "收支", icon: "💰" },
             { key: "wealth", name: "理财", icon: "📈" }
           ] },
-          { label: "系统", items: [
-            { key: "shop", name: "积分商城", icon: "🎁" },
-            { key: "mine", name: "我的", icon: "🙂" }
+          { label: "奖励", items: [
+            { key: "shop", name: "奖励", icon: "🎁" },
+            { key: "mine", name: "设置", icon: "⚙️" }
           ] }
         ],
         navOpen: false,
@@ -60,6 +59,7 @@
         backupDays: 0,
         msg: null,
         err: null,
+        confirmDialog: null,
         reportBusy: false,
         dbStats: null
       };
@@ -85,12 +85,91 @@
           { k: "习惯培养度", val: o.h.toFixed(1), pct: p(o.h) },
           { k: "打卡完成率", val: o.rate.toFixed(0) + "%", pct: o.rate }
         ];
+      },
+      todayActionCount() {
+        const habits = this.activeHabits.filter((h) => !this.isDoneToday(h.id)).length;
+        const goals = (this.goalsOfMonth || []).filter((g) => E.goalProgress(g) < 1 && !g.done).length;
+        return habits + goals;
+      },
+      todayDoneCount() {
+        return this.activeHabits.filter((h) => this.isDoneToday(h.id)).length;
+      },
+      nextTodayAction() {
+        const habit = this.activeHabits.find((h) => !this.isDoneToday(h.id));
+        if (habit) return { type: "habit", id: habit.id, label: "打卡：" + habit.name };
+        const goal = (this.goalsOfMonth || []).find((g) => E.goalProgress(g) < 1 && !g.done);
+        if (goal) return { type: "goal", id: goal.id, label: "推进目标：" + goal.text };
+        return null;
       }
     },
 
     methods: {
+      normalizeGoals() {
+        let changed = false;
+        Object.keys(this.goals || {}).forEach((ym) => {
+          (this.goals[ym] || []).forEach((g) => {
+            const hasProgress = g.progress && typeof g.progress === "object";
+            if (!hasProgress) {
+              const targetValue = Number(g.progress_target);
+              const currentValue = Number(g.progress_current);
+              const target = Number.isFinite(targetValue) && targetValue > 0 ? targetValue : 1;
+              const current = Number.isFinite(currentValue) && currentValue >= 0
+                ? Math.min(currentValue, target)
+                : g.status === "done" ? target : g.status === "partial" ? target * 0.5 : 0;
+              g.progress = { kind: "count", current, target };
+              changed = true;
+            } else {
+              const current = Number(g.progress.current);
+              const target = Number(g.progress.target);
+              if (!Number.isFinite(current) || current < 0 || !Number.isFinite(target) || target <= 0) {
+                g.progress = { kind: "count", current: 0, target: 1 };
+                changed = true;
+              }
+            }
+            g.progress_current = g.progress.current;
+            g.progress_target = g.progress.target;
+            if (g.dueDate === undefined) { g.dueDate = ""; changed = true; }
+            this.syncGoalStatus(g);
+          });
+        });
+        if (changed) this.saveGoals();
+      },
+      syncGoalStatus(g) {
+        const p = E.goalProgress(g);
+        g.status = p >= 1 ? "done" : p > 0 ? "partial" : "";
+        if (g.progress) {
+          g.progress_current = g.progress.current;
+          g.progress_target = g.progress.target;
+        }
+      },
+      goalProgressPct(g) { return Math.round(E.goalProgress(g) * 100); },
+      updateGoalProgress(g, current) {
+        const n = Number(current);
+        if (!Number.isFinite(n) || n < 0) { this.flashErr("进度必须是大于等于 0 的数字"); return; }
+        g.progress.current = Math.min(n, Number(g.progress.target));
+        this.syncGoalStatus(g);
+        this.saveGoals();
+        this.flash(g.status === "done" ? "目标已完成：" + g.text : "目标进度已更新：" + this.goalProgressPct(g) + "%");
+        if (g.status === "done") this.awardGoal(g);
+      },
       flash(m) { this.msg = m; this.err = null; setTimeout(() => (this.msg = null), 2600); },
       flashErr(e) { this.err = e; this.msg = null; setTimeout(() => (this.err = null), 4000); },
+      askConfirm(title, message, options) {
+        return new Promise((resolve) => {
+          this.confirmDialog = Object.assign({
+            title, message, confirmText: "继续", cancelText: "取消", danger: true, resolve
+          }, options || {});
+        });
+      },
+      resolveConfirm(value) {
+        const dialog = this.confirmDialog;
+        this.confirmDialog = null;
+        if (dialog && dialog.resolve) dialog.resolve(!!value);
+      },
+      focusFun() {
+        const input = document.querySelector('.fun-input');
+        if (input) input.focus();
+      },
       saveHabits() { S.save("habits", this.habits); },
       saveLogs() { S.save("habitLogs", this.habitLogs); },
       saveSettings() { S.save("settings", this.settings); },
@@ -329,6 +408,7 @@
         this.habits = S.load("habits");
         this.habitLogs = S.load("habitLogs");
         this.goals = S.load("goals");
+        this.normalizeGoals();
         this.yearGoals = S.load("yearGoals");
         this.weekScores = S.load("weekScores");
         this.weekSummaries = S.load("weekSummaries");
@@ -352,6 +432,7 @@
         if (saved) this.obsDir = saved;
       } catch (e) { /* ignore */ }
       this.loadWeekDraft();
+      this.normalizeGoals();
       this.checkBackup();
     },
 
