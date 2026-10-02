@@ -298,6 +298,19 @@
 - **防再犯**：结构化读字段（map 出 b/k/sub 文本）优于整段 innerText；导航/切状态后拆 cell + sleep。
 - **涉及文件**：无代码改动（测试手段经验）
 
+### [2026-10-02] 用 -U0 patch 拆分 git diff，会重复插入代码
+- **场景**：把 22 个文件、606 行的未提交改动按功能拆成多个提交。改动在同一文件里高度交织（一个 hunk 内常横跨多个功能），于是用 `git diff -U0`（零上下文）把 hunk 粒度打细，再用 `git apply --cached --unidiff-zero` 逐组暂存、逐组提交。
+- **现象 / 失败**：提交全部成功、每步 `node tests/run-all.js` 也都全绿，但事后 `git checkout` 到中间提交时 **`js/app.js` 语法错误**、测试挂掉。对比发现 HEAD 比工作区**多出 15 行**——`goPage` / `flash` / `saveHabits` 等方法**出现了两次**。
+- **根因**：`-U0` 的 patch 没有上下文行，`git apply` 只能靠**行号**定位插入点。当「插入」型 hunk 的目标位置在目标文件里**已有同样内容**时（因为我们是从「工作区 vs HEAD」生成的 diff，而 HEAD 可能已包含该片段），git 会再插一份，而不是识别为「已应用」。
+- **修复**：改用**整文件粒度**提交（`git add <file>` + commit），放弃 hunk 级拆分。按文件归组；确实交织严重的同一批文件合并为一个提交，并在提交信息里**逐条列出所含功能**，保持可读性。
+- **防再犯**：
+  1. 拆分 git 改动**优先按文件粒度**。确实要按 hunk 拆时用 `-U3` + `git apply --3way`——有上下文与 blob 信息，git 才可能正确识别「已应用」。
+  2. **每个中间提交都必须单独 checkout 验证**：`git checkout <commit> && node --check js/app.js && node tests/run-all.js`。只跑工作区测试**测不出**这类问题：工作区始终是完整状态，测试永远绿。
+  3. `git apply --cached` 只改 index、不动工作区，所以「提交成功 + 工作区测试绿」**不能**作为「中间态可用」的证据。
+  4. 拆分前先 `cp` 一份完整备份，结束后用 `diff`（忽略行尾）逐文件校验与备份一致。
+- **鉴别技巧**：`git diff --stat` 里**删除行数明显多于新增行数**时，值得怀疑是「重复插入」或「内容错位」，而不是真的要删代码。
+- **涉及文件**：`js/app.js`、`js/app-templates.js`、`css/style.css`、`js/app-life.mixin.js`、`js/app-shop.mixin.js`（流程经验，非单点代码）
+
 ---
 
 ## 复盘规则
