@@ -52,6 +52,18 @@ body {
 .topbar-sub { color: var(--muted); font-size: 13px; }
 .topbar-right { display: flex; align-items: center; gap: 14px; }
 .total-assets { font-weight: 800; font-size: 18px; font-variant-numeric: tabular-nums; }
+.wd-msg {
+  display: flex; align-items: center; gap: 8px; margin: 0 2px 12px; padding: 9px 12px;
+  border-radius: 10px; font-size: 13.5px; line-height: 1.45;
+}
+.wd-msg-ok { color: #145c2c; background: var(--ok-bg); border: 1px solid #cce6d5; }
+.wd-msg-error { color: #8f2525; background: var(--danger-bg); border: 1px solid #f0c8c5; }
+.wd-msg-icon { width: 20px; height: 20px; flex: none; display: grid; place-items: center; border-radius: 50%; font-weight: 800; }
+.wd-msg-ok .wd-msg-icon { background: #cce6d5; }
+.wd-msg-error .wd-msg-icon { background: #f0c8c5; }
+.wd-msg > span:nth-child(2) { flex: 1; }
+.wd-msg-close { width: 24px; height: 24px; border: 0; border-radius: 7px; background: transparent; color: inherit; cursor: pointer; font-size: 18px; line-height: 1; }
+.wd-msg-close:hover { background: rgba(0,0,0,.06); }
 .env-switch { display: flex; gap: 5px; }
 .env-btn { width: 36px; height: 32px; border: 1.5px solid var(--border); border-radius: 10px; background: var(--card); cursor: pointer; font-size: 15.5px; opacity: .5; transition: .15s; }
 .env-btn.active { opacity: 1; border-width: 2px; }
@@ -81,6 +93,17 @@ body {
 /* 卡片 */
 .content { display: block; }
 .dash-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+.action-banner {
+  grid-column: 1 / -1; display: flex; align-items: flex-start; gap: 12px; padding: 13px 16px;
+  border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card);
+}
+.action-mark { width: 24px; height: 24px; flex: none; border-radius: 50%; display: grid; place-items: center; font-weight: 800; }
+.action-banner b { display: block; font-size: 14px; margin-bottom: 2px; }
+.action-banner span:not(.action-mark) { display: block; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.action-positive .action-mark { color: #145c2c; background: var(--ok-bg); }
+.action-warning .action-mark { color: var(--warn); background: var(--warn-bg); }
+.action-danger .action-mark { color: #9c2a2a; background: var(--danger-bg); }
+.action-neutral .action-mark { color: var(--accent-deep); background: var(--accent-soft); }
 .card { background: var(--card); border: 1.5px solid var(--border); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 16px; box-shadow: var(--shadow); }
 /* 数据过期：不再整卡红框，只用标题旁小标签提示（报警集中、不制造焦虑） */
 .stale-tag {
@@ -138,6 +161,7 @@ body {
   border: 2px solid var(--border-strong); background: #fff; position: relative; transition: .15s;
 }
 .card-green .gl-dot:hover { border-color: var(--accent); transform: scale(1.08); }
+.card-green .gl-dot:focus-visible { outline: 3px solid rgba(59,111,181,.32); outline-offset: 2px; }
 .card-green .gl-dot.on { background: var(--accent); border-color: var(--accent); }
 .card-green .gl-dot.on::after {
   content: "✓"; position: absolute; inset: 0; display: flex; align-items: center;
@@ -218,6 +242,17 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
 code { background: #eef2f7; padding: 1px 6px; border-radius: 5px; font-size: 13px; }
 
 .foot { text-align: center; color: var(--muted); font-size: 13px; padding: 20px 0 12px; }
+
+.confirm-overlay { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(20,35,32,.42); backdrop-filter: blur(3px); }
+.confirm-modal { width: min(430px, 100%); padding: 22px 24px; border-radius: 18px; background: #fff; box-shadow: 0 18px 50px rgba(26,42,64,.2); }
+.confirm-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.confirm-head h3 { font-size: 16px; }
+.confirm-close { width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; font-size: 17px; }
+.confirm-close:hover { background: #eef2f7; color: var(--text); }
+.confirm-message { color: var(--muted); font-size: 14px; line-height: 1.65; }
+.confirm-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 20px; }
+.confirm-actions .btn-ghost { color: var(--text); background: #f4f7fb; box-shadow: none; }
+.confirm-actions .btn-danger { background: var(--up); }
 
 @media (max-width: 640px) {
   #app { padding: 10px; }

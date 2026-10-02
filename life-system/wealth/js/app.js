@@ -29,6 +29,9 @@
         meta: S.load("meta"),
         manual: S.load("manual"),
         marketData: window.MARKET_DATA || null,
+        msg: null,
+        err: null,
+        confirmDialog: null,
         sectorOptions: ["半导体", "半导体设备", "CPO", "PCB", "存储", "科技", "MLCC", "创新药", "航空航天", "红利低波", "纳指", "海外科技", "全球产业", "全球成长"],
         chainOptions: ["AI硬件链"],
         // 六维绿灯（出处：基金交易手册.md 每日绿灯原则）
@@ -100,10 +103,30 @@
         };
       },
       greenAll() {
+        if (this.staleCount > 0) return false;
         const g = this.greenList.map((x) => ({ ...x }));
         g.find((x) => x.key === "env").on = this.settings.env !== "red";
         if (this.scoreResult) g.find((x) => x.key === "score").on = this.scoreResult.gradeKey !== "fail";
         return g.every((x) => x.on);
+      },
+      wealthInsight() {
+        if (this.staleCount > 0) {
+          const affected = [];
+          if (this.stale.dividend) affected.push("红利低波年线档位");
+          if (this.stale.nasdaq) affected.push("纳指估值定投");
+          if (this.stale.positions) affected.push("仓位比例");
+          return { tone: "warning", title: "数据需要更新，当前建议观察", text: "受影响：" + (affected.join("、") || "部分行情") + "。历史台账仍可查看和记录。" };
+        }
+        if (!this.dividend.hasData || !this.nasdaq.hasData) {
+          return { tone: "warning", title: "关键估值数据还不完整", text: "补全缺失数据后，仪表盘才能给出完整档位和定投金额。" };
+        }
+        if (this.violations.length) {
+          return { tone: "danger", title: "仓位存在风控问题", text: "先处理仓位违规，再进入交易评分。" };
+        }
+        if (this.greenAll) {
+          return { tone: "positive", title: "六维绿灯已全亮", text: "可以进入评分页完成下单前检查，仍需按规则记录交易。" };
+        }
+        return { tone: "neutral", title: "今日先观察，不急于操作", text: "六维绿灯尚未全部满足；补齐条件后再进入评分。" };
       },
 
       /* ---- 仓位 ---- */
@@ -189,6 +212,30 @@
     },
 
     methods: {
+      flash(message) {
+        this.msg = message;
+        this.err = null;
+        clearTimeout(this._flashTimer);
+        this._flashTimer = setTimeout(() => { this.msg = null; }, 3200);
+      },
+      flashErr(message) {
+        this.err = message;
+        this.msg = null;
+        clearTimeout(this._flashTimer);
+        this._flashTimer = setTimeout(() => { this.err = null; }, 5200);
+      },
+      askConfirm(title, message, options) {
+        return new Promise((resolve) => {
+          this.confirmDialog = Object.assign({
+            title, message, confirmText: "继续", cancelText: "取消", danger: true, resolve
+          }, options || {});
+        });
+      },
+      resolveConfirm(value) {
+        const dialog = this.confirmDialog;
+        this.confirmDialog = null;
+        if (dialog && dialog.resolve) dialog.resolve(!!value);
+      },
       fmt(n) { return n === null || n === undefined || isNaN(n) ? "—" : Math.round(n).toLocaleString(); },
       pctClass(v) { return v === null || v === undefined || v === 0 ? "" : v > 0 ? "text-up" : "text-down"; },
       badgeClass(type) {
@@ -213,10 +260,14 @@
         S.save("positions", this.positions);
         this.posForm = { name: "", code: "", sector: "", chain: "", book: "trade", shares: null, manualAmount: null };
         this.showPosForm = false;
+        this.flash("持仓已添加");
       },
-      delPosition(id) {
+      async delPosition(id) {
+        const position = this.positions.find((p) => p.id === id);
+        if (!position || !(await this.askConfirm("删除这条持仓？", `将删除「${position.name || position.sector}」的持仓记录，不影响交易台账。`, { confirmText: "删除", danger: true }))) return;
         this.positions = this.positions.filter((p) => p.id !== id);
         S.save("positions", this.positions);
+        this.flash("持仓已删除");
       },
 
       addTrade() {
@@ -225,24 +276,28 @@
         S.save("trades", this.trades);
         const hit = E.cooldownCheck(this.trades, this.tf.sector, this.tf.date);
         this.tf = { date: new Date().toISOString().slice(0, 10), op: "买入", name: "", amount: null, sector: "", sellReason: "", bySystem: "", errorType: "" };
-        if (hit) alert("⚠ " + hit);
+        this.flash("交易流水已记录");
+        if (hit) this.flashErr("⚠ " + hit);
       },
-      delTrade(id) {
+      async delTrade(id) {
+        const trade = this.trades.find((t) => t.id === id);
+        if (!trade || !(await this.askConfirm("删除这条流水？", `将删除 ${trade.date}「${trade.name}」的${trade.op}记录，统计结果会随之变化。`, { confirmText: "删除", danger: true }))) return;
         this.trades = this.trades.filter((t) => t.id !== id);
         S.save("trades", this.trades);
+        this.flash("交易流水已删除");
       },
 
       saveScore() {
         const r = this.scoreResult;
         this.scores.push({ id: S.uid(), mode: "buy", date: new Date().toISOString().slice(0, 10), form: { ...this.sf }, total: r.total, grade: r.grade, advice: r.advice, deductions: r.deductions });
         S.save("scores", this.scores);
-        alert(`已保存：${r.total} 分 / ${r.grade}`);
+        this.flash(`买入评分已保存：${r.total} 分 / ${r.grade}`);
       },
       saveSellScore() {
         const r = this.sellResult;
         this.scores.push({ id: S.uid(), mode: "sell", date: new Date().toISOString().slice(0, 10), form: { ...this.sfS }, total: r.total, grade: r.grade, advice: r.advice, deductions: r.deductions });
         S.save("scores", this.scores);
-        alert(`已保存：${r.total} 分 / ${r.grade}`);
+        this.flash(`卖出评分已保存：${r.total} 分 / ${r.grade}`);
       },
       bySystemLabel(v) { return { ok: "✅ 完全", partial: "⚠️ 部分", no: "❌ 未按" }[v] || v; },
 
@@ -251,10 +306,11 @@
         S.downloadJSON(S.exportAll(), name);
         this.meta.backupExportedAt = new Date().toISOString().slice(0, 10);
         S.save("meta", this.meta);
+        this.flash(`备份已导出：${name}`);
       },
       exportPosConfig() {
         S.downloadJSON(S.exportPositionsConfig(), "wd-export.json");
-        alert("已导出。把文件命名为 wd-export.json 放在程序目录，运行 run.bat 即自动抓净值。");
+        this.flash("持仓配置已导出为 wd-export.json，可放回程序目录抓取净值");
       },
       importJSON(ev) {
         const file = ev.target.files[0];
@@ -264,22 +320,22 @@
           try {
             S.importAll(JSON.parse(reader.result));
             this.reloadAll();
-            alert("导入成功");
+            this.flash("备份导入成功");
           } catch (e) {
-            alert("导入失败：" + e.message);
+            this.flashErr("导入失败：" + e.message);
           }
         };
         reader.readAsText(file, "utf-8");
         ev.target.value = "";
       },
       loadSeed() {
-        if (!window.SEED_DATA) { alert("未找到快照数据 seed-data.js"); return; }
+        if (!window.SEED_DATA) { this.flashErr("未找到快照数据 seed-data.js"); return; }
         const n = S.loadSeed(window.SEED_DATA);
         this.reloadAll();
-        alert(`已导入 ${n} 条持仓（含 2 条历史卖出流水）`);
+        this.flash(`已导入 ${n} 条持仓（含 2 条历史卖出流水）`);
       },
-      resetSeed() {
-        if (!confirm("确认清空当前所有持仓和流水，重新载入 2026-08-21 快照？此操作不可撤销（建议先导出备份）。")) return;
+      async resetSeed() {
+        if (!(await this.askConfirm("重置到 8-21 快照？", "这会清空当前所有持仓和流水，再载入 2026-08-21 快照。此操作不可撤销，建议先导出备份。", { confirmText: "重置", danger: true }))) return;
         S.save("positions", []);
         S.save("trades", []);
         const meta = S.load("meta");
@@ -287,7 +343,7 @@
         S.save("meta", meta);
         if (window.SEED_DATA) S.loadSeed(window.SEED_DATA);
         this.reloadAll();
-        alert("已重置并载入最新快照");
+        this.flash("已重置并载入最新快照");
       },
       reloadAll() {
         this.settings = S.load("settings");

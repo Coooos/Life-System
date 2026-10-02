@@ -24,6 +24,12 @@
     </div>
   </header>
 
+  <div v-if="msg || err" class="wd-msg" :class="err ? 'wd-msg-error' : 'wd-msg-ok'" :role="err ? 'alert' : 'status'" aria-live="polite">
+    <span class="wd-msg-icon">{{ err ? '!' : '✓' }}</span>
+    <span>{{ err || msg }}</span>
+    <button class="wd-msg-close" type="button" aria-label="关闭提示" @click="msg=null; err=null">×</button>
+  </div>
+
   <nav class="tabs">
     <button v-for="t in tabs" :key="t.key" :class="['tab-btn',{active: tab===t.key}]" @click="tab=t.key">
       {{ t.name }}<span class="tab-dot" v-if="t.key==='positions' && violations.length">●</span>
@@ -33,6 +39,10 @@
   <main class="content">
     <!-- 仪表盘 -->
     <section v-if="tab==='dash'" class="dash-grid">
+      <div class="action-banner" :class="'action-' + wealthInsight.tone" role="status">
+        <span class="action-mark">{{ wealthInsight.tone === 'danger' ? '!' : wealthInsight.tone === 'warning' ? '△' : wealthInsight.tone === 'positive' ? '✓' : 'i' }}</span>
+        <div><b>{{ wealthInsight.title }}</b><span>{{ wealthInsight.text }}</span></div>
+      </div>
       <div class="card">
         <div class="card-head">
           <h3>红利低波 · 年线档位 <span class="stale-tag" v-if="stale.dividend">数据待更新</span></h3>
@@ -85,11 +95,12 @@
       </div>
 
       <div class="card card-green">
-        <div class="card-head"><h3>六维绿灯</h3><span class="badge" :class="greenAll?'badge-ok':'badge-wait'">{{ greenAll ? '✅ 可以操作' : '🌙 今日无事' }}</span></div>
+        <div class="card-head"><h3>六维绿灯</h3><span class="badge" :class="greenAll?'badge-ok':'badge-wait'">{{ staleCount > 0 ? '⚠ 数据不足' : (greenAll ? '✅ 可以操作' : '🌙 今日无事') }}</span></div>
         <div class="card-body">
           <div class="gl" v-for="g in greenList" :key="g.key">
             <span class="gl-dot" :class="{on:g.on}" @click="g.on=!g.on"
-                  role="checkbox" :aria-checked="g.on ? 'true' : 'false'"></span>
+                  role="checkbox" tabindex="0" :aria-checked="g.on ? 'true' : 'false'"
+                  @keydown.enter.space.prevent="g.on=!g.on"></span>
             <span>{{ g.name }}</span><em>{{ g.hint }}</em>
           </div>
           <div class="src">六维全亮才可操作；任意一个不亮 = 不操作。出处：基金交易手册.md 每日绿灯原则</div>
@@ -422,6 +433,20 @@
         </div>
       </div>
     </section>
+
+    <div v-if="confirmDialog" class="confirm-overlay" @click.self="resolveConfirm(false)">
+      <div class="confirm-modal" role="dialog" aria-modal="true" :aria-label="confirmDialog.title">
+        <div class="confirm-head">
+          <h3>{{ confirmDialog.title }}</h3>
+          <button class="confirm-close" aria-label="取消" @click="resolveConfirm(false)">✕</button>
+        </div>
+        <p class="confirm-message">{{ confirmDialog.message }}</p>
+        <div class="confirm-actions">
+          <button class="btn btn-ghost" autofocus @click="resolveConfirm(false)">{{ confirmDialog.cancelText }}</button>
+          <button class="btn" :class="confirmDialog.danger ? 'btn-danger' : ''" @click="resolveConfirm(true)">{{ confirmDialog.confirmText }}</button>
+        </div>
+      </div>
+    </div>
   </main>
 
 </div>
