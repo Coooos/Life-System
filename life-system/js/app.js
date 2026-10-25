@@ -15,7 +15,7 @@
         page: "today",
         /* 图标统一为彩色 emoji，与卡片标题的 emoji 圆底同一套视觉语言 */
         navGroups: [
-          { label: "今天", items: [{ key: "today", name: "今日", icon: "🌅" }] },
+          { label: "今天", items: [{ key: "today", name: "今天", icon: "🌅" }, { key: "countdown", name: "倒数日", icon: "⏳" }] },
           { label: "成长", items: [
             { key: "goals", name: "目标", icon: "🎯" },
             { key: "review", name: "周/月复盘", icon: "🔄" }
@@ -31,10 +31,16 @@
         ],
         navOpen: false,
         wealthLoaded: false,
+        saveState: S.getSaveState(),
+        saveStateUnsubscribe: null,
+        dbFile: "",
+        dbDiagnosis: null,
+        lastDbBackup: null,
 
         wdH: 900,
         showSettings: false,
         archiveOpen: false,     // 今日页「已归档习惯」折叠区
+        idleOpen: false,        // 今日页「已停用习惯」折叠区（导入历史数据后可能有几十条）
         MAX_HABITS: R.MAX_HABITS,
         MAX_GOALS: R.MAX_GOALS,
         MAX_YEAR_GOALS: R.MAX_YEAR_GOALS,
@@ -52,6 +58,8 @@
         monthSummaries: S.load("monthSummaries"),
         funEvents: S.load("funEvents"),
         transactions: S.load("transactions"),
+        financeSummaries: S.load("financeSummaries"),
+        financeReviews: S.load("financeReviews"),
         budgets: S.load("budgets"),
         settings: S.load("settings"),
 
@@ -61,7 +69,18 @@
         err: null,
         confirmDialog: null,
         reportBusy: false,
-        dbStats: null
+        dbStats: null,
+        actions: S.load("actions"),
+        actionDraft: { title: "", dueDate: "", status: "next" },
+        actionFormOpen: false,
+        actionInboxOpen: false,
+        actionDoneOpen: false,
+        goalActionDrafts: {},
+        actionUndoRef: null,
+        actionUndoTimer: null,
+        quickOpen: false,
+        quickType: "action",
+        quickDraft: { title: "", dueDate: "", status: "next", goalText: "", funContent: "", txType: "out", txAmount: null, txCategory: "餐饮", txNote: "" }
       };
     },
 
@@ -76,6 +95,11 @@
       canAddGoal() { return E.canAddGoal({ goals: this.goals }, this.gYM); },
       todayStr() { return E.today(); },
       dbMode() { return S.mode(); },
+      storageHint() {
+        return this.dbMode === "db"
+          ? (this.dbFile ? "数据主存储：SQLite · " + this.dbFile : "数据主存储：SQLite")
+          : "当前数据仅保存在此浏览器，未写入 SQLite";
+      },
       ringStats() {
         const o = this.overview;
         const p = (v) => Math.max(0, Math.min(100, v * 10));
@@ -89,12 +113,30 @@
       todayActionCount() {
         const habits = this.activeHabits.filter((h) => !this.isDoneToday(h.id)).length;
         const goals = (this.goalsOfMonth || []).filter((g) => E.goalProgress(g) < 1 && !g.done).length;
-        return habits + goals;
+        return habits + goals + this.actionList.length;
       },
       todayDoneCount() {
         return this.activeHabits.filter((h) => this.isDoneToday(h.id)).length;
       },
+      actionList() {
+        const today = E.today();
+        return (this.actions || []).filter((a) => a && a.status === "next").slice().sort((a, b) => {
+          const ad = a.dueDate || "9999-99-99";
+          const bd = b.dueDate || "9999-99-99";
+          const ao = a.dueDate && a.dueDate < today ? 0 : 1;
+          const bo = b.dueDate && b.dueDate < today ? 0 : 1;
+          return (ao - bo) || (ad < bd ? -1 : ad > bd ? 1 : 0) || ((+a.sortOrder || 0) - (+b.sortOrder || 0));
+        });
+      },
+      todayActions() { return this.actionList.slice(0, 3); },
+      moreActionCount() { return Math.max(0, this.actionList.length - this.todayActions.length); },
+      actionInbox() { return (this.actions || []).filter((a) => a && a.status === "inbox").slice().sort((a, b) => (a.createdAt || "") < (b.createdAt || "") ? -1 : 1); },
+      recentDoneActions() {
+        return (this.actions || []).filter((a) => a && a.status === "done").slice().sort((a, b) => (a.completedAt || "") < (b.completedAt || "") ? 1 : -1).slice(0, 5);
+      },
       nextTodayAction() {
+        const action = this.actionList[0];
+        if (action) return { type: "action", id: action.id, label: "完成：" + action.title };
         const habit = this.activeHabits.find((h) => !this.isDoneToday(h.id));
         if (habit) return { type: "habit", id: habit.id, label: "打卡：" + habit.name };
         const goal = (this.goalsOfMonth || []).find((g) => E.goalProgress(g) < 1 && !g.done);
@@ -104,6 +146,136 @@
     },
 
     methods: {
+      saveActions() { S.save("actions", this.actions); },
+      findAction(id) { return (this.actions || []).find((a) => a.id === id); },
+      createAction(title, options) {
+        title = String(title || "").trim();
+        if (!title) { this.flashErr("行动内容不能为空"); return; }
+        options = options || {};
+        const nextOrder = (this.actions || []).reduce((m, a) => Math.max(m, Number(a.sortOrder) || 0), -1) + 1;
+        this.actions.push({
+          id: S.uid(), title, status: options.status === "inbox" ? "inbox" : "next",
+          dueDate: options.dueDate || "", source: options.source || "manual", sourceId: options.sourceId || "",
+          createdAt: E.today(), completedAt: "", sortOrder: nextOrder, note: ""
+        });
+        this.saveActions();
+        return this.actions[this.actions.length - 1];
+      },
+      addAction() {
+        const title = String(this.actionDraft.title || "").trim();
+        if (!this.createAction(title, { dueDate: this.actionDraft.dueDate, status: this.actionDraft.status })) return;
+        this.actionDraft = { title: "", dueDate: "", status: "next" };
+        this.actionFormOpen = false;
+        this.flash("已添加行动：" + title);
+      },
+      actionSourceLabel(action) {
+        const labels = { manual: "手动添加", goal: "目标", review: "周复盘", finance: "财务", wealth: "理财" };
+        return labels[(action || {}).source] || "其他来源";
+      },
+      actionDate(offset) {
+        const d = new Date(E.today() + "T00:00:00");
+        d.setDate(d.getDate() + Number(offset || 0));
+        return E.ymd(d);
+      },
+      postponeAction(action, offset) {
+        if (!action) return;
+        action.dueDate = this.actionDate(offset);
+        this.saveActions();
+        this.flash("已延期到 " + action.dueDate);
+      },
+      clearActionDue(action) {
+        if (!action) return;
+        action.dueDate = "";
+        this.saveActions();
+        this.flash("已清除截止日期");
+      },
+      addGoalAction(g) {
+        if (!g) return;
+        const title = String(this.goalActionDrafts[g.id] || "").trim();
+        if (!title) { this.flashErr("先填写这个目标的下一步行动"); return; }
+        this.createAction(title, { dueDate: g.dueDate, source: "goal", sourceId: g.id });
+        delete this.goalActionDrafts[g.id];
+        this.flash("已转成行动：" + title);
+      },
+      addReviewActions() {
+        if (!this.weekDraft) return;
+        const lines = String(this.weekDraft.nextPlan || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+        if (!lines.length) { this.flashErr("先在下周计划中每行写一条行动"); return; }
+        let added = 0;
+        lines.forEach((title) => { if (this.createAction(title, { source: "review", sourceId: this.wKey })) added++; });
+        this.flash("已转成 " + added + " 条行动");
+      },
+      openQuick(type) {
+        this.quickType = type || "action";
+        this.quickOpen = true;
+        this.quickDraft = { title: "", dueDate: "", status: "next", goalText: "", funContent: "", txType: "out", txAmount: null, txCategory: (this.settings.outCats || [])[0] || "餐饮", txNote: "" };
+        this.$nextTick(() => { const el = document.querySelector(".quick-modal input, .quick-modal textarea"); if (el) el.focus(); });
+      },
+      closeQuick() { this.quickOpen = false; },
+      submitQuick() {
+        const q = this.quickDraft || {};
+        if (this.quickType === "action") {
+          const title = String(q.title || "").trim();
+          if (!this.createAction(title, { dueDate: q.dueDate, status: q.status })) return;
+          this.flash("已添加行动：" + title);
+        } else if (this.quickType === "goal") {
+          const text = String(q.goalText || "").trim();
+          if (!text) { this.flashErr("目标内容不能为空"); return; }
+          this.gf.text = text; this.gf.current = 0; this.gf.target = 1; this.gf.dueDate = ""; this.gf.prio = "中";
+          this.quickOpen = false; this.page = "goals"; this.goalAdding = true; return;
+        } else if (this.quickType === "fun") {
+          const content = String(q.funContent || "").trim();
+          if (!content) { this.flashErr("趣事内容不能为空"); return; }
+          this.ff.content = content; this.addFun();
+        } else if (this.quickType === "tx") {
+          const amount = Number(q.txAmount);
+          if (!Number.isFinite(amount) || amount <= 0) { this.flashErr("金额必须大于 0"); return; }
+          this.tf.type = q.txType === "in" ? "in" : "out"; this.tf.amount = amount;
+          const cats = this.tf.type === "in" ? this.settings.inCats : this.settings.outCats;
+          this.tf.category = q.txCategory || cats[0] || "其他"; this.tf.note = String(q.txNote || ""); this.addTx();
+        }
+        this.quickOpen = false;
+      },
+      completeAction(action) {
+        if (!action) return;
+        action.status = "done";
+        action.completedAt = E.today();
+        this.saveActions();
+        this.actionUndoRef = action;
+        if (this.actionUndoTimer) clearTimeout(this.actionUndoTimer);
+        this.actionUndoTimer = setTimeout(() => { this.actionUndoRef = null; this.actionUndoTimer = null; }, 5000);
+        this.flash("已完成：" + action.title);
+      },
+      undoAction(action) {
+        if (!action) return;
+        action.status = "next";
+        action.completedAt = "";
+        this.saveActions();
+        if (this.actionUndoRef && this.actionUndoRef.id === action.id) {
+          this.actionUndoRef = null;
+          if (this.actionUndoTimer) clearTimeout(this.actionUndoTimer);
+          this.actionUndoTimer = null;
+        }
+        this.flash("已恢复行动：" + action.title);
+      },
+      archiveAction(action) {
+        if (!action) return;
+        action.status = "archived";
+        this.saveActions();
+        this.flash("已归档：" + action.title);
+      },
+      promoteAction(action) {
+        if (!action) return;
+        action.status = "next";
+        this.saveActions();
+        this.flash("已加入下一步：" + action.title);
+      },
+      removeAction(action) {
+        if (!action) return;
+        this.actions = (this.actions || []).filter((a) => a.id !== action.id);
+        this.saveActions();
+        this.flash("已删除行动");
+      },
       normalizeGoals() {
         let changed = false;
         Object.keys(this.goals || {}).forEach((ym) => {
@@ -146,14 +318,17 @@
       updateGoalProgress(g, current) {
         const n = Number(current);
         if (!Number.isFinite(n) || n < 0) { this.flashErr("进度必须是大于等于 0 的数字"); return; }
+        const wasDone = E.goalProgress(g) >= 1;
         g.progress.current = Math.min(n, Number(g.progress.target));
         this.syncGoalStatus(g);
         this.saveGoals();
         this.flash(g.status === "done" ? "目标已完成：" + g.text : "目标进度已更新：" + this.goalProgressPct(g) + "%");
         if (g.status === "done") this.awardGoal(g);
+        else if (wasDone) this.revokeGoalAward(g);
       },
       flash(m) { this.msg = m; this.err = null; setTimeout(() => (this.msg = null), 2600); },
       flashErr(e) { this.err = e; this.msg = null; setTimeout(() => (this.err = null), 4000); },
+      retrySave() { return S.retrySave(); },
       askConfirm(title, message, options) {
         return new Promise((resolve) => {
           this.confirmDialog = Object.assign({
@@ -192,8 +367,33 @@
       loadDbStats() {
         fetch("/api/db/stats")
           .then((r) => r.json())
-          .then((d) => { if (d && d.ok) this.dbStats = d.stats.collections; })
+          .then((d) => { if (d && d.ok) { this.dbStats = d.stats.collections; this.dbFile = d.stats.file || ""; } })
           .catch((e) => { if (window.Logger) Logger.warn("数据库状态读取失败:", e.message); });
+      },
+      runDbDiagnosis() {
+        if (this.dbMode !== "db") return;
+        fetch("/api/db/diagnose")
+          .then((r) => r.json())
+          .then((d) => {
+            if (!d || !d.ok) throw new Error((d && d.msg) || "诊断失败");
+            this.dbDiagnosis = d.report;
+            const n = d.report.errors.length + d.report.warnings.length;
+            this.flash(n ? "诊断完成：发现 " + n + " 项需要关注" : "诊断完成：未发现问题");
+          })
+          .catch((e) => this.flashErr("诊断失败：" + e.message));
+      },
+      backupDbNow() {
+        if (this.dbMode !== "db") { this.flashErr("当前是浏览器降级模式，请先导出 JSON"); return Promise.resolve(null); }
+        return fetch("/api/db/backup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ keep: 5 }) })
+          .then((r) => r.json())
+          .then((d) => {
+            if (!d || !d.ok) throw new Error((d && d.msg) || "备份失败");
+            this.lastDbBackup = d.backup;
+            try { localStorage.setItem("ls_lastDbBackup", new Date().toISOString()); } catch (e) { /* ignore */ }
+            this.flash("SQLite 备份已创建");
+            return d.backup;
+          })
+          .catch((e) => { this.flashErr("SQLite 备份失败：" + e.message); return null; });
       },
       /* 生命周期终态：物理清除 30 天前软删的记录 */
       purgeDb() {
@@ -274,6 +474,7 @@
       /* 备份提醒 */
       doBackupNow() {
         this.doExport();
+        if (this.dbMode === "db") this.backupDbNow();
         localStorage.setItem("ls_lastBackup", E.today());
         this.showBackupTip = false;
       },
@@ -345,12 +546,23 @@
         const file = ev.target.files && ev.target.files[0];
         if (!file) return;
         const reader = new FileReader();
-        reader.onload = () => {
-          try {
-            S.importAll(JSON.parse(reader.result));
-            this.reloadAll();
-            this.flash("导入完成");
-          } catch (e) { this.flashErr("导入失败：" + e.message); }
+        reader.onload = async () => {
+          let dump;
+          try { dump = JSON.parse(reader.result); }
+          catch (e) { this.flashErr("导入失败：JSON 格式不正确"); return; }
+          const preview = S.previewImport(dump);
+          if (!preview.ok) { this.flashErr("导入失败：" + preview.errors.slice(0, 3).join("；")); return; }
+          const countText = Object.entries(preview.counts).filter(([, n]) => n > 0).map(([k, n]) => k + " " + n).join("、") || "空数据";
+          if (!(await this.askConfirm("确认导入备份？", "这会覆盖当前数据。文件包含：" + countText + "。导入前会自动创建 SQLite 保护备份。", { confirmText: "导入", danger: true }))) return;
+          const apply = () => {
+            try {
+              S.importAll(dump);
+              this.reloadAll();
+              this.flash("导入完成");
+            } catch (e) { this.flashErr("导入失败：" + e.message); }
+          };
+          if (this.dbMode === "db") this.backupDbNow().then((backup) => { if (backup) apply(); });
+          else apply();
         };
         reader.readAsText(file, "utf-8");
         ev.target.value = "";
@@ -361,7 +573,8 @@
         else this.flashErr(r.msg);
       },
       saveObsDir() {
-        S.save("obsDir", this.obsDir);
+        /* obsDir 是本机文件路径设置，不属于 SQLite 集合；单独使用稳定的 localStorage key。 */
+        try { localStorage.setItem("ls_obsDir", String(this.obsDir || "").trim()); } catch (e) { /* ignore */ }
         this.flash("财务目录已保存");
       },
       genMonthReport() {
@@ -371,6 +584,8 @@
           yearGoals: this.yearGoals, weekScores: this.weekScores,
           weekSummaries: this.weekSummaries, monthSummaries: this.monthSummaries,
           funEvents: this.funEvents, transactions: this.transactions,
+          financeSummaries: this.financeSummaries,
+          financeReviews: this.financeReviews,
           budgets: this.budgets, settings: this.settings
         };
         const md = window.Report.build(store, this.mYM);
@@ -413,8 +628,11 @@
         this.weekScores = S.load("weekScores");
         this.weekSummaries = S.load("weekSummaries");
         this.monthSummaries = S.load("monthSummaries");
+        this.actions = S.load("actions");
         this.funEvents = S.load("funEvents");
         this.transactions = S.load("transactions");
+        this.financeSummaries = S.load("financeSummaries");
+        this.financeReviews = S.load("financeReviews");
         this.budgets = S.load("budgets");
         this.pointLogs = S.load("pointLogs");
         this.shopItems = S.load("shopItems");
@@ -427,13 +645,20 @@
     },
 
     mounted() {
+      this.saveStateUnsubscribe = S.onSaveStateChange((state) => { this.saveState = state; });
       try {
         const saved = localStorage.getItem("ls_obsDir");
         if (saved) this.obsDir = saved;
+        this.lastDbBackup = localStorage.getItem("ls_lastDbBackup") || null;
       } catch (e) { /* ignore */ }
       this.loadWeekDraft();
+      this.loadFinanceTotalInput();
       this.normalizeGoals();
       this.checkBackup();
+    },
+
+    beforeUnmount() {
+      if (this.saveStateUnsubscribe) this.saveStateUnsubscribe();
     },
 
     template: window.TPL.full
