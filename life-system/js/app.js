@@ -6,6 +6,8 @@
 (function () {
   "use strict";
   const E = window.Engine, R = window.RULES, S = window.Store;
+  const THEME_KEY = "ls_theme";
+  const THEME_MESSAGE = "life-system-theme";
 
   const App = {
     mixins: [window.LifeMixin, window.FinanceMixin, window.ShopMixin, window.AnniMixin, window.DashMixin],
@@ -345,6 +347,26 @@
         const input = document.querySelector('.fun-input');
         if (input) input.focus();
       },
+      normalizeTheme(theme) { return theme === "dark" ? "dark" : "light"; },
+      applyTheme(theme) {
+        const next = this.normalizeTheme(theme);
+        document.documentElement.dataset.theme = next;
+        try { localStorage.setItem(THEME_KEY, next); } catch (e) { /* ignore */ }
+        const frame = this.$refs && this.$refs.wdFrame;
+        if (frame && frame.contentWindow) {
+          try {
+            const targetOrigin = location.origin === "null" ? "*" : location.origin;
+            frame.contentWindow.postMessage({ type: THEME_MESSAGE, theme: next }, targetOrigin);
+          } catch (e) { /* ignore */ }
+        }
+      },
+      setTheme(theme) {
+        const next = this.normalizeTheme(theme);
+        this.settings.theme = next;
+        this.applyTheme(next);
+        this.saveSettings();
+      },
+      syncWealthTheme() { this.applyTheme(this.settings.theme); },
       saveHabits() { S.save("habits", this.habits); },
       saveLogs() { S.save("habitLogs", this.habitLogs); },
       saveSettings() { S.save("settings", this.settings); },
@@ -646,6 +668,7 @@
 
     mounted() {
       this.saveStateUnsubscribe = S.onSaveStateChange((state) => { this.saveState = state; });
+      this.applyTheme(this.settings.theme);
       try {
         const saved = localStorage.getItem("ls_obsDir");
         if (saved) this.obsDir = saved;

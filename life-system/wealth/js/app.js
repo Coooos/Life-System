@@ -4,6 +4,17 @@
 (function () {
   "use strict";
   const E = window.WDEngine, R = window.RULES, S = window.WDStore, D = window.WDData;
+  const THEME_KEY = "ls_theme";
+  const THEME_MESSAGE = "life-system-theme";
+  function normalizeTheme(theme) { return theme === "dark" ? "dark" : "light"; }
+  function applyTheme(theme) { document.documentElement.dataset.theme = normalizeTheme(theme); }
+  try { applyTheme(localStorage.getItem(THEME_KEY)); } catch (e) { applyTheme("light"); }
+  window.addEventListener("storage", (event) => {
+    if (event.key === THEME_KEY) applyTheme(event.newValue);
+  });
+  window.addEventListener("message", (event) => {
+    if (event.data && event.data.type === THEME_MESSAGE) applyTheme(event.data.theme);
+  });
 
   const app = Vue.createApp({
     data() {

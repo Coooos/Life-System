@@ -944,6 +944,7 @@
         </div>
         <iframe v-if="wealthLoaded" ref="wdFrame" src="wealth/index.html"
                 title="理财模块" scrolling="no"
+                @load="syncWealthTheme"
                 style="width:100%;border:0;display:block"
                 :style="{height: wdH + 'px'}"></iframe>
         <div v-else class="empty">加载理财模块…</div>
@@ -1127,6 +1128,14 @@
         <div class="modal-head">
           <h3>⚙ 设置</h3>
           <button class="close-x" @click="showSettings=false">✕</button>
+        </div>
+
+        <div class="setting-block">
+          <h4>外观主题</h4>
+          <div class="theme-choices" role="group" aria-label="选择外观主题">
+            <button type="button" class="theme-choice" :class="{active: settings.theme === 'light'}" @click="setTheme('light')" :aria-pressed="settings.theme === 'light'">☀️ 浅色</button>
+            <button type="button" class="theme-choice" :class="{active: settings.theme === 'dark'}" @click="setTheme('dark')" :aria-pressed="settings.theme === 'dark'">🌙 深色</button>
+          </div>
         </div>
 
         <div class="setting-block">

@@ -25,6 +25,13 @@ function ok(cond, name, extra) {
 }
 function throws(fn) { try { fn(); return false; } catch (e) { return true; } }
 
+/* ---- 0. 主题设置兼容旧数据与非法值 ---- */
+ok(Store.load("settings").theme === "light", "旧设置默认使用浅色主题");
+Store.importAll({ habits: [], settings: { theme: "dark" } });
+ok(Store.load("settings").theme === "dark", "合法深色主题可导入");
+Store.importAll({ habits: [], settings: { theme: "sepia" } });
+ok(Store.load("settings").theme === "light", "非法主题值回退为浅色");
+
 /* ---- 1. 合法数据导入成功并写入 ---- */
 const good = {
   habits: [{ id: "h1", name: "早睡", group: "健康", active: true }],

@@ -50,6 +50,7 @@
       outCats: R.OUT_CATS.slice(),
       inCats: R.IN_CATS.slice(),
       weights: Object.assign({}, R.WEIGHTS),
+      theme: "light",
       /* 用户主动删除的默认商品 id：记在这本账上，mergeDefaultItems 会跳过它们，
        * 否则「删掉的奶茶」每次刷新都会被自动补齐回来。「恢复默认奖励」清空此数组。 */
       shopRetired: []
@@ -66,6 +67,7 @@
       outCats: Array.isArray(s.outCats) && s.outCats.length ? s.outCats : defaults.settings.outCats,
       inCats: Array.isArray(s.inCats) && s.inCats.length ? s.inCats : defaults.settings.inCats,
       weights: Object.assign({}, defaults.settings.weights, s.weights || {}),
+      theme: s.theme === "dark" ? "dark" : "light",
       /* 空数组是合法状态（用户没删过商品），不能像 outCats 那样「空了就回默认」 */
       shopRetired: Array.isArray(s.shopRetired) ? s.shopRetired.filter((x) => typeof x === "string") : []
     });
