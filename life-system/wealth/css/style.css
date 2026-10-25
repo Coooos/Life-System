@@ -331,3 +331,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 [data-theme="dark"] .wd-msg-error { color: #ffc0bc; border-color: #75434a; }
 [data-theme="dark"] .env-btn { background: var(--card); border-color: var(--border); }
 [data-theme="dark"] .settings label { color: var(--text); }
+[data-theme="dark"] .confirm-modal, [data-theme="dark"] .settings section,
+[data-theme="dark"] .position-card, [data-theme="dark"] .trade-card, [data-theme="dark"] .score-card,
+[data-theme="dark"] .ratio-bar, [data-theme="dark"] code { background: #243243; color: var(--text); }
+[data-theme="dark"] .badge-wait { background: #2a394c; color: var(--muted); }
+[data-theme="dark"] .advice-sell, [data-theme="dark"] .badge-danger { color: #ffaaa8; }
+[data-theme="dark"] .action-positive .action-mark { color: #a9e6c8; }
+[data-theme="dark"] .action-danger .action-mark { color: #ffaaa8; }
+[data-theme="dark"] .tbl tr.qdll td { color: var(--muted); }
+[data-theme="dark"] input::placeholder, [data-theme="dark"] textarea::placeholder { color: #8fa1b5; }

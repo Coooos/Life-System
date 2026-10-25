@@ -1904,6 +1904,44 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 [data-theme="dark"] .year-pill:hover, [data-theme="dark"] .year-pill.on { background: var(--accent-soft); color: var(--accent-deep); }
 [data-theme="dark"] .theme-choice:hover, [data-theme="dark"] .theme-choice.active { color: var(--accent-deep); }
 
+/* 深色主题：覆盖历史组件中遗留的浅色表面与深色文字 */
+[data-theme="dark"] .main, [data-theme="dark"] .card, [data-theme="dark"] .setting-block,
+[data-theme="dark"] .action-card, [data-theme="dark"] .action-row, [data-theme="dark"] .action-mini-row,
+[data-theme="dark"] .anni-row, [data-theme="dark"] .habit-line, [data-theme="dark"] .pool-item,
+[data-theme="dark"] .goods, [data-theme="dark"] .dash-box, [data-theme="dark"] .finance-tx-review,
+[data-theme="dark"] .quick-capture, [data-theme="dark"] .quick-modal, [data-theme="dark"] .quick-modal .modal,
+[data-theme="dark"] .seg-tabs, [data-theme="dark"] .seg button.on {
+  background: var(--card); color: var(--text);
+}
+[data-theme="dark"] .action-row, [data-theme="dark"] .anni-row, [data-theme="dark"] .habit-line,
+[data-theme="dark"] .pool-item, [data-theme="dark"] .goods, [data-theme="dark"] .dash-box {
+  border-color: var(--line);
+}
+[data-theme="dark"] .action-row:hover, [data-theme="dark"] .habit-line:hover,
+[data-theme="dark"] .goods:hover, [data-theme="dark"] .goal-item:hover { background: #29394d; }
+[data-theme="dark"] .goal-item, [data-theme="dark"] .yg-item { background: #243243; border-color: var(--line); color: var(--text); }
+[data-theme="dark"] .goal-item.done, [data-theme="dark"] .yg-item.done { background: var(--blue-4); border-color: var(--line-strong); }
+[data-theme="dark"] .goal-result input, [data-theme="dark"] .ledger-form input { background: var(--card); color: var(--text); }
+[data-theme="dark"] input::placeholder, [data-theme="dark"] textarea::placeholder { color: #8fa1b5; }
+[data-theme="dark"] .tag, [data-theme="dark"] .habit-group, [data-theme="dark"] .prio,
+[data-theme="dark"] .prio-低, [data-theme="dark"] .badge-off, [data-theme="dark"] .dgoal-prio {
+  background: #2a394c; color: var(--muted);
+}
+[data-theme="dark"] .seg, [data-theme="dark"] .rules-head, [data-theme="dark"] .rules-body,
+[data-theme="dark"] .rules-card, [data-theme="dark"] .dk-score-r span { background: #263548; color: var(--text); }
+[data-theme="dark"] .seg button.on { box-shadow: 0 2px 7px rgba(0,0,0,.25); }
+[data-theme="dark"] .tbl th, [data-theme="dark"] .tbl td, [data-theme="dark"] .sf-row label,
+[data-theme="dark"] .score-meta span, [data-theme="dark"] .score-dims { color: var(--muted); }
+[data-theme="dark"] .tbl td { border-bottom-color: var(--line); }
+[data-theme="dark"] .hm-legend .hm-legend-sep, [data-theme="dark"] .goal-result input::placeholder { color: #8fa1b5; }
+[data-theme="dark"] .paper, [data-theme="dark"] .empty-state { background: #243243; color: var(--muted); }
+[data-theme="dark"] .wd-env.env-green, [data-theme="dark"] .wd-amount.buy,
+[data-theme="dark"] .wd-green-result.ok { color: #a9e6c8; }
+[data-theme="dark"] .wd-env.env-yellow, [data-theme="dark"] .wd-stale { color: #f2c77a; }
+[data-theme="dark"] .wd-env.env-orange { color: #ffb37e; }
+[data-theme="dark"] .wd-env.env-red, [data-theme="dark"] .wd-amount.sell,
+[data-theme="dark"] .wd-t-op.sell, [data-theme="dark"] .wd-violation { color: #ffaaa8; }
+
 
 .hm-history-badge {
   display: inline-flex; align-items: center; padding: 3px 8px; margin-left: 3px;
