@@ -10,7 +10,7 @@ life-system/
 ├─ db/                    SQLite schema 与生命周期实现
 ├─ server.js              本地 HTTP 服务与 API
 ├─ server-sync.js         Obsidian Markdown 纯函数
-├─ wealth/                独立理财子应用
+├─ tools/                 运维脚本 + 理财行情抓取
 ├─ tests/                 Node 测试和浏览器测试入口
 ├─ archive/               历史版本与拆分前备份
 └─ .Agent / .workbuddy/   开发经验、计划和历史记录
@@ -31,7 +31,7 @@ life-system/
 | `js/dashboard.js` | 聚合计算 | 月度仪表盘指标和趋势 | 改仪表盘统计 |
 | `js/app-templates.js` | 表现层 | 完整 Vue 模板字符串 | 改页面结构和文案 |
 | `js/app-*.mixin.js` | 应用层 | 按分区组织 data/computed/methods | 改某个功能的交互 |
-| `js/app.js` | 应用外壳 | 页面状态、通用保存、设置、iframe、挂载 | 改导航、启动或跨区逻辑 |
+| `js/app.js` | 应用外壳 | 页面状态、通用保存、设置、注册 `WealthPanel` 组件、挂载 | 改导航、启动或跨区逻辑 |
 
 项目的核心约束是：规则数字放 `rules-config.js`，纯计算放 `engine/points/report/dashboard`，持久化放 `store.js`，模板和交互放 app 层。这样做的目的不是文件越多越好，而是让“改一个口径”不会同时散落到模板、按钮和服务端。
 
@@ -84,17 +84,17 @@ Finance mixin
   → 写回 Markdown
 ```
 
-## 理财子应用
+## 理财面板
 
-`wealth/` 有自己的 `index.html`、CSS、Vue、规则、引擎、Store 和数据加载器。它不是主壳的一个普通 mixin。
+理财**不是独立子应用**：UI 是 `js/ui/wealth-panel.js`（主壳里的一个子组件，同一个 Vue 实例），规则/引擎/存储/行情按项目分层放在 `js/core`、`js/domain`、`js/data` 下，样式是 `css/wealth.css`（全部作用域在 `.wd-page`）。
 
-- `wealth/js/rules-config.js`：理财档位、仓位上限、交易评分规则；
-- `wealth/js/engine.js`：纯函数风控计算；
-- `wealth/js/store.js`：`wd_*` localStorage；
-- `wealth/js/data-loader.js`：合并自动行情与手填行情，并检查数据时效；
-- `wealth/js/app.js`：仪表盘、仓位、评分、台账、设置页面；
-- `wealth/scripts/fetch_data.py`：抓取行情并输出 `wealth/data.js`；
-- `wealth/seed-data.js`：可选的示例数据导入。
+- `js/core/wealth-rules-config.js`：理财档位、仓位上限、交易评分规则；
+- `js/domain/wealth-engine.js`：纯函数风控计算；
+- `js/data/wealth-store.js`：`wd_*` localStorage；
+- `js/data/wealth-loader.js`：合并自动行情与手填行情，并检查数据时效；
+- `js/ui/wealth-panel.js`：理财面板（仪表盘 / 评分台账 / 设置 三个 tab）；
+- `tools/fetch_wealth_market.py`：抓取行情并输出 `js/data/wealth-market.js`；
+- `js/data/wealth-seed.js`：可选的示例数据导入。
 
 理财引擎的输入输出应该先通过测试验证，再由 UI 展示。UI 调整不应改变风控数字和规则文案。
 
@@ -112,7 +112,7 @@ Finance mixin
 | `template.test.js` | 模板关键结构和标签完整性 |
 | `verify-split.mjs` | app 拆分后模块是否完整、是否重复 |
 | `test.html` | 主壳浏览器行为 |
-| `wealth-browser.html` | 理财子应用浏览器行为 |
+| `wealth-browser.html` | 理财引擎浏览器端自检 |
 
 `tests/run-all.js` 逐个启动 Node 子进程执行前九个套件。每个测试文件拥有独立 global，避免一个套件修改环境后污染另一个套件。
 
@@ -124,7 +124,7 @@ Finance mixin
 是对象如何保存、迁移、兼容？     → store.js / db/schema.js / db/index.js
 是页面显示或按钮行为？           → app-templates.js + 对应 mixin
 是 HTTP、文件路径或 SQLite API？  → server.js / server-sync.js / db/
-是理财风控？                     → wealth/js/rules-config.js + engine.js
+是理财风控？                     → js/core/wealth-rules-config.js + js/domain/wealth-engine.js
 ```
 
 如果一个改动同时跨越多层，先写出数据流和验收条件，再按“规则 → 计算 → 存储 → UI → 测试 → 文档”的顺序实施。

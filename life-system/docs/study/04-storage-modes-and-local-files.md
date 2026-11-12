@@ -9,7 +9,7 @@
 | 主壳 localStorage | 浏览器 `ls_*` | 主壳全部集合的镜像和降级数据 | `js/store.js` |
 | 主壳 SQLite | `db/life-system.db` | 主壳关系数据，服务在线时的持久化主存储 | `server.js` → `LifeDb` |
 | 来源 / 审计表 | SQLite 内 `record_metadata` / `audit_log` | 记录来源、导入批次、删除与恢复行为 | `LifeDb` |
-| 理财 localStorage | 浏览器 `wd_*` | 理财设置、持仓、交易、评分 | `wealth/js/store.js` |
+| 理财 localStorage | 浏览器 `wd_*` | 理财设置、持仓、交易、评分 | `js/data/wealth-store.js` |
 | Obsidian Markdown | 用户指定目录 | 月度收支与月度复盘报告 | `server.js` 或浏览器下载 |
 
 ## 模式一：本地服务 + SQLite
@@ -85,7 +85,7 @@ Finance mixin
 
 ## 理财行情文件
 
-`wealth/scripts/fetch_data.py` 是标准库 Python 脚本，抓取成功后写出被 `.gitignore` 忽略的 `wealth/data.js`：
+`tools/fetch_wealth_market.py` 是标准库 Python 脚本，抓取成功后写出被 `.gitignore` 忽略的 `js/data/wealth-market.js`：
 
 ```js
 window.MARKET_DATA = { ... };

@@ -36,11 +36,11 @@ flowchart TD
 
 - `data()` 初始化导航、当前页面、数据库镜像和表单状态；
 - `computed` 计算当前页面需要的派生数据；
-- `methods` 处理导航、设置、备份、iframe 和通用保存；
+- `methods` 处理导航、设置、备份和通用保存；
 - `mixins` 注入生活、财务、商城、纪念日和仪表盘分区逻辑；
 - `template` 指向 `window.TPL.full`，模板本身在 `app-templates.js`。
 
-主壳页面不是 URL 路由。`data.page` 的值决定模板中哪个 section 显示：`today`、`dashboard`、`goals`、`review`、`finance`、`wealth`、`shop`。点击导航时 `goPage()` 改变状态；切到理财页时才懒加载 iframe。
+主壳页面不是 URL 路由。`data.page` 的值决定模板中哪个 section 显示：`today`、`dashboard`、`goals`、`review`、`finance`、`wealth`、`shop`。点击导航时 `goPage()` 改变状态；理财页内容由内联子组件 `<wealth-panel>` 渲染，不再是 iframe。
 
 ## 数据流一：点击一次习惯打卡
 
@@ -147,4 +147,4 @@ app-templates.js 显示数字和进度条
 
 ### 练习 C：只改理财页面布局
 
-列出允许修改的文件和必须保护的文件。验证方式至少包括理财浏览器测试、`wealth/js/engine.js` 的测试，以及改动前后的风控规则文本对照。
+列出允许修改的文件和必须保护的文件。验证方式至少包括理财浏览器测试、`js/domain/wealth-engine.js` 的测试，以及改动前后的风控规则文本对照。

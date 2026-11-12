@@ -19,7 +19,7 @@
 
 | 组成 | 大白话 | 项目里的对应物 |
 |---|---|---|
-| 前端 | 店面：你看到、点击的一切 | `index.html` + `css/` + `js/` + `wealth/`（理财子应用） |
+| 前端 | 店面：你看到、点击的一切 | `index.html` + `css/`（主壳 + 理财样式）+ `js/`（core/domain/data/ui 四层） |
 | 后端 | 后厨：接单、算逻辑、存取数据 | `server.js`（Node 本地服务，端口 8848） |
 | 数据库 | 仓库 + 账本：记住所有记录 | `db/life-system.db`（SQLite 文件）+ `db/schema.js`（账本格式） |
 | 服务器 | 整家店：浏览器和数据之间的唯一通道 | 你的电脑 + `127.0.0.1:8848` |
@@ -27,7 +27,7 @@
 关键工程决策（后面会反复出现）：
 - **零构建、零 npm 依赖**：Vue3 用本地 `lib/vue.global.prod.js`，改代码刷新即生效。个人工具不需要构建链。
 - **两种存储模式自动降级**：跑本地服务用 SQLite；直接双击 `index.html`（file://）自动退回浏览器 localStorage。
-- **理财是独立子应用**：用 iframe 嵌进主壳，有自己的规则、引擎、数据命名空间（`wd_*`），和主壳（`ls_*`）物理隔离。
+- **理财是主壳里的面板**：UI 是 `js/ui/wealth-panel.js` 子组件，规则/引擎/存储在 `js/` 分层里，数据命名空间 `wd_*` 和主壳 `ls_*` 保持隔离。
 
 ---
 
@@ -266,7 +266,7 @@ life-system/
 ├── server.js            静态服务 + 数据库 API + Obsidian 同步 API
 ├── server-sync.js       Obsidian 同步纯函数（可单测）
 ├── tools/               迁移/诊断/备份工具脚本
-├── wealth/              理财子应用（独立 Vue 应用，iframe 嵌入）
+├── tools/               运维脚本 + 理财行情抓取（fetch_wealth_market.py）
 ├── archive/             历史归档（网页版 v1、app.js.bak）
 └── tests/               run-all.js + 13 个测试套件 + 浏览器入口
 ```
