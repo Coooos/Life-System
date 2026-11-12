@@ -15,19 +15,19 @@
 |---|---|---|
 | 行动中心 | `action-center` ⚡ 行动中心 | 行动优先（默认页）：今日待办 + 今日习惯打卡 + 目标/复盘/倒数日折叠摘要；「开始下一步」切任务+习惯执行框架 |
 | 复盘 | `dashboard` 📊 复盘 | 数据显示的复盘：**月度仪表盘**（月评分 / 目标完成率 / 习惯打卡率 / 连续 / 积分聚合，可切月回看历史；**月评分优先取月总结手动评分 `monthSummaries[ym].score`，无则回退自动加权**）+ 周评分趋势 + 年度打卡总览 + 积分流水 + 财务摘要 + 生成月度复盘报告 |
-| 财务 | `finance` 💰 收支、`wealth` 📈 理财 | 记账 + Obsidian 同步；理财 `<iframe>` 懒加载 |
+| 财务 | `finance` 💰 收支、`wealth` 📈 理财 | 记账 + Obsidian 同步；理财为**内联组件** `<wealth-panel />`（首次进入才创建，离开即卸载） |
 | 奖励 | `shop` 🎁 奖励、`mine` ⚙️ 设置 | 积分统计/商品/兑换（独立卡片页）；mine 打开设置弹层不切页 |
 
-切换入口：`goPage(p)`；`mine` 走 `openSettings()`。理财页离开时 `_stopWdFit()` 断开 ResizeObserver 并清理轮询。窄屏（≤920px）侧边栏变抽屉：☰ 打开、点遮罩关闭。
+切换入口：`goPage(p)`；`mine` 走 `openSettings()`。理财面板是普通子组件，**没有 iframe、没有测高与轮询**。窄屏（≤920px）侧边栏变抽屉：☰ 打开、点遮罩关闭。
 
-### 1.2 wealth 子应用内部 tab（`wealth/js/app.js` 的 `tab` 状态）
+### 1.2 理财面板内部 tab（`js/ui/wealth-panel.js` 组件的 `tab` 状态）
 | tab 值 | 名称 | 主要功能 |
 |---|---|---|
-| `dash` | 仪表盘 | 红利年线档位 / 纳指估值定投 / 六维绿灯 |
-| `positions` | 仓位 | 长/交易仓配比、风控违规、板块分布、产业链暴露、持仓明细 |
-| `score` | 评分 | 买入/卖出七维评分（下单前闸门） |
-| `trades` | 台账 | 交易流水 + 按系统比例/错误分类统计 |
-| `settings` | 设置 | 参数、手动行情（降级）、数据管理、当前生效规则 |
+| `dash` | 仪表盘 | 总仓位/长交配比/目标仓位、红利年线档位、纳指估值定投、创业板 PE 定投、六维绿灯 |
+| `records` | 评分台账 | 三标的买入判断 + 交易台账（记一笔/删除）+ 统计 |
+| `settings` | 设置 | 参数、可用资金/目标总仓位/定投计划、手动行情降级、数据导入导出、当前生效规则 |
+
+> 2026-11-12 更正：旧文档写的 `positions` / `score` / `trades` 三个 tab 早已合并 —— 源码里只有上面三个。
 
 ### 1.3 server.js API 路由
 | 方法与路径 | 功能 | 关键校验 |
@@ -42,15 +42,17 @@
 | `POST /api/finance/{YYYY-MM}` | 把当月流水同步到 Obsidian 月度收支.md | 月份格式 `/^\d{4}-\d{2}$/`；目录必须存在；文件必须存在；**路径穿越防护** |
 | `GET /api/finance/{YYYY-MM}?dir=` | 查询目标文件是否存在与大小 | 同上 |
 | `POST /api/report/{YYYY-MM}` | 把前端生成的月度复盘报告 md 写入 `月度记录/{YYYY-MM}月度复盘报告.md` | 月份格式；目录存在；content 非空且 ≤20000 字符；**路径穿越防护** |
-| 静态 `/*` | 托管静态文件 | `/wealth/` 前缀映射到 `wealth/` 子目录（白名单）；路径穿越返回 403 |
+| 静态 `/*` | 托管静态文件（整个项目根，只有一套前端） | 路径穿越返回 403；**不再有 `/wealth/` 白名单前缀**（那个子应用已经并掉了） |
 
 ### 1.4 目录结构（2026-09-28 整理后）
 ```
 life-system/
 ├── index.html              唯一入口（主壳）
 ├── css/style.css           v4 设计系统（Apple Watch 取向）
-├── js/                     logger / rules-config / engine / lunar / store / points / anniversary / report / dashboard
-│                           app-templates / app-life / app-finance / app-shop / app-anniversary / app-dashboard / app
+├── js/                     core（modules/logger/rules-config/wealth-rules-config）
+│                           domain（engine/lunar/tasks/points/anniversary/report/dashboard/wealth-engine）
+│                           data（store/wealth-store/wealth-loader/wealth-market/wealth-seed）
+│                           ui（app-templates + 5 个 mixin + wealth-panel + app）
 ├── db/
 │   ├── schema.js           表结构 + 集合映射 + 级联关系（唯一结构来源）
 │   ├── index.js            LifeDb：upsert / 软删 / 级联 / 复活 / purge / importDump
@@ -58,7 +60,7 @@ life-system/
 ├── server.js               静态服务 + Obsidian 同步 API + 数据库 API
 ├── server-sync.js          Obsidian 同步纯函数（可单测）
 ├── 启动生活系统.bat                 一键启动
-├── wealth/                 理财子应用（index.html + js/ css/ lib/ data.js seed-data.js + scripts/）
+├── tools/                  备份/恢复/诊断 + fetch_wealth_market.py（抓理财行情）
 ├── archive/                网页版 v1、app.js.bak（拆分前单体备份）
 └── tests/                  run-all.js + 10 个 *.test.js（含 dashboard）+ verify-split.mjs + 2 个浏览器入口
 ```
@@ -68,7 +70,7 @@ life-system/
 
 ## 2. 主壳模块职责与依赖链
 
-加载顺序（index.html）：`logger.js → lib/vue.global.prod.js → rules-config.js → engine.js → lunar.js → store.js → points.js → anniversary.js → report.js → dashboard.js → app-templates.js → app-life.mixin.js → app-finance.mixin.js → app-shop.mixin.js → app-anniversary.mixin.js → app-dashboard.mixin.js → app.js`
+加载顺序（index.html）：`core/modules.js → core/logger.js → lib/vue.global.prod.js → core/rules-config.js → domain/engine.js → domain/lunar.js → data/store.js → domain/tasks.js → domain/points.js → domain/anniversary.js → domain/report.js → domain/dashboard.js → (理财数据层) js/core/wealth-rules-config.js → js/domain/wealth-engine.js → js/data/wealth-store.js → js/data/wealth-market.js → js/data/wealth-loader.js → js/data/wealth-seed.js → ui/app-templates.js → ui/app-life.mixin.js → ui/app-finance.mixin.js → ui/app-shop.mixin.js → ui/app-anniversary.mixin.js → ui/app-dashboard.mixin.js → ui/wealth-panel.js → ui/app.js`
 
 ```
 logger.js（window.Logger）         分级日志，最先加载
@@ -87,13 +89,17 @@ anniversary.js（window.Anni）      生日/纪念日纯函数（下次发生/�
    ↓
 report.js（window.Report）         月度复盘报告生成器（build(store, ym) → Markdown，可单测）
    ↓
-dashboard.js（window.Dash）        月度仪表盘聚合纯函数（月评分/目标率/习惯率/连续/积分趋势，依赖 E/R，不碰 DOM）
+dashboard.js（window.Dash）    月度仪表盘聚合纯函数（月评分/目标率/习惯率/连续/积分趋势，依赖 E/R，不碰 DOM）
    ↓
-app-templates.js（window.TPL）     按段定义模板，TPL.full
+core/domain/data 里的 wealth-*  规则 WDRULES → 引擎 WDEngine → 存储 WDStore → 行情 → 数据装载 → 持仓快照，与主壳数据互不相干
+   ↓
+app-templates.js（window.TPL）     按段定义模板，TPL.full；理财面板模板在 TPL.wealthPanel
    ↓
 app-life / app-finance / app-shop / app-anniversary / app-dashboard .mixin.js（Life/Finance/Shop/Anni/Dash Mixin）各分区 data/computed/methods；life 完成行为时调 shop 的 award* 发分
    ↓
-app.js                             Vue 应用层（mixins 合并 + 纯逻辑，template=TPL.full）
+wealth-panel.js（window.WealthPanel）理财子组件（自己的 data/computed/methods，模板 TPL.wealthPanel）
+   ↓
+app.js                             Vue 应用层（mixins 合并 + components:{WealthPanel} + 纯逻辑，template=TPL.full）
 ```
 
 ### 2.1 logger.js — window.Logger
@@ -275,13 +281,17 @@ point_logs  1 ──→ N  redemptions     ON DELETE SET NULL
 
 ---
 
-## 4. wealth 子应用（理财仪表盘）
+## 4. 理财面板（原 wealth 子应用，2026-11-12 起内联进主壳）
 
-独立 Vue 应用，iframe 内自加载脚本，数据用 `wd_*` 前缀与主壳隔离。
+**不再是独立页面、不再有 iframe**：`js/ui/wealth-panel.js` 导出 `window.WealthPanel`，由主壳 `App.components` 注册；模板是 `TPL.wealthPanel`，`TPL.wealth` 只剩挂载点 `<section v-if="page==='wealth'"><wealth-panel /></section>`。同一个 Vue 实例、同一份主题；组件自己的 data 作用域让 `settings/positions/trades` 等与主壳同名的键天然互不干扰。
 
-加载顺序（wealth/index.html）：`lib/vue → js/rules-config.js → js/engine.js → js/store.js → data.js（行情，gitignore）→ js/data-loader.js → seed-data.js（持仓快照）→ js/app.js`
+样式在 `css/wealth.css`，**全部规则作用域在 `.wd-page` 下** —— `card / btn / badge / tbl / topbar / stat` 等 26 个与主壳同名的类不再互相污染。暗色靠 `html[data-theme="dark"] .wd-page` 直接跟随，**不再需要 postMessage 主题桥接**。视觉收口：卡片 16px 圆角 + 22px 26px 内边距、tabs 换成主壳浅底白胶囊、主按钮蓝色渐变、确认弹层 `z-index:140`。
 
-### 4.1 wealth/js/rules-config.js（WDRULES，唯一数字来源）
+数据仍走 `wd_*` 前缀 localStorage，不写入主 SQLite。原独立页那一套（`wealth/index.html`、`wealth/js/app.js`、`wealth/css/style.css`、`wealth/lib/`）已删除，仓库里只有一个前端。
+
+加载顺序（index.html 中紧跟 `domain/dashboard.js` 之后）：`js/core/wealth-rules-config.js → js/domain/wealth-engine.js → js/data/wealth-store.js → js/data/wealth-market.js（行情，gitignore）→ js/data/wealth-loader.js → js/data/wealth-seed.js`，UI 层则 `js/ui/wealth-panel.js` 排在 `js/ui/app.js` 之前。
+
+### 4.1 js/core/wealth-rules-config.js（WDRULES，唯一数字来源）
 | 规则块 | 内容 |
 |---|---|
 | `dividend` | 红利低波年线滚动：买1/3、补满、卖1/3、底仓/滚动仓 50/50、满仓≤25% |
@@ -294,17 +304,19 @@ point_logs  1 ──→ N  redemptions     ON DELETE SET NULL
 
 每条规则注释标明笔记出处（`D:\桌面\个人体系笔记\4-Wealth`），**改规则只改这里**。
 
-### 4.2 wealth/js/engine.js — window.WEngine
+### 4.2 js/domain/wealth-engine.js — window.WDEngine
 - 档位计算：`dividendTier`（年线偏离）、`nasdaqTier`（估值比+利率修正）。
 - 仓位：`positionStats / violations / bySector / byChain`。
 - 评分：`scoreTrade / scoreSell`（维度打分 → 等级 → 建议）。
 - 行情：数据源 `data.js`（自动抓取）+ 手填降级，手填值优先。
 
-### 4.3 其他
-- `store.js`：`wd_*` 读写，`load/save/exportJSON/importJSON`。
-- `data-loader.js`：解析 `data.js` 行情与 `wd-export.json` 持仓净值。
-- `seed-data.js`：2026-08-21 持仓快照，可导入/重置。
-- 行情抓取：`wealth/scripts/fetch_data.py`（python 脚本，落到 `data.js`，已 gitignore）；`wealth/scripts/run.bat` 单独跑理财。样式 `wealth/css/style.css` 已与主壳 v4 对齐（字号/圆角/变量）。
+### 4.3 数据层与脚本
+- `js/data/wealth-store.js`：`wd_*` 读写，`load/save/exportJSON/importJSON`。
+- `js/data/wealth-loader.js`：解析 `js/data/wealth-market.js` 行情与 `wd-export.json` 持仓净值。
+- `js/data/wealth-seed.js`：2026-08-21 持仓快照，可导入/重置。
+- `js/data/wealth-market.js`：行情快照（`window.MARKET_DATA`，抓取生成、已 gitignore）。
+- 行情抓取：`tools/fetch_wealth_market.py`（纯标准库，落到 `js/data/wealth-market.js`）；`启动生活系统.bat` 启动时自动跑一次，也可 `python tools/fetch_wealth_market.py` 手动跑。
+- 理财 UI 改样式只改 `css/wealth.css`（原独立页样式已删，没有第二份）。
 
 ---
 
@@ -335,7 +347,7 @@ point_logs  1 ──→ N  redemptions     ON DELETE SET NULL
 | **存储只在 store / db** | 业务代码不写 SQL、不碰 localStorage 字面量；`load/save` 保持**同步**签名 |
 | **结构只在 db/schema.js** | 加表 = `TABLES` + `COLLECTIONS` + `RULES.KEYS`；有父子关系再写 `CASCADES` |
 | 老数据兼容 | 「收入」分类、旧同步小节、v1 迁移、yearGoals 缺省导入、localStorage→SQLite 迁移都有兼容路径，改动必须考虑 |
-| iframe 边界 | 主壳不加载 wealth 引擎；`file://` 下跨域读不到 iframe 高度，保持默认 900px |
+| 理财边界 | 同一个 Vue 实例里的子组件；样式靠 `.wd-page` 作用域，数据靠 `wd_*` 命名空间，规则靠 `WDRULES`（**绝不写 `window.RULES`**，否则会覆盖主壳规则表） |
 | 本地优先 | 数据在 `db/life-system.db` + localStorage 镜像；写盘仅 Obsidian 同步/月度报告（有备份或用户主动触发） |
 | **不要恢复顶部标语栏 / 全局搜索** | 用户明确要求移除（原 `main-head` 整条 + `pageMeta`） |
 | **测试造数严禁写运行库** | `db/life-system.db` 对 localhost / 127.0.0.1 **全局共享、不区分浏览器源**；`Store.save` 是整表 `replace`，会软删本次没带的旧行（覆盖即软删真实数据）。浏览器端到端造数必须用 `:memory:` / 临时 db 副本 / `file://` 独立源；若误写，软删行可用 `LifeDb.restore` 复活、测试行按 id 物理删（详见 experience.md） |
@@ -351,8 +363,8 @@ point_logs  1 ──→ N  redemptions     ON DELETE SET NULL
 
 - **信息层级**：每屏一个最大数字，主数字与辅助数字拉开 2 倍以上（今日页月评分 72px 居左，辅助 2×2 网格 28px）。
 - **图标一套**：彩色 emoji + 圆底。侧边栏 🌅🎯🔄💰📈🎁🙂（28px）、卡片标题 44px、商品封面 44px、统计卡 30px。
-- **选中态**：侧边栏用轻胶囊 + 左侧 3px 高亮条；理财 tab 用实色（不用渐变）。
-- **颜色语义分区隔离**：主壳 红=未完成/警告；理财 iframe 内 红=上涨（股市惯例，**不改**），靠 `.wd-shell` 容器划边界。
+- **选中态**：侧边栏用轻胶囊 + 左侧 3px 高亮条；理财 tab 与主壳分段控件同款（浅底白胶囊）。
+- **颜色语义分区隔离**：主壳 红=未完成/警告；理财面板内 红=上涨（股市惯例，**不改**），靠 `.wd-page` 容器划边界。
 - **目标页：蓝色单色系**（`--blue-1..5` = `#1e3f6b` / `#2c548c` / `#3b6fb5` / `#eaf1f9` / `#f2f7fd`）。
   优先级徽章、状态标签（部分完成 / 未达成）、完成态、勾选圆、年度进度条、`.all-done` 庆祝态、
   卡片图标、空态底一律走蓝。**用明度分层级，不靠色相**：区分度由明度差 + 文字标签 + 图标三重保证。
@@ -490,3 +502,23 @@ point_logs  1 ──→ N  redemptions     ON DELETE SET NULL
   3. **移除顶部标语栏**：`main-head` 整条删除（含全局搜索）、`pageMeta` 及 `search*` 相关代码与 CSS 清理；`KNOWN_REMOVED` 白名单同步；新增 `tests/template.test.js`（36 断言，标签配对 + 标语栏不回归）→ §2.6 / §6
   4. **商城上架 2 个中高档奖励后又下架**：密室/桌游 160、鞋或好衣服 200 先上架（填 120→300 空档），随后按用户要求移除；新增纯函数 `Points.mergeDefaultItems()`（补字段 / 追加新商品 / 清理下架商品）与 `RETIRED_ITEMS` 常量。最终默认商品仍为 10 个，points 单测 42→60 → §2.5 / §2.6 / §3.4
   5. **UI v4 风格统一**：Apple Watch 取向——字号/圆角/间距全面加大，大数字改用 `tabular-nums` + 负字距，侧边栏图标与商品 emoji 加圆底，背景去冗余；wealth 同步对齐 → §6.1
+
+- [2026-11-12] **refactor(wealth inline) 理财从 iframe 子应用改为主壳内联组件**（彻底并入主壳：同一个 Vue 实例、同一份主题、同一套视觉，不再有第二个页面）→ §1.1 / §1.2 / §1.4 / §2 / §4
+  1. 新增 `js/ui/wealth-panel.js`（`window.WealthPanel`，options API，模板 `TPL.wealthPanel`）：原 `wealth/js/app.js` 的 data/computed/methods 原样迁入，去掉 `location.hash` 决定初始 tab 的逻辑（固定 `dash`），原 mount 之后的两段副作用（seed 快照兜底、每日定投自动记一笔）改挂 `mounted`。`LS.register("ui.wealth", ["ui.templates","data.store"])`。
+  2. `js/ui/app-templates.js`：`T.wealth` 由 iframe 改为挂载点 `<section v-if="page==='wealth'" class="wd-page-host"><wealth-panel /></section>`，新增 `T.wealthPanel`（约 20.7k 字符，根节点 `div.wd-page`）；`T.full` 中不再出现任何 iframe。
+  3. `js/ui/app.js` 删掉整套 iframe 机制：`wealthLoaded / wdH / _ensureWdFit / _stopWdFit / fitWd / THEME_MESSAGE / syncWealthTheme`、`applyTheme()` 里的 postMessage 分支、`goPage()` 的 wealth 分支；改为 `components: { WealthPanel: window.WealthPanel }`，`LS.register` 依赖补 `ui.wealth`。
+  4. 新增 `css/wealth.css`（由原 `wealth/css/style.css` 作用域化而来）：242 条规则**全部带 `.wd-page`**，`file://` 与 `http://` 下同样生效；`index.html` 在 `css/style.css` 之后加载它。26 个与主壳同名的类（card / btn / badge / tbl / topbar / stat 等）由此彻底隔离。
+  5. 主题不再经 postMessage：暗色走 `html[data-theme="dark"] .wd-page`，随主壳变量自动变色。
+  6. 视觉收口：卡片 16px 圆角 + 22px 26px 内边距（与主壳 `.card` 同口径）、tabs 换成主壳分段胶囊（浅底 `#f4f7fb` + 白底蓝字 active）、主按钮蓝色渐变、确认弹层 `z-index:140`。
+  7. 数据不变：仍走 `wd_*` localStorage（wd_settings / wd_positions / wd_trades / wd_meta），不写主 SQLite。
+  8. `wealth/index.html` 按用户决定**暂时保留**，主壳已不再引用；`wealth/js/app.js`、`wealth/css/style.css` 同理留档。
+  9. 测试：`tests/template.test.js` 断言改为内联口径（新增 10 条：挂载点、无 iframe、模板根节点 `.wd-page`、`window.WealthPanel`、`template: window.TPL.wealthPanel`、无 `app.mount`、无 `life-system-theme`、样式无裸 `body/#app/:root/*`）；`tests/verify-split.mjs` 把废弃的 5 个键加入 `KNOWN_REMOVED`。全量 16 套件全绿。浏览器实测：iframe=0、`.wd-page` 卡片 4 张、三个 tab 与确认弹窗正常、暗色自动跟随、奖励页/行动中心 `inWdPage=false` 未被污染、`ls_*` 13 键与 `wd_*` 4 键并存。
+- [2026-11-13] **refactor(wealth flatten) 解散 wealth/ 目录，理财彻底并入 js/ 分层**（不再有"项目里套项目"：一个前端、一份 Vue、一套样式、一条加载链）→ §1.1 / §1.3 / §1.4 / §2 / §4 / §6
+  1. 7 个文件按项目分层归位（git 会识别为 rename）：`wealth/js/wealth-rules-config.js`→`js/core/`、`wealth-engine.js`→`js/domain/`、`wealth-store.js`/`data-loader.js`(改名 `wealth-loader.js`)/`data.js`(改名 `wealth-market.js`)/`seed-data.js`(改名 `wealth-seed.js`)→`js/data/`、`wealth/scripts/fetch_data.py`→`tools/fetch_wealth_market.py`。
+  2. 删除 4 个已离线文件：`wealth/index.html`(24KB)、`wealth/js/app.js`(21.8KB)、`wealth/css/style.css`(23.4KB)、`wealth/lib/vue.global.prod.js`(143.4KB)，外加 `wealth/scripts/run.bat`；`wealth/` 目录整体移除。仓库里只剩一份前端与一份 Vue。
+  3. `server.js` 删掉 `WD_ROOT` 常量、`serveStatic` 的 `wdRoot` 参数与 `/wealth/` 白名单分支、`createServer` 的 `wdRoot` 选项；`/wealth/*` 现在直接 404。`tests/server-http.test.js` 同步去掉该参数。
+  4. `启动生活系统.bat` 改为 `-WorkingDirectory '.\tools' -ArgumentList 'fetch_wealth_market.py'`；`.gitignore` 的行情缓存路径改为 `js/data/wealth-market.js`。
+  5. **修掉一个真实隐患**：`wealth-rules-config.js` 原来同时写 `window.RULES` 与 `window.WDRULES`，同页加载时会把主壳规则表覆盖成理财规则。现在整文件包进 IIFE，**只导出 `window.WDRULES`**；`js/ui/wealth-panel.js` 与 `tests/wealth-browser.html` 的读取全部改 `WDRULES`。主壳的 `window.RULES` 保持纯净。
+  6. 融入 js/ 后按契约补模块身份：`core.wealth.rules`、`domain.wealth.engine`、`data.wealth.store`、`data.wealth.loader` 各自 `LS.register`；`ui.wealth` 的依赖补全为 `["ui.templates","data.store","core.wealth.rules","domain.wealth.engine","data.wealth.store","data.wealth.loader"]`；两个纯数据文件（`wealth-market.js`/`wealth-seed.js`）在 `tests/deps.test.js` 里走显式 `DATA_ONLY` 白名单。
+  7. 全量 16 套件全绿（deps 依赖图 21 个模块、无悬空无成环）。浏览器实测：`iframe=0`、7 个 wealth 脚本全部从新路径加载、规则数字正确（环境上限 50% → ¥8,769、三 tab 齐全）、奖励页 935/0/1915 与商品列表正常（证明主壳规则未被污染）、`/wealth/index.html` 已 404。
+  8. 文档：`README`、`docs/ARCHITECTURE.md`（§1 架构图 / §1 目录树 / §6 理财面板边界）、本文件 §1.1/§1.3/§1.4/§2/§4/§6、`docs/REQUIREMENTS.md`、`docs/LEARNING-PLAN.md`、`docs/study/*`（00/01/02/学习笔记）同步为新结构；`docs/WEALTH-INLINE-PLAN.md`、`docs/UX-UI-AUDIT.md`、`docs/SOFTWARE-ENGINEERING-COURSE.md`、`docs/UI-REDESIGN-PROMPT.md`、`archive/app.js.bak` 作为历史快照保持原样。

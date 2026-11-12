@@ -19,15 +19,14 @@ node server.js
 
 - 使用 `启动生活系统.bat` 或 `node server.js`：主应用数据保存在项目目录的 `db/life-system.db`；任务位于 `tasks` / `task_lists` 表，旧 `actions` 保留为迁移来源。
 - 直接双击 `index.html`：主应用降级到当前浏览器的 `localStorage`，它和本地服务模式不是同一份数据。
-- 理财子页使用独立的 `wd_*` localStorage 数据，不写入主 SQLite。
-- 理财子页（wealth）的数据同样只保存在本机浏览器里，不写入主 SQLite。
+- 理财页数据使用独立的 `wd_*` localStorage（不写入主 SQLite），同样只保存在本机浏览器里。
 - 如果看起来没有数据，先确认打开地址和之前是否一致，优先使用 `http://127.0.0.1:8848/`，并在「设置 → 数据库」查看当前存储模式。
 
 ## 功能分区（左侧固定侧边栏）
 
 当前一级工作区为 **行动中心**：首屏是月度工作台，展示评分、目标、习惯、任务、复盘和倒数日摘要；点击“开始下一步”进入任务与习惯执行框架。目标、周/月复盘和倒数日以内嵌折叠行展开，倒数日固定为最后一行。任务使用 `tasks`，习惯继续使用 `habits`/`habitLogs`，两者共享界面但不合并统计口径。
 
-侧边栏按「行动中心 / 数据分析 / 复盘 / 理财 / 奖励 / 设置」分组，右侧浅色卡片内容区；主题蓝白、大圆角。
+侧边栏按「行动中心 / 复盘 / 财务（收支 + 理财）/ 奖励 / 设置」分组，右侧浅色卡片内容区；主题蓝白、大圆角。
 
 | 分区 | 功能 |
 |------|------|
@@ -35,7 +34,7 @@ node server.js
 | 🌅 **今天** | 首页最多展示 3 条待办、习惯打卡、生日与纪念日提醒、本月状态和生活趣事；**快速捕捉**（任务 / 目标 / 趣事 / 大笔收支） |
 | 📊 **仪表盘** | **月度仪表盘**：月评分主卡（周 / 目标 / 习惯三分量与权重构成）、目标完成率、习惯打卡率、当前连续 / 本月最长连续 / 打卡天数 / 全勤天数、当月积分与余额、本月每日打卡柱、本月目标明细、近 6 月积分趋势；顶部切月可回看历史月（当前月按截至今天统计、历史月按整月、未来月留空；专注时长待未来番茄钟功能） |
 | 🎯 **目标 / 🔄 复盘** | 本月目标（未完成自动置顶），每个目标可填写下一步并一键转成行动；年度目标；本周 5 星复盘（下周计划按换行一键转成行动）、本月总结、**月度复盘报告**（生成 Markdown 供 AI 评判）、年度打卡总览 |
-| 💰 **财务 / 📈 理财** | 月度总账（总收入 / 总支出 / 结余）+ 大笔收支明细、支出分类占比、预算、一键写回 Obsidian《月度收支.md》；理财为完整版嵌入式仪表盘 |
+| 💰 **财务 / 📈 理财** | 月度总账（总收入 / 总支出 / 结余）+ 大笔收支明细、支出分类占比、预算、一键写回 Obsidian《月度收支.md》；理财是主壳内的**内联仪表盘**（`wealth-panel` 子组件，同一主题，数据独立走 `wd_*`） |
 | 🎁 **积分商城** | 三统计卡（可兑换 / 今日 / 总积分）、商品网格与兑换、**自定义奖励自由增删（上限 15）**、兑换记录、积分流水（独立卡片页） |
 
 ## 特性
@@ -100,12 +99,12 @@ node server.js
 
 - 功能需求与规则：[REQUIREMENTS.md](./docs/REQUIREMENTS.md)
 - 架构、模块边界、扩展指引：[ARCHITECTURE.md](./docs/ARCHITECTURE.md)
-- 核心：`index.html`（主壳）+ `js/`（logger/rules/engine/store/points/report/app-templates/app-life/app-finance/app-shop/app）+ `db/`（schema/index）+ `wealth/`（理财子应用）+ `server.js`（本地服务与数据库 API）+ `server-sync.js`（Obsidian 同步纯函数）+ `tests/`（全部测试）。
+- 核心：`index.html`（主壳）+ `js/`（`core` / `domain` / `data` / `ui` 四层，理财与主壳同构）+ `css/`（`style.css` 主壳 + `wealth.css` 理财面板）+ `db/`（`schema`/`index`）+ `tools/`（运维脚本 + 理财行情抓取）+ `server.js`（本地服务与数据库 API）+ `server-sync.js`（Obsidian 同步纯函数）+ `tests/`（全部测试）。
 
 ## 数据与隐私
 
 - 不上传任何服务器；写本机文件的只有「财务 → 同步到 Obsidian」和 `db/life-system.db`。
-- 行情数据：理财模块的市场行情由 `wealth/scripts/fetch_data.py` 抓取并落在 `wealth/data.js`；抓取失败时可在理财「设置」手动填数降级。
+- 行情数据：理财模块的市场行情由 `tools/fetch_wealth_market.py` 抓取并落在 `js/data/wealth-market.js`；抓取失败时可在理财「设置」手动填数降级。
 
 ## 自检
 
@@ -119,7 +118,7 @@ node tests/run-all.js     # 一键运行全部自动测试套件
 - app.js 拆分完整性：由 `tests/run-all.js` 执行 `tests/verify-split.mjs`
 - 自动测试共 13 个套件（当前断言数量以 `node tests/run-all.js` 输出为准）。
 - 浏览器端：打开 `/tests/test.html`
-- 理财子应用：打开 `/tests/wealth-browser.html`
+- 理财引擎：打开 `/tests/wealth-browser.html`（只测规则/引擎，与主壳页面无关）
 
 ## 历史
 
