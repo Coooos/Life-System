@@ -3,8 +3,8 @@
  */
 "use strict";
 global.window = global;
-require("../js/rules-config.js");
-require("../js/engine.js");
+require("../js/core/rules-config.js");
+require("../js/domain/engine.js");
 
 const E = global.Engine, R = global.RULES;
 let pass = 0, fail = 0;
@@ -23,6 +23,14 @@ ok(E.daysInMonth(2024, 2) === 29 && E.daysInMonth(2026, 2) === 28, "闰年天数
 ok(E.shiftMonth("2026-01", -1) === "2025-12", "跨年上月");
 ok(E.shiftWeek("2026-W01", -1) === "2025-W52", "跨年上周", E.shiftWeek("2026-W01", -1));
 ok(E.isValidDate("2026-09-31") === false, "非法日期拒绝");
+ok(E.weekKeyOf("2026-01-05") === "2026-W02", "weekKeyOf 日期→ISO周", E.weekKeyOf("2026-01-05"));
+ok(E.weekKeyOf("2025-12-31") === "2026-W01", "weekKeyOf 跨年归属", E.weekKeyOf("2025-12-31"));
+ok(E.weekKeyOf("2026-13-01") === null, "weekKeyOf 非法日期拒绝");
+ok(E.shiftMonthDate("2026-11-15", 1) === "2026-12-15", "shiftMonthDate 下月同日", E.shiftMonthDate("2026-11-15", 1));
+ok(E.shiftMonthDate("2026-01-31", 1) === "2026-02-28", "shiftMonthDate 月末收拢", E.shiftMonthDate("2026-01-31", 1));
+ok(E.shiftMonthDate("2026-01-15", -1) === "2025-12-15", "shiftMonthDate 跨年上月", E.shiftMonthDate("2026-01-15", -1));
+ok(E.shiftDateDays("2026-03-01", -1) === "2026-02-28", "shiftDateDays 跨月回退", E.shiftDateDays("2026-03-01", -1));
+ok(E.shiftDateDays("2026-12-31", 1) === "2027-01-01", "shiftDateDays 跨年前进", E.shiftDateDays("2026-12-31", 1));
 
 /* ---- 评分 6:2:2 ---- */
 const s = { habits: [], habitLogs: {}, goals: {}, weekScores: {}, weekSummaries: {}, transactions: [], budgets: {}, settings: { weights: { week: 60, goal: 20, habit: 20 } } };
@@ -42,12 +50,39 @@ for (let d = 1; d <= 31; d++) weeks[E.isoWeekKey(2026, 8, d)] = 1;
 Object.keys(weeks).forEach((wk) => {
   s.weekScores[wk] = { 健康: 8, 学习工作: 8, 情绪: 6, 社交: 6, 财务: 7 };
 });
-ok(near(E.goalScore(s, "2026-08"), 6.7), "目标完成度 2/3 -> 6.7", E.goalScore(s, "2026-08"));
+ok(near(E.goalScore(s, "2026-08"), 5.3), "目标评分：完成 2（默认良好 80）+ 未完成 0 -> (80+80+0)/3/10=5.3", E.goalScore(s, "2026-08"));
 ok(near(E.habitScore(s, "2026-08"), 10.0), "习惯培养度 全打 -> 10", E.habitScore(s, "2026-08"));
 ok(near(E.monthWeekAvg(s, "2026-08"), 7.0), "周评分平均 -> 7.0", E.monthWeekAvg(s, "2026-08"));
-ok(near(E.monthScore(s, "2026-08"), 7.5), "月评分 7.0*0.6+6.7*0.2+10*0.2 -> 7.5", E.monthScore(s, "2026-08"));
+ok(near(E.monthScore(s, "2026-08"), 7.3), "月评分 7.0*0.6+5.3*0.2+10*0.2 -> 7.3", E.monthScore(s, "2026-08"));
 ok(E.weekAvgScore(s, Object.keys(weeks)[0]) === 7.0, "单周均值 7.0");
 ok(E.weekAvgScore({ weekScores: {} }, "2026-W01") === null, "无数据周 -> null");
+
+/* ---- 目标四档评分（打卡制） ---- */
+const rs = { goals: { "2026-10": [
+  { id: "r1", status: "done", rating: "excellent" },
+  { id: "r2", status: "done", rating: "good" },
+  { id: "r3", status: "done", rating: "qualified" },
+  { id: "r4", status: "done", rating: "fail" },
+  { id: "r5", status: "done" }  // 完成未选档 → 默认良好
+] } };
+ok(E.goalRatingScore({ status: "done", rating: "excellent" }) === 100, "优秀 100 分");
+ok(E.goalRatingScore({ status: "done", rating: "good" }) === 80, "良好 80 分");
+ok(E.goalRatingScore({ status: "done", rating: "qualified" }) === 60, "合格 60 分");
+ok(E.goalRatingScore({ status: "done", rating: "fail" }) === 0, "不合格 0 分");
+ok(E.goalRatingScore({ status: "done" }) === 80, "完成未选档默认良好 80");
+ok(E.goalRatingScore({ status: "" }) === 0, "未完成 0 分");
+ok(near(E.goalScore(rs, "2026-10"), 6.4), "五目标平均 (100+80+60+0+80)/5/10 = 6.4", E.goalScore(rs, "2026-10"));
+ok(near(E.goalScore({ goals: {} }, "2026-10"), 0), "无目标 -> 0");
+
+/* ---- 回归：从数据库读回的目标天生带 progress_current=0 / progress_target=1 默认值，
+ * 打卡状态（status）必须压过这两个默认值；否则勾选完成永远算 0%、界面不打勾也取消不了 ---- */
+ok(E.goalProgress({ status: "done", progress_current: 0, progress_target: 1 }) === 1, "DB 默认进度不覆盖打卡完成", E.goalProgress({ status: "done", progress_current: 0, progress_target: 1 }));
+ok(E.goalProgress({ status: "", progress_current: 0, progress_target: 1 }) === 0, "未完成 + 默认进度 = 0%", E.goalProgress({ status: "", progress_current: 0, progress_target: 1 }));
+ok(E.goalProgress({ status: "done", progress: { current: 0, target: 5 } }) === 1, "progress 对象不覆盖打卡完成", E.goalProgress({ status: "done", progress: { current: 0, target: 5 } }));
+ok(near(E.goalProgress({ status: "", progress_current: 3, progress_target: 5 }), 0.6), "真实进度仍按比例算", E.goalProgress({ status: "", progress_current: 3, progress_target: 5 }));
+ok(E.goalProgress({ status: "partial" }) === 0.5, "partial = 50%");
+ok(E.goalProgress(null) === 0, "空目标安全");
+ok(E.goalRatingScore({ status: "done", rating: "excellent", progress_current: 0, progress_target: 1 }) === 100, "带 DB 默认进度时档位仍计分", E.goalRatingScore({ status: "done", rating: "excellent", progress_current: 0, progress_target: 1 }));
 
 /* ---- 约束 ---- */
 const c = { habits: [], goals: {} };
@@ -73,6 +108,10 @@ ok(fs.inc === 5000 && near(fs.out, 55.5), "收支统计（跨月隔离）", fs);
 ok(fs.cats["餐饮"] === 45.5, "分类汇总");
 ok(E.budgetLeft(f, "2026-09") === 1944.5, "预算剩余", E.budgetLeft(f, "2026-09"));
 ok(E.budgetLeft(f, "2026-08") === null, "无预算 -> null");
+const ledger = { transactions: f.transactions, financeSummaries: { "2026-09": { totalIncome: 10000, totalExpense: 6200, note: "含日常小额抵消" } }, budgets: { "2026-09": 7000 } };
+const ledgerStats = E.financeStats(ledger, "2026-09");
+ok(ledgerStats.hasSummary && ledgerStats.inc === 10000 && ledgerStats.out === 6200 && ledgerStats.bal === 3800, "总账优先于大额明细计算结余", ledgerStats);
+ok(E.budgetLeft(ledger, "2026-09") === 800, "预算按总账支出计算", E.budgetLeft(ledger, "2026-09"));
 
 /* ---- 热力图 ---- */
 ok(E.monthHeatmap({ habits: s.habits, habitLogs: s.habitLogs }, "2026-08").length === 31, "热力图 31 天");
@@ -166,6 +205,105 @@ ok(hm2.find((c) => c.date === "2026-09-01").done === 1, "停用的习惯仍计�
 ok(Engine.habitDoneDays(storeWithLogs, "k2") === 2, "归档习惯的打卡记录仍在库里（2 天）", Engine.habitDoneDays(storeWithLogs, "k2"));
 ok(Engine.habitDoneDays(storeWithLogs, "不存在") === 0, "未知习惯返回 0");
 ok(Engine.habitDoneDays({ habitLogs: { x: { a: "miss", b: true, c: "done" } } }, "x") === 2, "miss 不计入完成天数");
+
+/* ============ 习惯「存在期」口径（导入历史数据用） ============
+ * 启用中的习惯始终在场（漏打卡 = miss）；
+ * 停用/归档的习惯只在「首次打卡 ~ 末次打卡」区间内参与统计，
+ * 免得 2023 年导入的历史习惯把 2026 年每个月的分母撑大。 */
+const RANGED = {
+  habits: [
+    { id: "cur", name: "在做的", active: true, archived: false },
+    { id: "old", name: "历史习惯", active: false, archived: false },
+    { id: "arc", name: "已归档", active: false, archived: true }
+  ],
+  habitLogs: {
+    cur: { "2026-10-01": true, "2026-10-02": true },
+    old: { "2024-04-01": true, "2024-04-02": true, "2024-04-03": "miss" },
+    arc: { "2024-05-01": true }
+  },
+  weekScores: {}, goals: {}, budgets: {}, transactions: []
+};
+const rg = Engine.habitRanges(RANGED);
+ok(rg.old.from === "2024-04-01" && rg.old.to === "2024-04-03", "存在期 = 首次 ~ 末次打卡", rg.old);
+ok(rg.cur.from === "2026-10-01" && rg.cur.to === "2026-10-02", "启用习惯的存在期同样可推导", rg.cur);
+
+ok(Engine.habitsOn(RANGED, "2024-04-02").length === 1, "2024-04-02：只有历史习惯在场（当前习惯那时还没开始）",
+  Engine.habitsOn(RANGED, "2024-04-02").map((h) => h.id));
+ok(Engine.habitsOn(RANGED, "2024-04-10").length === 0, "历史习惯超出存在期后不再占名额");
+ok(Engine.habitsOn(RANGED, "2026-10-01").length === 1, "2026-10-01：只有启用中的习惯在场（历史习惯已退出）",
+  Engine.habitsOn(RANGED, "2026-10-01").map((h) => h.id));
+ok(Engine.habitsOn(RANGED, "2024-05-01").every((h) => h.id !== "arc"), "归档习惯任何一天都不在场");
+
+/* 关键回归：历史习惯不能拖累它「存在期之外」的月份。
+ * 用固定月份断言，避免依赖「今天是几号」。 */
+const scoreApr = Engine.habitScore(RANGED, "2024-04");
+const scoreIfAllCounted = Engine.r1((2 / (30 * 3)) * 10);  /* 若历史+归档也占满 30 天 × 3 个名额 */
+ok(scoreApr > scoreIfAllCounted, "历史习惯不拖累其存在期之外的月份", { 实际: scoreApr, 若全计入: scoreIfAllCounted });
+ok(scoreApr === 6.7, "存在期内的完成率 = 2 完成 / 3 个名额", scoreApr);
+/* 启用中的习惯不会往前无限延伸：2024-04 只有历史习惯在场 */
+ok(Engine.habitsOn(RANGED, "2024-04-01").map((h) => h.id).join() === "old",
+  "启用中的习惯不从过去算起（否则历史热力图会全是红叉）",
+  Engine.habitsOn(RANGED, "2024-04-01").map((h) => h.id));
+
+/* 热力图：按天取在场习惯；历史习惯编号为 0（界面画圆点，不占 1/2/3） */
+const mhNew = Engine.monthHeatmap(RANGED, "2026-10");
+const d1001 = mhNew.find((c) => c.date === "2026-10-01");
+ok(d1001.total === 1 && d1001.done === 1, "热力图当天只算在场的 1 个习惯", { total: d1001.total, done: d1001.done });
+ok(d1001.marks[0].idx === 1, "启用中的习惯有编号 1", d1001.marks[0].idx);
+const mhOld = Engine.monthHeatmap(RANGED, "2024-04");
+const d0401 = mhOld.find((c) => c.date === "2024-04-01");
+ok(d0401.marks.length === 1 && d0401.marks[0].idx === 0, "历史习惯在热力图里没有编号（idx=0）", d0401.marks.map((m) => m.idx));
+ok(d0401.marks[0].historical === true, "历史习惯标记 historical=true");
+const d0403 = mhOld.find((c) => c.date === "2024-04-03");
+ok(d0403.marks[0].miss === true && d0403.marks[0].auto === false, "主动记录的 miss 与「过期自动 ×」可区分");
+
+/* 自动 × 只催办启用中的习惯：
+ * 历史习惯没记录的日子往往只是那天没有这个任务（外部导出的重复任务只在被排期时生成实例），
+ * 自动标红叉等于凭空造漏打卡。 */
+const d0401b = mhOld.find((c) => c.date === "2024-04-01");
+ok(d0401b.marks[0].miss === false && d0401b.marks[0].auto === false,
+  "停用/历史习惯在没记录的日子不自动标 ×（只有主动记录才算 miss）");
+const pastNoLog = Engine.monthHeatmap({
+  habits: [{ id: "a1", name: "启用中的", active: true, archived: false }],
+  habitLogs: { a1: { "2024-04-05": true } },
+  weekScores: {}, goals: {}, budgets: {}, transactions: []
+}, "2024-04").find((c) => c.date === "2024-04-10");
+ok(pastNoLog.marks[0].auto === true, "启用中的习惯过期没打卡 → 自动 ×（这是催办）");
+
+/* 年度热力图：分母是逐日名额之和，不是 天数 × 习惯数 */
+const yh2024 = Engine.yearHeatmap(RANGED, 2024);
+ok(yh2024.stats.habits === 1, "2024 年出现过的习惯数（归档不计）", yh2024.stats.habits);
+ok(yh2024.stats.totalDone === 2, "2024 年总完成数（miss 不算）", yh2024.stats.totalDone);
+
+const futureHeatmap = Engine.yearHeatmap({
+  habits: [{ id: "f1", name: "未来习惯", active: true, archived: false }],
+  habitLogs: { f1: { "2026-10-22": true, "2026-12-31": true } }
+}, 2026);
+ok(futureHeatmap.stats.effectiveSlots < 365, "当前年份有效名额不包含未来日期", futureHeatmap.stats);
+ok(futureHeatmap.stats.totalDone <= futureHeatmap.stats.effectiveSlots, "未来完成记录不进入年度完成次数", futureHeatmap.stats);
+
+const explicitRangeStore = {
+  habits: [{ id: "range1", name: "有明确区间", active: false, archived: false, validFrom: "2026-01-01", validTo: "2026-01-31" }],
+  habitLogs: { range1: { "2026-01-03": true } }
+};
+const explicitCtx = Engine.habitCtx(explicitRangeStore);
+ok(Engine.habitsOn(explicitRangeStore, "2026-01-20", explicitCtx).length === 1, "习惯明确生效日期后按区间统计");
+ok(Engine.habitsOn(explicitRangeStore, "2026-02-01", explicitCtx).length === 0, "习惯明确停用日期后停止统计");
+
+/* 月度热力图色阶必须按「完成比例」分档，不能按绝对个数。
+ * 原来用 Math.min(done,3) 取档：习惯多起来以后「9 个里做了 3 个」也显示成满色（全完成）。 */
+const lvStore = (total, doneN) => ({
+  habits: Array.from({ length: total }, (_, i) => ({ id: "L" + i, name: "H" + i, active: true, archived: false })),
+  habitLogs: Object.fromEntries(Array.from({ length: total }, (_, i) => ["L" + i, { "2025-06-10": i < doneN ? true : "miss" }])),
+  weekScores: {}, goals: {}, budgets: {}, transactions: []
+});
+const lvOf = (total, doneN) => Engine.monthHeatmap(lvStore(total, doneN), "2025-06").find((c) => c.date === "2025-06-10").level;
+ok(lvOf(3, 0) === 0, "色阶：0/3 → 无", lvOf(3, 0));
+ok(lvOf(3, 1) === 1, "色阶：1/3 → 部分", lvOf(3, 1));
+ok(lvOf(3, 2) === 2, "色阶：2/3 → 过半", lvOf(3, 2));
+ok(lvOf(3, 3) === 3, "色阶：3/3 → 全完成", lvOf(3, 3));
+ok(lvOf(9, 3) === 1, "色阶：9 个里做 3 个 → 部分（不是全完成）", lvOf(9, 3));
+ok(lvOf(9, 9) === 3, "色阶：9 个全做 → 全完成", lvOf(9, 9));
 
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);

@@ -19,7 +19,33 @@ function fresh() { return new LifeDb(":memory:").open(); }
   ok(db.version === SCHEMA_VERSION, "schema 版本写入成功", db.version);
   const names = db.db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => r.name);
   ok(names.includes("habits") && names.includes("habit_logs") && names.includes("redemptions"), "实体表已建", names);
+  ok(names.includes("actions"), "actions 表已建", names);
+  ok(names.includes("tasks") && names.includes("task_lists"), "任务与清单表已建", names);
   ok(ALL_KEYS.every((k) => names.includes(COLLECTIONS[k].table)), "每个集合都有对应表");
+  db.close();
+}
+
+/* ---- 1c. tasks / taskLists 往返 ---- */
+{
+  const db = fresh();
+  db.replace("taskLists", [{ id: "default", name: "我的任务", sortOrder: 0, archived: false }, { id: "l1", name: "项目", sortOrder: 1 }]);
+  db.replace("tasks", [{ id: "t1", title: "写计划", listId: "l1", status: "todo", dueDate: "2026-10-30", priority: "high", note: "先整理", source: "review", sourceId: "2026-W44", sortOrder: 2 }]);
+  const all = db.all();
+  ok(all.taskLists.length === 2 && all.taskLists[1].name === "项目", "清单字段往返", all.taskLists);
+  ok(all.tasks[0].title === "写计划" && all.tasks[0].listId === "l1" && all.tasks[0].priority === "high", "任务主体字段往返", all.tasks[0]);
+  ok(all.tasks[0].source === "review" && all.tasks[0].sourceId === "2026-W44" && all.tasks[0].sortOrder === 2, "任务来源/排序往返", all.tasks[0]);
+  db.close();
+}
+
+/* ---- 1b. actions 往返与状态字段 ---- */
+{
+  const db = fresh();
+  db.replace("actions", [{ id: "a1", title: "预约体检", status: "next", dueDate: "2026-10-10", source: "manual", sortOrder: 2 }]);
+  const a = db.all().actions[0];
+  ok(a.title === "预约体检" && a.status === "next" && a.dueDate === "2026-10-10", "actions 读回字段一致", a);
+  ok(a.sortOrder === 2 && typeof a.sortOrder === "number", "actions sortOrder 类型一致", a.sortOrder);
+  db.replace("actions", [{ id: "a1", title: "预约体检", status: "done", completedAt: "2026-10-08" }]);
+  ok(db.all().actions[0].status === "done" && db.all().actions[0].completedAt === "2026-10-08", "actions 状态更新可往返");
   db.close();
 }
 
@@ -208,7 +234,7 @@ function fresh() { return new LifeDb(":memory:").open(); }
   const bad = Object.keys(rep).filter((k) => rep[k] && rep[k].error);
   ok(bad.length === 0, "14 个集合全部导入无错", bad);
   const back = db.all();
-  ok(JSON.stringify(back.goals) === JSON.stringify({ "2026-09": [{ id: "g1", text: "读完一本书", prio: "高", note: "", status: "", progress_current: 0, progress_target: 1, dueDate: "", sort_order: 0 }] }), "goals 往返一致", back.goals);
+  ok(JSON.stringify(back.goals) === JSON.stringify({ "2026-09": [{ id: "g1", text: "读完一本书", prio: "高", note: "", status: "", rating: "", progress_current: 0, progress_target: 1, dueDate: "", sort_order: 0 }] }), "goals 往返一致", back.goals);
   ok(back.budgets["2026-09"] === 2000, "budgets 往返一致", back.budgets);
   ok(back.weekScores["2026-W39"].健康 === 8, "weekScores 往返一致", back.weekScores);
   ok(back.transactions[0].amount === 45.5, "transactions 往返一致", back.transactions);
@@ -235,11 +261,21 @@ function fresh() { return new LifeDb(":memory:").open(); }
     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
     deleted_at TEXT
   )`);
+  old.exec(`CREATE TABLE month_summaries (
+    id TEXT PRIMARY KEY, ym TEXT NOT NULL UNIQUE,
+    highlights TEXT NOT NULL DEFAULT '', shortcomings TEXT NOT NULL DEFAULT '',
+    next_plan TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    deleted_at TEXT
+  )`);
   old.exec("INSERT INTO habits(id,name,group_name,active) VALUES('old1','旧习惯','健康',1)");
   old.close();
 
   const db = new LifeDb(f).open();
   ok(db.migrated.indexOf("habits.archived") >= 0, "旧库自动补上 habits.archived 列", db.migrated);
+  ok(db.migrated.indexOf("habits.valid_from") >= 0 && db.migrated.indexOf("habits.valid_to") >= 0, "旧库自动补上习惯生效区间列", db.migrated);
+  ok(db.migrated.indexOf("month_summaries.score") >= 0, "旧库自动补上月总结评分列", db.migrated);
 
   const before = db.read("habits");
   ok(before.length === 1 && before[0].name === "旧习惯", "老数据仍在", before.map((h) => h.name));
