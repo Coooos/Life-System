@@ -14,9 +14,6 @@ const PORT_BASE = 8848;
 const RULES = require("./js/core/rules-config.js");
 const OBS_CATS = RULES.OBS_CATS;
 
-/* 理财模块（原 wealth-dashboard 已融合为本项目子目录 wealth/，第三分页 iframe 引用） */
-const WD_ROOT = path.join(__dirname, "wealth");
-
 /* Obsidian 同步纯函数（server-sync.js，可单测：node server-sync.test.js） */
 const { updateMd } = require("./server-sync.js");
 
@@ -37,17 +34,10 @@ const MIME = {
   ".ico": "image/x-icon"
 };
 
-function serveStatic(req, res, urlPath, root = ROOT, wdRoot = WD_ROOT) {
+function serveStatic(req, res, urlPath, root = ROOT) {
   let p = urlPath === "/" ? "/index.html" : urlPath;
-  let base = root;
-  // 第三分页：/wealth/ 映射到本项目 wealth/ 子目录（白名单，仅此一个前缀）
-  if (p === "/wealth" || p.startsWith("/wealth/")) {
-    base = wdRoot;
-    p = p.replace(/^\/wealth/, "");
-    if (!p) p = "/";
-  }
-  const full = path.normalize(path.join(base, p));
-  const resolvedBase = path.resolve(base);
+  const full = path.normalize(path.join(root, p));
+  const resolvedBase = path.resolve(root);
   const resolvedFull = path.resolve(full);
   if (resolvedFull !== resolvedBase && !resolvedFull.startsWith(resolvedBase + path.sep)) return sendJson(res, 403, { ok: false, msg: "forbidden" });
   fs.readFile(full, (err, buf) => {
@@ -147,7 +137,6 @@ async function handleApi(req, res, urlPath, deps) {
   const db = deps.db;
   const dbKeys = deps.dbKeys;
   const root = deps.root;
-  const wdRoot = deps.wdRoot;
   const parseBody = () => readRequestBody(req, res);
   // GET /api/health
   if (urlPath === "/api/health") {
@@ -344,10 +333,9 @@ async function handleApi(req, res, urlPath, deps) {
 /* ---------- 启动 ---------- */
 function createServer(options = {}) {
   const root = options.root || ROOT;
-  const wdRoot = options.wdRoot || path.join(root, "wealth");
   const db = options.db || DB;
   const dbKeys = options.dbKeys || DB_KEYS;
-  const deps = { root, wdRoot, db, dbKeys };
+  const deps = { root, db, dbKeys };
   const server = http.createServer((req, res) => {
     try {
       const url = new URL(req.url, "http://x");
@@ -368,7 +356,7 @@ function createServer(options = {}) {
         }
         return handleApi(req, res, urlPath, deps);
       }
-      return serveStatic(req, res, urlPath, root, wdRoot);
+      return serveStatic(req, res, urlPath, root);
     } catch (e) {
       sendJson(res, 500, { ok: false, msg: "server error: " + e.message });
     }

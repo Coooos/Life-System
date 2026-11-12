@@ -1,8 +1,11 @@
-/* wealth-dashboard 规则常量表
- * 唯一允许出现交易阈值数字的文件。每条注释笔记出处（D:\桌面\个人体系笔记\4-Wealth）。
- * 改规则只改这里，不动 wealth-engine.js / app.js。
+/* wealth-rules-config.js — 理财规则常量表（唯一允许出现交易阈值数字的文件）
+ * 每条注释标明笔记出处（D:\桌面\个人体系笔记\4-Wealth）。
+ * 改规则只改这里，不动 js/domain/wealth-engine.js。
+ * 只导出 window.WDRULES，绝不写 window.RULES —— 主壳的规则表必须保持干净。
  */
-const RULES = {
+(function (global) {
+  "use strict";
+  const RULES = {
   /* 红利低波 年线滚动 — 出处：10投资原则与计划/长期投资计划.md 执行规则 */
   dividend: {
     buy1: -3,      // 低于年线3%以内：观察
@@ -129,5 +132,7 @@ const RULES = {
   /* 建仓 2:4:4 — 出处：基金交易手册.md 建仓规则（基数=单板块上限1w） */
   build: { shots: [0.2, 0.4, 0.4] }
 };
-window.RULES = RULES;
-window.WDRULES = RULES; /* 命名空间别名：供生活系统嵌入时与生活系统 RULES 隔离 */
+  global.WDRULES = RULES;
+  if (typeof module !== "undefined" && module.exports) module.exports = RULES;
+  if (typeof LS !== "undefined" && LS.register) LS.register("core.wealth.rules", [], RULES);
+})(typeof window !== "undefined" ? window : globalThis);

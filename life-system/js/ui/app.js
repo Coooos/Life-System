@@ -7,10 +7,11 @@
   "use strict";
   const E = window.Engine, R = window.RULES, S = window.Store;
   const THEME_KEY = "ls_theme";
-  const THEME_MESSAGE = "life-system-theme";
 
   const App = {
     mixins: [window.LifeMixin, window.FinanceMixin, window.ShopMixin, window.AnniMixin, window.DashMixin],
+
+    components: { WealthPanel: window.WealthPanel },
 
     data() {
       return {
@@ -40,14 +41,12 @@
           ] }
         ],
         navOpen: false,
-        wealthLoaded: false,
         saveState: S.getSaveState(),
         saveStateUnsubscribe: null,
         dbFile: "",
         dbDiagnosis: null,
         lastDbBackup: null,
 
-        wdH: 900,
         showSettings: false,
         archiveOpen: false,     // 今日页「已归档习惯」折叠区
         idleOpen: false,        // 今日页「已停用习惯」折叠区（导入历史数据后可能有几十条）
@@ -429,13 +428,6 @@
         const next = this.normalizeTheme(theme);
         document.documentElement.dataset.theme = next;
         try { localStorage.setItem(THEME_KEY, next); } catch (e) { /* ignore */ }
-        const frame = this.$refs && this.$refs.wdFrame;
-        if (frame && frame.contentWindow) {
-          try {
-            const targetOrigin = location.origin === "null" ? "*" : location.origin;
-            frame.contentWindow.postMessage({ type: THEME_MESSAGE, theme: next }, targetOrigin);
-          } catch (e) { /* ignore */ }
-        }
       },
       setTheme(theme) {
         const next = this.normalizeTheme(theme);
@@ -443,7 +435,6 @@
         this.applyTheme(next);
         this.saveSettings();
       },
-      syncWealthTheme() { this.applyTheme(this.settings.theme); },
       saveHabits() { S.save("habits", this.habits); },
       saveLogs() { S.save("habitLogs", this.habitLogs); },
       saveSettings() { S.save("settings", this.settings); },
@@ -453,10 +444,6 @@
         this.page = key;
         this.navOpen = false;
         if (key === "tasks") { this.taskMode = "list"; }
-        if (key === "wealth") {
-          this.wealthLoaded = true;
-          this._ensureWdFit();
-        } else this._stopWdFit();
       },
       openTaskCalendar() { this.page = "tasks"; this.taskMode = "calendar"; this.taskAnchor = E.today(); },
       openSettings() {
@@ -523,53 +510,6 @@
         let n = 0;
         while (E.isDoneVal(logs[E.ymd(d)])) { n++; d.setDate(d.getDate() - 1); }
         return n;
-      },
-
-      /* 理财 iframe 高度自适应 */
-      _ensureWdFit() {
-        if (this._wdFitOn) return;
-        this._wdFitOn = true;
-        const tryObserver = () => {
-          const f = this.$refs.wdFrame;
-          if (!f || !f.contentDocument || !f.contentDocument.body || typeof ResizeObserver === "undefined") return false;
-          try {
-            const ro = new ResizeObserver(() => {
-              const h = f.contentDocument.body.scrollHeight;
-              if (h > 100) this.wdH = h + 30;
-            });
-            ro.observe(f.contentDocument.body);
-            this._wdRO = ro;
-            const h = f.contentDocument.body.scrollHeight;
-            if (h > 100) this.wdH = h + 30;
-            return true;
-          } catch (e) { return false; }
-        };
-        if (tryObserver()) return;
-        if (!this._wdTimer) this._wdTimer = setInterval(this.fitWd, 500);
-      },
-      _stopWdFit() {
-        if (this._wdRO) { try { this._wdRO.disconnect(); } catch (e) { /* ignore */ } this._wdRO = null; }
-        if (this._wdTimer) { clearInterval(this._wdTimer); this._wdTimer = null; }
-        this._wdFitOn = false;
-      },
-      fitWd() {
-        try {
-          const f = this.$refs.wdFrame;
-          if (!f || !f.contentDocument || !f.contentDocument.body) return;
-          if (!this._wdRO && typeof ResizeObserver !== "undefined") {
-            try {
-              const ro = new ResizeObserver(() => {
-                const h = f.contentDocument.body.scrollHeight;
-                if (h > 100) this.wdH = h + 30;
-              });
-              ro.observe(f.contentDocument.body);
-              this._wdRO = ro;
-              if (this._wdTimer) { clearInterval(this._wdTimer); this._wdTimer = null; }
-            } catch (e) { /* 保持轮询 */ }
-          }
-          const h = f.contentDocument.body.scrollHeight;
-          if (h > 100 && Math.abs(h - this.wdH) > 20) this.wdH = h + 30;
-        } catch (e) { /* ignore */ }
       },
 
       /* 备份提醒 */
@@ -790,5 +730,5 @@
         '<div style="padding:40px;font:14px/1.8 system-ui">启动失败：' +
         (e && e.message ? e.message : e) + '</div>';
     });
-  if (typeof LS !== "undefined" && LS.register) LS.register("ui.app", ["core.rules", "domain.engine", "data.store", "domain.report", "ui.templates", "ui.mixin.life", "ui.mixin.finance", "ui.mixin.shop", "ui.mixin.anniversary", "ui.mixin.dashboard"], App);
+  if (typeof LS !== "undefined" && LS.register) LS.register("ui.app", ["core.rules", "domain.engine", "data.store", "domain.report", "ui.templates", "ui.wealth", "ui.mixin.life", "ui.mixin.finance", "ui.mixin.shop", "ui.mixin.anniversary", "ui.mixin.dashboard"], App);
 })();

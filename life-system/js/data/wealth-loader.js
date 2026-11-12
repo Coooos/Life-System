@@ -1,4 +1,4 @@
-/* 数据装载层 — 合并 data.js 自动行情与设置页手填数据，输出统一视图 + 时效检查
+/* wealth-loader.js — 数据装载层：合并 js/data/wealth-market.js 自动行情与设置页手填数据，输出统一视图 + 时效检查
  * 优先级：手填(manual) > data.js(MARKET_DATA)；两者皆空 → 待数据状态
  */
 (function (global) {
@@ -61,5 +61,7 @@
     };
   }
 
-  global.WDData = { market, staleCheck, daysAgo };
+  const api = { market, staleCheck, daysAgo };
+  global.WDData = api;
+  if (typeof LS !== "undefined" && LS.register) LS.register("data.wealth.loader", ["core.wealth.rules"], api);
 })(window);

@@ -31,12 +31,16 @@ const files = walk(JS_DIR);
 const mods = new Map();
 const problems = [];
 
+/* 纯数据文件：只往 window 挂一份数据对象、没有 API，不需要模块身份 */
+const DATA_ONLY = new Set(["data/wealth-market.js", "data/wealth-seed.js"]);
+
 for (const f of files) {
   const rel = path.relative(JS_DIR, f).replace(/\\/g, "/");
   const src = fs.readFileSync(f, "utf8");
   const all = [...src.matchAll(new RegExp(RE.source, "g"))];
   const m = all.length ? all[all.length - 1] : null;
   if (!m) {
+    if (DATA_ONLY.has(rel)) continue;
     problems.push(rel + " 没有 LS.register 声明（模块身份未登记）");
     continue;
   }

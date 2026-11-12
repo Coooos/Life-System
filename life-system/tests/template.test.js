@@ -7,7 +7,8 @@ const fs = require("fs");
 global.window = global;
 require("../js/ui/app-templates.js");
 const TPL = global.TPL;
-const wealthApp = fs.readFileSync(require("path").join(__dirname, "../wealth/js/app.js"), "utf8");
+const wealthCss = fs.readFileSync(require("path").join(__dirname, "../css/wealth.css"), "utf8");
+const wealthPanel = fs.readFileSync(require("path").join(__dirname, "../js/ui/wealth-panel.js"), "utf8");
 
 let pass = 0, fail = 0;
 function ok(cond, name, extra) {
@@ -42,7 +43,7 @@ for (const tag of PAIRS) {
 ok(count(src, /pageMeta/g) === 0, "模板不再引用 pageMeta 标语");
 
 /* ---- 4. 关键区块仍在 ---- */
-[["侧边栏", 'class="sidebar"'], ["设置弹层", 'class="modal"'], ["今日分区", "page==='today'"], ["理财 iframe", "wealth/index.html"]].forEach(([name, needle]) => {
+[["侧边栏", 'class="sidebar"'], ["设置弹层", 'class="modal"'], ["今日分区", "page==='today'"], ["理财挂载点", "<wealth-panel />"]].forEach(([name, needle]) => {
   ok(src.includes(needle), "仍包含：" + name);
 });
 [["任务工作区", "task-workspace"], ["日历视图", "task-calendar"], ["1/2/4 周切换", "taskRange"], ["任务详情", "task-detail"], ["清单新增", "addTaskList()"]].forEach(([name, needle]) => { ok(src.includes(needle), "任务包含：" + name); });
@@ -62,8 +63,21 @@ ok(src.includes("effectiveSlots"), "年度统计显示有效打卡名额");
 ok(src.includes("monthDraft.score"), "月总结支持独立数值评分");
 ok(src.includes("☀️ 浅色") && src.includes("🌙 深色"), "设置中提供浅色与深色主题");
 ok(src.includes("setTheme('light')") && src.includes("setTheme('dark')"), "主题选择调用 setTheme");
-ok(src.includes('@load="syncWealthTheme"'), "理财 iframe 加载后同步主题");
-ok(wealthApp.includes('const THEME_KEY = "ls_theme"') && wealthApp.includes('type === THEME_MESSAGE'), "理财页面包含主题同步桥接");
+/* ---- 7. 理财模块内联：不再是 iframe 里的独立应用 ---- */
+ok(!/src="wealth\/index\.html"/.test(src), "主壳模板不再引用 wealth 独立页面");
+ok(count(src, /<iframe/g) === 0, "主壳模板中不再出现 iframe");
+ok(typeof TPL.wealthPanel === "string" && TPL.wealthPanel.includes('class="wd-page"'), "理财面板模板存在且根节点为 .wd-page");
+ok(wealthPanel.includes("window.WealthPanel = Panel"), "理财面板以 window.WealthPanel 组件形式注册");
+ok(wealthPanel.includes("template: window.TPL.wealthPanel"), "理财面板模板取自 TPL.wealthPanel");
+ok(!wealthPanel.includes("app.mount("), "理财面板不再自己 mount 独立应用");
+ok(!wealthPanel.includes("life-system-theme"), "理财面板不再走 postMessage 主题桥接");
+
+/* ---- 8. 理财样式作用域：不污染主壳同名类 ---- */
+const bareRules = (wealthCss.match(/\n\s*(body|#app|:root|\*)\s*\{/g) || []).length;
+ok(bareRules === 0, "理财样式中没有裸 body/#app/:root/* 规则", bareRules);
+const unscoped = (wealthCss.match(/\n\s*\.(card|btn|badge|tbl|topbar|stat|muted|pos|neg)\s*\{/g) || []).length;
+ok(unscoped === 0, "理财样式通用类已全部作用域到 .wd-page", unscoped);
+ok(wealthCss.includes('html[data-theme="dark"] .wd-page'), "理财暗色主题跟随主壳 html[data-theme]");
 
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);

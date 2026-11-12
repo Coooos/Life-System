@@ -1,30 +1,21 @@
-/* wealth-dashboard 应用层 — Vue 3（options API，直观直白）
- * 依赖：vue.global.prod.js / wealth-rules-config.js / wealth-engine.js / wealth-store.js / data-loader.js / data.js / seed-data.js
+/* wealth-panel.js — 理财面板组件（理财页 UI 的唯一实现，主壳内的子组件）
+ * 依赖（由 index.html 先行加载）：vue / TPL / WDRULES / WDEngine / WDStore / WDData / MARKET_DATA / SEED_DATA
+ * 数据口径不变：仍读写 wd_* localStorage，不写主 SQLite。
+ * 与主壳的关系：一个 Vue 实例内的子组件，字段独立作用域（settings/positions/trades 等不与主壳同名冲突）
  */
 (function () {
   "use strict";
-  const E = window.WDEngine, R = window.RULES, S = window.WDStore, D = window.WDData;
-  const THEME_KEY = "ls_theme";
-  const THEME_MESSAGE = "life-system-theme";
-  function normalizeTheme(theme) { return theme === "dark" ? "dark" : "light"; }
-  function applyTheme(theme) { document.documentElement.dataset.theme = normalizeTheme(theme); }
-  try { applyTheme(localStorage.getItem(THEME_KEY)); } catch (e) { applyTheme("light"); }
-  window.addEventListener("storage", (event) => {
-    if (event.key === THEME_KEY) applyTheme(event.newValue);
-  });
-  window.addEventListener("message", (event) => {
-    if (event.data && event.data.type === THEME_MESSAGE) applyTheme(event.data.theme);
-  });
+  const E = window.WDEngine, R = window.WDRULES, S = window.WDStore, D = window.WDData;
 
-  const app = Vue.createApp({
+  /* 原 app.js 的 options 原样迁入：data / computed / methods / watch 一字未改（仅去掉 hash 路由） */
+  const OPTIONS = {
     data() {
-      const hash = (location.hash || "").replace("#", "");
       // 同步：首次打开若未载入 seed，则在这里直接载入（不依赖 mounted 后回调）
       if (window.SEED_DATA && !S.load("meta").seedLoaded) {
         try { S.loadSeed(window.SEED_DATA); } catch (e) { console.warn("seed 同步载入失败：", e); }
       }
       return {
-        tab: hash && ["dash", "records", "settings"].includes(hash) ? hash : "dash",
+        tab: "dash",
         tabs: [
           { key: "dash", name: "仪表盘" },
           { key: "records", name: "评分台账" },
@@ -394,38 +385,46 @@
       settings: { handler(v) { S.save("settings", v); }, deep: true },
       manual: { handler(v) { S.save("manual", v); }, deep: true }
     }
-  });
+  };
 
-  app.mount("#app");
+  const Panel = Object.assign(
+    { name: "WealthPanel", template: window.TPL.wealthPanel },
+    OPTIONS
+  );
 
-  // 首次打开自动载入 2026-08-21 持仓快照（仅一次；data() 初始化前已完成）
-  // 这里是兜底：若 data() 阶段已经载入（同步），这里不会重复执行
-  try {
-    if (window.SEED_DATA && !S.load("meta").seedLoaded) {
-      S.loadSeed(window.SEED_DATA);
-      app._instance.ctx.reloadAll();
-      console.log("已自动载入 2026-08-21 持仓快照");
-    }
-  } catch (e) {
-    console.warn("seed 兜底载入失败：", e);
-  }
-
-  // 每日定投计划：启用后每天打开自动记一笔定投流水（同日同标的已记则跳过，可改额度不重复记）
-  try {
-    const st = S.load("settings");
-    const plan = st.dripPlan || {};
-    if (plan.enabled && plan.daily > 0 && plan.target) {
-      const today = new Date().toISOString().slice(0, 10);
-      const trades = S.load("trades");
-      const dup = trades.some((t) => t.date === today && t.op === "定投" && t.name === plan.target);
-      if (!dup) {
-        trades.push({ id: S.uid(), date: today, op: "定投", name: plan.target, amount: plan.daily, note: "自动定投" });
-        S.save("trades", trades);
-        app._instance.ctx.reloadAll();
-        app._instance.ctx.flash(`今日定投已自动记录：${plan.target} ¥${Math.round(plan.daily).toLocaleString()}`);
+  /* 原来写在独立挂载之后的两段副作用，改成组件首次挂载时执行 */
+  Panel.mounted = function () {
+    // 首次打开自动载入 2026-08-21 持仓快照（data() 阶段通常已载入，这里只兜底）
+    try {
+      if (window.SEED_DATA && !S.load("meta").seedLoaded) {
+        S.loadSeed(window.SEED_DATA);
+        this.reloadAll();
+        console.log("已自动载入 2026-08-21 持仓快照");
       }
+    } catch (e) {
+      console.warn("seed 兜底载入失败：", e);
     }
-  } catch (e) {
-    console.warn("定投自动记录失败：", e);
-  }
+
+    // 每日定投计划：启用后每天首次打开自动记一笔（同日同标的已记则跳过）
+    try {
+      const st = S.load("settings");
+      const plan = st.dripPlan || {};
+      if (plan && plan.enabled && plan.daily > 0 && plan.target) {
+        const today = new Date().toISOString().slice(0, 10);
+        const trades = S.load("trades");
+        const dup = trades.some((t) => t.date === today && t.op === "定投" && t.name === plan.target);
+        if (!dup) {
+          trades.push({ id: S.uid(), date: today, op: "定投", name: plan.target, amount: plan.daily, note: "自动定投" });
+          S.save("trades", trades);
+          this.reloadAll();
+          this.flash("今日定投已自动记录：" + plan.target + " ¥" + Math.round(plan.daily).toLocaleString());
+        }
+      }
+    } catch (e) {
+      console.warn("定投自动记录失败：", e);
+    }
+  };
+
+  window.WealthPanel = Panel;
+  if (typeof LS !== "undefined" && LS.register) LS.register("ui.wealth", ["ui.templates", "data.store", "core.wealth.rules", "domain.wealth.engine", "data.wealth.store", "data.wealth.loader"], Panel);
 })();

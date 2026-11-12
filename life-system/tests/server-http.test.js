@@ -37,7 +37,7 @@ async function main() {
   fs.writeFileSync(ledger, "## 收入合计\n\n手写内容\n", "utf8");
   const dbPath = path.join(dir, "fixture.db");
   const db = new LifeDb(dbPath).open();
-  const server = createServer({ root: dir, wdRoot: dir, db, dbKeys: ALL_KEYS });
+  const server = createServer({ root: dir, db, dbKeys: ALL_KEYS });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const base = "http://127.0.0.1:" + server.address().port;
   try {

@@ -396,4 +396,5 @@
   const engine = { dividendTier, nasdaqTier, chinextTier, positionCheck, rrCheck, scoreTrade, scoreSell, greenLight, cooldownCheck, envLabel };
   global.WDEngine = engine;
   if (typeof module !== "undefined") module.exports = engine; // 供 Node 测试
+  if (typeof LS !== "undefined" && LS.register) LS.register("domain.wealth.engine", ["core.wealth.rules"], engine);
 })(typeof window !== "undefined" ? window : globalThis);

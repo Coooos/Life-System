@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-"""wealth-dashboard 行情抓取管道（纯标准库，多源降级，无第三方依赖）
+"""理财行情抓取管道（纯标准库，多源降级，无第三方依赖）
 数据源（按优先级）：
   红利 ETF K线 → 腾讯 ifzq  →  东财 push2his
   NDX K线     → 腾讯 usfqkline  →  东财 push2his（100.NDX）
   创业板指 K线 → 东财 push2his（0.399006） → 腾讯 ifzq（sz399006）
   10Y美债    → 不再自动抓取（FRED 国内超时，实测不可达）→ 设置页手填
   创业板 PE   → 无免费接口（东财/腾讯字段不可靠）→ 设置页手填（预填 27.10）
-输出：data.js（window.MARKET_DATA = {...}）
+输出：js/data/wealth-market.js（window.MARKET_DATA = {...}）
 """
 import json
 import sys
@@ -14,7 +14,7 @@ import urllib.request
 from datetime import date
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parent.parent / "data.js"   # wealth/data.js（index.html 引用的位置）
+OUT = Path(__file__).resolve().parent.parent / "js" / "data" / "wealth-market.js"   # 项目内行情文件（index.html 引用的位置）
 DIVIDEND_ETF = "512890"
 CHINEXT_CODE = "399006"   # 创业板指（深市指数，东财 secid=0.399006）
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}

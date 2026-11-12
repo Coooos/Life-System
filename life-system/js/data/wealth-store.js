@@ -93,5 +93,7 @@
     return { exportedAt: new Date().toISOString(), positions: pos.map((p) => ({ code: p.code || "", name: p.name, sector: p.sector, book: p.book })) };
   }
 
-  global.WDStore = { load, save, uid, exportAll, importAll, loadSeed, downloadJSON, exportPositionsConfig, defaults };
+  const api = { load, save, uid, exportAll, importAll, loadSeed, downloadJSON, exportPositionsConfig, defaults };
+  global.WDStore = api;
+  if (typeof LS !== "undefined" && LS.register) LS.register("data.wealth.store", [], api);
 })(window);

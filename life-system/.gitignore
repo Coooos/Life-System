@@ -7,7 +7,7 @@ db/*.bak-*
 db/backups/
 
 # 理财行情缓存（抓取生成）
-wealth/data.js
+js/data/wealth-market.js
 
 # 备份与临时产物
 .备份/
