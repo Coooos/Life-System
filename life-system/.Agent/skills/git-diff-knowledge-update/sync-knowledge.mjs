@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * sync-knowledge.mjs — git-diff-knowledge-update 辅助脚本
- * 读取 git diff，解析变更要点，对照 .Agent/knowledge.md 输出受影响章节建议；
+ * 读取 git diff，解析变更要点，对照 .Agent/knowledge/knowledge.md 输出受影响章节建议；
  * --apply 时自动把一条变更日志追加到 knowledge.md §7。
  *
  * 用法：
@@ -22,7 +22,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 /* 项目根 = 脚本目录向上 3 级（skills/git-diff-knowledge-update/ -> .Agent/ -> life-system/） */
 const ROOT = path.resolve(__dirname, "../../..");
-const KNOWLEDGE = path.join(ROOT, ".Agent", "knowledge.md");
+const KNOWLEDGE = path.join(ROOT, ".Agent", "knowledge", "knowledge.md");
 
 /* 参数解析 */
 const args = process.argv.slice(2);

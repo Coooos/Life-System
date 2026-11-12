@@ -2,7 +2,7 @@
 
 > 本文件定义本项目所有**可重复任务的标准流程**，agent 与人都按此执行，保证一致性和可回溯。
 > 每个 SOP 含：触发条件 → 步骤 → 验收标准 → 相关文档。
-> 可执行 Skill 存放于 `skills/` 子目录（如 `git-diff-knowledge-update`），本文件是它们的流程总纲。
+> 本文件与可执行 Skill 同在 `.Agent/skills/` 目录：本文件是流程总纲，`git-diff-knowledge-update/` 这类子目录是具体实现（含 `SKILL.md` 与脚本）。
 
 ---
 
@@ -16,7 +16,7 @@
 4. **存储进 store / db**：新数据模型要**同时**做三件事——① `js/store.js` 的 `defaults` + `RULES.KEYS` 注册；② `db/schema.js` 的 `TABLES` 建表 + `COLLECTIONS` 集合映射（有父子关系再写 `CASCADES`）；③ 需要迁移走 `migrateFromV1` / `importDump` 模式（保留源数据）。
 5. **交互进 app**：`js/app.js` 加 data/computed/methods/模板。
 6. **写测试**：纯函数 → `tests/*.test.js` 加断言；浏览器行为 → `tests/test.html` / `tests/wealth-browser.html` 手工用例。
-7. **更新文档**：README（功能表）/ ARCHITECTURE（模块与数据流）同步；用 `git-diff-knowledge-update` 更新 `.Agent/knowledge.md`。
+7. **更新文档**：README（功能表）/ ARCHITECTURE（模块与数据流）同步；用 `git-diff-knowledge-update` 更新 `.Agent/knowledge/knowledge.md`。
 8. **提交**：见 SOP-6。
 
 **验收**：`node tests/run-all.js` 全绿；三个分页各自打开手测；文档已同步；无未声明的行为变化。
@@ -32,7 +32,7 @@
 3. **最小修复**：只改问题所在层，不顺手重构。
 4. **补断言**：把该 bug 固化为测试（engine.test.js 或 test.html 用例），防止回归。
 5. **全量回归**：`node engine.test.js` + 相关分页手测。
-6. **记经验**：在 `.Agent/experience.md` 追加一条（含根因与防再犯）。
+6. **记经验**：在 `.Agent/experience/experience.md` 追加一条（含根因与防再犯）。
 7. **提交**：见 SOP-6。
 
 **验收**：bug 场景不再复现；有回归断言；experience.md 有记录。
@@ -106,7 +106,7 @@
 6. **布尔 / 枚举字段**：值域里可能出现 `true`、字符串或枚举的一律存 TEXT 或布尔列（登记到 `bools`），**绝不做 `Number()` 强转**——强转会让读回值变成 1/0，而判定用的是严格相等（见 experience 的「打卡值语义丢失」）。改到这类字段时，断言必须用严格相等 + `typeof` 往返检查。
 7. **补断言**：`tests/db.test.js` 至少覆盖——建表、外键拦截、级联软删、复活、整表替换触发级联、purge 与「近期不被误清」、集合 round-trip；**加字段时额外加一段「用旧结构造库 → 新代码 open → 断言 `migrated` → 断言能写入且往返保真 → 再 open 一次断言不重复 ALTER」**。内存库测不出迁移问题，这段是唯一防线。
 8. **验写入**：任何 `UPDATE ... SET a=?, b=?` 都要数一遍占位符个数，并用返回的 `changes` 断言，不要只看「没报错」。
-9. **记经验**：新坑进 `.Agent/experience.md`。
+9. **记经验**：新坑进 `.Agent/experience/experience.md`。
 
 **验收**：`node tests/db.test.js` 全绿（含迁移段落）且 `node tests/run-all.js` 全绿；设置弹窗「数据库」区块能正确显示各集合存活/软删条数。
 
@@ -167,16 +167,17 @@
 
 | 文档 | 内容 | 谁维护 |
 |---|---|---|
+| `agents.md` | agent 入口规则（先读什么、以什么为准、Knowledge / Experience / Memory 边界） | 规则变化时 |
 | `README.md` | 使用说明、功能表、快速开始 | 每次功能/文档变化 |
 | `REQUIREMENTS.md` | 需求与规则（要什么） | 功能变化时 |
-| `ARCHITECTURE.md` | 分层与数据流（怎么做） | 结构变化时 |
-| `.Agent/knowledge.md` | 路由/模块/数据模型/生命周期事实清单 | 每次代码变化（skill 列 diff + agent 手动改写） |
-| `.Agent/experience.md` | 失败经验与防再犯 | 每次踩坑，当场记 |
-| `.Agent/skills.md` | 本文件（SOP 流程） | 流程变化时 |
+| `docs/ARCHITECTURE.md` | 分层与数据流（怎么做） | 结构变化时 |
+| `.Agent/knowledge/knowledge.md` | 路由/模块/数据模型/生命周期事实清单 | 每次代码变化（skill 列 diff + agent 手动改写） |
+| `.Agent/experience/experience.md` | 失败经验与防再犯 | 每次踩坑，当场记 |
+| `.Agent/skills/skills.md` | 本文件（SOP 流程） | 流程变化时 |
 | `.Agent/skills/` | 可执行 skill（`git-diff-knowledge-update`） | 需要时 |
 
 ### 附：踩坑后要同步的四个地方
 1. `tests/` 里补断言（能固化的坑必须固化）；
-2. `.Agent/experience.md` 追加一条（根因 + 防再犯）；
-3. 若改变了架构事实 → `.Agent/knowledge.md` 对应章节；
-4. 若改变了流程/路径 → `.Agent/skills.md`。
+2. `.Agent/experience/experience.md` 追加一条（根因 + 防再犯）；
+3. 若改变了架构事实 → `.Agent/knowledge/knowledge.md` 对应章节；
+4. 若改变了流程/路径 → `.Agent/skills/skills.md`。

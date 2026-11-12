@@ -1,8 +1,8 @@
 # Knowledge · 项目知识库
 
 > 本文件是 AI agent 维护的项目知识库，回答「路由怎么走、每个模块是什么、数据长什么样、改哪里」。
-> 与 [ARCHITECTURE.md](../ARCHITECTURE.md)（怎么分层）互补：本文记录可检索的**事实清单**。
-> 维护约定：每次代码变更后，用 `skills/git-diff-knowledge-update` skill 根据 git diff 更新本文。
+> 与 [ARCHITECTURE.md](../../docs/ARCHITECTURE.md)（怎么分层）互补：本文记录可检索的**事实清单**。
+> 维护约定：每次代码变更后，用 `.Agent/skills/git-diff-knowledge-update` skill 根据 git diff 更新本文。
 
 ---
 
@@ -13,10 +13,10 @@
 
 | 分组 | page 值（图标·名称） | 渲染方式 |
 |---|---|---|
-| 今天 | `today` ◔ 今日 | 月评分条 + 习惯打卡行 + 热力图 + 趣事（默认页） |
-| 成长 | `dashboard` 📊 仪表盘、`goals` ◇ 目标、`review` ↻ 复盘 | **月度仪表盘**（月评分 / 目标完成率 / 习惯打卡率 / 连续 / 积分聚合，可切月回看历史）；本月/年度目标；周复盘、月总结、年度总览 |
-| 财务 | `finance` ¥ 财务、`wealth` 📈 理财 | 记账 + Obsidian 同步；理财 `<iframe>` 懒加载 |
-| 系统 | `shop` ◎ 积分商城、`mine` 🙂 我的 | 积分统计/商品/兑换（独立卡片页）；mine 打开设置弹层不切页 |
+| 行动中心 | `action-center` ⚡ 行动中心 | 行动优先（默认页）：今日待办 + 今日习惯打卡 + 目标/复盘/倒数日折叠摘要；「开始下一步」切任务+习惯执行框架 |
+| 复盘 | `dashboard` 📊 复盘 | 数据显示的复盘：**月度仪表盘**（月评分 / 目标完成率 / 习惯打卡率 / 连续 / 积分聚合，可切月回看历史；**月评分优先取月总结手动评分 `monthSummaries[ym].score`，无则回退自动加权**）+ 周评分趋势 + 年度打卡总览 + 积分流水 + 财务摘要 + 生成月度复盘报告 |
+| 财务 | `finance` 💰 收支、`wealth` 📈 理财 | 记账 + Obsidian 同步；理财 `<iframe>` 懒加载 |
+| 奖励 | `shop` 🎁 奖励、`mine` ⚙️ 设置 | 积分统计/商品/兑换（独立卡片页）；mine 打开设置弹层不切页 |
 
 切换入口：`goPage(p)`；`mine` 走 `openSettings()`。理财页离开时 `_stopWdFit()` 断开 ResizeObserver 并清理轮询。窄屏（≤920px）侧边栏变抽屉：☰ 打开、点遮罩关闭。
 
@@ -57,7 +57,7 @@ life-system/
 │   └── life-system.db      运行时生成，已 gitignore
 ├── server.js               静态服务 + Obsidian 同步 API + 数据库 API
 ├── server-sync.js          Obsidian 同步纯函数（可单测）
-├── run.bat                 一键启动
+├── 启动生活系统.bat                 一键启动
 ├── wealth/                 理财子应用（index.html + js/ css/ lib/ data.js seed-data.js + scripts/）
 ├── archive/                网页版 v1、app.js.bak（拆分前单体备份）
 └── tests/                  run-all.js + 10 个 *.test.js（含 dashboard）+ verify-split.mjs + 2 个浏览器入口
@@ -165,8 +165,8 @@ app.js                             Vue 应用层（mixins 合并 + 纯逻辑，t
 - `rebuild(store,today)`：**历史积分补算**（幂等），扫描 ①每习惯每个 done 日期的打卡 ②连续段恰达 7/30/100 的里程碑 ③各月 done 目标 ④有评分的周复盘 ⑤非空月总结（字段 highlights/shortcomings/nextPlan）⑥done 年度目标 ⑦所有早于本月的历史月份跑 settleMonth；本月不结算。返回 {logs,added,points}。
 
 ### 2.6 app.js / app-templates.js / app-shop.mixin.js — 应用层
-- app.js：`mixins:[LifeMixin,FinanceMixin,ShopMixin,AnniMixin,DashMixin]`，纯逻辑（分区/设置/备份/通用保存）；`template: window.TPL.full`。`reloadAll()` 含 `anniversaries`（导入备份后刷新）。`navGroups` 成长组顺序为 `dashboard(📊仪表盘) → goals(🎯目标) → review(🔄复盘)`。
-- app-templates.js：head/today/goals/**dashboard**/review/finance/wealth/shop/tail 九段，`TPL.full` 拼接。**顶部 `main-head` 横条已整条移除**（含全局搜索框）、`pageMeta` 鸡汤文案已删、`search/searchResults/blurSearch` 已清；`tests/template.test.js` 有「不回归」断言守护。目标页进度横幅全完成时切 `.all-done` **蓝色**庆祝态（目标页统一蓝色单色系，ring-on-dark 白环 + 🎉 + 对勾弹动）。
+- app.js：`mixins:[LifeMixin,FinanceMixin,ShopMixin,AnniMixin,DashMixin]`，纯逻辑（分区/设置/备份/通用保存）；`template: window.TPL.full`。`reloadAll()` 含 `anniversaries`（导入备份后刷新）。`navGroups` 四组：行动中心(`action-center`) → 复盘(`dashboard`) → 财务(`finance`/`wealth`) → 奖励(`shop`/`mine`)。`genMonthReport(ym)` 支持可选月份参数（复盘页传 `dashYM`，复盘填写页缺省用 `mYM`）。**全局时间锚点 `anchorDate`（默认 `E.today()`，T.head 顶部时间条可编辑任意日期）**：computed `anchorYM/anchorWKey`，methods `setAnchorDate/shiftAnchorMonth/shiftAnchorWeek/shiftAnchorDays/goTodayAnchor/syncFromAnchor`（一次性对齐 `cYM/gYM/wKey/mYM/dashYM/fYM/selDate` 并重载周/月/财务草稿 `loadWeekDraft/loadMonthDraft/loadFinanceTotalInput`）；对应时间纯函数 `E.weekKeyOf/shiftMonthDate/shiftDateDays`。
+- app-templates.js：head/actionCenter/tasks/today/countdown/goals/**dashboard**/review/finance/wealth/shop/tail 十一段，`TPL.full` 拼接。**action-center 为纯行动页**（2026-11-02 起：顶部两列 `.action-topbar`——左列快速捕捉+时间锚点、右列倒数日大卡片 `.countdown-panel`（与两行等高）→ hero → 「今日行动」混合卡（任务/习惯同列表、`.type-badge` 徽标区分、可添加任务/习惯）→ 本月目标卡 `.month-goal-card`（徽章+进度条+去目标页，空态占位）；「开始下一步」next 态与目标/复盘/倒数日折叠区已移除）；**dashboard 是独立「复盘」页**（月度仪表盘 + 本月目标明细 + 周/月复盘摘要卡 + 周评分趋势 + 年度打卡总览 + 积分流水 + 财务摘要 + 生成月度复盘报告）。**顶部 `main-head` 横条已整条移除**（含全局搜索框）、`pageMeta` 鸡汤文案已删、`search/searchResults/blurSearch` 已清；`tests/template.test.js` 有「不回归」断言守护（行动中心现守护：action-center/今日行动/type-habit/countdown）。目标页进度横幅全完成时切 `.all-done` **蓝色**庆祝态（目标页统一蓝色单色系，ring-on-dark 白环 + 🎉 + 对勾弹动）。
 - app-templates.js 今日页习惯卡结构：主列表（activeHabits）→ 添加表单 → **「已停用 (n)」区**（启用 / 归档 / 删除）→ **「已归档 (n)」折叠区**（`archiveOpen`，恢复 / 恢复并启用 / 彻底删除）；热力图在最底部。习惯行的归档与删除按钮 `opacity:0`，hover 习惯行才显影。
 - app-shop.mixin.js：积分三键 data、pointTotals/shopGrid/feedList computed、award* 加分包装、settleDue（结算上月）、**rebuildPoints(silent)（历史补算，商城页「↻ 补算历史积分」按钮）**、startEditItem/saveEditItem、doRedeem/revokeRedeem；`ensureDefaultItems` 走 `P.mergeDefaultItems(items, this.shopRetired)`；mounted 顺序 ensureDefaultItems → settleDue → 若尚无任何 earn 流水则自动 `rebuildPoints(true)` 一次（首次升级补历史，之后只靠手动按钮，幂等不重发）。
 - 商城增删：`shopRetired` 是 **computed get/set**（直接读写 `settings.shopRetired` 并落库），不另存一份 data，避免两份状态不同步；`openAddItem/addShopItem/removeShopItem/restoreDefaultItems`，新增态用 `editingId === "__new__"` 复用编辑表单（`isAddingItem` 判定）。
@@ -199,8 +199,8 @@ app.js                             Vue 应用层（mixins 合并 + 纯逻辑，t
     - `score:{total(权威 E.monthScore), week(E.monthWeekAvg 或 null), goal(E.goalScore), habit(自算 rate*10，与打卡率卡自洽), weights(settings.weights||RULES.WEIGHTS)}`。
   - `isEmpty(m)`：`activeCount===0 && goals.total===0 && score.total===0`。
   - **目标完成率与习惯打卡率刻意分开两个率，不合成单一综合率**；无目标/无习惯时率为 `null`（UI 显「—」），不是 0。
-- **app-dashboard.mixin.js（window.DashMixin）**：data `dashYM:E.currentMonthKey()`（**独立月份状态**，与今日 cYM/目标 gYM/复盘 mYM 互不影响）；computed `dash`（组装 store 子集调 `D.month`）、`dashEmpty`、`ptMax`（近 6 月 earned 最大值，至少 1）；methods `shiftDash(d)`、`dashH(d)`（未来 0、有打卡保底 6%、全勤 100）、`ptH(v)`、`pctText(r)`（null→「—」否则四舍五入 %）、`scoreText(v)`（null→「—」否则一位小数）、`goalBadge(g)`（done→已完成绿、partial→进行中蓝、余→未开始灰）。
-- **模板 `T.dashboard`（page==='dashboard'）**：`.card.dash-card` → card-title（📊 + `.month-switch`）→ 空态 `.empty-state` → `.dash-kpi` 四卡（`.dk-score` 深蓝渐变主卡=月评分+周/目标/习惯胶囊；后三白卡=🎯目标完成率蓝条 / ✅习惯打卡率绿条 / ⭐当月积分+余额）→ 坚持情况（当前连续 hero + 本月最长/打卡天数 x/elapsed/全勤）与月评分构成（3 条 `.bar-row` + 权重）→ 整宽本月每日打卡柱（`.dash-bars`，full 深蓝/part 蓝/未打灰/未来浅灰，今天玫瑰描边）→ 本月目标明细（进行中在前，跳目标页）+ 近 6 月积分柱（当月高亮）。CSS 类前缀 `.dash-* / .dk-* / .dbar-* / .dgoal-* / .dpt-*`（全页唯一重色是 `.dk-score` 深蓝渐变，其余白卡，符合「不要特别蓝」）。
+- **app-dashboard.mixin.js（window.DashMixin）**：data `dashYM:E.currentMonthKey()`（**2026-11-01 起改走全局时间锚点**：`shiftDash(d)` 调 `shiftAnchorMonth(d)`，`syncFromAnchor()` 同步 `dashYM=anchorYM`，与今日 cYM/目标 gYM/复盘 mYM 完全联动）；computed `dash`（组装 store 子集调 `D.month`）、`dashEmpty`、`ptMax`（近 6 月 earned 最大值，至少 1）；methods `shiftDash(d)`、`dashH(d)`（未来 0、有打卡保底 6%、全勤 100）、`ptH(v)`、`pctText(r)`（null→「—」否则四舍五入 %）、`scoreText(v)`（null→「—」否则一位小数）、`goalBadge(g)`（done→已完成绿、partial→进行中蓝、余→未开始灰）。
+- **模板 `T.dashboard`（page==='dashboard'，2026-11-01 起为「复盘」页）**：`.card.dash-card` → card-title（📊 + `.month-switch`）→ 空态 `.empty-state` → `.dash-kpi` 四卡（`.dk-score` 深蓝渐变主卡=月评分+周/目标/习惯胶囊；后三白卡=🎯目标完成率蓝条 / ✅习惯打卡率绿条 / ⭐当月积分+余额）→ 坚持情况（当前连续 hero + 本月最长/打卡天数 x/elapsed/全勤）与月评分构成（3 条 `.bar-row` + 权重）→ 整宽本月每日打卡柱（`.dash-bars`，full 深蓝/part 蓝/未打灰/未来浅灰，今天玫瑰描边）→ 本月目标明细（进行中在前，跳目标页）+ 近 6 月积分柱（当月高亮）。**下方扩展 `.dash-extra` 复盘区块**：📈 近 8 周评分趋势（`.trend`，复用 review 迁入）→ 📅 年度打卡总览（`.yheat` 年热力图 + 年份 pills，自 review 迁入，可展开/收起）→ 🪙 积分流水（`feedList.slice(0,8)` + 查看全部）→ 💰 财务摘要（`.fs-grid` 收入/支出/结余/预算剩余，`finStats`/`budgetLeft`）→ 生成月度复盘报告（`genMonthReport(dashYM)`）。CSS 类前缀 `.dash-* / .dk-* / .dbar-* / .dgoal-* / .dpt-* / .fs-*`（全页唯一重色是 `.dk-score` 深蓝渐变，其余白卡，符合「不要特别蓝」）。
 - **专注时长本期不做**：项目尚无番茄/专注模块，页面不留占位灰卡；未来做番茄钟时再加卡片。
 
 ---
@@ -322,7 +322,7 @@ point_logs  1 ──→ N  redemptions     ON DELETE SET NULL
 - **月度复盘报告**：`POST /api/report/{ym}` 只负责把前端已生成的 md 文本写盘（`{ym}月度复盘报告.md`），内容生成在 `report.js`（前端/单测共用）。
 - `OBS_CATS` 来自 `require("./js/rules-config.js").RULES.OBS_CATS`，与前端同一来源。
 - 端口占用自动递进：`PORT_BASE=8848` 起，被占用则 +1 重试（最多 +5）。
-- 启动：`run.bat`（可选先抓行情 + 自动开浏览器）。
+- 启动：`启动生活系统.bat`（可选先抓行情 + 自动开浏览器）。
 
 ---
 
@@ -374,7 +374,67 @@ point_logs  1 ──→ N  redemptions     ON DELETE SET NULL
   2. 新增 `js/app-dashboard.mixin.js`（window.DashMixin：独立月份状态 `dashYM`、`dash/dashEmpty/ptMax`、`shiftDash/dashH/ptH/pctText/scoreText/goalBadge`）。
   3. `app-templates.js` 新增 `T.dashboard`（TPL 由八段变九段，`T.full` 在 goals 与 review 之间插入）；`app.js` navGroups 成长组首位加 `dashboard(📊仪表盘)`、mixins 末尾加 DashMixin；`index.html` 在 report.js 后插 dashboard.js、app-anniversary.mixin 后插 app-dashboard.mixin；`style.css` 追加 `.dash-*/.dk-*/.dbar-*/.dgoal-*/.dpt-*`（唯一重色 `.dk-score` 深蓝渐变主卡，其余白卡，响应式 980/720px）。
   4. **专注时长本期不做**（项目尚无番茄/专注模块，页面不留占位灰卡，未来做番茄钟时再加）。全量 10 套件 + verify-split 全绿；浏览器端到端（丰富态数值 + 真实数据 null 边界）实测通过。
-  5. 测试期间曾误将造数整表 `save` 进共享运行库导致真实数据被软删，已用 `LifeDb.restore` + 按 id 物理删测试行完整恢复（教训见 §6 红线与 experience.md）。
+  5. 测试期间曾误将造数整表 `save` 进共享运行库导致真实数据被软删，已用 `LifeDb.restore` + 按 id 物理删测试行完整恢复（教训见 §6 红线与 `.Agent/experience/experience.md`）。
+
+- [2026-11-01] **feat(action/review split) 行动中心与复盘拆分**（行动中心只放行动，月度仪表盘等数据展示独立为一级导航「复盘」；理财/奖励/财务/设置一律不动）→ §1.1 / §2.6 / §2.8
+  1. `js/app.js`：navGroups 改为四组——行动中心(`action-center`) / 复盘(`dashboard`) / 财务(`finance`+`wealth`) / 奖励(`shop`+`mine`)；`genMonthReport(ym)` 支持可选月份参数（复盘页传 `dashYM`，填写页缺省 `mYM`）。
+  2. `js/app-templates.js`：`T.actionCenter` 重写为「行动优先」——今日待办（`todayActions` 前 3 + 更多）＋ 今日习惯打卡（✓/× 打卡）＋ 目标/复盘/倒数日折叠摘要；「开始下一步」执行框架保留。**删除文件末尾把 `T.dashboard` 运行时拼进行动中心的拼接块**，`dashboard` 恢复独立复盘页。
+  3. `T.dashboard` 扩展为完整复盘页：月度仪表盘 + 近 8 周评分趋势 + 年度打卡总览（年热力图，自 review 迁入）+ 积分流水（feedList 前 8）+ 财务摘要（`finStats`/`budgetLeft`）+ 生成月度复盘报告。
+  4. `T.review` 移除周评分趋势与年度打卡总览（迁至复盘页），只留周复盘/月总结填写表单。
+  5. `css/style.css` 追加 `.dash-extra` / `.fs-grid` / `.fs-item` / `.fs-foot`（fs-grid 720px 断点 2 列）。全量 15 套件 + verify-split 全绿；浏览器端到端实测：行动中心（任务/习惯/折叠）、复盘页全部扩展区块、review 表单、开始下一步框架均正常；移动端视口模拟受环境限制未截图，布局复用既有响应式体系。
+
+- [2026-11-03] **feat(paper summary) 2026 纸质月度总结核对补全 + 数据分析页月评分改「手写优先」**（用户提供 2 张手写照片，切分放大识别后核对补全已迁移的 2026-01~07 月总结；历史数据不补发积分）→ §1.1 / §2.8 / §3.1
+  1. `tools/migrate-handwritten-2026.js`：`HANDWRITTEN_MONTHS` 按照片原文修订 2026-01/02/03/04/07 五条（highlights/shortcomings/nextPlan 用清晰照片转录，评分不变），**2026-06 以照片原文替换旧文本**（用户拍板：8.5 分那张归 2026-06、以新照片原文为准）；字迹不清处保留「字迹不清」标注；2026-05/08/09 不在修订范围（preserved）。`--apply` 写入（自带时间戳备份 + record_metadata 登记 + integrity 校验 + 逐条核验），重复执行幂等（预览=无变更不写）。
+  2. `js/dashboard.js`：月评分 `score.total` 改为**手写评分优先**——`monthSummaries[ym].score` 存在则作为月评分主体，否则回退 `E.monthScore` 自动加权分；`score` 对象新增 `manual` 字段（手写评分或 null）。历史月（无周/目标数据）不再显示 ≈0 的自动残值，而是显示当时手写自评（如 2026-06 显示 8.5）。
+  3. `js/app-templates.js`：月度仪表盘 KPI 月评分卡右侧新增「手写评分 X」行（`v-if="dash.score.manual !== null"`）；「月评分构成」卡新增「手动评分（月总结）」行（`.bar-amber`），说明改为「有月总结手动评分时，月评分以手动为准；周评分未填时计 0」。`css/style.css` 新增 `.bar-amber` / `.dk-manual`。
+  4. 全量 15 套件全绿（migrate-handwritten 契约通过）；`tests/dashboard.test.js` 保持原 5 项历史失败（习惯格数口径，无关，未动）。浏览器端到端实测：复盘页切 2026-06 显示新原文（亮点/不足/下月计划/手动评分 8.5）、数据分析页切 2026-06 月评分 8.5 + 手写评分标注、当前月 2026-11 仍走自动评分（0.0）、控制台无报错。备份：`db/life-system.db.bak-handwritten-reviewed-*`。
+
+- [2026-11-01] **feat(time anchor) 全局时间锚点**（各模块各自为政的时间——习惯打卡日期/目标月份/周复盘/月总结/仪表盘/财务/趣事——统一为一个全局时间点，默认今天、可编辑任意日期、全页面联动）→ §1.1 / §2.6 / §2.8
+  1. `js/engine.js` 新增纯函数：`weekKeyOf(date)`（日期→ISO 周键，非法日期 null）、`shiftMonthDate(date,delta)`（保持日号、超限取月末）、`shiftDateDays(date,n)`（含合法性校验）；`tests/engine.test.js` 补 8 断言（跨年归属/月末收拢/非法拒绝等）。
+  2. `js/app.js`：data 加 `anchorDate:E.today()`；computed `anchorYM/anchorWKey`；methods `setAnchorDate/shiftAnchorMonth/shiftAnchorWeek/goTodayAnchor/syncFromAnchor`（批量对齐 `cYM/gYM/wKey/mYM/dashYM/fYM/selDate` 并重载周/月/财务草稿）；`actionCenterSummary.habits` 改用锚点日 `isDone`。
+  3. `js/app-templates.js`：`T.head` 在快速捕捉下方插入**全局时间条 `.global-timebar`**（2026-11-03 起：无「时间锚点」标签，最左 `<input type="date">` 可编辑 + 左右箭头 **‹ › 逐日切换** + 周月信息 + 非今天时「回到今天」；月/周切换按钮已移除，改到日历内）；行动中心 hero 显示 `anchorDate · anchorWKey`（锚点非今天时文案「查看 N 的安排」），习惯卡改「习惯打卡 · {{anchorDate}}」并改用锚点日打卡（`isDone/toggleHabit`）。
+  4. mixin 切换全部改走锚点：`selectDate/shiftC/shiftG/shiftW/shiftM`（life）、`shiftF`（finance）、`shiftDash`（dash）→ 调 `setAnchorDate/shiftAnchorMonth/shiftAnchorWeek`；`funList` 默认按 `funFilter || anchorYM` 过滤（趣事跟锚点月）。
+  5. `css/style.css` 追加 `.global-timebar/.gt-*`（含 640px 窄屏适配）。**保持独立不并入锚点**：年度热力图 `yYM`（年份 pills）、任务日历 `taskAnchor`、理财 iframe。全量 15 套件全绿；浏览器端到端实测：切月/切周/日期编辑（2026-10-15）→ 行动中心 hero、习惯卡、复盘页（10 月真实评分/打卡/积分）、财务页、打卡热力图全部联动，页面内 ‹/› 与全局时间条行为一致，「回到今天」复位，控制台无报错。
+
+- [2026-11-02] **refactor(action-center) 行动中心收紧为纯行动**（今日待办与习惯打卡合并为一张混合清单；去掉「开始下一步」；目标/复盘/倒数日搬出行动中心）→ §2.6
+  1. `js/app-templates.js`：`T.head` 快速捕捉外包 `.action-topbar`，右侧新增 `.countdown-mini` 倒数日按钮（显示最近一个倒计时，点击进 `countdown` 页，全页面可见）；`T.actionCenter` 重写为纯行动页——hero 去掉「开始下一步」按钮；**今日待办卡 + 习惯卡合并为「今日行动」混合卡**（任务/习惯同一列表，行内 `.type-badge` 徽标区分「待办」灰 /「习惯」绿；习惯行 ✓ 打卡 / × 放弃，任务行保留 明天/下周/清除/收起；标题旁「＋ 添加任务」「＋ 添加习惯」，添加习惯复用 `hf` 表单）；删除目标/复盘/倒数日折叠区与 next 分支。
+  2. `T.dashboard` 新增「周 / 月复盘」摘要卡（`.review-summary-grid/.rs-item`：本周评分 + 待填维度，本月总结状态 + 打开填写），位于目标明细之后。
+  3. `js/app.js`：删 `actionCenterMode/actionCenterSections/nextTaskRows/todayHabitRows/openNextStep/backToActionDashboard/toggleActionCenterSection`（goPage 同步清理）；新增 `habitFormOpen` 与 `monthSummaryDone/monthSummaryScoreText`。
+  4. `css/style.css` 追加 `.action-topbar/.countdown-mini/.cm-*/.type-badge/.type-task/.type-habit/.action-check.on/.habit-form/.review-summary-grid/.rs-item`（含 640px 断点：topbar 竖排、倒数日全宽、rs 单列）。
+  5. `tests/template.test.js` 守护断言更新：「开始下一步 / action-center-next」改为「今日行动 / type-habit」（需求变化，原断言随需求移除）。全量 15 套件全绿；浏览器端到端实测：行动中心新布局（快速捕捉+倒数日同排、混合清单徽标、添加习惯表单、无开始下一步）、复盘页周/月复盘卡、控制台无报错。
+
+- [2026-11-02] **refactor(action-center) 顶部改两列 + 本月目标卡 + 字体层次**（倒数日扩大为右列大卡片；今日行动下方展示本月目标；粗细分级）→ §2.6
+  1. `js/app-templates.js`：`T.head` 顶部重构为 `.action-topbar` 两列 grid——左列 `.at-main`（快速捕捉 + 全局时间锚点两行），右列 `.countdown-panel` 倒数日大卡片（`⏳` + 名称/天数/日期，空态提示「添加一个值得记住的日子」，点击进 `countdown` 页，`align-self` 拉伸与左列两行等高）；`T.actionCenter` 在「今日行动」卡下方新增**「本月目标」卡** `.month-goal-card`（`goalSummary` 列表：`goalBadge` 徽章 + 文本 + 进度条 `.mg-bar` + 百分比，右上「去目标页」；空态显示「本月还没有目标，去立一个？」占位，卡始终渲染）。
+  2. `css/style.css`：`.action-topbar` 改 grid（`minmax(0,1fr) 280px`，gap 12px）；新增 `.at-main/.countdown-panel/.cp-ico/.cp-body/.cp-name/.cp-days/.cp-hint`、`.t-blue/.month-goal-*/.mg-*`；字体层次——`.action-center-hero` 改 column 布局 + `.hero-title-row`（h1 20px/700 与 `.hero-date` 13.5px/600 同行基线对齐，p 13.5px）、`.action-main b` 14.5px/700 而辅助 span 改 `var(--muted)` 400、`.gt-label` 13px/700、`.gt-date` 14px/600、`.gt-info` 13px/600、`.type-badge` 600、`.cp-name` 16px/700、`.cp-days` 26px/800、`.cp-hint` 12.5px/600、`.mg-text` 14.5px/700（与今日行动数据项一致）、`.mg-pct` 13px/700、`.mg-badge` 12px/600；640px 断点 `grid-template-columns:1fr` 单列 + 卡片居中。
+  3. 全量 15 套件全绿；浏览器端到端实测：两列等高（JS 量 `.countdown-panel` h=134 = `.at-main` h=134）、本月目标卡空态占位、控制台无报错。
+
+- [2026-11-03] **refactor(global-timebar) 时间锚点条收紧为「日期 + 左右箭头」**（去掉标签与文字跳转；月/周切换移出顶部条）→ §2.6
+  1. `js/app-templates.js`：`T.head` 全局时间条去「时间锚点」标签，最左 `<input type="date">` 可编辑，跳转仅留 **‹ › 左右箭头**（前一天/后一天，`shiftAnchorDays(±1)`），删「‹ 前 / 昨天 / 明天」文字按钮与 `‹ 月 / 月 › / ‹ 周 / 周 ›` 按钮；条内仍显示 `anchorWKey · anchorYM`，非今天时右侧「回到今天」。
+  2. `js/app.js`：新增 `shiftAnchorDays(n)`（相对锚点 ±n 天，走 `setAnchorDate` + `syncFromAnchor`），删除仅模板用过的 `shiftTodayDays`。
+  3. 月/周切换改为在具体日历内操作（顶部条不再提供）；mixin 内部 `shiftAnchorMonth/shiftAnchorWeek` 等联动逻辑不变。
+  4. 全量 15 套件全绿；浏览器端到端实测：‹ 11-02 / › 11-03 / ›› 11-04 / 回到今天 11-03，全联动、控制台无报错。
+
+- [2026-11-03] **feat(goal check-in) 目标体系改打卡制**（月/年度目标由进度条改为勾选完成/未完成 + 四档评分；目标页合并进行动中心，删 T.goals）→ §1.1 / §2.6 / §2.8
+  1. **四档评分（用户锁定口径）**：不合格=0 / 合格=60 / 良好=80 / 优秀=100，各目标档位平均分进月评分（÷10 归一 0-10）。`js/rules-config.js` 新增 `RULES.GOAL_RATINGS`；`js/engine.js` 新增 `Engine.goalRatingScore(g)`（未完成→0、完成无档→默认 80 良好）、`goalScore` 改为各目标 `goalRatingScore` 均值÷10；旧数据 `progress` 字段保留不迁移，`goalProgress` 兼容（旧 done→1 / partial→0.5 仍参与完成判定，partial 会判未完成得 0 分）。
+  2. `js/app-life.mixin.js`：`goalStats/yearGoalStats` 加 `avg`（四档平均分）；`toggleGoal` 打卡化（勾选=完成 `status:"done"` + 自动默认 `rating:"good"`，再点=未完成）；新增 `setGoalRating/setYearGoalRating`；`toggleYearGoal` 完成自动默认良好；`addGoal` 去除 current/target 进度字段、`gf` 简化；年度目标 `addYearGoal` 写 `rating:""`。`js/app.js`：`goalRatingOptions` 四档常量 data、`goalSummary` 加 `avg`、`nextTodayAction` 移除 goal 分支、删 `addGoalAction`/`goalActionDrafts`/`updateGoalProgress`、`canAddGoal` 保留。`js/app-dashboard.mixin.js`：`goalBadge` 改档位徽章（未完成/优秀/良好/合格/不合格）。
+  3. `js/app-templates.js`：**删除整段 `T.goals` 目标页**（template.test 段落清单同步移除 goals，守护「addGoalAction」改为「gc-rat」）；`T.actionCenter` 本月目标卡改打卡行（`.action-check` 勾选 + `.gc-rat` 四档按钮 + ✕ 删除 + 添加表单），下方新增**年度目标卡**（同形式，`toggleYearGoal/setYearGoalRating`）；行动中心 hero 的 `nextTodayAction` 第三分支（goals 跳转）删除；`T.dashboard` 去「去目标页 ›」按钮；goPage('goals') 全库清零。
+  4. **积分不变**：完成即奖——月目标 30 / 年度目标 100，档次不影响积分；未完成不奖；`awardGoal/revokeGoalAward/awardYearGoal` 未动（年度取消完成不撤销积分，仍只撤月目标）。`css/style.css`：`.goal-check-list/.goal-check-row/.gc-text/.gc-rating/.gc-rat`（on/off 态），删除 `.month-goal-list/.mg-*` 旧进度条样式，`.goal-add-form/.goal-add-date` 复用。
+  5. `tests/engine.test.js`：goalScore 断言改四档口径（done×2 默认良好 + undone → 5.3；月评分 7.3），新增 8 条四档评分断言；`tests/dashboard.test.js`（独立、不入 run-all）目标断言同步（rate 5/6、score 5.3、total 1.2），其余 5 项历史失败为习惯格数口径遗留、本次不动。全量 15 套件全绿；浏览器端到端实测：添加月目标 → 勾选自动「良好」平均 80 → 点「优秀」平均 100 → +30 积分入账 → 取消勾选撤回 → 删除测试目标后库还原（目标空态 0/0、积分 221 不变），年度目标卡 10/20 · 平均 40 分正常渲染，无「去目标页」入口、控制台无报错。
+
+- [2026-11-03] **feat(nav split) 复盘拆分为「数据分析 + 复盘」两个板块**（数据展示与复盘填写分离为两个一级导航）→ §1.1 / §2.6
+  1. `js/app.js` navGroups：「复盘」组改为两组——**数据分析**（`dashboard` 📊，组/项同名）＋ **复盘**（`review` 📋，原二级页升级为一级板块）。
+  2. `js/app-templates.js`：`T.dashboard`（数据分析页）移除复盘元素——「周/月复盘」摘要卡（611-625）、趋势卡「去复盘填写 ›」按钮、「月度复盘报告」生成块（财务摘要卡只留收支/预算数据，报告入口复盘页已有）；`T.review`（复盘页）顶部新增状态摘要卡（本周评分 + 本月总结 · 复用 `.review-summary-grid/.rs-item`），摘要卡待填判断改用 `reviewMissingDims` 数字（旧 `reviewSummary.missing.length` 对数字恒 falsy、误显「已填写」，已修）。
+  3. 复盘页原样保留：本周复盘表单（五维打分 + 亮点/不足/下周 + 下周计划转任务）、本月总结表单（含手动评分）、生成月度复盘报告（`genMonthReport(mYM)`，此入口本就在 review 页，dashboard 重复入口删除）。
+  4. 全量 15 套件全绿；浏览器端到端实测：侧栏两板块独立显示，数据分析页无复盘残留（周/月复盘、去复盘填写、月度报告均无），复盘页状态摘要「还有 5 个维度待填」与下方 review-brief 一致，控制台无报错。
+
+- [2026-11-03] **feat(nav+review) 收支并入复盘页、导航扁平化**（用户澄清：不是导航挪入口，而是收支统计放到复盘页里面归为一类；导航去掉分组小标题）→ §1.1
+  1. `js/app.js`：navGroups 改为**单组扁平 6 项**（无分组小标题）——行动中心 ⚡ / 数据分析 📊 / 复盘 📋 / 理财 📈 / 奖励 🎁 / 设置 ⚙️；导航不再单列「收支」「财务」组标签；新增 computed `reviewFin`（E.financeStats by mYM）、`reviewBudget`（E.budgetLeft by mYM）、`reviewTx`（当月大额收支明细 by mYM，跟随复盘页月份而非财务页 fYM）。
+  2. `js/app-templates.js`：侧栏模板删除 `.sb-group-label`（扁平竖排）；`T.review` 本月总结卡下新增**「每月收支」卡**——收入/支出/结余/预算剩余四格（复用 `.fs-grid/.fs-item`）+ 当月收支明细（`.tx-row`，最多 8 条，超出「查看全部」）+ 空态提示 + 「去收支页 ›」（goPage('finance') 仍可达收支录入页，快速捕捉「💰 大笔收支」入口不变）。
+  3. 全量 15 套件全绿；浏览器端到端实测：侧栏扁平 6 项无小标题、复盘页「每月收支 · 2026-11」渲染正常、本月总结切月（2026-11→2026-10）收支卡同步联动、控制台无报错。
+
+- [2026-11-03] **feat(topbar) 快速捕捉/全局时间/倒数日仅行动中心页显示**（其他页面顶部整行去掉）→ §2.6
+  1. `js/app-templates.js`：`action-topbar` 容器加 `v-if="page==='action-center'"`——快速捕捉、全局时间锚点条、倒数日大按钮只在行动中心页渲染；数据分析/复盘/理财/奖励/设置页顶部不再显示。
+  2. 全量 15 套件全绿；浏览器端到端实测：行动中心页三模块齐全，数据分析/复盘/理财/奖励/设置五页均无该行，控制台无报错。
 
 - [2026-10-01] **feat(anniversary) 生日 / 纪念日提醒**（今日页顶部卡片，公历 + 农历，提前 5 天 + 当天，应用内 + 浏览器桌面通知）→ §1.1 / §2.7 / §3.1 / §3.4
   1. 新增 `js/lunar.js`（window.Lunar，零依赖，1900-2100，201 项 lunarInfo 历表，`lunar2solar` 含闰月，`chinaMonth/chinaDay`）；闰月偏移补「正常月天数」、无此闰月 / 小月三十返回 null。

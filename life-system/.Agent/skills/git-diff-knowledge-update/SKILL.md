@@ -3,7 +3,7 @@
 ## name / description
 
 - **name**: git-diff-knowledge-update
-- **description**: 每次代码提交后，根据 `git diff` 的修改内容，把变更同步进 `.Agent/knowledge.md`（路由/模块/数据模型/规则块/API 事实清单）。适用于：提交结构变化后、用户说「根据这次 git diff 更新 knowledge / 更新知识库」、或知识库与代码不同步时。输出「变更摘要 + 受影响章节建议」，可 `--apply` 自动追加变更日志。
+- **description**: 每次代码提交后，根据 `git diff` 的修改内容，把变更同步进 `.Agent/knowledge/knowledge.md`（路由/模块/数据模型/规则块/API 事实清单）。适用于：提交结构变化后、用户说「根据这次 git diff 更新 knowledge / 更新知识库」、或知识库与代码不同步时。输出「变更摘要 + 受影响章节建议」，可 `--apply` 自动追加变更日志。
 
 ## 触发条件
 
@@ -19,7 +19,7 @@
 
 - git（项目已初始化仓库）
 - node（运行辅助脚本 `sync-knowledge.mjs`，无第三方依赖）
-- 目标文档：`D:\桌面\个人体系笔记\1-Life&Wealth\Tools\life-system\.Agent\knowledge.md`
+- 目标文档：`D:\桌面\个人体系笔记\1-Life&Wealth\Tools\life-system\.Agent\knowledge\knowledge.md`
 
 ## 执行步骤
 
