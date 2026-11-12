@@ -11,10 +11,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, "..");
 const files = {
   bak: readFileSync(path.join(ROOT, "archive", "app.js.bak"), "utf8"),
-  app: readFileSync(path.join(ROOT, "js", "app.js"), "utf8"),
-  life: readFileSync(path.join(ROOT, "js", "app-life.mixin.js"), "utf8"),
-  fin: readFileSync(path.join(ROOT, "js", "app-finance.mixin.js"), "utf8"),
-  shop: readFileSync(path.join(ROOT, "js", "app-shop.mixin.js"), "utf8")
+  app: readFileSync(path.join(ROOT, "js", "ui", "app.js"), "utf8"),
+  life: readFileSync(path.join(ROOT, "js", "ui", "app-life.mixin.js"), "utf8"),
+  fin: readFileSync(path.join(ROOT, "js", "ui", "app-finance.mixin.js"), "utf8"),
+  shop: readFileSync(path.join(ROOT, "js", "ui", "app-shop.mixin.js"), "utf8")
 };
 
 /* 提取键：methods → { methods: Set, data: Set } */
@@ -50,7 +50,8 @@ const allNew = new Set([
  * pageMeta / search / searchFocus / searchResults / blurSearch —— 顶部标语栏与其全局搜索框已整体移除 */
 const KNOWN_REMOVED = new Set([
   "pages",
-  "pageMeta", "search", "searchFocus", "searchResults", "blurSearch"
+  "pageMeta", "search", "searchFocus", "searchResults", "blurSearch",
+  "syncToObsidian", "syncState", "syncBusy"
 ]);
 const missing = [...oldKeys.methods, ...oldKeys.data].filter((k) => !allNew.has(k) && !KNOWN_REMOVED.has(k));
 /* 真冲突 = 同一个方法名在两个及以上文件出现（data() 是各 mixin 生命周期钩子，排除） */

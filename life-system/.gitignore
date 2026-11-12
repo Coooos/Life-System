@@ -3,6 +3,8 @@ db/*.db
 db/*.db-journal
 db/*.db-wal
 db/*.db-shm
+db/*.bak-*
+db/backups/
 
 # 理财行情缓存（抓取生成）
 wealth/data.js
@@ -10,9 +12,25 @@ wealth/data.js
 # 备份与临时产物
 .备份/
 *.bak.tmp
+*.log
+
+# 依赖与临时截图
+node_modules/
+_shot_*.png
 
 # AI 助手工作目录（会话记忆，非项目内容）
 .workbuddy/
 
 # 界面评审截图（临时产物）
 .shots/
+
+# 根目录界面检查截图（临时产物）
+goals-check.png
+heatmap-qa.png
+qa-desktop.png
+
+# 数据库备份归档（二进制，只留在本机）
+db/archive/
+
+# 独立参考项目（不属于本仓库内容）
+CodeSlice/

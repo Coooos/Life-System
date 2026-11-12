@@ -1,5 +1,5 @@
 /* wealth-dashboard 应用层 — Vue 3（options API，直观直白）
- * 依赖：vue.global.prod.js / rules-config.js / engine.js / store.js / data-loader.js / data.js / seed-data.js
+ * 依赖：vue.global.prod.js / wealth-rules-config.js / wealth-engine.js / wealth-store.js / data-loader.js / data.js / seed-data.js
  */
 (function () {
   "use strict";
@@ -24,12 +24,10 @@
         try { S.loadSeed(window.SEED_DATA); } catch (e) { console.warn("seed 同步载入失败：", e); }
       }
       return {
-        tab: hash && ["dash", "positions", "score", "trades", "settings"].includes(hash) ? hash : "dash",
+        tab: hash && ["dash", "records", "settings"].includes(hash) ? hash : "dash",
         tabs: [
           { key: "dash", name: "仪表盘" },
-          { key: "positions", name: "仓位" },
-          { key: "score", name: "评分" },
-          { key: "trades", name: "台账" },
+          { key: "records", name: "评分台账" },
           { key: "settings", name: "设置" }
         ],
         envs: R.envs,
@@ -43,53 +41,20 @@
         msg: null,
         err: null,
         confirmDialog: null,
-        sectorOptions: ["半导体", "半导体设备", "CPO", "PCB", "存储", "科技", "MLCC", "创新药", "航空航天", "红利低波", "纳指", "海外科技", "全球产业", "全球成长"],
-        chainOptions: ["AI硬件链"],
-        // 六维绿灯（出处：基金交易手册.md 每日绿灯原则）
+        targetOptions: ["红利低波", "创业板指", "纳指100"],
+        // 六维绿灯（出处：基金交易手册.md 每日绿灯原则）——保留，用于判断红利/创业板买入
         greenList: [
           { key: "env", name: "环境", hint: "当前象限允许操作", on: true },
-          { key: "rr", name: "盈亏比", hint: "≥2:1或1.5:1", on: false },
-          { key: "score", name: "评分", hint: "≥75 基本合格以上", on: false },
+          { key: "rr", name: "盈亏比", hint: "波段买点由档位锚定，视为达标", on: true },
+          { key: "score", name: "档位", hint: "红利或创业板处低估可买", on: false },
           { key: "list", name: "清单", hint: "买前检查逐项过", on: false },
           { key: "emotion", name: "情绪", hint: "无手痒/怕踏空/摊平", on: true },
-          { key: "position", name: "仓位", hint: "未超单板块1w上限", on: false }
+          { key: "position", name: "仓位", hint: "未超总仓位上限", on: false }
         ],
-        showPosForm: false,
-        posForm: { name: "", code: "", sector: "", chain: "", book: "trade", shares: null, manualAmount: null },
-        tf: { date: new Date().toISOString().slice(0, 10), op: "买入", name: "", amount: null, sector: "", sellReason: "", bySystem: "", errorType: "" },
-        scoreMode: "buy",
+        posForm: { name: "红利低波", manualAmount: null, costAmount: null },
+        tf: { date: new Date().toISOString().slice(0, 10), op: "买入", name: "红利低波", amount: null, note: "" },
         sellReasons: R.sellReasons,
-        sf: {
-          name: "", sector: "", tradeType: "trend", amount: null,
-          entryPrice: null, target: null, stop: null,
-          logic: 8, anchor: 10, entry: 8,
-          exitMa20: false, exitFront: false, exitMoney: false,
-          averaging: false, fomo: false, profitAdd: false, qdiiEmotion: false
-        },
-        sfS: {
-          name: "", sector: "", sellReason: "", bySystem: "",
-          anchor: 10, targetPos: 10, rebuyCond: 8,
-          cooldownOk: false,
-          panicClear: false, fastRebuy: false, lossToLong: false, qdiiEmotion: false
-        },
-        sellHardFlags: R.score.sellHard,
-        sellSubjectiveDims: [
-          { key: "anchor", name: "卖出锚点", max: 20, hint: "20/60日线、量价、情绪、位置依据（无锚点只能暂评）" },
-          { key: "targetPos", name: "卖后目标仓位", max: 20, hint: "这笔降到多少，写清才算数" },
-          { key: "rebuyCond", name: "再买回条件", max: 15, hint: "什么情况买回来（卖飞锁定前先想清楚）" }
-        ],
-        subjectiveDims: [
-          { key: "logic", name: "主逻辑", max: 15, hint: "赚什么钱、是否主线、不是因为跌了或怕踏空" },
-          { key: "anchor", name: "盘面锚点", max: 20, hint: "是否看了ETF/指数/龙头，有日期/均线/平台/量价" },
-          { key: "entry", name: "买卖点质量", max: 20, hint: "平台突破/缩量回踩再起/二次启动，是否右侧确认" }
-        ],
-        hardFlags: [
-          { key: "averaging", label: "因下跌补仓摊平（禁止）" },
-          { key: "fomo", label: "因怕踏空追高" },
-          { key: "profitAdd", label: "只因为有浮盈就加仓" },
-          { key: "qdiiEmotion", label: "把QDII/长期仓按交易仓情绪处理" }
-        ]
-      };
+      }
     },
 
     computed: {
@@ -103,6 +68,7 @@
       /* ---- 仪表盘 ---- */
       dividend() { return E.dividendTier(this.view.dividend.price, this.view.dividend.ma250, this.settings.dividendRoll); },
       nasdaq() { return E.nasdaqTier(this.view.nasdaq.peNtm, this.view.nasdaq.pe10y, this.view.nasdaq.treasury, this.view.nasdaq.drawdown, this.settings.baseB); },
+      chinext() { return E.chinextTier(this.view.chinext.peNtm, this.view.chinext.drawdown, this.settings.chinextBaseB); },
       /* 纳指卡行情区：PE 缺失时仍显示已自动抓到的点位/回撤/美债 */
       nasdaqQuote() {
         const v = this.view.nasdaq;
@@ -113,11 +79,20 @@
           treasuryPct: v.treasury !== null ? Math.round(v.treasury * 10000) / 100 : null
         };
       },
+      /* 创业板卡行情区：PE 缺失时仍显示自动抓到的点位/回撤 */
+      chinextQuote() {
+        const v = this.view.chinext;
+        return {
+          index: v.index,
+          drawdown: v.drawdown !== null ? Math.round(v.drawdown * 100) / 100 : null
+        };
+      },
       greenAll() {
         if (this.staleCount > 0) return false;
         const g = this.greenList.map((x) => ({ ...x }));
         g.find((x) => x.key === "env").on = this.settings.env !== "red";
-        if (this.scoreResult) g.find((x) => x.key === "score").on = this.scoreResult.gradeKey !== "fail";
+        g.find((x) => x.key === "rr").on = true; // 波段买点由档位锚定，不再单笔盈亏比
+        g.find((x) => x.key === "score").on = this.dividend.tierType === "buy" || this.chinext.tierType === "buy";
         return g.every((x) => x.on);
       },
       wealthInsight() {
@@ -125,10 +100,11 @@
           const affected = [];
           if (this.stale.dividend) affected.push("红利低波年线档位");
           if (this.stale.nasdaq) affected.push("纳指估值定投");
+          if (this.stale.chinext) affected.push("创业板指PE定投");
           if (this.stale.positions) affected.push("仓位比例");
           return { tone: "warning", title: "数据需要更新，当前建议观察", text: "受影响：" + (affected.join("、") || "部分行情") + "。历史台账仍可查看和记录。" };
         }
-        if (!this.dividend.hasData || !this.nasdaq.hasData) {
+        if (!this.dividend.hasData || !this.nasdaq.hasData || !this.chinext.hasData) {
           return { tone: "warning", title: "关键估值数据还不完整", text: "补全缺失数据后，仪表盘才能给出完整档位和定投金额。" };
         }
         if (this.violations.length) {
@@ -155,39 +131,79 @@
       envCapAmount() { return this.posResult.envCapAmount; },
       fundEstimated() { return this.posResult.fundEstimated; },
       envLabel() { return E.envLabel(this.settings.env); },
-
-      /* ---- 评分 ---- */
-      rr() { return E.rrCheck(this.sf.entryPrice, this.sf.target, this.sf.stop, this.sf.tradeType === "long" ? null : this.sf.tradeType); },
-      scoreResult() {
-        const form = {
-          tradeType: this.sf.tradeType, logic: this.sf.logic, anchor: this.sf.anchor, entry: this.sf.entry,
-          entryPrice: this.sf.entryPrice, target: this.sf.target, stop: this.sf.stop,
-          amount: this.sf.amount, sector: this.sf.sector,
-          currentPositions: this.positions.map((p) => ({ ...p, nav: this.navMap[p.code] })),
-          exitMa20: this.sf.exitMa20, exitFront: this.sf.exitFront, exitMoney: this.sf.exitMoney,
-          averaging: this.sf.averaging, fomo: this.sf.fomo, profitAdd: this.sf.profitAdd, qdiiEmotion: this.sf.qdiiEmotion
-        };
-        return E.scoreTrade(form);
-      },
-      sellResult() {
-        return E.scoreSell({
-          sellReason: this.sfS.sellReason, anchor: this.sfS.anchor,
-          targetPos: this.sfS.targetPos, rebuyCond: this.sfS.rebuyCond,
-          cooldownOk: this.sfS.cooldownOk, bySystem: this.sfS.bySystem,
-          panicClear: this.sfS.panicClear, fastRebuy: this.sfS.fastRebuy,
-          lossToLong: this.sfS.lossToLong, qdiiEmotion: this.sfS.qdiiEmotion
+      /* 总仓位卡明细：每个持仓的金额/占总资产百分比；允许超配，超限标红；有成本则显示盈亏 */
+      positionRows() {
+        const total = this.totalAssets || 0;
+        return this.positions.map((p) => {
+          const amount = this.posAmount(p);
+          const pct = total && amount ? Math.round((amount / total) * 1000) / 10 : null;
+          const cost = p.costAmount != null && !isNaN(p.costAmount) ? p.costAmount : null;
+          const gain = cost != null ? amount - cost : null;
+          const gainPct = cost ? Math.round((gain / cost) * 1000) / 10 : null;
+          return { ...p, amount, pct, cost, gain, gainPct, over1w: amount > 10000 };
         });
       },
+      overTotal() { return this.settings.tradeFunds != null && this.envCapAmount != null && this.totalAssets > this.envCapAmount; },
+      totalCapPct() {
+        if (this.settings.tradeFunds == null || !this.envCapAmount) return null;
+        return Math.round((this.totalAssets / this.envCapAmount) * 1000) / 10;
+      },
+      /* 目标总仓位：设了目标后按 纳指50% / 创红50% 拆额度，显示实际超/欠 */
+      targetRows() {
+        const t = this.settings.targetCapital;
+        if (!t || t <= 0) return null;
+        const half = Math.round(t / 2);
+        const byName = (keys) => this.positions.filter((p) => keys.some((k) => p.name.includes(k))).reduce((s, p) => s + this.posAmount(p), 0);
+        const ndx = byName(["纳指"]);
+        const cn = byName(["红利", "创业板"]);
+        const mk = (label, target, actual) => ({
+          label, target, actual,
+          diffPct: target ? Math.round(((actual - target) / target) * 1000) / 10 : null,
+          over: target > 0 && actual > target
+        });
+        return [mk("纳指100（美国）", half, ndx), mk("创业板+红利（中国）", half, cn)];
+      },
+      targetTotalPct() {
+        const t = this.settings.targetCapital;
+        const ta = this.totalAssets || 0;
+        return t > 0 ? Math.round(((ta - t) / t) * 1000) / 10 : null;
+      },
+
+      /* ---- 评分台账页：三标的买入判断 ---- */
+      judgeRows() {
+        const green = this.greenAll;
+        const concl = (tierType) => {
+          if (tierType === "buy") return green ? "适合买入" : "档位到位 · 绿灯未全亮，等";
+          if (tierType === "hold") return "观望";
+          return "暂停 / 不买";
+        };
+        const rows = [];
+        rows.push(this.dividend.hasData
+          ? { key: "dividend", name: "红利低波", signal: `年线偏离 ${this.dividend.deviationPct}%`, tier: this.dividend.tier, tierType: this.dividend.tierType, concl: concl(this.dividend.tierType), conclType: this.dividend.tierType }
+          : { key: "dividend", name: "红利低波", signal: "行情数据缺", tier: "待数据", tierType: "hold", concl: "看不了", conclType: "hold" });
+        rows.push(this.chinext.hasData
+          ? { key: "chinext", name: "创业板指", signal: `PE ${this.chinext.pe} / 回撤 ${this.chinextQuote.drawdown}%`, tier: this.chinext.tier, tierType: this.chinext.tierType, concl: concl(this.chinext.tierType), conclType: this.chinext.tierType }
+          : { key: "chinext", name: "创业板指", signal: "PE 待手填", tier: "待数据", tierType: "hold", concl: "看不了", conclType: "hold" });
+        rows.push(this.nasdaq.hasData
+          ? { key: "nasdaq", name: "纳指100", signal: `估值比 ${this.nasdaq.ratio} / 回撤 ${this.nasdaq.drawdown}%`, tier: this.nasdaq.tier, tierType: this.nasdaq.tierType, concl: `每日定投 ≈ ¥${this.fmt(this.nasdaqDaily)}`, conclType: "ok" }
+          : { key: "nasdaq", name: "纳指100", signal: "估值待手填", tier: "待数据", tierType: "hold", concl: "补 PE 后出每日额度", conclType: "hold" });
+        return rows;
+      },
+      nasdaqDaily() { return this.nasdaq.hasData ? Math.round(this.nasdaq.amount / 21) : 0; },
+      dripOn() { const p = this.settings.dripPlan || {}; return !!p.enabled && p.daily > 0 && !!p.target; },
+      dripToday() {
+        const p = this.settings.dripPlan || {};
+        const today = new Date().toISOString().slice(0, 10);
+        return this.trades.some((t) => t.date === today && t.op === "定投" && t.name === p.target);
+      },
+
+      /* ---- 评分台账（原评分页已并入台账，买卖判断由三标的档位 + 绿灯承担） ---- */
+      scoreResult() { return null; },
+      sellResult() { return null; },
 
       /* ---- 台账 ---- */
       visibleTrades() {
-        const f = this.settings.filter;
-        return this.trades.filter((t) => {
-          if (f.lt500 && t.amount < 500) return false;
-          if (f.dingtou && /定投/i.test(t.name)) return false;
-          if (f.qdii && /QDII|全球|纳指|标普/i.test(t.name) && t.sector !== "纳指") return false;
-          return true;
-        }).slice().sort((a, b) => (a.date < b.date ? 1 : -1));
+        return this.trades.slice().sort((a, b) => (a.date < b.date ? 1 : -1));
       },
       stats() {
         const sells = this.trades.filter((t) => /卖|清/.test(t.op));
@@ -261,17 +277,22 @@
       },
 
       addPosition() {
-        if (!this.posForm.sector) return;
+        if (!this.posForm.name || !this.posForm.manualAmount) return;
+        const book = this.posForm.name === "纳指100" ? "long" : "trade"; // 纳指=长期定投，创/红=波段
         this.positions.push({
-          id: S.uid(), name: this.posForm.name || this.posForm.sector,
-          code: this.posForm.code, sector: this.posForm.sector,
-          chain: this.posForm.chain, book: this.posForm.book,
-          shares: this.posForm.shares || null, manualAmount: this.posForm.manualAmount || null
+          id: S.uid(), name: this.posForm.name, sector: this.posForm.name, book,
+          manualAmount: this.posForm.manualAmount,
+          costAmount: this.posForm.costAmount != null ? this.posForm.costAmount : null
         });
         S.save("positions", this.positions);
-        this.posForm = { name: "", code: "", sector: "", chain: "", book: "trade", shares: null, manualAmount: null };
-        this.showPosForm = false;
+        this.posForm.manualAmount = null;
+        this.posForm.costAmount = null;
         this.flash("持仓已添加");
+      },
+      saveCost(p) {
+        p.costAmount = (p.cost != null && !isNaN(p.cost)) ? p.cost : null;
+        S.save("positions", this.positions);
+        this.flash("成本已保存，收益已更新");
       },
       async delPosition(id) {
         const position = this.positions.find((p) => p.id === id);
@@ -283,10 +304,13 @@
 
       addTrade() {
         if (!this.tf.name || !this.tf.amount) return;
-        this.trades.push({ id: S.uid(), ...this.tf });
+        this.trades.push({
+          id: S.uid(), date: this.tf.date, op: this.tf.op, name: this.tf.name,
+          amount: this.tf.amount, note: this.tf.note || ""
+        });
         S.save("trades", this.trades);
-        const hit = E.cooldownCheck(this.trades, this.tf.sector, this.tf.date);
-        this.tf = { date: new Date().toISOString().slice(0, 10), op: "买入", name: "", amount: null, sector: "", sellReason: "", bySystem: "", errorType: "" };
+        const hit = E.cooldownCheck(this.trades, this.tf.name, this.tf.date);
+        this.tf = { date: new Date().toISOString().slice(0, 10), op: "买入", name: "红利低波", amount: null, note: "" };
         this.flash("交易流水已记录");
         if (hit) this.flashErr("⚠ " + hit);
       },
@@ -384,5 +408,24 @@
     }
   } catch (e) {
     console.warn("seed 兜底载入失败：", e);
+  }
+
+  // 每日定投计划：启用后每天打开自动记一笔定投流水（同日同标的已记则跳过，可改额度不重复记）
+  try {
+    const st = S.load("settings");
+    const plan = st.dripPlan || {};
+    if (plan.enabled && plan.daily > 0 && plan.target) {
+      const today = new Date().toISOString().slice(0, 10);
+      const trades = S.load("trades");
+      const dup = trades.some((t) => t.date === today && t.op === "定投" && t.name === plan.target);
+      if (!dup) {
+        trades.push({ id: S.uid(), date: today, op: "定投", name: plan.target, amount: plan.daily, note: "自动定投" });
+        S.save("trades", trades);
+        app._instance.ctx.reloadAll();
+        app._instance.ctx.flash(`今日定投已自动记录：${plan.target} ¥${Math.round(plan.daily).toLocaleString()}`);
+      }
+    }
+  } catch (e) {
+    console.warn("定投自动记录失败：", e);
   }
 })();

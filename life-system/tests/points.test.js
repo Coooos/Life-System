@@ -3,10 +3,10 @@
  */
 "use strict";
 global.window = global;
-require("../js/rules-config.js");
-require("../js/engine.js");
-require("../js/store.js");
-require("../js/points.js");
+require("../js/core/rules-config.js");
+require("../js/domain/engine.js");
+require("../js/data/store.js");
+require("../js/domain/points.js");
 
 const E = global.Engine, R = global.RULES, P = global.Points;
 let pass = 0, fail = 0;
@@ -32,6 +32,16 @@ const a2 = P.award(a1.logs, { source: "goal", points: 30, ref: "x@1" });
 ok(a2.added === null, "award 同 source+ref 幂等");
 const a3 = P.award(a1.logs, { source: "goal", points: 30, ref: "x@2" });
 ok(a3.added && a3.added.points === 30, "award 不同 ref 可加");
+ok(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(a1.added.at), "积分流水自动记录到毫秒时间戳", a1.added.at);
+
+/* ---- 目标完成撤销：回退积分且允许之后重新完成 ---- */
+const goalAward = P.award([], { source: "goal", points: R.POINTS.goal, ref: "goal@2026-10@g1", date: "2026-10-07", note: "完成目标" });
+const goalUndo = P.revokeGoalAward(goalAward.logs, "2026-10", "g1");
+ok(goalUndo.reversed === R.POINTS.goal && P.totals(goalUndo.logs, "2026-10-07").balance === 0, "取消目标完成后撤回对应积分", goalUndo);
+const goalUndoAgain = P.revokeGoalAward(goalUndo.logs, "2026-10", "g1");
+ok(goalUndoAgain.reversed === 0 && goalUndoAgain.logs.length === goalUndo.logs.length, "重复取消目标不重复回退", goalUndoAgain);
+const goalAwardAgain = P.award(goalUndo.logs, { source: "goal", points: R.POINTS.goal, ref: "goal@2026-10@g1", date: "2026-10-08", note: "重新完成目标" });
+ok(goalAwardAgain.added && P.totals(goalAwardAgain.logs, "2026-10-08").balance === R.POINTS.goal, "目标重新完成后可再次获得积分", goalAwardAgain);
 
 /* ---- 打卡 ---- */
 const e1 = P.earnCheckin([], "h1", "2026-09-27");
@@ -140,6 +150,15 @@ ok(!has("fullMonth", "full@2026-09") && !has("monthScore", "score@2026-09"), "re
 const rb2 = P.rebuild(Object.assign(rebuildStore(), { pointLogs: rb.logs }), "2026-09-28");
 ok(rb2.added.length === 0, "rebuild 幂等：第二次不补发", rb2.added.length);
 ok(rb.points === rb.added.reduce((a, b) => a + b.points, 0), "rebuild 返回总分与明细一致", rb.points);
+
+/* ---- 财务评价积分：逐笔评价 + 月度复盘均幂等 ---- */
+const financeRebuild = P.rebuild({
+  habits: [], habitLogs: {}, goals: {}, yearGoals: [], weekScores: {}, monthSummaries: {},
+  transactions: [{ id: "tx1", date: "2026-09-08", type: "out", category: "旅行", amount: 500, review_verdict: "worth", review_score: 5 }],
+  financeReviews: { "2026-09": { score: 8, highlights: "值得", shortcomings: "", nextPlan: "继续" } }, pointLogs: [], settings: { weights: W }
+}, "2026-09-30");
+const financeHas = (src, ref) => financeRebuild.logs.some((l) => l.source === src && l.ref === ref);
+ok(financeHas("financeExpenseReview", "tx@tx1") && financeHas("financeMonthReview", "finance-review@2026-09"), "rebuild 补算财务评价与月度复盘积分");
 
 /* ---- 默认商品 ---- */
 ok(P.DEFAULT_ITEMS.length === 10, "默认商品 10 个", P.DEFAULT_ITEMS.length);

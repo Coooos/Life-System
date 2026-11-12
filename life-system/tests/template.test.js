@@ -5,7 +5,7 @@
 "use strict";
 const fs = require("fs");
 global.window = global;
-require("../js/app-templates.js");
+require("../js/ui/app-templates.js");
 const TPL = global.TPL;
 const wealthApp = fs.readFileSync(require("path").join(__dirname, "../wealth/js/app.js"), "utf8");
 
@@ -21,8 +21,8 @@ const PAIRS = ["div", "section", "header", "aside", "main", "nav", "span", "butt
 
 function count(src, re) { return (src.match(re) || []).length; }
 
-/* ---- 1. 模板段落齐全 ---- */
-["head", "today", "goals", "review", "finance", "wealth", "shop", "tail", "full"].forEach((k) => {
+/* ---- 1. 模板段落齐全（目标页已并入行动中心，goals/finance 段落移除） ---- */
+["head", "actionCenter", "tasks", "today", "review", "wealth", "shop", "tail", "full"].forEach((k) => {
   ok(typeof TPL[k] === "string" && TPL[k].length > 0, "模板段落存在：" + k);
 });
 
@@ -45,9 +45,11 @@ ok(count(src, /pageMeta/g) === 0, "模板不再引用 pageMeta 标语");
 [["侧边栏", 'class="sidebar"'], ["设置弹层", 'class="modal"'], ["今日分区", "page==='today'"], ["理财 iframe", "wealth/index.html"]].forEach(([name, needle]) => {
   ok(src.includes(needle), "仍包含：" + name);
 });
+[["任务工作区", "task-workspace"], ["日历视图", "task-calendar"], ["1/2/4 周切换", "taskRange"], ["任务详情", "task-detail"], ["清单新增", "addTaskList()"]].forEach(([name, needle]) => { ok(src.includes(needle), "任务包含：" + name); });
+[["行动中心", "action-center"], ["今日行动混合卡", "今日行动"], ["习惯徽标", "type-habit"], ["倒数日入口", "countdown"]].forEach(([name, needle]) => { ok(src.includes(needle), "行动中心包含：" + name); });
 
 /* ---- 5. 行动层入口不回归 ---- */
-[["快速捕捉入口", "quick-capture"], ["快速捕捉弹层", "quick-modal"], ["目标转行动", "addGoalAction"], ["复盘转行动", "addReviewActions"]].forEach(([name, needle]) => {
+[["快速捕捉入口", "quick-capture"], ["快速捕捉弹层", "quick-modal"], ["目标打卡档位", "gc-rat"], ["复盘转行动", "addReviewActions"]].forEach(([name, needle]) => {
   ok(src.includes(needle), "仍包含：" + name);
 });
 

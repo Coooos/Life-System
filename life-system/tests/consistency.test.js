@@ -4,8 +4,8 @@
  */
 "use strict";
 
-const RULES = require("../js/rules-config.js");
-const Engine = require("../js/engine.js");
+const RULES = require("../js/core/rules-config.js");
+const Engine = require("../js/domain/engine.js");
 const { updateMd } = require("../server-sync.js");
 
 let pass = 0, fail = 0;

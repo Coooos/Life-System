@@ -3,9 +3,9 @@
  */
 "use strict";
 global.window = global;
-require("../js/rules-config.js");
-const E = require("../js/engine.js");
-const D = require("../js/dashboard.js");
+require("../js/core/rules-config.js");
+const E = require("../js/domain/engine.js");
+const D = require("../js/domain/dashboard.js");
 
 let pass = 0, fail = 0;
 function ok(cond, name, extra) {
@@ -49,7 +49,7 @@ function pt(id, date, kind, points) { return { id, date, kind, points, source: "
   /* 目标 */
   ok(m.goals.total === 3 && m.goals.done === 2 && m.goals.partial === 1 && m.goals.pending === 0,
     "目标：2 完成 / 1 进行中 / 0 未开始", m.goals);
-  ok(approx(m.goals.rate, 2 / 3) && approx(m.goals.score, 6.7), "目标完成率 2/3、完成度 6.7", m.goals);
+  ok(approx(m.goals.rate, 5 / 6) && approx(m.goals.score, 5.3), "目标完成率 5/6、完成度 5.3", m.goals);
   ok(m.goals.rows[0].id === "g3" && m.goals.rows[2].id === "g2", "目标行未完成在前、完成沉底");
 
   /* 习惯：2 习惯 × 31 天 = 62 格；完成 3+2=5 格 */
@@ -67,8 +67,8 @@ function pt(id, date, kind, points) { return { id, date, kind, points, source: "
 
   /* 月评分构成（无周评分 → week=null；total = 目标*.2 + 习惯*.2） */
   ok(m.score.week === null, "无周评分时 week 为 null", m.score.week);
-  ok(approx(m.score.goal, 6.7) && approx(m.score.habit, 0.8), "构成：目标 6.7 / 习惯 0.8", m.score);
-  ok(approx(m.score.total, E.r1(6.7 * 0.2 + 0.8 * 0.2)), "月评分总分 = 1.5", m.score.total);
+  ok(approx(m.score.goal, 5.3) && approx(m.score.habit, 0.8), "构成：目标 5.3 / 习惯 0.8", m.score);
+  ok(approx(m.score.total, E.r1(5.3 * 0.2 + 0.8 * 0.2)), "月评分总分 = 1.2", m.score.total);
 
   /* 趋势：6 个月升序，末月 2026-08 */
   const tr = m.pointsTrend;

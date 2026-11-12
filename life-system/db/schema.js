@@ -9,7 +9,7 @@
  */
 "use strict";
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 10;
 
 /* 生命周期字段：所有实体表共用的列定义片段 */
 const LIFECYCLE = `
@@ -27,6 +27,8 @@ const TABLES = [
     group_name TEXT NOT NULL DEFAULT '健康',
     active INTEGER NOT NULL DEFAULT 1,
     archived INTEGER NOT NULL DEFAULT 0,
+    valid_from TEXT,
+    valid_to TEXT,
     ${LIFECYCLE}
   )`,
   /* 一条打卡 = 某个习惯在某天的值。同一习惯同一天唯一。
@@ -51,6 +53,7 @@ const TABLES = [
     prio TEXT NOT NULL DEFAULT '',
     note TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT '',
+    rating TEXT NOT NULL DEFAULT '',
     progress_current REAL NOT NULL DEFAULT 0,
     progress_target REAL NOT NULL DEFAULT 1,
     due_date TEXT NOT NULL DEFAULT '',
@@ -64,8 +67,38 @@ const TABLES = [
     yr INTEGER,
     text TEXT NOT NULL,
     done INTEGER NOT NULL DEFAULT 0,
+    archived INTEGER NOT NULL DEFAULT 0,
     ${LIFECYCLE}
   )`,
+
+  /* ---------- 下一步行动 ---------- */
+  `CREATE TABLE IF NOT EXISTS actions (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'next',
+    due_date TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL DEFAULT 'manual',
+    source_id TEXT NOT NULL DEFAULT '',
+    created_at_user TEXT NOT NULL DEFAULT '',
+    completed_at TEXT NOT NULL DEFAULT '',
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    note TEXT NOT NULL DEFAULT '',
+    ${LIFECYCLE}
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_actions_status_due ON actions(status, due_date)`,
+
+  `CREATE TABLE IF NOT EXISTS task_lists (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0,
+    archived INTEGER NOT NULL DEFAULT 0, ${LIFECYCLE}
+  )`,
+  `CREATE TABLE IF NOT EXISTS tasks (
+    id TEXT PRIMARY KEY, title TEXT NOT NULL, list_id TEXT NOT NULL DEFAULT 'default',
+    status TEXT NOT NULL DEFAULT 'todo', due_date TEXT NOT NULL DEFAULT '', priority TEXT NOT NULL DEFAULT 'none',
+    note TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'manual', source_id TEXT NOT NULL DEFAULT '',
+    created_at_user TEXT NOT NULL DEFAULT '', completed_at TEXT NOT NULL DEFAULT '', sort_order INTEGER NOT NULL DEFAULT 0,
+    ${LIFECYCLE}
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_tasks_status_due ON tasks(status, due_date)`,
 
   /* ---------- 周复盘 / 月总结 ---------- */
   /* 一个维度一行：week_key + dim 唯一，避免整块 JSON 覆盖丢失 */
@@ -95,6 +128,7 @@ const TABLES = [
     highlights TEXT NOT NULL DEFAULT '',
     shortcomings TEXT NOT NULL DEFAULT '',
     next_plan TEXT NOT NULL DEFAULT '',
+    score REAL,
     ${LIFECYCLE}
   )`,
 
@@ -115,6 +149,10 @@ const TABLES = [
     category TEXT NOT NULL DEFAULT '',
     amount REAL NOT NULL DEFAULT 0,
     note TEXT NOT NULL DEFAULT '',
+    review_verdict TEXT NOT NULL DEFAULT '',
+    review_score INTEGER,
+    review_note TEXT NOT NULL DEFAULT '',
+    reviewed_at TEXT NOT NULL DEFAULT '',
     ${LIFECYCLE}
   )`,
   `CREATE INDEX IF NOT EXISTS idx_tx_date ON transactions(date)`,
@@ -123,6 +161,26 @@ const TABLES = [
     id TEXT PRIMARY KEY,
     ym TEXT NOT NULL UNIQUE,
     amount REAL NOT NULL DEFAULT 0,
+    ${LIFECYCLE}
+  )`,
+
+  `CREATE TABLE IF NOT EXISTS finance_summaries (
+    id TEXT PRIMARY KEY,
+    ym TEXT NOT NULL UNIQUE,
+    total_income REAL NOT NULL DEFAULT 0,
+    total_expense REAL NOT NULL DEFAULT 0,
+    note TEXT NOT NULL DEFAULT '',
+    ${LIFECYCLE}
+  )`,
+
+  `CREATE TABLE IF NOT EXISTS finance_reviews (
+    id TEXT PRIMARY KEY,
+    ym TEXT NOT NULL UNIQUE,
+    score INTEGER NOT NULL DEFAULT 0,
+    highlights TEXT NOT NULL DEFAULT '',
+    shortcomings TEXT NOT NULL DEFAULT '',
+    next_plan TEXT NOT NULL DEFAULT '',
+    updated_at_user TEXT NOT NULL DEFAULT '',
     ${LIFECYCLE}
   )`,
 
@@ -137,6 +195,7 @@ const TABLES = [
     ref TEXT NOT NULL DEFAULT '',
     points INTEGER NOT NULL DEFAULT 0,
     note TEXT NOT NULL DEFAULT '',
+    occurred_at TEXT NOT NULL DEFAULT '',
     ${LIFECYCLE},
     UNIQUE (source, ref)
   )`,
@@ -185,6 +244,34 @@ const TABLES = [
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
   )`,
 
+  /* 每条业务记录的来源与导入依据。record_key 对 nested 集合使用稳定复合键。 */
+  `CREATE TABLE IF NOT EXISTS record_metadata (
+    id TEXT PRIMARY KEY,
+    collection TEXT NOT NULL,
+    record_key TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'unknown',
+    source_ref TEXT NOT NULL DEFAULT '',
+    import_batch_id TEXT NOT NULL DEFAULT '',
+    confidence REAL,
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (collection, record_key)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_record_metadata_batch ON record_metadata(import_batch_id)`,
+
+  /* 删除、恢复、物理清理和导入等行为的最小审计链。 */
+  `CREATE TABLE IF NOT EXISTS audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    action TEXT NOT NULL,
+    collection TEXT NOT NULL DEFAULT '',
+    record_key TEXT NOT NULL DEFAULT '',
+    reason TEXT NOT NULL DEFAULT 'unknown',
+    details TEXT NOT NULL DEFAULT '',
+    at TEXT NOT NULL DEFAULT (datetime('now'))
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_audit_log_at ON audit_log(at)`,
+
   /* ---------- 结构版本 ---------- */
   `CREATE TABLE IF NOT EXISTS schema_meta (
     key TEXT PRIMARY KEY,
@@ -205,8 +292,8 @@ const TABLES = [
 const COLLECTIONS = {
   habits: {
     table: "habits", kind: "rows",
-    cols: ["id", "name", "group", "active", "archived"],
-    colMap: { group: "group_name" }, bools: ["active", "archived"]
+    cols: ["id", "name", "group", "active", "archived", "validFrom", "validTo"],
+    colMap: { group: "group_name", validFrom: "valid_from", validTo: "valid_to" }, bools: ["active", "archived"]
   },
   habitLogs: {
     table: "habit_logs", kind: "nested",
@@ -216,24 +303,34 @@ const COLLECTIONS = {
   },
   goals: {
     table: "goals", kind: "mapList", keyCol: "ym",
-    cols: ["id", "text", "prio", "note", "status", "progress_current", "progress_target", "dueDate", "sort_order"],
+    cols: ["id", "text", "prio", "note", "status", "rating", "progress_current", "progress_target", "dueDate", "sort_order"],
     colMap: { dueDate: "due_date" }, nums: ["progress_current", "progress_target", "sort_order"]
   },
   yearGoals: {
     table: "year_goals", kind: "rows",
-    cols: ["id", "text", "done"], bools: ["done"]
+    cols: ["id", "yr", "text", "done", "archived"], nums: ["yr"], bools: ["done", "archived"]
   },
+  actions: {
+    table: "actions", kind: "rows",
+    cols: ["id", "title", "status", "dueDate", "source", "sourceId", "createdAt", "completedAt", "sortOrder", "note"],
+    colMap: { dueDate: "due_date", sourceId: "source_id", createdAt: "created_at_user", completedAt: "completed_at", sortOrder: "sort_order" },
+    nums: ["sortOrder"]
+  },
+  taskLists: { table: "task_lists", kind: "rows", cols: ["id", "name", "sortOrder", "archived"], colMap: { sortOrder: "sort_order" }, nums: ["sortOrder"], bools: ["archived"] },
+  tasks: { table: "tasks", kind: "rows", cols: ["id", "title", "listId", "status", "dueDate", "priority", "note", "source", "sourceId", "createdAt", "completedAt", "sortOrder"], colMap: { listId: "list_id", dueDate: "due_date", sourceId: "source_id", createdAt: "created_at_user", completedAt: "completed_at", sortOrder: "sort_order" }, nums: ["sortOrder"] },
   weekScores: {
     table: "week_scores", kind: "nested",
     outer: "week_key", inner: "dim", valueCol: "value", nums: ["value"]
   },
   weekSummaries: {
     table: "week_summaries", kind: "mapObj", keyCol: "week_key",
-    cols: ["highlights", "shortcomings", "next_plan", "score"], nums: ["score"]
+    cols: ["highlights", "shortcomings", "nextPlan", "score"],
+    colMap: { nextPlan: "next_plan" }, nums: ["score"]
   },
   monthSummaries: {
     table: "month_summaries", kind: "mapObj", keyCol: "ym",
-    cols: ["highlights", "shortcomings", "next_plan"]
+    cols: ["highlights", "shortcomings", "nextPlan", "score"],
+    colMap: { nextPlan: "next_plan" }, nums: ["score"]
   },
   funEvents: {
     table: "fun_events", kind: "rows",
@@ -241,14 +338,26 @@ const COLLECTIONS = {
   },
   transactions: {
     table: "transactions", kind: "rows",
-    cols: ["id", "date", "type", "category", "amount", "note"], nums: ["amount"]
+    cols: ["id", "date", "type", "category", "amount", "note", "review_verdict", "review_score", "review_note", "reviewed_at"], nums: ["amount", "review_score"]
   },
   budgets: {
     table: "budgets", kind: "mapScalar", keyCol: "ym", valueCol: "amount", nums: ["amount"]
   },
+  financeSummaries: {
+    table: "finance_summaries", kind: "mapObj", keyCol: "ym",
+    cols: ["totalIncome", "totalExpense", "note"],
+    colMap: { totalIncome: "total_income", totalExpense: "total_expense" },
+    nums: ["totalIncome", "totalExpense"]
+  },
+  financeReviews: {
+    table: "finance_reviews", kind: "mapObj", keyCol: "ym",
+    cols: ["score", "highlights", "shortcomings", "nextPlan", "updatedAt"],
+    colMap: { nextPlan: "next_plan", updatedAt: "updated_at_user" }, nums: ["score"]
+  },
   pointLogs: {
     table: "point_logs", kind: "rows",
-    cols: ["id", "date", "kind", "source", "ref", "points", "note"], nums: ["points"],
+    cols: ["id", "date", "kind", "source", "ref", "points", "note", "at"], nums: ["points"],
+    colMap: { at: "occurred_at" },
     /* 幂等键是 source+ref：同一笔奖励重复写入时按此冲突更新，不产生第二行 */
     conflict: "source, ref"
   },
@@ -284,12 +393,26 @@ const CASCADES = [
  * open() 会用 PRAGMA table_info 检查并 ALTER TABLE 补齐（幂等，列存在就跳过）。
  * 新增的列必须带默认值或允许 NULL，否则旧行会违反 NOT NULL。 */
 const COLUMN_UPGRADES = {
-  habits: [{ col: "archived", ddl: "archived INTEGER NOT NULL DEFAULT 0" }],
+  habits: [
+    { col: "archived", ddl: "archived INTEGER NOT NULL DEFAULT 0" },
+    { col: "valid_from", ddl: "valid_from TEXT" },
+    { col: "valid_to", ddl: "valid_to TEXT" }
+  ],
   goals: [
+    { col: "rating", ddl: "rating TEXT NOT NULL DEFAULT ''" },
     { col: "progress_current", ddl: "progress_current REAL NOT NULL DEFAULT 0" },
     { col: "progress_target", ddl: "progress_target REAL NOT NULL DEFAULT 1" },
     { col: "due_date", ddl: "due_date TEXT NOT NULL DEFAULT ''" }
-  ]
+  ],
+  transactions: [
+    { col: "review_verdict", ddl: "review_verdict TEXT NOT NULL DEFAULT ''" },
+    { col: "review_score", ddl: "review_score INTEGER" },
+    { col: "review_note", ddl: "review_note TEXT NOT NULL DEFAULT ''" },
+    { col: "reviewed_at", ddl: "reviewed_at TEXT NOT NULL DEFAULT ''" }
+  ],
+  point_logs: [{ col: "occurred_at", ddl: "occurred_at TEXT NOT NULL DEFAULT ''" }],
+  month_summaries: [{ col: "score", ddl: "score REAL" }],
+  year_goals: [{ col: "archived", ddl: "archived INTEGER NOT NULL DEFAULT 0" }]
 };
 
 const ALL_KEYS = Object.keys(COLLECTIONS);

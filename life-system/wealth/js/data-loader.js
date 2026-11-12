@@ -32,23 +32,32 @@
       drawdown: pick(m.drawdown, md.nasdaq && md.nasdaq.drawdownPct),
       peUpdated: m.peUpdated || (md.nasdaq && md.nasdaq.peUpdated) || null
     };
+    const chinext = {
+      index: pick(m.chinextIndex, md.chinext && md.chinext.index),
+      high1y: pick(m.chinextHigh1y, md.chinext && md.chinext.high1y),
+      peNtm: pick(m.chinextPeNtm, md.chinext && md.chinext.peNtm),
+      drawdown: pick(m.chinextDrawdown, md.chinext && md.chinext.drawdownPct),
+      peUpdated: m.chinextPeUpdated || (md.chinext && md.chinext.peUpdated) || null
+    };
     const fetchedAt = md.fetchedAt || null;
     const navMap = {};
     (md.navs || []).forEach((n) => { if (n.code) navMap[n.code] = n.nav; });
 
-    return { dividend, nasdaq, navMap, fetchedAt };
+    return { dividend, nasdaq, chinext, navMap, fetchedAt };
   }
 
-  /* 时效检查：返回 {dividend, nasdaq, positions, count} 各为 bool（true=过期） */
+  /* 时效检查：返回 {dividend, nasdaq, chinext, positions, count} 各为 bool（true=过期） */
   function staleCheck(view, meta) {
     const marketOld = view.fetchedAt ? daysAgo(view.fetchedAt.slice(0, 10)) > S.market : true;
     const peOld = view.nasdaq.peUpdated ? daysAgo(view.nasdaq.peUpdated) > S.peNtm : true;
+    const chinextPeOld = view.chinext.peUpdated ? daysAgo(view.chinext.peUpdated) > S.peNtm : true;
     const posOld = meta.positionsUpdatedAt ? daysAgo(meta.positionsUpdatedAt) > S.positions : false;
     return {
       dividend: view.dividend.price === null || marketOld,
       nasdaq: view.nasdaq.peNtm === null || peOld,
+      chinext: view.chinext.peNtm === null || chinextPeOld,
       positions: posOld,
-      count: (marketOld ? 1 : 0) + (peOld ? 1 : 0)
+      count: (marketOld ? 1 : 0) + (peOld ? 1 : 0) + (chinextPeOld ? 1 : 0)
     };
   }
 

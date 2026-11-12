@@ -12,13 +12,20 @@ const ROOT = path.join(HERE, "..");
 
 /* 顺序：纯函数引擎 → 存储 → 积分 → 报告 → 同步 → 一致性 → 拆分完整性 */
 const SUITES = [
+  "deps.test.js",
+  "tasks.test.js",
   "engine.test.js",
   "store.test.js",
+  "store-save.test.js",
   "points.test.js",
   "report.test.js",
   "server-sync.test.js",
   "consistency.test.js",
   "db.test.js",
+  "data-quality.test.js",
+  "migrate-handwritten.test.js",
+  "handwritten-history.test.js",
+  "server-http.test.js",
   "template.test.js",
   "verify-split.mjs"
 ];

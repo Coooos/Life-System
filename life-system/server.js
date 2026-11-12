@@ -1,6 +1,6 @@
 /* server.js — 生活系统本地服务（零依赖 node http）
  * 职责：静态服务 index.html + 一键同步财务数据到 Obsidian 月度收支文件
- * 运行：node server.js（或双击 run.bat），自动打开 http://127.0.0.1:8848
+ * 运行：node server.js（或双击 启动生活系统.bat），自动打开 http://127.0.0.1:8848
  */
 "use strict";
 const http = require("http");
@@ -11,7 +11,7 @@ const { exec } = require("child_process");
 const ROOT = __dirname;
 const PORT_BASE = 8848;
 /* 分类口径与前端共用（rules-config.js 为唯一来源），避免两端各自维护一份 */
-const RULES = require("./js/rules-config.js");
+const RULES = require("./js/core/rules-config.js");
 const OBS_CATS = RULES.OBS_CATS;
 
 /* 理财模块（原 wealth-dashboard 已融合为本项目子目录 wealth/，第三分页 iframe 引用） */
@@ -24,7 +24,6 @@ const { updateMd } = require("./server-sync.js");
 const { LifeDb } = require("./db/index.js");
 const DB_KEYS = require("./db/schema.js").ALL_KEYS;
 const DB = new LifeDb(path.join(__dirname, "db", "life-system.db"));
-DB.open();
 
 /* ---------- 静态文件 ---------- */
 const MIME = {
@@ -38,17 +37,19 @@ const MIME = {
   ".ico": "image/x-icon"
 };
 
-function serveStatic(req, res, urlPath) {
+function serveStatic(req, res, urlPath, root = ROOT, wdRoot = WD_ROOT) {
   let p = urlPath === "/" ? "/index.html" : urlPath;
-  let base = ROOT;
+  let base = root;
   // 第三分页：/wealth/ 映射到本项目 wealth/ 子目录（白名单，仅此一个前缀）
   if (p === "/wealth" || p.startsWith("/wealth/")) {
-    base = WD_ROOT;
+    base = wdRoot;
     p = p.replace(/^\/wealth/, "");
     if (!p) p = "/";
   }
   const full = path.normalize(path.join(base, p));
-  if (full !== base && !full.startsWith(base + path.sep)) return sendJson(res, 403, { ok: false, msg: "forbidden" });
+  const resolvedBase = path.resolve(base);
+  const resolvedFull = path.resolve(full);
+  if (resolvedFull !== resolvedBase && !resolvedFull.startsWith(resolvedBase + path.sep)) return sendJson(res, 403, { ok: false, msg: "forbidden" });
   fs.readFile(full, (err, buf) => {
     if (err) return sendJson(res, 404, { ok: false, msg: "not found: " + p });
     res.writeHead(200, {
@@ -64,10 +65,34 @@ function sendJson(res, code, obj) {
   res.end(JSON.stringify(obj));
 }
 
-function readBody(req) {
+function isRecord(value) {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+function readRequestBody(req, res) {
+  return readBody(req).catch((e) => {
+    if (e.code === "PAYLOAD_TOO_LARGE") {
+      sendJson(res, 413, { ok: false, msg: "请求体过大（上限 4 MiB）" });
+      req.resume();
+    }
+    throw e;
+  });
+}
+
+function readBody(req, maxBytes = 4e6) {
   return new Promise((resolve, reject) => {
     let data = "";
-    req.on("data", (c) => { data += c; if (data.length > 4e6) req.destroy(); });
+    let tooLarge = false;
+    let size = 0;
+    req.on("data", (c) => {
+      if (tooLarge) return;
+      size += c.length;
+      if (size > maxBytes) {
+        tooLarge = true;
+        reject(Object.assign(new Error("request body too large"), { code: "PAYLOAD_TOO_LARGE" }));
+        req.resume();
+      } else data += c.toString("utf8");
+    });
     req.on("end", () => { try { resolve(JSON.parse(data)); } catch (e) { reject(e); } });
     req.on("error", reject);
   });
@@ -75,7 +100,7 @@ function readBody(req) {
 
 /* ---------- 月度收支文件 ---------- */
 function monthFile(dir, ym) {
-  if (!/^\d{4}-\d{2}$/.test(ym)) return null;
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(ym)) return null;
   const base = path.normalize(dir);
   const f = path.join(base, ym + "月度收支.md");
   // 防路径穿越：必须位于 base 内
@@ -86,40 +111,101 @@ function monthFile(dir, ym) {
 
 /* ---------- 月度复盘报告文件 ---------- */
 function reportFile(dir, ym) {
-  if (!/^\d{4}-\d{2}$/.test(ym)) return null;
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(ym)) return null;
   const base = path.normalize(dir);
   const f = path.join(base, ym + "月度复盘报告.md");
   // 防路径穿越：必须位于 base 内
   return path.normalize(f).startsWith(base) ? f : null;
 }
 
+async function createDatabaseBackup(db, keep = 5) {
+  const file = db.file;
+  const dir = path.dirname(file);
+  const base = path.basename(file);
+  /* 备份统一落到 <库目录>/backups/，避免历史 .bak 堆在数据目录里 */
+  const bakDir = path.join(dir, "backups");
+  if (!fs.existsSync(bakDir)) fs.mkdirSync(bakDir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[-:TZ.]/g, "").slice(0, 14);
+  let target = path.join(bakDir, base + ".bak-" + stamp);
+  let n = 1;
+  while (fs.existsSync(target)) target = path.join(bakDir, base + ".bak-" + stamp + "-" + n++);
+  await db.backupTo(target);
+  const backups = fs.readdirSync(bakDir)
+    .filter((name) => name.startsWith(base + ".bak-"))
+    .map((name) => path.join(bakDir, name))
+    .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+  const removed = [];
+  for (const old of backups.slice(Math.max(1, keep))) {
+    fs.rmSync(old, { force: true });
+    removed.push(old);
+  }
+  return { file: target, removed, integrity: db.integrityCheck() };
+}
+
 /* ---------- API ---------- */
-async function handleApi(req, res, urlPath) {
+async function handleApi(req, res, urlPath, deps) {
+  const db = deps.db;
+  const dbKeys = deps.dbKeys;
+  const root = deps.root;
+  const wdRoot = deps.wdRoot;
+  const parseBody = () => readRequestBody(req, res);
   // GET /api/health
-  if (urlPath === "/api/health") return sendJson(res, 200, { ok: true, app: "life-system-server" });
+  if (urlPath === "/api/health") {
+    if (req.method !== "GET") return sendJson(res, 405, { ok: false, msg: "method not allowed" });
+    return sendJson(res, 200, { ok: true, app: "life-system-server" });
+  }
 
   /* ---------- 数据库 ---------- */
   // GET /api/db/all：一次取回全部集合（前端 boot 用）
   if (urlPath === "/api/db/all") {
     if (req.method !== "GET") return sendJson(res, 405, { ok: false, msg: "method not allowed" });
-    try { return sendJson(res, 200, { ok: true, data: DB.all(), mode: "db" }); }
+    try { return sendJson(res, 200, { ok: true, data: db.all(), mode: "db" }); }
     catch (e) { return sendJson(res, 500, { ok: false, msg: "读取数据库失败：" + e.message }); }
   }
 
   // GET /api/db/stats：各集合存活 / 软删条数（观测生命周期用）
   if (urlPath === "/api/db/stats") {
-    try { return sendJson(res, 200, { ok: true, stats: DB.stats() }); }
+    if (req.method !== "GET") return sendJson(res, 405, { ok: false, msg: "method not allowed" });
+    try { return sendJson(res, 200, { ok: true, stats: db.stats() }); }
     catch (e) { return sendJson(res, 500, { ok: false, msg: e.message }); }
+  }
+
+  if (urlPath === "/api/db/diagnose") {
+    if (req.method !== "GET") return sendJson(res, 405, { ok: false, msg: "method not allowed" });
+    try { return sendJson(res, 200, { ok: true, report: db.diagnose() }); }
+    catch (e) { return sendJson(res, 500, { ok: false, msg: "诊断失败：" + e.message }); }
+  }
+
+  if (urlPath === "/api/db/metadata") {
+    if (req.method !== "GET") return sendJson(res, 405, { ok: false, msg: "method not allowed" });
+    try {
+      const collection = new URL(req.url, "http://x").searchParams.get("collection") || "";
+      return sendJson(res, 200, { ok: true, metadata: db.listRecordMetadata(collection || undefined) });
+    } catch (e) { return sendJson(res, 500, { ok: false, msg: "来源读取失败：" + e.message }); }
+  }
+
+  if (urlPath === "/api/db/backup") {
+    if (req.method !== "POST") return sendJson(res, 405, { ok: false, msg: "method not allowed" });
+    let body = {};
+    try { body = await parseBody(); } catch (e) { if (e.code === "PAYLOAD_TOO_LARGE") return; return sendJson(res, 400, { ok: false, msg: "请求体不是合法 JSON" }); }
+    if (!isRecord(body)) return sendJson(res, 400, { ok: false, msg: "请求体必须是 JSON 对象" });
+    const keep = body.keep === undefined ? 5 : Number(body.keep);
+    if (!Number.isInteger(keep) || keep < 1 || keep > 20) return sendJson(res, 400, { ok: false, msg: "keep 必须是 1–20 的整数" });
+    try { return sendJson(res, 200, { ok: true, backup: await createDatabaseBackup(db, keep) }); }
+    catch (e) { return sendJson(res, 500, { ok: false, msg: "备份失败：" + e.message }); }
   }
 
   // POST /api/db/import：把 localStorage 旧数据灌进库；onlyIfEmpty 时只填空集合
   if (urlPath === "/api/db/import") {
     if (req.method !== "POST") return sendJson(res, 405, { ok: false, msg: "method not allowed" });
     let body;
-    try { body = await readBody(req); }
-    catch (e) { return sendJson(res, 400, { ok: false, msg: "请求体不是合法 JSON" }); }
+    try { body = await parseBody(); }
+    catch (e) { if (e.code === "PAYLOAD_TOO_LARGE") return; return sendJson(res, 400, { ok: false, msg: "请求体不是合法 JSON" }); }
+    if (!isRecord(body) || !isRecord(body.dump)) return sendJson(res, 400, { ok: false, msg: "dump 必须是 JSON 对象" });
     try {
-      const report = DB.importDump(body.dump || {}, body.onlyIfEmpty !== false);
+      const report = db.importDump(body.dump, body.onlyIfEmpty !== false, {
+        source: body.source || "migration", sourceRef: body.sourceRef || "", importBatchId: body.importBatchId || ""
+      });
       return sendJson(res, 200, { ok: true, report });
     } catch (e) { return sendJson(res, 500, { ok: false, msg: "导入失败：" + e.message }); }
   }
@@ -128,27 +214,48 @@ async function handleApi(req, res, urlPath) {
   if (urlPath === "/api/db/purge") {
     if (req.method !== "POST") return sendJson(res, 405, { ok: false, msg: "method not allowed" });
     let body = {};
-    try { body = await readBody(req); } catch (e) { body = {}; }
-    const days = Number.isFinite(+body.days) ? +body.days : 30;
-    try { return sendJson(res, 200, { ok: true, purged: DB.purge(days) }); }
+    try { body = await parseBody(); } catch (e) { if (e.code === "PAYLOAD_TOO_LARGE") return; return sendJson(res, 400, { ok: false, msg: "请求体不是合法 JSON" }); }
+    if (!isRecord(body)) return sendJson(res, 400, { ok: false, msg: "请求体必须是 JSON 对象" });
+    const days = body.days === undefined ? 30 : Number.isFinite(+body.days) && +body.days >= 0 ? +body.days : null;
+    if (days === null) return sendJson(res, 400, { ok: false, msg: "days 必须是大于等于 0 的数字" });
+    try { return sendJson(res, 200, { ok: true, purged: db.purge(days, String(body.reason || "unknown")) }); }
     catch (e) { return sendJson(res, 500, { ok: false, msg: "清理失败：" + e.message }); }
+  }
+
+  if (urlPath === "/api/db/soft-delete" || urlPath === "/api/db/restore") {
+    if (req.method !== "POST") return sendJson(res, 405, { ok: false, msg: "method not allowed" });
+    let body;
+    try { body = await parseBody(); } catch (e) { if (e.code === "PAYLOAD_TOO_LARGE") return; return sendJson(res, 400, { ok: false, msg: "请求体不是合法 JSON" }); }
+    if (!isRecord(body) || typeof body.collection !== "string" || !Array.isArray(body.ids) || !body.ids.every((x) => typeof x === "string"))
+      return sendJson(res, 400, { ok: false, msg: "collection 和 ids 参数不合法" });
+    try {
+      const result = urlPath.endsWith("restore")
+        ? db.restore(body.collection, body.ids, String(body.reason || "unknown"))
+        : db.softDelete(body.collection, body.ids, String(body.reason || "unknown"));
+      return sendJson(res, 200, { ok: true, result });
+    } catch (e) { return sendJson(res, 400, { ok: false, msg: "操作失败：" + e.message }); }
   }
 
   // POST /api/db/{集合名}：整表替换；GET 单集合
   const dm = urlPath.match(/^\/api\/db\/([A-Za-z]+)$/);
   if (dm) {
     const key = dm[1];
-    if (!DB_KEYS.includes(key)) return sendJson(res, 404, { ok: false, msg: "未知集合：" + key });
+    if (!dbKeys.includes(key)) return sendJson(res, 404, { ok: false, msg: "未知集合：" + key });
     if (req.method === "GET") {
-      try { return sendJson(res, 200, { ok: true, value: DB.read(key) }); }
+      try { return sendJson(res, 200, { ok: true, value: db.read(key) }); }
       catch (e) { return sendJson(res, 500, { ok: false, msg: e.message }); }
     }
     if (req.method !== "POST") return sendJson(res, 405, { ok: false, msg: "method not allowed" });
     let body;
-    try { body = await readBody(req); }
-    catch (e) { return sendJson(res, 400, { ok: false, msg: "请求体不是合法 JSON" }); }
+    try { body = await parseBody(); }
+    catch (e) { if (e.code === "PAYLOAD_TOO_LARGE") return; return sendJson(res, 400, { ok: false, msg: "请求体不是合法 JSON" }); }
+    if (!isRecord(body)) return sendJson(res, 400, { ok: false, msg: "请求体必须是 JSON 对象" });
     try {
-      const r = DB.replace(key, body.value);
+      const r = db.replace(key, body.value, {
+        source: body.source || "manual", sourceRef: body.sourceRef || "",
+        importBatchId: body.importBatchId || "", confidence: body.confidence, note: body.note,
+        reason: body.reason || "replace-missing"
+      });
       return sendJson(res, 200, { ok: true, key, ...r });
     } catch (e) {
       return sendJson(res, 400, { ok: false, msg: "写入「" + key + "」失败：" + e.message });
@@ -156,13 +263,14 @@ async function handleApi(req, res, urlPath) {
   }
 
   // POST /api/report/{YYYY-MM}：把前端生成的月度复盘报告 md 写到 Obsidian 月度记录目录
-  const rm = urlPath.match(/^\/api\/report\/(\d{4}-\d{2})$/);
+  const rm = urlPath.match(/^\/api\/report\/(\d{4}-(?:0[1-9]|1[0-2]))$/);
   if (rm) {
     if (req.method !== "POST") return sendJson(res, 405, { ok: false, msg: "method not allowed" });
     const ym = rm[1];
     let body;
-    try { body = await readBody(req); }
-    catch (e) { return sendJson(res, 400, { ok: false, msg: "请求体不是合法 JSON" }); }
+    try { body = await parseBody(); }
+    catch (e) { if (e.code === "PAYLOAD_TOO_LARGE") return; return sendJson(res, 400, { ok: false, msg: "请求体不是合法 JSON" }); }
+    if (!isRecord(body)) return sendJson(res, 400, { ok: false, msg: "请求体必须是 JSON 对象" });
 
     const dir = typeof body.dir === "string" && body.dir ? body.dir : "";
     if (!dir || !fs.existsSync(dir) || !fs.statSync(dir).isDirectory())
@@ -183,14 +291,17 @@ async function handleApi(req, res, urlPath) {
     return;
   }
 
-  const m = urlPath.match(/^\/api\/finance\/(\d{4}-\d{2})$/);
+  const m = urlPath.match(/^\/api\/finance\/(\d{4}-(?:0[1-9]|1[0-2]))$/);
+  if (!m && /^\/api\/finance\/\d{4}-\d{2}$/.test(urlPath))
+    return sendJson(res, 400, { ok: false, msg: "非法月份格式" });
   if (!m) return sendJson(res, 404, { ok: false, msg: "unknown api" });
   const ym = m[1];
 
   if (req.method === "POST") {
     let body;
-    try { body = await readBody(req); }
-    catch (e) { return sendJson(res, 400, { ok: false, msg: "请求体不是合法 JSON" }); }
+    try { body = await parseBody(); }
+    catch (e) { if (e.code === "PAYLOAD_TOO_LARGE") return; return sendJson(res, 400, { ok: false, msg: "请求体不是合法 JSON" }); }
+    if (!isRecord(body)) return sendJson(res, 400, { ok: false, msg: "请求体必须是 JSON 对象" });
 
     const dir = typeof body.dir === "string" && body.dir ? body.dir : "";
     if (!dir || !fs.existsSync(dir) || !fs.statSync(dir).isDirectory())
@@ -231,17 +342,45 @@ async function handleApi(req, res, urlPath) {
 }
 
 /* ---------- 启动 ---------- */
-function listen(port) {
+function createServer(options = {}) {
+  const root = options.root || ROOT;
+  const wdRoot = options.wdRoot || path.join(root, "wealth");
+  const db = options.db || DB;
+  const dbKeys = options.dbKeys || DB_KEYS;
+  const deps = { root, wdRoot, db, dbKeys };
   const server = http.createServer((req, res) => {
     try {
       const url = new URL(req.url, "http://x");
       const urlPath = decodeURIComponent(url.pathname);
-      if (urlPath.startsWith("/api/")) return handleApi(req, res, urlPath);
-      return serveStatic(req, res, urlPath);
+      if (urlPath.startsWith("/api/")) {
+        if (req.method !== "GET") {
+          const origin = req.headers.origin;
+          const host = req.headers.host || "";
+          const localHost = /^(127\.0\.0\.1|localhost)(:\d+)?$/i.test(host);
+          let localOrigin = false;
+          if (origin) {
+            try {
+              const parsed = new URL(origin);
+              localOrigin = /^127\.0\.0\.1$|^localhost$/i.test(parsed.hostname) && parsed.host.toLowerCase() === host.toLowerCase();
+            } catch (e) { localOrigin = false; }
+          }
+          if (!localHost || (origin && !localOrigin)) return sendJson(res, 403, { ok: false, msg: "forbidden origin" });
+        }
+        return handleApi(req, res, urlPath, deps);
+      }
+      return serveStatic(req, res, urlPath, root, wdRoot);
     } catch (e) {
       sendJson(res, 500, { ok: false, msg: "server error: " + e.message });
     }
   });
+  server.on("clientError", (err, socket) => {
+    if (!socket.destroyed) socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
+  });
+  return server;
+}
+
+function listen(port) {
+  const server = createServer();
   server.on("error", (e) => {
     if (e.code === "EADDRINUSE") {
       if (port < PORT_BASE + 5) { server.close(); listen(port + 1); }
@@ -257,4 +396,6 @@ function listen(port) {
   });
 }
 
-listen(PORT_BASE);
+if (require.main === module) listen(PORT_BASE);
+
+module.exports = { createServer, listen, readBody, monthFile, reportFile };

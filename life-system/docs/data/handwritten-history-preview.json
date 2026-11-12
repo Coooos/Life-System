@@ -1,0 +1,516 @@
+{
+  "version": 1,
+  "mode": "preview",
+  "generatedAt": "2026-10-23T16:34:29.451Z",
+  "sourceDir": "D:/桌面/往年笔记",
+  "counts": {
+    "add": 0,
+    "update": 0,
+    "conflict": 0,
+    "skip": 0,
+    "pending": 50
+  },
+  "records": [
+    {
+      "collection": null,
+      "recordKey": "0c4be973c37bb13637602431fd530151.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\0c4be973c37bb13637602431fd530151.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "210e38a3d95f17d0ab11c8af16d5ca4c.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\210e38a3d95f17d0ab11c8af16d5ca4c.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "35684d006c416a8ce26ebf06727791a3.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\35684d006c416a8ce26ebf06727791a3.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "5372f9f65bdabf3373cd677eb3e97b98.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\5372f9f65bdabf3373cd677eb3e97b98.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "56239f4299253e409f06fec7b416c11a.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\56239f4299253e409f06fec7b416c11a.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "5953888a958d1549bc59d03d84f63328.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\5953888a958d1549bc59d03d84f63328.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "61834520e840f68c741b4fe005f635c2.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\61834520e840f68c741b4fe005f635c2.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "67291c902223fd2b024c547a8639fa6b.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\67291c902223fd2b024c547a8639fa6b.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "798b71f26461684a939e6ef290044bb4.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\798b71f26461684a939e6ef290044bb4.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "8d97a2052279f42a18a793c03aa759a6.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\8d97a2052279f42a18a793c03aa759a6.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "b662465a9db7066d62d95424cbd3d9fc.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\b662465a9db7066d62d95424cbd3d9fc.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "bc17b660c69b1f2bae02f398da0e4f4e.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\bc17b660c69b1f2bae02f398da0e4f4e.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "c792ed76df2e7a66074cdad12500dd04.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\c792ed76df2e7a66074cdad12500dd04.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "contact.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\contact.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "d15debe0da0accc52dd361eeba70b2a2.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\d15debe0da0accc52dd361eeba70b2a2.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "da66a7960820435579bdfcc0f0f118b7.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\da66a7960820435579bdfcc0f0f118b7.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "ed86862ffbc18aa6922b23fa5525a0e3.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\ed86862ffbc18aa6922b23fa5525a0e3.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "summary-contact.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\summary-contact.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "u_0c4be973c37bb13637602431fd530151.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\u_0c4be973c37bb13637602431fd530151.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "u_56239f4299253e409f06fec7b416c11a.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\u_56239f4299253e409f06fec7b416c11a.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "u_61834520e840f68c741b4fe005f635c2.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\u_61834520e840f68c741b4fe005f635c2.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "u_67291c902223fd2b024c547a8639fa6b.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\u_67291c902223fd2b024c547a8639fa6b.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "u_8d97a2052279f42a18a793c03aa759a6.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\u_8d97a2052279f42a18a793c03aa759a6.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "u_bc17b660c69b1f2bae02f398da0e4f4e.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\u_bc17b660c69b1f2bae02f398da0e4f4e.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "u_c792ed76df2e7a66074cdad12500dd04.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\u_c792ed76df2e7a66074cdad12500dd04.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "u_d15debe0da0accc52dd361eeba70b2a2.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\u_d15debe0da0accc52dd361eeba70b2a2.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "v_0c4be973c37bb13637602431fd530151.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\v_0c4be973c37bb13637602431fd530151.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "v_210e38a3d95f17d0ab11c8af16d5ca4c.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\v_210e38a3d95f17d0ab11c8af16d5ca4c.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "v_35684d006c416a8ce26ebf06727791a3.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\v_35684d006c416a8ce26ebf06727791a3.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "v_5372f9f65bdabf3373cd677eb3e97b98.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\v_5372f9f65bdabf3373cd677eb3e97b98.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "v_56239f4299253e409f06fec7b416c11a.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\v_56239f4299253e409f06fec7b416c11a.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "v_5953888a958d1549bc59d03d84f63328.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\v_5953888a958d1549bc59d03d84f63328.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "v_61834520e840f68c741b4fe005f635c2.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\v_61834520e840f68c741b4fe005f635c2.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "v_67291c902223fd2b024c547a8639fa6b.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\v_67291c902223fd2b024c547a8639fa6b.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "v_798b71f26461684a939e6ef290044bb4.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\v_798b71f26461684a939e6ef290044bb4.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "v_8d97a2052279f42a18a793c03aa759a6.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\v_8d97a2052279f42a18a793c03aa759a6.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "v_b662465a9db7066d62d95424cbd3d9fc.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\v_b662465a9db7066d62d95424cbd3d9fc.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "v_bc17b660c69b1f2bae02f398da0e4f4e.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\v_bc17b660c69b1f2bae02f398da0e4f4e.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "v_c792ed76df2e7a66074cdad12500dd04.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\v_c792ed76df2e7a66074cdad12500dd04.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "v_d15debe0da0accc52dd361eeba70b2a2.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\v_d15debe0da0accc52dd361eeba70b2a2.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "v_da66a7960820435579bdfcc0f0f118b7.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\v_da66a7960820435579bdfcc0f0f118b7.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "v_ed86862ffbc18aa6922b23fa5525a0e3.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\v_ed86862ffbc18aa6922b23fa5525a0e3.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "v_u_0c4be973c37bb13637602431fd530151.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\v_u_0c4be973c37bb13637602431fd530151.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "v_u_56239f4299253e409f06fec7b416c11a.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\v_u_56239f4299253e409f06fec7b416c11a.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "v_u_61834520e840f68c741b4fe005f635c2.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\v_u_61834520e840f68c741b4fe005f635c2.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "v_u_67291c902223fd2b024c547a8639fa6b.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\v_u_67291c902223fd2b024c547a8639fa6b.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "v_u_8d97a2052279f42a18a793c03aa759a6.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\v_u_8d97a2052279f42a18a793c03aa759a6.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "v_u_bc17b660c69b1f2bae02f398da0e4f4e.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\v_u_bc17b660c69b1f2bae02f398da0e4f4e.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "v_u_c792ed76df2e7a66074cdad12500dd04.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\v_u_c792ed76df2e7a66074cdad12500dd04.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    },
+    {
+      "collection": null,
+      "recordKey": "v_u_d15debe0da0accc52dd361eeba70b2a2.jpg",
+      "sourceRef": "D:\\桌面\\往年笔记\\v_u_d15debe0da0accc52dd361eeba70b2a2.jpg",
+      "confidence": null,
+      "reviewStatus": "pending",
+      "note": "需要人工确认页面类型、日期和可读内容",
+      "action": "pending",
+      "reason": "未通过人工确认，禁止写入"
+    }
+  ],
+  "databaseCounts": {}
+}

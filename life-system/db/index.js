@@ -9,7 +9,7 @@
  * 依赖：node:sqlite（Node 22.5+，实验特性）、./schema.js
  */
 "use strict";
-const { DatabaseSync } = require("node:sqlite");
+const { DatabaseSync, backup } = require("node:sqlite");
 const path = require("node:path");
 const fs = require("node:fs");
 const { SCHEMA_VERSION, TABLES, COLLECTIONS, CASCADES, COLUMN_UPGRADES, ALL_KEYS } = require("./schema.js");
@@ -72,10 +72,12 @@ class LifeDb {
     this.db.exec("PRAGMA foreign_keys = ON");
     for (const sql of TABLES) this.db.exec(sql);
     this.migrated = this.ensureColumns();
-    /* 结构版本：首次写入；版本不一致时记录（当前只有 v1，未来迁移在此分支） */
+    /* 结构版本：首次写入；新表/列迁移完成后同步当前版本。 */
     const cur = this.db.prepare("SELECT value FROM schema_meta WHERE key='version'").get();
     if (!cur) {
       this.db.prepare("INSERT INTO schema_meta(key, value) VALUES('version', ?)").run(String(SCHEMA_VERSION));
+    } else if (Number(cur.value) !== SCHEMA_VERSION) {
+      this.db.prepare("UPDATE schema_meta SET value=? WHERE key='version'").run(String(SCHEMA_VERSION));
     }
     return this;
   }
@@ -177,7 +179,7 @@ class LifeDb {
   /* ---------- 写：整表替换 + 生命周期 ---------- */
   /* value 形状必须与 COLLECTIONS[key].kind 一致。
    * 返回 { written, softDeleted, cascaded } */
-  replace(key, value) {
+  replace(key, value, options = {}) {
     this.open();
     const def = COLLECTIONS[key];
     if (!def) throw new Error("未知集合：" + key);
@@ -235,6 +237,18 @@ class LifeDb {
     }
 
     /* 2) upsert：已存在则更新并复活（deleted_at 清空） */
+    const oldRows = def.kind === "kv" ? [] : this.db
+      .prepare("SELECT * FROM " + def.table + " WHERE deleted_at IS NULL")
+      .all();
+    const oldByKey = new Map(oldRows.map((row) => [this._recordKey(def, row), row]));
+    const metadataChanges = options && options.source ? writes
+      .filter((w) => {
+        const keyOf = this._recordKey(def, w.row);
+        const before = oldByKey.get(keyOf);
+        if (!before) return true;
+        return Object.keys(w.row).some((c) => String(before[c] ?? "") !== String(w.row[c] ?? ""));
+      })
+      .map((w) => this._recordKey(def, w.row)) : [];
     const tx = this.db.exec.bind(this.db);
     tx("BEGIN");
     try {
@@ -255,7 +269,12 @@ class LifeDb {
       }
       this.db.exec("COMMIT");
       /* 3) 本次没带上的旧行 → 软删（含级联） */
-      const del = this._softDeleteMissing(def, seen, ts);
+      const del = this._softDeleteMissing(def, seen, ts, options.reason || "replace-missing");
+      if (options && options.source) {
+        for (const recordKey of metadataChanges) {
+          this.setRecordMetadata(key, recordKey, options);
+        }
+      }
       return { written, softDeleted: del.softDeleted, cascaded: del.cascaded };
     } catch (e) {
       this.db.exec("ROLLBACK");
@@ -278,6 +297,61 @@ class LifeDb {
     if (typeof v === "boolean") return v ? 1 : 0;
     if (v === undefined || v === null) return null;
     return v;
+  }
+
+  _recordKey(def, row) {
+    if (def.kind === "nested") return row[def.outer] + " " + row[def.inner];
+    if (def.kind === "mapObj" || def.kind === "mapScalar") return row[def.keyCol];
+    return row.id;
+  }
+
+  _writeAudit(action, collection, recordKey, reason, details) {
+    this.db.prepare(
+      "INSERT INTO audit_log(action, collection, record_key, reason, details, at) VALUES(?, ?, ?, ?, ?, ?)"
+    ).run(action, collection || "", recordKey || "", reason || "unknown", details || "", now());
+  }
+
+  setRecordMetadata(collection, recordKey, meta = {}) {
+    this.open();
+    const source = String(meta.source || "unknown");
+    const sourceRef = String(meta.sourceRef || "");
+    const importBatchId = String(meta.importBatchId || "");
+    const confidence = meta.confidence === null || meta.confidence === undefined || meta.confidence === ""
+      ? null : Number(meta.confidence);
+    const note = String(meta.note || "");
+    const id = collection + "@" + recordKey;
+    this.db.prepare(
+      "INSERT INTO record_metadata(id, collection, record_key, source, source_ref, import_batch_id, confidence, note, created_at, updated_at) " +
+      "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+      "ON CONFLICT(collection, record_key) DO UPDATE SET source=excluded.source, source_ref=excluded.source_ref, " +
+      "import_batch_id=excluded.import_batch_id, confidence=excluded.confidence, note=excluded.note, updated_at=excluded.updated_at"
+    ).run(id, collection, recordKey, source, sourceRef, importBatchId, Number.isFinite(confidence) ? confidence : null, note, now(), now());
+    return this.getRecordMetadata(collection, recordKey);
+  }
+
+  getRecordMetadata(collection, recordKey) {
+    this.open();
+    const row = this.db.prepare("SELECT collection, record_key, source, source_ref, import_batch_id, confidence, note, created_at, updated_at FROM record_metadata WHERE collection=? AND record_key=?").get(collection, recordKey);
+    if (!row) return null;
+    return {
+      collection: row.collection, recordKey: row.record_key, source: row.source,
+      sourceRef: row.source_ref, importBatchId: row.import_batch_id,
+      confidence: row.confidence === null ? null : Number(row.confidence), note: row.note,
+      createdAt: row.created_at, updatedAt: row.updated_at
+    };
+  }
+
+  listRecordMetadata(collection) {
+    this.open();
+    const rows = collection
+      ? this.db.prepare("SELECT collection, record_key, source, source_ref, import_batch_id, confidence, note, created_at, updated_at FROM record_metadata WHERE collection=? ORDER BY record_key").all(collection)
+      : this.db.prepare("SELECT collection, record_key, source, source_ref, import_batch_id, confidence, note, created_at, updated_at FROM record_metadata ORDER BY collection, record_key").all();
+    return rows.map((row) => ({
+      collection: row.collection, recordKey: row.record_key, source: row.source,
+      sourceRef: row.source_ref, importBatchId: row.import_batch_id,
+      confidence: row.confidence === null ? null : Number(row.confidence), note: row.note,
+      createdAt: row.created_at, updatedAt: row.updated_at
+    }));
   }
 
   _replaceKv(obj, ts) {
@@ -304,7 +378,7 @@ class LifeDb {
   }
 
   /* 软删「本次未出现」的旧行，并级联子表。可传入 parents 精确指定（默认按 seen 差集） */
-  _softDeleteMissing(def, seen, ts) {
+  _softDeleteMissing(def, seen, ts, reason = "replace-missing") {
     const alive = this.db
       .prepare("SELECT * FROM " + def.table + " WHERE deleted_at IS NULL")
       .all();
@@ -326,6 +400,8 @@ class LifeDb {
       "UPDATE " + def.table + " SET deleted_at=?, updated_at=? WHERE id IN (" + ph + ")"
     ).run(ts, ts, ...ids);
 
+    for (const row of gone) this._writeAudit("soft-delete", def.table, this._recordKey(def, row), reason, "整表替换未包含该记录");
+
     /* 级联：父表行软删时，子表跟着软删 */
     let cascaded = 0;
     for (const c of CASCADES) {
@@ -339,7 +415,7 @@ class LifeDb {
   }
 
   /* 显式删除某集合的若干 id（软删 + 级联）。供「删除一个习惯」这类单对象操作用 */
-  softDelete(key, ids) {
+  softDelete(key, ids, reason = "unknown") {
     this.open();
     const def = COLLECTIONS[key];
     if (!def || !ids || !ids.length) return { softDeleted: 0, cascaded: 0 };
@@ -348,6 +424,7 @@ class LifeDb {
     const r = this.db.prepare(
       "UPDATE " + def.table + " SET deleted_at=?, updated_at=? WHERE id IN (" + ph + ") AND deleted_at IS NULL"
     ).run(ts, ts, ...ids);
+    for (const id of ids) this._writeAudit("soft-delete", def.table, id, reason, "显式删除");
     let cascaded = 0;
     for (const c of CASCADES) {
       if (c.parentTable !== def.table) continue;
@@ -360,7 +437,7 @@ class LifeDb {
   }
 
   /* 复活：把软删的行重新置为有效，并复活它的子表行 */
-  restore(key, ids) {
+  restore(key, ids, reason = "unknown") {
     this.open();
     const def = COLLECTIONS[key];
     if (!def || !ids || !ids.length) return { restored: 0, cascaded: 0 };
@@ -369,6 +446,7 @@ class LifeDb {
     const r = this.db.prepare(
       "UPDATE " + def.table + " SET deleted_at=NULL, updated_at=? WHERE id IN (" + ph + ") AND deleted_at IS NOT NULL"
     ).run(ts, ...ids);
+    for (const id of ids) this._writeAudit("restore", def.table, id, reason, "恢复软删除记录");
     let cascaded = 0;
     for (const c of CASCADES) {
       if (c.parentTable !== def.table) continue;
@@ -382,7 +460,7 @@ class LifeDb {
 
   /* ---------- 生命周期终态：物理清除软删记录 ---------- */
   /* days：只清理软删时间早于 N 天前的；days=0 表示立刻清理全部软删行 */
-  purge(days) {
+  purge(days, reason = "unknown") {
     this.open();
     const cutoff = new Date(Date.now() - Number(days || 0) * 864e5)
       .toISOString().slice(0, 19).replace("T", " ");
@@ -394,10 +472,14 @@ class LifeDb {
       .filter((t, i, a) => a.indexOf(t) === i);
     for (const t of tables) {
       /* <= 而非 <：days=0 时 cutoff 就是当下，同一秒内软删的行也要清掉 */
+      const rows = this.db.prepare("SELECT id FROM " + t + " WHERE deleted_at IS NOT NULL AND deleted_at <= ?").all(cutoff);
       const r = this.db.prepare(
         "DELETE FROM " + t + " WHERE deleted_at IS NOT NULL AND deleted_at <= ?"
       ).run(cutoff);
-      if (r.changes) purged[t] = r.changes;
+      if (r.changes) {
+        purged[t] = r.changes;
+        for (const row of rows) this._writeAudit("purge", t, row.id, reason, "物理清理软删除记录");
+      }
     }
     return purged;
   }
@@ -420,9 +502,55 @@ class LifeDb {
     return out;
   }
 
+  integrityCheck() {
+    this.open();
+    return this.db.prepare("PRAGMA integrity_check").get().integrity_check;
+  }
+
+  async backupTo(targetPath) {
+    this.open();
+    if (fs.existsSync(targetPath)) throw new Error("备份文件已存在：" + targetPath);
+    await backup(this.db, targetPath);
+    return targetPath;
+  }
+
+  /* 业务层只读诊断：不修复、不写入，便于导入前后核对数据质量。 */
+  diagnose(asOf = new Date()) {
+    this.open();
+    const errors = [];
+    const warnings = [];
+    const error = (code, message, details) => errors.push({ code, message, details: details || null });
+    const warn = (code, message, details) => warnings.push({ code, message, details: details || null });
+    const today = asOf instanceof Date ? asOf.toISOString().slice(0, 10) : String(asOf).slice(0, 10);
+    const dateRe = /^\d{4}-\d{2}-\d{2}$/;
+    for (const row of this.db.prepare("SELECT id, name FROM habits WHERE deleted_at IS NULL").all()) {
+      if (!String(row.name || "").trim()) error("empty-habit-name", "习惯名称为空", row.id);
+    }
+    for (const row of this.db.prepare("SELECT id, habit_id, ymd FROM habit_logs WHERE deleted_at IS NULL").all()) {
+      if (!dateRe.test(row.ymd) || Number.isNaN(Date.parse(row.ymd + "T00:00:00Z")))
+        error("invalid-date", "打卡日期格式非法", row.ymd);
+      else if (row.ymd > today) warn("future-date", "未来日期：打卡记录晚于当前日期", row.ymd);
+      const parent = this.db.prepare("SELECT deleted_at FROM habits WHERE id=?").get(row.habit_id);
+      if (!parent) error("orphan-log", "打卡引用不存在的习惯", row.habit_id);
+      else if (parent.deleted_at) warn("deleted-habit-log", "打卡记录属于已删除习惯", row.habit_id);
+    }
+    for (const row of this.db.prepare("SELECT ym FROM month_summaries WHERE deleted_at IS NULL").all()) {
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(row.ym)) error("invalid-month", "月总结月份格式非法", row.ym);
+    }
+    for (const table of ["fun_events", "transactions"]) {
+      for (const row of this.db.prepare("SELECT id, date FROM " + table + " WHERE deleted_at IS NULL").all()) {
+        if (!dateRe.test(row.date) || Number.isNaN(Date.parse(row.date + "T00:00:00Z"))) error("invalid-date", table + " 日期格式非法", row.date);
+        else if (row.date > today) warn("future-date", "未来日期：" + table + " 晚于当前日期", row.date);
+      }
+    }
+    const integrity = this.integrityCheck();
+    if (integrity !== "ok") error("sqlite-integrity", "SQLite 完整性检查未通过", integrity);
+    return { checkedAt: new Date().toISOString(), integrity, errors, warnings };
+  }
+
   /* ---------- 首次迁移：把 localStorage 旧数据灌进来 ---------- */
   /* onlyIfEmpty=true 时，只填充「当前为空」的集合，绝不覆盖已有数据 */
-  importDump(dump, onlyIfEmpty) {
+  importDump(dump, onlyIfEmpty, options = {}) {
     this.open();
     const report = {};
     for (const key of ALL_KEYS) {
@@ -433,7 +561,7 @@ class LifeDb {
         if (n > 0) { report[key] = "skipped"; continue; }
       }
       /* 单个集合失败（例如子表引用了不存在的父行）不中断整体导入 */
-      try { report[key] = this.replace(key, dump[key]); }
+      try { report[key] = this.replace(key, dump[key], options); }
       catch (e) { report[key] = { error: e.message }; }
     }
     return report;

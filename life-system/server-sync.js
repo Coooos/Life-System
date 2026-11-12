@@ -26,11 +26,25 @@ function detailTable(rows) {
   return head + "\n" + body + "\n| **小计** |  | **" + fmtNum(subtotal) + "** |  |";
 }
 
+function reviewLabel(v) {
+  return ({ worth: "值得", mixed: "部分值得", not_worth: "不值得", defer: "暂缓判断" })[v] || "未评价";
+}
+
+function financeReviewBlock(rows, review) {
+  const reviewed = rows.filter((t) => t.type === "out" && t.review_verdict);
+  const lines = ["**大额支出价值评价**（已评价 " + reviewed.length + " / " + rows.filter((t) => t.type === "out").length + " 笔）", "", "| 日期 | 分类 | 金额（元） | 判断 | 评分 | 复盘备注 |", "| --- | --- | ---: | --- | ---: | --- |"];
+  if (!reviewed.length) lines.push("| _暂无评价_ |  |  |  |  |  |");
+  else reviewed.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)).forEach((t) => lines.push("| " + t.date + " | " + escCell(t.category) + " | " + fmtNum(t.amount) + " | " + reviewLabel(t.review_verdict) + " | " + (+t.review_score || "") + " | " + escCell(t.review_note) + " |"));
+  const r = review || {};
+  lines.push("", "**本月财务复盘**", "", "- 财务自评分：" + (r.score ? r.score + " / 10" : "未评分"), "- 值得保留：" + escCell(r.highlights || "未填写"), "- 需要修正：" + escCell(r.shortcomings || "未填写"), "- 下月消费规则：" + escCell(r.nextPlan || "未填写"), "", "> AI 任务：根据以上大额支出评价和本月总账，指出 3 个最值得保留的消费决策、3 个最需要修正的消费决策，并给出下月 3 条具体可执行的消费规则。请区分事实、推断和建议，不要鼓励为了省钱而牺牲健康与长期价值。", "");
+  return lines.join("\n");
+}
+
 /**
  * 更新月度收支 md 文本：返回 { text, changed }
  * @param {string} text   原文件全文
  * @param {string} ym     "YYYY-MM"
- * @param {object} payload { transactions: [{date,type,category,amount,note}] }
+ * @param {object} payload { transactions: [{date,type,category,amount,note}], financeSummary?: {totalIncome,totalExpense,note}, financeReview?: object }
  */
 function updateMd(text, ym, payload) {
   const inc = [], out = [];
@@ -39,6 +53,10 @@ function updateMd(text, ym, payload) {
     // 老数据收入分类写死为「收入」，统一归入「其他」（与前端 engine 口径一致）
     const row = {
       date: String(t.date),
+      type: t.type,
+      review_verdict: t.review_verdict || "",
+      review_score: t.review_score,
+      review_note: t.review_note || "",
       category: t.type === "in"
         ? (t.category && t.category !== "收入" ? t.category : "其他")
         : (t.category || "其他"),
@@ -51,12 +69,18 @@ function updateMd(text, ym, payload) {
   inc.sort(byDate);
   out.sort(byDate);
 
+  const summary = payload.financeSummary;
+  const totalLine = summary && Number.isFinite(Number(summary.totalIncome)) && Number.isFinite(Number(summary.totalExpense))
+    ? "**本月总账**：收入 ¥" + Number(summary.totalIncome).toFixed(2) + " · 支出 ¥" + Number(summary.totalExpense).toFixed(2) + " · 结余 ¥" + (Number(summary.totalIncome) - Number(summary.totalExpense)).toFixed(2) + (summary.note ? " · " + String(summary.note).replace(/\n/g, " ") : "") + "\n\n"
+    : "";
   const syncBlock =
     "## 八、生活系统同步（自动生成）\n\n" +
     "> 由「生活系统」同步生成，时间：" + new Date().toLocaleString("zh-CN") + "\n" +
-    "> 仅含已记录的收入与大额消费；日常零散支出不记录，月度真实收支、结余请自行总结。\n\n" +
+    "> 总账记录本月真实总收入与总支出；明细仅含大额收入/支出，日常零散小额不逐笔记录。\n\n" + totalLine +
     "**收入明细**（共 " + inc.length + " 笔）\n\n" + detailTable(inc) + "\n\n" +
     "**大额消费明细**（共 " + out.length + " 笔）\n\n" + detailTable(out) + "\n";
+  const reviewBlock = financeReviewBlock([...inc, ...out], payload.financeReview);
+  const syncText = syncBlock + "\n" + reviewBlock + "\n";
 
   const lines = text.split("\n");
   const changed = ["收入 " + inc.length + " 笔", "大额消费 " + out.length + " 笔"];
@@ -70,14 +94,14 @@ function updateMd(text, ym, payload) {
     for (let i = syncIdx + 1; i < lines.length; i++) {
       if (/^#{2,3}\s/.test(lines[i])) { end = i; break; }
     }
-    lines.splice(start, end - start, syncBlock);
+    lines.splice(start, end - start, syncText);
     changed.push("已更新「生活系统同步」小节");
   } else {
-    lines.push("\n---\n\n" + syncBlock);
+    lines.push("\n---\n\n" + syncText);
     changed.push("已追加「生活系统同步」小节");
   }
 
   return { text: lines.join("\n"), changed };
 }
 
-module.exports = { updateMd, detailTable, escCell, fmtNum };
+module.exports = { updateMd, detailTable, financeReviewBlock, escCell, fmtNum };

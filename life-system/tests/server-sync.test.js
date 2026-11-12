@@ -29,6 +29,11 @@ ok(t2.text.includes("**大额消费明细**（共 2 笔）"), "支出 2 笔");
 ok(t2.text.includes("| 2026-09-05 | 工资 | 8000 | 9月工资 |"), "收入行内容");
 ok(t2.text.includes("| 2026-09-08 | 旅行 | 1234.57 | 车票 |"), "金额四舍五入到 2 位");
 ok(t2.text.includes("| **小计** |  | **1280.07** |  |"), "支出小计 45.5+1234.57=1280.07", t2.text.match(/\*\*小计\*\*[^\n]*/));
+const t2Ledger = updateMd("## 一、收入合计\n", "2026-09", { transactions: tx, financeSummary: { totalIncome: 10000, totalExpense: 6200, note: "含小额抵消" } });
+ok(t2Ledger.text.includes("**本月总账**：收入 ¥10000.00 · 支出 ¥6200.00 · 结余 ¥3800.00 · 含小额抵消"), "同步包含总账结论");
+const t2Review = updateMd("## 一、收入合计\n", "2026-09", { transactions: [{ date: "2026-09-08", type: "out", category: "旅行", amount: 1234, note: "车票", review_verdict: "worth", review_score: 5, review_note: "节省时间" }], financeReview: { score: 8, highlights: "旅行带来恢复", shortcomings: "冲动购物", nextPlan: "大额支出隔夜再买" } });
+ok(t2Review.text.includes("大额支出价值评价") && t2Review.text.includes("值得") && t2Review.text.includes("节省时间"), "同步包含逐笔大额支出评价");
+ok(t2Review.text.includes("本月财务复盘") && t2Review.text.includes("大额支出隔夜再买") && t2Review.text.includes("AI 任务"), "同步包含财务复盘与 AI 提示");
 
 /* ---- 3. 跨月过滤 ---- */
 const t3 = updateMd("## 一\n", "2026-09", {

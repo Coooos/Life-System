@@ -14,8 +14,8 @@ global.localStorage = {
 global.window = global; // store.js 的 IIFE 挂到 global
 global.Logger = { debug(){}, info(){}, warn(){}, error(){}, setLevel(){} };
 
-require("../js/rules-config.js");
-require("../js/store.js");
+require("../js/core/rules-config.js");
+require("../js/data/store.js");
 const Store = global.Store;
 
 let pass = 0, fail = 0;
@@ -31,7 +31,10 @@ Store.importAll({ habits: [], settings: { theme: "dark" } });
 ok(Store.load("settings").theme === "dark", "合法深色主题可导入");
 Store.importAll({ habits: [], settings: { theme: "sepia" } });
 ok(Store.load("settings").theme === "light", "非法主题值回退为浅色");
-
+ok(Array.isArray(Store.load("tasks")) && Store.load("taskLists")[0].id === "default", "任务集合与默认清单存在");
+ok(Store.importAll({ habits: [], tasks: [{ id: "t1", title: "任务", status: "todo" }], taskLists: [{ id: "default", name: "我的任务" }] }), "任务和清单备份导入");
+ok(Store.previewImport({ habits: [], tasks: [{ id: "t1", title: "任务", status: "invalid" }] }).ok === false, "任务非法状态被拒绝");
+ok(Store.previewImport({ habits: [] }).ok, "旧备份缺少任务集合仍兼容");
 /* ---- 1. 合法数据导入成功并写入 ---- */
 const good = {
   habits: [{ id: "h1", name: "早睡", group: "健康", active: true }],
@@ -68,6 +71,17 @@ const withYg = { habits: [], yearGoals: [{ id: "y1", text: "读完 24 本书", d
 ok(Store.importAll(withYg) === true, "合法 yearGoals 导入成功");
 ok(JSON.parse(mem["ls_yearGoals"])[0].text === "读完 24 本书", "yearGoals 已写入 localStorage");
 
+/* ---- 8b. actions：旧备份兼容、字段校验与写入 ---- */
+ok(Store.importAll({ habits: [] }) === true, "老备份（无 actions 键）仍可导入");
+const withActions = {
+  habits: [],
+  actions: [{ id: "a1", title: "预约体检", status: "next", dueDate: "2026-10-10", source: "manual" }]
+};
+ok(Store.importAll(withActions) === true, "合法 actions 导入成功");
+ok(JSON.parse(mem["ls_actions"])[0].title === "预约体检", "actions 已写入 localStorage");
+ok(throws(() => Store.importAll({ habits: [], actions: {} })), "actions 传对象被拒绝");
+ok(throws(() => Store.importAll({ habits: [], actions: [{ id: "a1", title: "x", status: "bad" }] })), "actions 非法状态被拒绝");
+
 /* ---- 8. 积分三键默认值 ---- */
 ok(Array.isArray(Store.defaults.pointLogs) && Store.defaults.pointLogs.length === 0, "pointLogs 默认空数组");
 ok(Array.isArray(Store.defaults.shopItems) && Array.isArray(Store.defaults.redemptions), "shopItems/redemptions 默认空数组");
@@ -94,6 +108,20 @@ ok(Store.importAll(withShop) === true, "合法积分三键导入成功");
 ok(JSON.parse(mem["ls_pointLogs"])[0].source === "checkin", "pointLogs 已写入 localStorage");
 ok(JSON.parse(mem["ls_shopItems"])[0].cost === 10, "shopItems 已写入 localStorage");
 ok(JSON.parse(mem["ls_redemptions"])[0].itemId === "d-milktea", "redemptions 已写入 localStorage");
+const preview = Store.previewImport({ habits: [{ id: "h1", name: "跑步" }], monthSummaries: { "2026-01": {} } });
+ok(preview.ok && preview.counts.habits === 1 && preview.counts.monthSummaries === 1, "备份导入可先预览集合数量");
 
-console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
-process.exit(fail ? 1 : 0);
+async function verifyTaskMigration() {
+  Store.save("actions", [{ id: "m1", title: "旧行动", status: "next", source: "goal", sourceId: "g1" }]);
+  Store.save("tasks", []); Store.save("taskLists", Store.defaults.taskLists);
+  Store.save("settings", Object.assign({}, Store.load("settings"), { actionsMigratedToTasks: false }));
+  await Store.migrateActionsToTasks({ migrateActions: require("../js/domain/tasks.js").migrateActions });
+  ok(Store.load("tasks").some(t => t.id === "m1" && t.status === "todo" && t.sourceId === "g1"), "旧行动迁移为待办并保留来源");
+  ok(Store.load("actions").some(a => a.id === "m1"), "迁移不删除原行动");
+  const count = Store.load("tasks").length;
+  await Store.migrateActionsToTasks({ migrateActions: require("../js/domain/tasks.js").migrateActions });
+  ok(Store.load("tasks").length === count, "重复迁移不创建副本");
+  console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
+  if (fail) process.exitCode = 1;
+}
+verifyTaskMigration().catch(e => { console.error(e); process.exitCode = 1; });

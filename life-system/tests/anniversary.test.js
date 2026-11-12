@@ -3,8 +3,8 @@
  */
 "use strict";
 global.window = global;
-require("../js/lunar.js");
-require("../js/anniversary.js");
+require("../js/domain/lunar.js");
+require("../js/domain/anniversary.js");
 
 const L = global.Lunar, A = global.Anni;
 let pass = 0, fail = 0;
