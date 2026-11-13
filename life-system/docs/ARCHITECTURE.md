@@ -49,7 +49,7 @@ life-system/
 ├── server-sync.js      # Obsidian 同步纯函数（updateMd/detailTable，可单测）
 ├── tools/               # 手写迁移、只读诊断、SQLite 备份与恢复工具
 ├── 启动生活系统.bat             # 一键启动（可选抓行情 + 开浏览器）
-├── archive/            # 历史归档：网页版 v1、app.js.bak（拆分前的单体备份）
+├── tests/fixtures/      # app.js.bak：拆分前的单体备份，verify-split 拿它比对（别删）
 └── tests/              # 全部测试
     ├── run-all.js      # 一键跑全部套件
     ├── engine.test.js  # 主壳引擎（87 断言）

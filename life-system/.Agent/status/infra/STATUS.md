@@ -13,11 +13,11 @@
 | L-003 同步改 `sync-knowledge.mjs` 路径与 §7 锚点 | P1 | 等 L-002 | 与 L-002 同批 | `--apply` 能把日志写进 07-changelog，不报缺锚点 |
 | L-004 `experience.md` 建症状索引 | P1 | 待开始 | 无 | 按"现象"能查到条目；旧文件留作归档 |
 | L-006 `docs/` 分层：权威 / specs / archive | P2 | 等拍板 | 先定权威范围 | 每份文档只有一个归属，README 链接全部有效 |
-| L-008 清理 `archive/` | P2 | 等拍板 | 先定基线放哪 | 基线搬 `tests/fixtures/` + 改 `verify-split.mjs` 一行后删目录，16/16 仍绿 |
+| L-008 清理 `archive/` | P2 | **已完成** | — | 基线 `git mv` 到 `tests/fixtures/app.js.bak`，`verify-split.mjs:13` 改路径，空目录删除；`verify-split` 与 16 套件全绿（2026-11-13） |
 
 ## 下一步
 
-等你回 L-007（仓库归属）与 L-008（archive 去留）两个决定；L-002 排在 L-007 之后。
+只剩 L-007（仓库归属）一个决定；L-002 与 L-008 均已完成。
 
 ## 已排除
 
@@ -53,4 +53,4 @@
 1. **唯一真相仓库**：`Tools/.git`（3 次提交，HEAD 已是重构后的树）还是 `life-system/.git`（16 次提交，索引停在重构前）？建议后者。
 2. ~~**118 项未提交改动**~~ → 已于 2026-11-13 拆 4 笔提交完成（见 L-001）。
 3. **`docs/` 权威范围**：只认 `ARCHITECTURE.md` + `REQUIREMENTS.md`，其余归档？`ROADMAP` / `EXECUTION-PLAN` 的职责已被 `status/` 接管。
-4. **`archive/` 去留**：只剩 `app.js.bak`（55KB），实测唯一硬依赖是 `tests/verify-split.mjs:13`（临时移走后该套件 ENOENT）。建议基线搬 `tests/fixtures/` 再删目录。另 `README.md:125` 仍写「网页版 v1 归档在 `archive/网页版v1/`」，该目录已不存在，需一并改。
+4. ~~`archive/` 去留~~：**已完成**（2026-11-13）——基线 `git mv` 进 `tests/fixtures/`，`verify-split.mjs:13` 改读新路径，`archive/` 空目录已删；同步改掉 8 份文档里的 `archive/` 路径与 `README.md:125` 的过时句。

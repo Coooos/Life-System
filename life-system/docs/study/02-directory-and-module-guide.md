@@ -12,7 +12,7 @@ life-system/
 ├─ server-sync.js         Obsidian Markdown 纯函数
 ├─ tools/                 运维脚本 + 理财行情抓取
 ├─ tests/                 Node 测试和浏览器测试入口
-├─ archive/               历史版本与拆分前备份
+├─ tests/fixtures/         拆分前单体基线（verify-split 读它）
 └─ .Agent / .workbuddy/   开发经验、计划和历史记录
 ```
 

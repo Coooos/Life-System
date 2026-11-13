@@ -139,7 +139,7 @@
 最典型的证据：
 - `app.js` 一开始是单体，功能多了才拆成 mixin（拆完有 `verify-split.mjs` 校验"没拆丢、没重名"）
 - Obsidian 同步逻辑先写在 server.js 里，后来抽成 `server-sync.js` 纯函数并补了 21 断言
-- 旧的 `app.js.bak` 归档在 `archive/`，随时可对照
+- 旧的 `app.js.bak` 放在 `tests/fixtures/`，随时可对照
 
 **大白话**：先盖个能住的平房，住得挤了再盖二楼，而不是一开始就画摩天大楼的图纸。**重构的时机是"痛"：一个文件改一次要翻半天、一个逻辑没法测——那就拆。** 拆完立刻补测试锁住行为。
 
@@ -267,7 +267,7 @@ life-system/
 ├── server-sync.js       Obsidian 同步纯函数（可单测）
 ├── tools/               迁移/诊断/备份工具脚本
 ├── tools/               运维脚本 + 理财行情抓取（fetch_wealth_market.py）
-├── archive/             历史归档（网页版 v1、app.js.bak）
+├── tests/fixtures/      拆分前单体基线（app.js.bak）
 └── tests/               run-all.js + 13 个测试套件 + 浏览器入口
 ```
 

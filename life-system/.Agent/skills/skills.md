@@ -77,7 +77,7 @@
    |---|---|
    | `engine` / `store` / `points` / `report` / `server-sync` / `consistency` / `db` | 29 / 27 / 54 / 28 / 21 / 9 / 33 |
    | `template.test.js` | 36（模板标签配对 + 标语栏不回归） |
-   | `verify-split.mjs` | 对比 `archive/app.js.bak` 与全部 mixins，无缺失 / 无重名 |
+| `verify-split.mjs` | 对比 `tests/fixtures/app.js.bak` 与全部 mixins，无缺失 / 无重名 |
 2. **浏览器**：开 `http://127.0.0.1:8848/tests/test.html` 与 `/tests/wealth-browser.html` 手测。
 3. **回归清单**：打卡三态、月评分、年度热力图、记账+预算、Obsidian 同步（备份生成）、理财档位/评分、**数据库模式（设置弹窗显示「SQLite 数据库」）、刷新后数据仍在**。
 4. **版本**：`rules-config.js` 的 `VERSION` 按语义化 bump（修复=patch，功能=minor）。

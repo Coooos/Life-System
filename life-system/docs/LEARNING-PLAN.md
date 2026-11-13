@@ -14,7 +14,7 @@
 - 主壳和理财数据层的边界：理财 UI 是主壳内的子组件 `js/ui/wealth-panel.js`（同一个 Vue 实例、同一份主题），规则/引擎/存储/行情分别落在 `js/core`、`js/domain`、`js/data` 三层；样式靠 `css/wealth.css` 的 `.wd-page` 前缀隔离。
 - `server.js` 的三类职责：静态文件托管、数据库 API、Obsidian 文件同步 API。
 - 浏览器端的两种存储模式：本地服务在线时使用 SQLite，`file://` 或服务不可用时退回 localStorage。
-- `js/`、`db/`、`css/`、`tools/`、`tests/`、`archive/` 各自负责什么。
+- `js/`、`db/`、`css/`、`tools/`、`tests/`（含 `tests/fixtures/` 基线）各自负责什么。
 
 产出文档：
 

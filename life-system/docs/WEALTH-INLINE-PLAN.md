@@ -140,7 +140,7 @@ index.html
 - ❌ 不把财富数据迁进 SQLite（继续 `wd_*` localStorage）
 - ❌ 不改 wealth 的规则数字、引擎算法、抓数脚本
 - ❌ 不删 `wealth/` 目录、不删 `wealth/scripts/fetch_data.py`
-- ⏸ `wealth/index.html` 暂时保留不删。内联验收通过后，是否归档到 `archive/` 需要你点头（涉及删/移你的文件）
+- ✅ `wealth/index.html` 已随内联一起删除（2026-11-12）；需要旧版可从 git 历史取回，仓库不再保留副本。
 
 ---
 
