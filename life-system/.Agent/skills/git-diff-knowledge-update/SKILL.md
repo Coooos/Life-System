@@ -3,7 +3,7 @@
 ## name / description
 
 - **name**: git-diff-knowledge-update
-- **description**: 每次代码提交后，根据 `git diff` 的修改内容，把变更同步进 `.Agent/knowledge/` 对应那一册（7 册，入口 `00-索引.md`；路由/模块/数据模型/规则块/API 事实清单）。适用于：提交结构变化后、用户说「根据这次 git diff 更新 knowledge / 更新知识库」、或知识库与代码不同步时。输出「变更摘要 + 受影响章节建议」，可 `--apply` 自动追加变更日志。
+- **description**: 每次代码提交后，根据 `git diff` 的修改内容，把变更同步进 `.Agent/knowledge/` 对应那一册（6 个页面册 + 1 本地基册，入口 `00-索引.md`；路由/模块/数据模型/规则块/API 事实清单）。适用于：提交结构变化后、用户说「根据这次 git diff 更新 knowledge / 更新知识库」、或知识库与代码不同步时。输出「变更摘要 + 受影响章节建议」，可 `--apply` 自动追加变更日志。
 
 ## 触发条件
 
@@ -19,7 +19,7 @@
 
 - git（项目已初始化仓库）
 - node（运行辅助脚本 `sync-knowledge.mjs`，无第三方依赖）
-- 目标文档：`.Agent\knowledge\` 目录（7 册 + `00-索引.md`；`--apply` 只写当月的 `06-变更日志-YYYY-MM.md`）
+- 目标文档：`.Agent\knowledge\` 目录（6 个页面册 + `07-地基.md` + `00-索引.md`；`--apply` 只写当月的 `08-变更日志-YYYY-MM.md`）
 
 ## 执行步骤
 
@@ -49,7 +49,7 @@
    - [YYYY-MM-DD] 范围/提交 → 变更摘要 → 受影响章节
    ```
 
-## 变更日志格式（追加到 `06-变更日志-YYYY-MM.md` 的 `## 7. 变更日志 · YYYY-MM` 下）
+## 变更日志格式（追加到 `08-变更日志-YYYY-MM.md` 的 `## 7. 变更日志 · YYYY-MM` 下）
 
 ```
 - [YYYY-MM-DD] <范围或提交号> → <变更摘要> → <受影响章节>

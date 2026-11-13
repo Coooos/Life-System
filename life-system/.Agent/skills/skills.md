@@ -212,7 +212,7 @@
 | `README.md` | 使用说明、功能表、快速开始 | 每次功能/文档变化 |
 | `REQUIREMENTS.md` | 需求与规则（要什么） | 功能变化时 |
 | `docs/ARCHITECTURE.md` | 分层与数据流（怎么做） | 结构变化时 |
-| `.Agent/knowledge/00-索引.md` + 7 册 | 路由/模块/数据模型/生命周期事实清单 | 每次代码变化（skill 列 diff + agent 手动改写） |
+| `.Agent/knowledge/00-索引.md` + 7 册 | 按页面：一页一册（行动中心/数据分析/复盘/理财/奖励/设置）+ 地基册 | 每次代码变化（skill 列 diff + agent 手动改写） |
 | `.Agent/experience/experience.md` | 失败经验与防再犯 | 每次踩坑，当场记 |
 | `.Agent/skills/skills.md` | 本文件（SOP 流程） | 流程变化时 |
 | `.Agent/skills/` | 可执行 skill（`git-diff-knowledge-update`） | 需要时 |

@@ -2,10 +2,10 @@
 /**
  * sync-knowledge.mjs — git-diff-knowledge-update 辅助脚本
  *
- * 知识库已拆为 7 册（入口 `.Agent/knowledge/00-索引.md`）。本脚本：
- *   1. 读 git diff，列出变更文件 / 变更要点 / 受影响章节（带对应的那一册）；
+ * 知识库按「一个页面一册」组织（入口 `.Agent/knowledge/00-索引.md`）。本脚本：
+ *   1. 读 git diff，列出变更文件 / 变更要点 / 受影响页面册（带册名与小节）；
  *   2. --apply 时把一条变更日志追加到「当前月份」的日志册
- *      `.Agent/knowledge/06-变更日志-YYYY-MM.md`，该册不存在则自动新建。
+ *      `.Agent/knowledge/08-变更日志-YYYY-MM.md`，该册不存在则自动新建。
  *
  * 用法：
  *   node sync-knowledge.mjs                 # 对比 HEAD，仅输出建议
@@ -36,23 +36,36 @@ const APPLY = args.includes("--apply");
 
 /* 文件 → 章节映射（按分层后的路径匹配；ch 用的仍是原 §编号，跨册通用） */
 const CHAPTER_MAP = [
-  { match: /js\/core\/rules-config\.js$/, ch: "§2.2 RULES", book: "02-模块与函数.md", note: "规则常量可能变化" },
-  { match: /js\/core\/logger\.js$/, ch: "§2.1 Logger", book: "02-模块与函数.md", note: "日志接口变化时更新" },
-  { match: /js\/core\/modules\.js$/, ch: "§2 加载顺序", book: "02-模块与函数.md", note: "依赖声明/加载顺序变化" },
-  { match: /js\/domain\/engine\.js$/, ch: "§2.3 Engine 函数清单", book: "02-模块与函数.md", note: "新增/删除函数需更新清单" },
-  { match: /js\/domain\/tasks\.js$/, ch: "§2.3 Engine 函数清单", book: "02-模块与函数.md", note: "任务模块函数变化" },
-  { match: /js\/data\/store\.js$/, ch: "§2.4 Store + §3 数据模型", book: "02-模块与函数.md / 03-数据模型.md", note: "存储键/结构可能变化" },
-  { match: /js\/ui\/app\.js$/, ch: "§1.1 主壳页面 + §2.5 app 层", book: "01-路由与页面.md / 02-模块与函数.md", note: "page/methods/路由可能变化" },
-  { match: /js\/ui\/app-templates\.js$/, ch: "§2.6 渲染模板", book: "02-模块与函数.md", note: "页面段落增减" },
-  { match: /js\/ui\/.*mixin\.js$/, ch: "§2.5 app 层 / §2.8 mixin", book: "02-模块与函数.md", note: "交互方法变化" },
-  { match: /js\/ui\/wealth-panel\.js$/, ch: "§4 理财面板", book: "04-理财与-server.md", note: "内联理财面板变化" },
-  { match: /js\/core\/wealth-rules-config\.js$/, ch: "§4.1 WDRULES", book: "04-理财与-server.md", note: "理财规则块可能变化" },
-  { match: /js\/domain\/wealth-engine\.js$/, ch: "§4.2 wealth Engine", book: "04-理财与-server.md", note: "档位/仓位/评分函数可能变化" },
-  { match: /js\/data\/wealth-(store|loader|market)\.js$/, ch: "§4.3 wealth store / 行情", book: "04-理财与-server.md", note: "wd_* 存储与行情加载可能变化" },
-  { match: /db\/schema\.js$/, ch: "§3 数据模型", book: "03-数据模型.md", note: "表/列/集合映射变化（SOP-8）" },
-  { match: /server\.js$/, ch: "§1.3 API + §5 server", book: "01-路由与页面.md / 04-理财与-server.md", note: "API 路由/同步策略可能变化" },
-  { match: /index\.html$/, ch: "§2 加载顺序", book: "02-模块与函数.md", note: "script 顺序可能变化" },
-  { match: /tests\/.*\.(js|mjs)$/, ch: "测试", book: "—（测的是哪册就同步哪册）", note: "新增断言通常对应某条坑位，考虑也写进 experience" },
+  /* 一个页面一册：匹配到哪个文件，就告诉你「改哪册的哪一节」 */
+  { match: /js\/core\/rules-config\.js$/, ch: "07 §2 RULES", book: "07-地基.md", note: "规则常量可能变化（改上限时测试别写死数字）" },
+  { match: /js\/core\/wealth-rules-config\.js$/, ch: "04 §4.1 WDRULES", book: "04-理财.md", note: "理财规则块可能变化" },
+  { match: /js\/core\/logger\.js$/, ch: "07 §1.2 / 06 §1", book: "07-地基.md / 06-设置与数据.md", note: "日志接口与级别设置" },
+  { match: /js\/core\/modules\.js$/, ch: "07 §1.2 加载顺序", book: "07-地基.md", note: "依赖声明/加载顺序变化" },
+  { match: /js\/domain\/engine\.js$/, ch: "01 §4 / 02 §4", book: "01-行动中心.md / 02-数据分析.md", note: "打卡/三态/目标归 01，评分/统计/热力图归 02" },
+  { match: /js\/domain\/tasks\.js$/, ch: "01 §2", book: "01-行动中心.md", note: "任务模块函数变化" },
+  { match: /js\/domain\/points\.js$/, ch: "05 §4", book: "05-奖励.md", note: "积分规则/商品增删变化" },
+  { match: /js\/domain\/(dashboard|report)\.js$/, ch: "02 §4", book: "02-数据分析.md", note: "仪表盘聚合或月报生成变化" },
+  { match: /js\/domain\/(anniversary|lunar)\.js$/, ch: "01 §4.6", book: "01-行动中心.md", note: "倒数日/农历逻辑变化" },
+  { match: /js\/domain\/wealth-engine\.js$/, ch: "04 §4.2", book: "04-理财.md", note: "档位/仓位/评分函数可能变化" },
+  { match: /js\/data\/wealth-(store|loader|market|seed)\.js$/, ch: "04 §2/§3", book: "04-理财.md", note: "wd_* 存储与行情加载可能变化" },
+  { match: /js\/data\/store\.js$/, ch: "07 §3 + 06 §4", book: "07-地基.md / 06-设置与数据.md", note: "读写机制归 07，导入导出归 06" },
+  { match: /js\/ui\/app\.js$/, ch: "00 §1 + 01 §2", book: "00-索引.md / 01-行动中心.md", note: "page/navGroups/锚点可能变化" },
+  { match: /js\/ui\/app-templates\.js$/, ch: "各册 §1 页面结构", book: "对应页面册", note: "哪个页面段落变了就改哪册" },
+  { match: /js\/ui\/app-life\.mixin\.js$/, ch: "01 §2", book: "01-行动中心.md", note: "习惯/目标/趣事交互变化" },
+  { match: /js\/ui\/app-finance\.mixin\.js$/, ch: "03 §2", book: "03-复盘.md", note: "收支交互变化" },
+  { match: /js\/ui\/app-shop\.mixin\.js$/, ch: "05 §2", book: "05-奖励.md", note: "商城交互变化" },
+  { match: /js\/ui\/app-anniversary\.mixin\.js$/, ch: "01 §2", book: "01-行动中心.md", note: "倒数日交互变化" },
+  { match: /js\/ui\/app-dashboard\.mixin\.js$/, ch: "02 §2", book: "02-数据分析.md", note: "仪表盘交互变化" },
+  { match: /js\/ui\/.*mixin\.js$/, ch: "对应页面册 §2", book: "对应页面册", note: "交互方法变化" },
+  { match: /js\/ui\/wealth-panel\.js$/, ch: "04 §1", book: "04-理财.md", note: "内联理财面板变化" },
+  { match: /db\/schema\.js$/, ch: "07 §4", book: "07-地基.md", note: "表/列/集合映射变化（SOP-8 三处齐改）" },
+  { match: /db\/index\.js$/, ch: "07 §4.3", book: "07-地基.md", note: "生命周期/级联/purge 变化" },
+  { match: /server-sync\.js$/, ch: "03 §4 + 07 §5.2", book: "03-复盘.md / 07-地基.md", note: "同步策略变化，跑 server-sync.test.js" },
+  { match: /server\.js$/, ch: "07 §5", book: "07-地基.md", note: "API 路由/防护变化（改完必须重启 8848）" },
+  { match: /index\.html$/, ch: "07 §1.2", book: "07-地基.md", note: "script 顺序可能变化" },
+  { match: /css\/wealth\.css$/, ch: "04 §2", book: "04-理财.md", note: "理财样式只在 .wd-page 作用域内" },
+  { match: /css\/style\.css$/, ch: "07 §6 设计系统", book: "07-地基.md", note: "改样式先改 :root 变量" },
+  { match: /tests\/.*\.(js|mjs)$/, ch: "测试", book: "—（测的是哪个页面就同步哪册）", note: "新增断言通常对应某条坑位，考虑也写进 experience" },
   { match: /\.md$/, ch: "文档体系", book: "00-索引.md", note: "README/docs 变更不自动同步，需人工判断归哪册" }
 ];
 
@@ -135,7 +148,7 @@ function ymOf(dateStr) {
 }
 
 function logFileName(ym) {
-  return "06-变更日志-" + ym + ".md";
+  return "08-变更日志-" + ym + ".md";
 }
 
 function logAnchor(ym) {
@@ -146,11 +159,11 @@ function ensureLogFile(ym) {
   const file = path.join(KNOW_DIR, logFileName(ym));
   if (existsSync(file)) return { file, created: false };
   const header = [
-    "# 06 · 变更日志 · " + ym,
+    "# 08 · 变更日志 · " + ym,
     "",
     "> 项目事实：代码现在长什么样。**返回索引**：[00-索引.md](00-索引.md)",
     "",
-    "> 上一册：[05-约定与坑位.md](05-约定与坑位.md)",
+    "> 上一册：[07-地基.md](07-地基.md)",
     "",
     logAnchor(ym),
     ""
@@ -206,7 +219,7 @@ if (APPLY) {
   const ym = ymOf(today);
   const { file: logFile, created } = ensureLogFile(ym);
   if (created) {
-    console.log("\n[--apply] 本月日志册不存在，已新建 " + logFileName(ym) + "（记得在 00-索引.md 的「七册一览」补一行）");
+    console.log("\n[--apply] 本月日志册不存在，已新建 " + logFileName(ym) + "（记得在 00-索引.md 的「七册 + 两册日志」表补一行）");
   }
   const doc = readFileSync(logFile, "utf8");
   const anchor = logAnchor(ym);

@@ -81,7 +81,7 @@
 
 ### 阶段 5：AI 协作工作流——人和 AI 一起维护的工程
 
-- `.Agent/` 知识库三件套：`knowledge/`（7 册事实清单：路由/模块/数据长什么样，入口 `00-索引.md`）、`experience.md`（踩坑经验）、`skills.md`（AI 技能）
+- `.Agent/` 知识库三件套：`knowledge/`（按页面分册的事实清单：一个页面一册，入口 `00-索引.md`）、`experience.md`（踩坑经验）、`skills.md`（AI 技能）
 - `git-diff-knowledge-update` skill：每次代码变更后，根据 git diff 自动更新知识库
 - `.shots/` 截图走查：每个功能改完截图存档（desktop/mobile 两档）
 - 文档四件套随代码同步提交：README / ARCHITECTURE / REQUIREMENTS / knowledge
@@ -199,7 +199,7 @@
 
 ### 14. AI 协作模式：把 AI 当成"会写代码的新同事"
 
-- `.Agent/knowledge/00-索引.md`：索引；7 册事实清单（路由、模块、数据模型），让 AI 按需快速上手
+- `.Agent/knowledge/00-索引.md`：索引；7 册事实清单（6 个页面册 + 地基册），让 AI 按需快速上手
 - `.Agent/experience/experience.md`：踩坑记录（比如"hunk 级拆分导致重复插入""测试数字不要写死，从 RULES 动态构造"）
 - `git-diff-knowledge-update` skill：AI 自己根据 diff 更新知识库
 - `.shots/`：改完截图存档做视觉回归
