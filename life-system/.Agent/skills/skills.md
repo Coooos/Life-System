@@ -148,7 +148,7 @@
 
 **触发**：每次提交涉及代码结构变化（新增/改名/删除函数、模块、API、路由、存储键、规则块）后；或用户说「根据 git diff 更新 knowledge」。
 
-> **注意**：git 仓库根在**上级目录** `D:\桌面\个人体系笔记\1-Life&Wealth\Tools`（不是 life-system 本身），所有 git 命令的路径前缀都带 `life-system/`。
+> **注意**：git 仓库归属**未定**——上一级 `Tools/` 与 `life-system` 各有一套 `.git`。执行任何 git 命令前先读 `.Agent/status/infra/STATUS.md` 的"未决"，别按旧说法统一加 `life-system/` 前缀。
 
 1. **确保已提交**：先 `git add` + `git commit`（或至少工作区有明确 diff 范围，可直接用 `HEAD` 比对未提交改动）。
 2. **生成变更摘要**：
@@ -160,6 +160,47 @@
 5. **提交文档**：knowledge.md 与代码同一提交或紧随其后提交。
 
 **验收**：knowledge.md 与最新代码一致；无过时/错误描述残留；变更日志有时间、范围、摘要、受影响章节。
+
+---
+
+## SOP-10 会话进出（每次必走）
+
+**为什么单独立这一节**：`AGENTS.md` 只说"先读什么"，没说"怎么收尾"。会话之间丢线索，几乎都是收尾没写、或者开场没复述。
+
+### 进场（4 步，2 分钟内）
+
+1. 读 `.Agent/status/README.md` 的"在办"表 → 确定本次属于哪个 track。
+2. 读 `status/<track>/STATUS.md`：正在做 / 下一步 / 已排除 / 坑。
+3. 一句话复述给用户：「track=X，任务=Y，上次做到 Z，下一步 W」。**用户没反驳才动手。**
+4. 按需加载事实：`knowledge.md` 对应章节（不整读）→ `experience/experience.md` 按主题 → 本文件对应 SOP。
+
+### 执行（三条硬规矩）
+
+1. **一次只改一处可验证的东西**，改完立刻验；同时改五处等于抽卡。
+2. **只修根因**。禁止吞异常、加延迟、强制类型转换、加提前返回让现象消失。
+3. 验证必须给命令 + 输出摘要。改完跑 `node tests/run-all.js`，全绿才算完成；碰了 `db/schema.js` 或 `server.js` 还要重启 8848 再手点一遍。
+
+### 收工（4 步，不许省）
+
+1. 改 `status/<track>/STATUS.md`：任务状态、下一步、新踩的坑；试过不行的写进"已排除"。
+2. 同步 `.Agent/status/README.md` 的"在办"表：`状态` 与 `最近更新` 两列。
+3. 结构变了 → 跑 `git-diff-knowledge-update`，按 SOP-7 改 `knowledge.md`；流程变了 → 直接改本文件。
+4. 提交前 `git diff` 自审，按 SOP-6 写消息。
+
+### 四种变体
+
+| 场景 | 区别 |
+|---|---|
+| 只问不改 | 只走到进场第 3 步，不动文件 |
+| 改代码 | 全流程；收工必须补 STATUS |
+| 只改文档 | 跳过重启 8848，但仍要跑 `run-all`（文档也会断链接、断路径） |
+| 排障 | 先把"已排除的方向"写下来再动手，禁止边猜边改 |
+
+### 失败长什么样（自查）
+
+- 这次的"下一步"和上次写的不一致 → 状态没写清。
+- 同一个坑踩两次 → `experience` 没记，或记了没人读。
+- 用户说"你又搞错了" → 进场第 3 步被跳过了。
 
 ---
 
@@ -175,9 +216,11 @@
 | `.Agent/experience/experience.md` | 失败经验与防再犯 | 每次踩坑，当场记 |
 | `.Agent/skills/skills.md` | 本文件（SOP 流程） | 流程变化时 |
 | `.Agent/skills/` | 可执行 skill（`git-diff-knowledge-update`） | 需要时 |
+| `.Agent/status/` | 各 track 的当前状态（在办 / 下一步 / 已排除 / 坑） | 每次会话收工 |
 
 ### 附：踩坑后要同步的四个地方
 1. `tests/` 里补断言（能固化的坑必须固化）；
 2. `.Agent/experience/experience.md` 追加一条（根因 + 防再犯）；
 3. 若改变了架构事实 → `.Agent/knowledge/knowledge.md` 对应章节；
-4. 若改变了流程/路径 → `.Agent/skills/skills.md`。
+4. 若改变了流程/路径 → `.Agent/skills/skills.md`；
+5. 若状态归属变了（某个活从 A track 挪到 B）→ `.Agent/status/README.md` 的 track 表。

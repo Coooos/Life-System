@@ -7,6 +7,7 @@
 
 ## 1. 开工顺序
 
+0. **每次会话第一件事**：读 `.Agent/status/README.md`（"在办"表里有哪些 track），再读本次任务所属 track 的 `status/<track>/STATUS.md`。然后**用一句话复述**「track / 任务 / 做到哪 / 下一步」再动手；复述不对就停，先修状态文件。**跨 track 的活一律归 `infra`**（改 schema、改 server、改文档、动提交）。
 1. **接手仓库之前**：先读根目录 `README.md`（怎么跑、有哪些功能），再读 `docs/ARCHITECTURE.md`（分几层、数据怎么流）。
 2. **编码、诊断、审查、架构讨论之前**：先加载 `.Agent/knowledge/` 下相关的内容：
    - `.Agent/knowledge/knowledge.md` —— 路由 / 模块 / 数据模型 / 生命周期 / API 的事实清单，按章节查。
@@ -15,6 +16,10 @@
 4. **找标准流程**：按任务类型挑 `.Agent/skills/` 下匹配的 skill，**读它的 `SKILL.md` 并完整照做**：
    - `.Agent/skills/skills.md` —— SOP 总纲（新增功能、修 bug、改规则数字、数据迁移、测试发布、提交规范、改数据库结构、商城奖励增删）。
    - `.Agent/skills/git-diff-knowledge-update/SKILL.md` —— 按 git diff 更新知识库。
+5. **开新功能 / 修 bug / 改结构**：先按 `.Agent/skills/skills.md` 的 SOP 写清"做什么、怎么算做完"再动手——新增功能 SOP-1、修 bug SOP-2、改规则数字 SOP-3、改数据库结构 SOP-8。
+6. **收工**（不许省）：改 `status/<track>/STATUS.md`，再同步 `status/README.md` "在办"表的状态与最近更新两列。**没干活的 track 不要新建文件**，空状态比没有更糟。
+
+> 读完这几样之后，只加载**本次任务真正需要**的那一节，不要整篇通读 `knowledge.md`（76KB，整读等于自造一辆上下文卡车）。
 
 ---
 
@@ -64,4 +69,6 @@
 - 改完代码跑 `node tests/run-all.js`，全绿才算完成。
 - 改了 `db/schema.js` 或 `server.js`，**必须重启 8848 上的 node 进程**才生效，否则会打到旧进程、误判「改了没用」。
 - 给已有表加字段：建表 DDL + `COLLECTIONS.cols` + `COLUMN_UPGRADES` 三处齐改，并升 `SCHEMA_VERSION`；流程见 `.Agent/skills/skills.md` 的 SOP-8。
-- git 仓库根在**上一级** `Tools/`，命令里的路径前缀要带 `life-system/`。
+- **git 仓库归属未定**：上一级 `Tools/` 与 `life-system` 各有一套 `.git`（前者 3 次提交且 HEAD 已是重构后的树，后者 16 次提交但索引停在重构前）。动 git 之前先读 `.Agent/status/infra/STATUS.md` 的"未决"，不要照旧说法直接执行。`life-system` 自带 `.git` 时，路径前缀**不加** `life-system/`。
+- **删或移任何被测试读取的文件之前，先实测**：`grep` 出引用只说明"有人提到"，不等于"真依赖"。把目标文件临时改成 `.probe`（`try/finally` 里还原），跑一次对应套件看会不会 `ENOENT`——文档里写"别删"只是历史描述，可能是过时的。
+- **文件名的大小写以文件系统为准**：`Write` 写 `agents.md` 可能落盘成 `AGENTS.md`，此时 `git add agents.md` **静默不匹配**。新增文件后先看 `git status --short` 确认真名，再 add。

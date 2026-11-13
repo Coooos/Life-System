@@ -61,10 +61,10 @@ life-system/
 ├── server-sync.js          Obsidian 同步纯函数（可单测）
 ├── 启动生活系统.bat                 一键启动
 ├── tools/                  备份/恢复/诊断 + fetch_wealth_market.py（抓理财行情）
-├── archive/                网页版 v1、app.js.bak（拆分前单体备份）
-└── tests/                  run-all.js + 10 个 *.test.js（含 dashboard）+ verify-split.mjs + 2 个浏览器入口
+├── archive/                仅 app.js.bak（拆分前单体基线；网页版 v1 已于 2026-11-12 删除）
+└── tests/                  run-all.js（16 套件）+ 15 个 *.test.js + verify-split.mjs + 2 个浏览器入口
 ```
-**注意**：`app.js.bak` 已移到 `archive/`，`tests/verify-split.mjs` 的 ROOT 指向上级目录。
+**注意**：`tests/verify-split.mjs` 第 13 行直接 `readFileSync` 读 `archive/app.js.bak` 当基线——**移走或删掉这个文件，该套件立刻 ENOENT 崩溃**（2026-11-13 实测确认）。要清理 archive，先把基线搬进 `tests/fixtures/` 再改那一行。
 
 ---
 
@@ -221,7 +221,7 @@ app.js                             Vue 应用层（mixins 合并 + components:{W
 |---|---|---|---|
 | `habits` | `habits` | rows | `group` → 列名 `group_name` |
 | `habitLogs` | `habit_logs` | nested | `{habit_id: {ymd: value}}`，唯一 `(habit_id, ymd)` |
-| `goals` | `goals` | mapList | `{ym: [{id,text,prio,note,status}]}` |
+| `goals` | `goals` | mapList | `{ym: [{id,text,prio,note,status,rating,progress_current,progress_target,dueDate,sort_order}]}`；**`progress_current/target` 建表默认 0/1 是假进度**，判定见 §6 |
 | `yearGoals` | `year_goals` | rows | `yr` 可空 |
 | `weekScores` | `week_scores` | nested | `{week_key: {dim: value}}`，唯一 `(week_key, dim)` |
 | `weekSummaries` | `week_summaries` | mapObj | 唯一 `week_key` |
@@ -351,6 +351,8 @@ point_logs  1 ──→ N  redemptions     ON DELETE SET NULL
 | 本地优先 | 数据在 `db/life-system.db` + localStorage 镜像；写盘仅 Obsidian 同步/月度报告（有备份或用户主动触发） |
 | **不要恢复顶部标语栏 / 全局搜索** | 用户明确要求移除（原 `main-head` 整条 + `pageMeta`） |
 | **测试造数严禁写运行库** | `db/life-system.db` 对 localhost / 127.0.0.1 **全局共享、不区分浏览器源**；`Store.save` 是整表 `replace`，会软删本次没带的旧行（覆盖即软删真实数据）。浏览器端到端造数必须用 `:memory:` / 临时 db 副本 / `file://` 独立源；若误写，软删行可用 `LifeDb.restore` 复活、测试行按 id 物理删（详见 experience.md） |
+| **建表默认值会伪造业务状态** | `goals` 的 `progress_current NOT NULL DEFAULT 0` / `progress_target ... DEFAULT 1`，使每个从库读出的目标天生带 0/1 假进度 → 先算比值的判定恒为 0，把 `status==="done"` 的分支挡死。判定函数必须**先看状态再看数值**，且只认 `current>0 && target>0` 为真进度（`Engine.goalProgress`，2026-11-13） |
+| **schema 里没有的字段是静默黑洞** | 前端给对象赋一个未声明的列（如旧的 `goals.rating`），写入被丢弃、刷新即回默认，**全程零报错**。新字段必须走 SOP-8 三处齐改（建表 + `COLLECTIONS.cols` + `COLUMN_UPGRADES` + 升版本），改前先备份、改后重启服务 |
 
 ### 6.1 UI 设计系统 v5（Apple Watch 取向，2026-09-29 定稿）
 **改样式先改 `:root` 变量，别再写魔法数字**：
@@ -380,6 +382,20 @@ point_logs  1 ──→ N  redemptions     ON DELETE SET NULL
 ---
 
 ## 7. 变更日志
+
+- [2026-11-13] **refactor(structure) js 分层 + docs 归档 + .Agent 三目录**（99 文件大提交 `e2b6541`，另 `fbba573` / `2a90965`）→ §1.4 / §2
+  1. `js/` 拆四层：`core`（rules-config / logger / **modules** 窗口依赖声明）/ `data`（store）/ `domain`（engine / tasks / points / report / dashboard / anniversary / lunar）/ `ui`（app + 5 个 mixin + templates）；`tests/deps.test.js` 校验加载顺序。
+  2. `wealth/js/` 三模块改名 `wealth-engine.js` / `wealth-rules-config.js` / `wealth-store.js`。
+  3. 根目录 10 个 md 移入 `docs/`，`docs/superpowers/` 并入 `docs/agent-logs/`；`run.bat` 合并进「启动生活系统.bat」；`archive/网页版v1/` 删除（archive 现只剩 app.js.bak）。
+  4. `.Agent/` 拆 knowledge / experience / skills 三目录，新增 `AGENTS.md` 与 `status/`（9 个 track）；`sync-knowledge.mjs` 目标路径同步。
+  5. 测试从 9 套件扩到 16（新增 data-quality / deps / handwritten-history / migrate-handwritten / server-http / store-save / tasks）。
+  6. `.gitignore` 排除 `db/archive/`（DB 二进制备份）与 `CodeSlice/`（无关参考项目）。
+
+- [2026-11-13] **fix(goal) 本月目标打不上卡 + rating 不落库**（现象：点击后界面不动，但 `status` 已变 done）→ §3.1 / §6
+  1. 根因一：goals 建表默认 `progress_current=0` / `progress_target=1` → `goalProgress` 先算比值恒 0，完成态分支永不执行（不打勾、评分 0、再点也取消不了）。
+  2. 修 `Engine.goalProgress`：`status==="done"→1`、`"partial"→0.5` → 再读 `g.progress` → 最后 `current>0 && target>0` 才算比值，否则 0。
+  3. 根因二：goals 表无 `rating` 列，四档写入被丢弃。按 SOP-8 三处齐改 + `SCHEMA_VERSION` 9→10；改前 `POST /api/db/backup` 生成 `db/life-system.db.bak-20261106145300`（integrity ok），改后重启 node 进程。
+  4. `tests/engine.test.js` +7 条断言（默认 0/1 不覆盖 status、真实 3/5 按比例、partial=0.5、空值安全、带默认进度时档位仍计分）；`tests/db.test.js` 期望 JSON 补 `rating`。16/16 绿；浏览器实测打卡 → 改档 → 刷新 → 取消四态通过。
 
 - [2026-10-01] **feat(dashboard) 月度仪表盘**（成长组新增独立页，月评分 / 目标完成率 / 习惯打卡率 / 连续天数 / 积分聚合成一页，顶部切月可回看历史月）→ §1.1 / §1.4 / §2 加载顺序与依赖链 / §2.6 / §2.8
   1. 新增 `js/dashboard.js`（window.Dash 纯函数，依赖 E/R 不碰 DOM：`monthPoints/balance/pointsByMonth/habitDaily/month/isEmpty`）。**目标完成率与习惯打卡率分开两个率**，无目标/无习惯时为 `null`（显「—」）；当前月按截至今天、历史月按整月、未来月留空；当前连续用全局 `calcStreak` 不随查看月变。新增 `tests/dashboard.test.js`（37 断言）。

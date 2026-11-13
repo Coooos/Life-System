@@ -311,6 +311,58 @@
 - **鉴别技巧**：`git diff --stat` 里**删除行数明显多于新增行数**时，值得怀疑是「重复插入」或「内容错位」，而不是真的要删代码。
 - **涉及文件**：`js/app.js`、`js/app-templates.js`、`css/style.css`、`js/app-life.mixin.js`、`js/app-shop.mixin.js`（流程经验，非单点代码）
 
+### [2026-11-13] 数据库列的默认值会伪造业务状态，判定函数必须先看状态再看数值
+- **场景**：本月目标点勾选后界面毫无反应。走查发现 `Store.load("goals")` 与 `/api/db/all` 里 `status` 已经变成 `done`，但界面不打勾、评分 0、再点也取消不了。
+- **现象 / 失败**：数据层正确、界面全错。`Engine.goalProgress(g)` 恒返回 0，于是所有「完成态」判定（勾选、沉底、评分、取消）一起失效。
+- **根因**：`db/schema.js` 的 goals 建表语句自带 `progress_current REAL NOT NULL DEFAULT 0` 和 `progress_target REAL NOT NULL DEFAULT 1`。每个从库里读出的目标天生带 0/1 —— 这**不是**用户填的进度，是建表默认值。而 `goalProgress` 先算 `current/target`，永远得 0，把后面 `status === "done"` 的分支挡死在前面。
+- **修复**：改成「打卡制优先」——先判 `status === "done" → 1`、`"partial" → 0.5`，再读 `g.progress` 对象，最后才 `hasRealProgress = Number(current) > 0 && Number(target) > 0` 算比值，否则 0。同时补 7 条断言锁死（含「DB 默认 0/1 不得覆盖 status」）。
+- **防再犯**：
+  1. **建表默认值是假数据**。只要某列 `NOT NULL DEFAULT` 有业务含义，读取方就必须先判断「这个值是不是默认值」，不能直接参与计算。
+  2. 状态判定函数里，**枚举状态（done/partial）永远排在数值计算之前**。
+  3. 这类 bug 的表现是「数据对了界面不动」，排查应从「界面调用哪个纯函数」入手，而不是继续翻 UI 代码。
+- **涉及文件**：`js/domain/engine.js`（`goalProgress`）、`db/schema.js`（goals 建表默认值）、`tests/engine.test.js`
+
+### [2026-11-13] 给表加列漏掉 cols / COLUMN_UPGRADES，前端写入会被静默丢弃
+- **场景**：完成目标后可选「优秀/良好/合格/不合格」四档，选完刷新就退回默认 80 分。
+- **现象 / 失败**：前端 `g.rating = "excellent"` 赋值成功、`save` 也执行了，全程零报错；但 `goals` 表里**根本没有 `rating` 列**，这行数据在入库时被 schema 丢掉。刷新读回就是空的。
+- **根因**：SOP-8 要求「建表 DDL + `COLLECTIONS.cols` + `COLUMN_UPGRADES` + 升 `SCHEMA_VERSION`」四处齐改，当时只改了建表语句。漏掉的后果不是报错，而是**静默丢弃**。
+- **修复**：三处齐改 + `SCHEMA_VERSION` 9→10；改前先 `POST /api/db/backup`（生成 `life-system.db.bak-20261106145300`，integrity ok）；改完**必须重启 8848 的 node 进程**，否则验的是旧进程。
+- **防再犯**：
+  1. 加列后立刻做一次「写入 → 刷新 → 读回」三连实测，别只看赋值不报错。
+  2. 前端新字段先反查 `db/schema.js` 的 `COLLECTIONS.<key>.cols` 有没有它——没有就是黑洞。
+  3. 表结构改动的备份要在**改动之前**做，不是之后。
+- **涉及文件**：`db/schema.js`（建表 / `COLLECTIONS.goals.cols` / `COLUMN_UPGRADES.goals`）、`js/ui/app-life.mixin.js`（`setGoalRating`）、`tests/db.test.js`
+
+### [2026-11-13] 判断一个文件能不能删，先临时移走跑测试，不要只读文档
+- **场景**：`archive/` 里只剩 `app.js.bak`（55KB），文档里多处写着「别删」，但那是历史描述，可能早就不成立。
+- **现象 / 失败**：如果不实测，很容易照文档结论直接答「不能删」；也可能反过来听信「这是历史备份，删了没事」，删完 16 个套件里挂一个。
+- **根因**：引用分两种——**真依赖**（测试或代码在跑它）和**叙述引用**（文档里提了一句）。只有前者拦得住删除，后者只是要顺手改文案。
+- **修复 / 验证方法**：`Rename-Item` 把目标文件临时改成 `.probe`，跑对应套件看是否 `ENOENT`，`finally` 里改回来。实测结论：`tests/verify-split.mjs:13` 是硬依赖，删了直接崩。
+- **防再犯**：
+  1. 删/移文件前，先 `grep` 出全部引用，再**跑一次**相关测试确认哪条是真依赖。
+  2. 删除动作永远留可恢复路径：两套 git 都已跟踪 `archive/app.js.bak`，最坏也能 `git checkout` 捞回。
+  3. 实测用的临时改名要放在 `try/finally` 里，保证异常时也还原。
+- **涉及文件**：`tests/verify-split.mjs`、`archive/app.js.bak`、`README.md`（第 125 行描述已过时）
+
+### [2026-11-13] 写文件时大小写与实际落盘不一致，git add 直接匹配不到
+- **场景**：用 `Write` 工具创建 `agents.md`（小写），文件系统与 git 都识别成 `AGENTS.md`（大写）。
+- **现象 / 失败**：`git add -- life-system/agents.md` **静默不匹配**，提交里没有这个文件；`git status` 里显示的是 `AGENTS.md`。
+- **根因**：Windows 大小写不敏感 + 工具层名称规范化，两处叠加后「你以为的名字」和「实际的名字」不是同一个字符串。
+- **修复**：以 `git status --short` 显示的名字为准重新 `git add`，并单独提一笔 `docs(agent): 新增 AGENTS.md`。
+- **防再犯**：新增文件后**先看 `git status`** 确认大小写，再 add；不确定时用 `git add -A -- <目录>` 让它自己认。
+- **涉及文件**：`AGENTS.md`
+
+### [2026-11-13] 浏览器端到端验证的四条硬约束（缺一条就白跑）
+- **场景**：反复用 Playwright 脚本验证界面（目标打卡、热力图、折线图、趣事卡）。
+- **现象 / 失败**：四种典型失败——`import(".../playwright/index.js")` 返回 `undefined`；Playwright 自带 chromium 缺二进制起不来；`window.Store.load()` 不传 key 抛 `"undefined" is not valid JSON`；页面内 `fetch("/api/...")` 报 `Failed to parse URL`。
+- **根因 / 修复**：
+  1. 动态 `import` 对 CJS 包不可靠 → 用 `createRequire(import.meta.url)` + `require(path.join(ROOT,"node_modules","playwright"))`。
+  2. 内置 chromium 无二进制 → `launch({ channel: "chrome" })` 走本机 Chrome。
+  3. `Store.load(key)` 必传 key（`clone()` 第 72 行直接 `JSON.parse`）→ 一律 `load("goals")` 这种显式写法。
+  4. 页面没 `goto` 时相对 URL 无 base → **先 `goto` 再 `evaluate`**。
+- **防再犯**：写验证脚本时把这四条当模板固定下来；另外 `.has-text()` 定位在 overlay 打开时会超时，档位按钮打卡后随列表重排，需按文本 `.filter({ has: page.locator(...) })` 定位而不是索引。
+- **涉及文件**：无代码改动（测试手段经验）
+
 ---
 
 ## 复盘规则
