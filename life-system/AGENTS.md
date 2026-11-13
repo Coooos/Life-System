@@ -10,7 +10,7 @@
 0. **每次会话第一件事**：读 `.Agent/status/README.md`（"在办"表里有哪些 track），再读本次任务所属 track 的 `status/<track>/STATUS.md`。然后**用一句话复述**「track / 任务 / 做到哪 / 下一步」再动手；复述不对就停，先修状态文件。**跨 track 的活一律归 `infra`**（改 schema、改 server、改文档、动提交）。
 1. **接手仓库之前**：先读根目录 `README.md`（怎么跑、有哪些功能），再读 `docs/ARCHITECTURE.md`（分几层、数据怎么流）。
 2. **编码、诊断、审查、架构讨论之前**：先加载 `.Agent/knowledge/` 下相关的内容：
-   - `.Agent/knowledge/knowledge.md` —— 路由 / 模块 / 数据模型 / 生命周期 / API 的事实清单，按章节查。
+   - `.Agent/knowledge/00-索引.md` —— 先读这张索引（按问题找册），再只打开需要的那一册：01 路由 / 02 模块 / 03 数据模型 / 04 理财与 server / 05 约定与坑位 / 06–07 变更日志。
 3. **历史经验相关时**（以前调试过同类问题、启动或构建失败过、有既定的设计决策或流程）：动手前**按主题**检索 `.Agent/experience/`：
    - `.Agent/experience/experience.md` —— 踩坑经验库，每条含「现象 / 根因 / 修复 / 防再犯 / 涉及文件」。
 4. **找标准流程**：按任务类型挑 `.Agent/skills/` 下匹配的 skill，**读它的 `SKILL.md` 并完整照做**：
@@ -19,7 +19,7 @@
 5. **开新功能 / 修 bug / 改结构**：先按 `.Agent/skills/skills.md` 的 SOP 写清"做什么、怎么算做完"再动手——新增功能 SOP-1、修 bug SOP-2、改规则数字 SOP-3、改数据库结构 SOP-8。
 6. **收工**（不许省）：改 `status/<track>/STATUS.md`，再同步 `status/README.md` "在办"表的状态与最近更新两列。**没干活的 track 不要新建文件**，空状态比没有更糟。
 
-> 读完这几样之后，只加载**本次任务真正需要**的那一节，不要整篇通读 `knowledge.md`（76KB，整读等于自造一辆上下文卡车）。
+> 读完这几样之后，只加载**本次任务真正需要**的那一节，不要整册通读（最大的一册 21KB，整读等于自造一辆上下文卡车）。
 
 ---
 
@@ -35,7 +35,7 @@
 
 ## 3. 什么时候必须更新 Knowledge
 
-源码改动**实质影响**以下任一项后，先跑 `git-diff-knowledge-update`，按它给出的范围 / 摘要 / 校对清单处理，再改写 `.Agent/knowledge/knowledge.md`：
+源码改动**实质影响**以下任一项后，先跑 `git-diff-knowledge-update`，按它给出的范围 / 摘要 / 校对清单处理，再改写 `.Agent/knowledge/` 下对应的那一册（定位见 `00-索引.md`）：
 
 - 架构分区与分层、页面脚本加载顺序
 - API 路由、页面或标签页取值（主壳 `page`、wealth `tab`）

@@ -102,7 +102,7 @@ index.html
 ### 第 8 步 · 文档与知识库
 - `README.md`：存储位置段（删除「理财子页 iframe」相关表述）、目录段、自检段
 - `docs/ARCHITECTURE.md`：模块边界与加载顺序
-- `.Agent/knowledge/knowledge.md`：§1.2（wealth 内部 tab 迁到组件）、§1.4（目录结构）、§4（wealth 子应用 → wealth 组件）
+- `.Agent/knowledge/`：§1.2 / §1.4（01 册）、§4（04 册）（wealth 内部 tab 迁到组件、目录结构、wealth 子应用 → wealth 组件）
 - 按 `.Agent/skills/skills.md` 的提交规范提交（git 根在上一级 `Tools/`，路径前缀 `life-system/`）
 
 ---

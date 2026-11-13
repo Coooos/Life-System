@@ -16,7 +16,7 @@
 4. **存储进 store / db**：新数据模型要**同时**做三件事——① `js/store.js` 的 `defaults` + `RULES.KEYS` 注册；② `db/schema.js` 的 `TABLES` 建表 + `COLLECTIONS` 集合映射（有父子关系再写 `CASCADES`）；③ 需要迁移走 `migrateFromV1` / `importDump` 模式（保留源数据）。
 5. **交互进 app**：`js/app.js` 加 data/computed/methods/模板。
 6. **写测试**：纯函数 → `tests/*.test.js` 加断言；浏览器行为 → `tests/test.html` / `tests/wealth-browser.html` 手工用例。
-7. **更新文档**：README（功能表）/ ARCHITECTURE（模块与数据流）同步；用 `git-diff-knowledge-update` 更新 `.Agent/knowledge/knowledge.md`。
+7. **更新文档**：README（功能表）/ ARCHITECTURE（模块与数据流）同步；用 `git-diff-knowledge-update` 更新 `.Agent/knowledge/` 下对应那一册（脚本会告诉你改哪册）。
 8. **提交**：见 SOP-6。
 
 **验收**：`node tests/run-all.js` 全绿；三个分页各自打开手测；文档已同步；无未声明的行为变化。
@@ -81,7 +81,7 @@
 2. **浏览器**：开 `http://127.0.0.1:8848/tests/test.html` 与 `/tests/wealth-browser.html` 手测。
 3. **回归清单**：打卡三态、月评分、年度热力图、记账+预算、Obsidian 同步（备份生成）、理财档位/评分、**数据库模式（设置弹窗显示「SQLite 数据库」）、刷新后数据仍在**。
 4. **版本**：`rules-config.js` 的 `VERSION` 按语义化 bump（修复=patch，功能=minor）。
-5. **文档**：README/REQUIREMENTS 功能表勾选状态同步；knowledge.md 变更日志追加。
+5. **文档**：README/REQUIREMENTS 功能表勾选状态同步；知识册与变更日志追加。
 6. **提交**：见 SOP-6。
 
 **验收**：所有测试通过；版本号已 bump；文档与代码一致。
@@ -157,9 +157,9 @@
    - 输出开头会被一串 `LF will be replaced by CRLF` 警告刷屏，**往下拉看正文**。
 3. **审查建议**：核对输出的「受影响章节」，确认无遗漏（尤其 §1.3 API、§1.4 目录、§2 模块函数清单、§3 数据模型与生命周期、§4 wealth 规则块、§5 server、§6.1 UI）。
 4. **应用更新**：`--apply` 自动追加变更日志；**主体章节的实质改动必须由 agent 手动更新**——脚本只会列变更文件，不会替你改写内容。改完要回头检查有没有把「曾经正确、现在已错」的描述留着（例如数据模型从 localStorage 迁到 SQLite 后，旧的口径描述就是错误信息，必须改掉而不只是追加）。
-5. **提交文档**：knowledge.md 与代码同一提交或紧随其后提交。
+5. **提交文档**：知识册改动与代码同一提交或紧随其后提交。
 
-**验收**：knowledge.md 与最新代码一致；无过时/错误描述残留；变更日志有时间、范围、摘要、受影响章节。
+**验收**：知识册与最新代码一致；无过时/错误描述残留；变更日志有时间、范围、摘要、受影响章节。
 
 ---
 
@@ -172,7 +172,7 @@
 1. 读 `.Agent/status/README.md` 的"在办"表 → 确定本次属于哪个 track。
 2. 读 `status/<track>/STATUS.md`：正在做 / 下一步 / 已排除 / 坑。
 3. 一句话复述给用户：「track=X，任务=Y，上次做到 Z，下一步 W」。**用户没反驳才动手。**
-4. 按需加载事实：`knowledge.md` 对应章节（不整读）→ `experience/experience.md` 按主题 → 本文件对应 SOP。
+4. 按需加载事实：先看 `00-索引.md` 找册，再读对应章节（不整读）→ `experience/experience.md` 按主题 → 本文件对应 SOP。
 
 ### 执行（三条硬规矩）
 
@@ -184,7 +184,7 @@
 
 1. 改 `status/<track>/STATUS.md`：任务状态、下一步、新踩的坑；试过不行的写进"已排除"。
 2. 同步 `.Agent/status/README.md` 的"在办"表：`状态` 与 `最近更新` 两列。
-3. 结构变了 → 跑 `git-diff-knowledge-update`，按 SOP-7 改 `knowledge.md`；流程变了 → 直接改本文件。
+3. 结构变了 → 跑 `git-diff-knowledge-update`，按 SOP-7 改对应知识册；流程变了 → 直接改本文件。
 4. 提交前 `git diff` 自审，按 SOP-6 写消息。
 
 ### 四种变体
@@ -212,7 +212,7 @@
 | `README.md` | 使用说明、功能表、快速开始 | 每次功能/文档变化 |
 | `REQUIREMENTS.md` | 需求与规则（要什么） | 功能变化时 |
 | `docs/ARCHITECTURE.md` | 分层与数据流（怎么做） | 结构变化时 |
-| `.Agent/knowledge/knowledge.md` | 路由/模块/数据模型/生命周期事实清单 | 每次代码变化（skill 列 diff + agent 手动改写） |
+| `.Agent/knowledge/00-索引.md` + 7 册 | 路由/模块/数据模型/生命周期事实清单 | 每次代码变化（skill 列 diff + agent 手动改写） |
 | `.Agent/experience/experience.md` | 失败经验与防再犯 | 每次踩坑，当场记 |
 | `.Agent/skills/skills.md` | 本文件（SOP 流程） | 流程变化时 |
 | `.Agent/skills/` | 可执行 skill（`git-diff-knowledge-update`） | 需要时 |
@@ -221,6 +221,6 @@
 ### 附：踩坑后要同步的四个地方
 1. `tests/` 里补断言（能固化的坑必须固化）；
 2. `.Agent/experience/experience.md` 追加一条（根因 + 防再犯）；
-3. 若改变了架构事实 → `.Agent/knowledge/knowledge.md` 对应章节；
+3. 若改变了架构事实 → `.Agent/knowledge/` 对应那一册；
 4. 若改变了流程/路径 → `.Agent/skills/skills.md`；
 5. 若状态归属变了（某个活从 A track 挪到 B）→ `.Agent/status/README.md` 的 track 表。
