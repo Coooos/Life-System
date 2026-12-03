@@ -118,7 +118,7 @@ node tests/dashboard.test.js # 单个套件
 
 ## 参与
 
-Issue 和 PR 都欢迎，尤其是「另一个人的用法」。提交前请跑一遍 `node tests/run-all.js`，并遵守 [CONTRIBUTING.md](CONTRIBUTING.md)。
+Issue 和 PR 都欢迎，尤其是「另一个人的用法」。**开发分支是 `dev`，请把 PR 提到 `dev`；`main` 只放稳定版本**（分支模型见 CONTRIBUTING）。提交前请跑一遍 `node tests/run-all.js`。
 
 ## License
 

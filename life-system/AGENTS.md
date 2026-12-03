@@ -69,6 +69,8 @@
 - 改完代码跑 `node tests/run-all.js`，全绿才算完成。
 - 改了 `db/schema.js` 或 `server.js`，**必须重启 8848 上的 node 进程**才生效，否则会打到旧进程、误判「改了没用」。
 - 给已有表加字段：建表 DDL + `COLLECTIONS.cols` + `COLUMN_UPGRADES` 三处齐改，并升 `SCHEMA_VERSION`；流程见 `.Agent/skills/skills.md` 的 SOP-8。
-- **git 仓库归属未定**：上一级 `Tools/` 与 `life-system` 各有一套 `.git`（前者 3 次提交且 HEAD 已是重构后的树，后者 16 次提交但索引停在重构前）。动 git 之前先读 `.Agent/status/infra/STATUS.md` 的"未决"，不要照旧说法直接执行。`life-system` 自带 `.git` 时，路径前缀**不加** `life-system/`。
+- **git 仓库归属已定**：唯一工作仓库是上一级 `Tools/.git`（远端 `Coooos/Life-System`），项目在 `life-system/` 子目录；因此在本机提交时路径前缀是 `life-system/`。`life-system/.git` 是重构前的旧仓库，已移到仓库外 `Tools/_private/life-system.git.bak`，**不要再启用**。
+- **分支模型**：`dev` 是开发主干（日常提交都放这），`main` 只放稳定版本、只接受来自 `dev` 的 PR。别直接往 `main` 提交。
+- **提交身份**：新提交用 `Coooos <Coooos@users.noreply.github.com>`，不要用工作邮箱 `kjm@zixel.cn`（仓库要开源）。
 - **删或移任何被测试读取的文件之前，先实测**：`grep` 出引用只说明"有人提到"，不等于"真依赖"。把目标文件临时改成 `.probe`（`try/finally` 里还原），跑一次对应套件看会不会 `ENOENT`——文档里写"别删"只是历史描述，可能是过时的。
 - **文件名的大小写以文件系统为准**：`Write` 写 `agents.md` 可能落盘成 `AGENTS.md`，此时 `git add agents.md` **静默不匹配**。新增文件后先看 `git status --short` 确认真名，再 add。
