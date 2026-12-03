@@ -176,6 +176,17 @@
       };
     },
 
+    /* 撤回年度目标奖励（评价改为不合格 / 取消评价时）：移除幂等流水，余额与统计回退。 */
+    revokeYearGoalAward(logs, goalId) {
+      const ref = "yg@" + goalId;
+      const list = logs || [];
+      const hit = list.find((l) => l.source === "yearGoal" && l.ref === ref);
+      return {
+        logs: list.filter((l) => !(l.source === "yearGoal" && l.ref === ref)),
+        reversed: hit ? (+hit.points || 0) : 0
+      };
+    },
+
     /* 连续里程碑：传入当前连续天数，跨过 7/30/100 阈值即发（可多个）。
      * ref 带日期：同一天不重复；中断后重新达成（不同日期）可再得。返回 { logs, added } */
     streakAwards(logs, streak, date) {

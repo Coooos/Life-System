@@ -19,6 +19,7 @@ const SUITES = [
   "store-save.test.js",
   "points.test.js",
   "report.test.js",
+  "dashboard.test.js",
   "server-sync.test.js",
   "consistency.test.js",
   "db.test.js",

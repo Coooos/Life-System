@@ -9,7 +9,7 @@
  */
 "use strict";
 
-const SCHEMA_VERSION = 10;
+const SCHEMA_VERSION = 11;
 
 /* 生命周期字段：所有实体表共用的列定义片段 */
 const LIFECYCLE = `
@@ -68,6 +68,8 @@ const TABLES = [
     text TEXT NOT NULL,
     done INTEGER NOT NULL DEFAULT 0,
     archived INTEGER NOT NULL DEFAULT 0,
+    rating TEXT NOT NULL DEFAULT '',
+    rated_at INTEGER NOT NULL DEFAULT 0,
     ${LIFECYCLE}
   )`,
 
@@ -308,7 +310,8 @@ const COLLECTIONS = {
   },
   yearGoals: {
     table: "year_goals", kind: "rows",
-    cols: ["id", "yr", "text", "done", "archived"], nums: ["yr"], bools: ["done", "archived"]
+    cols: ["id", "yr", "text", "done", "archived", "rating", "ratedAt"],
+    colMap: { ratedAt: "rated_at" }, nums: ["yr", "ratedAt"], bools: ["done", "archived"]
   },
   actions: {
     table: "actions", kind: "rows",
@@ -412,7 +415,11 @@ const COLUMN_UPGRADES = {
   ],
   point_logs: [{ col: "occurred_at", ddl: "occurred_at TEXT NOT NULL DEFAULT ''" }],
   month_summaries: [{ col: "score", ddl: "score REAL" }],
-  year_goals: [{ col: "archived", ddl: "archived INTEGER NOT NULL DEFAULT 0" }]
+  year_goals: [
+    { col: "archived", ddl: "archived INTEGER NOT NULL DEFAULT 0" },
+    { col: "rating", ddl: "rating TEXT NOT NULL DEFAULT ''" },
+    { col: "rated_at", ddl: "rated_at INTEGER NOT NULL DEFAULT 0" }
+  ]
 };
 
 const ALL_KEYS = Object.keys(COLLECTIONS);

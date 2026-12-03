@@ -24,7 +24,7 @@
         groups: R.DEFAULT_GROUPS,
         weekDays: ["一", "二", "三", "四", "五", "六", "日"],
         hasServer: location.protocol === "http:",
-        obsDir: "D:\\桌面\\个人体系笔记\\1-Life&Wealth\\B20复盘\\收支记录&复盘\\月度记录",
+        obsDir: "",
 
         // 浏览位置
         cYM: E.currentMonthKey(),

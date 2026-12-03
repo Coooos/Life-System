@@ -71,7 +71,7 @@
     // 旧网页版 localStorage key（迁移用）
     LEGACY_KEY: "lifeSystem_v1",
 
-    VERSION: "2.0.0"
+    VERSION: "2.1.0"
   };
 
   global.RULES = RULES;

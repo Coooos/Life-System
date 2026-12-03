@@ -29,6 +29,46 @@
         return D.month(store, this.dashYM);
       },
       dashEmpty() { return D.isEmpty(this.dash); },
+      /* 五维雷达的几何与数据：本周（最后一个有值的周）vs 近 4 周均值
+       * 只算几何不碰 DOM，返回的点直接喂给 <polygon points=""> */
+      dimRadar() {
+        const d = this.dash.dims;
+        if (!d || !d.has || !d.rows.length) return null;
+        const cx = 200, cy = 165, R = 108;
+        const N = d.rows.length;
+        /* at(i, r) 直接给像素半径（标签要用外侧位置，不能被 0-10 的 clamp 夹住） */
+        const at = (i, r) => {
+          const a = ((-90 + (360 / N) * i) * Math.PI) / 180;
+          return { x: +(cx + r * Math.cos(a)).toFixed(1), y: +(cy + r * Math.sin(a)).toFixed(1) };
+        };
+        const pt = (i, v) => at(i, R * (Math.max(0, Math.min(10, v)) / 10));
+        const ringPoly = (v) => d.rows.map((_, i) => { const p = pt(i, v); return p.x + "," + p.y; }).join(" ");
+
+        const rows = d.rows.map((r) => {
+          let cur = null;
+          for (let i = r.vals.length - 1; i >= 0; i--) { if (r.vals[i] !== null) { cur = r.vals[i]; break; } }
+          return {
+            name: r.name, cur, avg: r.avg,
+            delta: cur !== null && r.avg !== null ? E.r1(cur - r.avg) : null
+          };
+        });
+
+        return {
+          cx, cy,
+          weekLabel: d.weeks[d.weeks.length - 1].label,
+          rings: [2.5, 5, 7.5, 10].map((v) => ({ v, pts: ringPoly(v) })),
+          spokes: d.rows.map((_, i) => pt(i, 10)),
+          labels: d.rows.map((r, i) => {
+            const p = at(i, R * 1.32);
+            const anchor = Math.abs(p.x - cx) < 6 ? "middle" : (p.x > cx ? "start" : "end");
+            return { name: r.name, x: p.x, y: p.y + 4, anchor };
+          }),
+          avgPoly: rows.map((r, i) => { const p = pt(i, r.avg || 0); return p.x + "," + p.y; }).join(" "),
+          curPoly: rows.map((r, i) => { const p = pt(i, r.cur || 0); return p.x + "," + p.y; }).join(" "),
+          curPts: rows.map((r, i) => pt(i, r.cur || 0)),
+          rows
+        };
+      },
       /* 近 6 月积分柱的满量程（至少 1，避免除 0） */
       ptMax() {
         return Math.max(1, ...this.dash.pointsTrend.map((x) => x.earned));

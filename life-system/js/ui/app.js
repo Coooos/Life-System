@@ -56,7 +56,7 @@
         groups: R.DEFAULT_GROUPS,
         weekDays: ["一", "二", "三", "四", "五", "六", "日"],
         hasServer: location.protocol === "http:",
-        obsDir: "D:\\桌面\\个人体系笔记\\1-Life&Wealth\\B20复盘\\收支记录&复盘\\月度记录",
+        obsDir: "",
 
         habits: S.load("habits"),
         habitLogs: S.load("habitLogs"),
@@ -85,10 +85,10 @@
         actionInboxOpen: false,
         actionDoneOpen: false,
         goalRatingOptions: [
-          { key: "excellent", label: "优秀" },
-          { key: "good", label: "良好" },
-          { key: "qualified", label: "合格" },
-          { key: "fail", label: "不合格" }
+          { key: "excellent", label: "优秀", score: R.GOAL_RATINGS.excellent },
+          { key: "good", label: "良好", score: R.GOAL_RATINGS.good },
+          { key: "qualified", label: "合格", score: R.GOAL_RATINGS.qualified },
+          { key: "fail", label: "不合格", score: R.GOAL_RATINGS.fail }
         ],
         actionUndoRef: null,
         actionUndoTimer: null,
@@ -367,6 +367,14 @@
       },
       normalizeGoals() {
         let changed = false;
+        let yearChanged = false;
+        /* 年度目标老数据：旧版「勾选即完成」时 rating 留空（按默认 80 分计），
+         * 现在档位即状态，补成「良好」，保持分数与完成数跟原来一致。 */
+        (this.yearGoals || []).forEach((g) => {
+          if (g.ratedAt === undefined) { g.ratedAt = 0; yearChanged = true; }
+          if (g.done && !g.rating) { g.rating = "good"; yearChanged = true; }
+        });
+        if (yearChanged) this.saveYearGoals();
         Object.keys(this.goals || {}).forEach((ym) => {
           (this.goals[ym] || []).forEach((g) => {
             const hasProgress = g.progress && typeof g.progress === "object";

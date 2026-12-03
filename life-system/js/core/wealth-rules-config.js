@@ -1,5 +1,5 @@
 /* wealth-rules-config.js — 理财规则常量表（唯一允许出现交易阈值数字的文件）
- * 每条注释标明笔记出处（D:\桌面\个人体系笔记\4-Wealth）。
+ * 每条注释标明规则出处（个人理财笔记里的对应文档）。
  * 改规则只改这里，不动 js/domain/wealth-engine.js。
  * 只导出 window.WDRULES，绝不写 window.RULES —— 主壳的规则表必须保持干净。
  */

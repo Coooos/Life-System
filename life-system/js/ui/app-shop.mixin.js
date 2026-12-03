@@ -182,6 +182,11 @@
         this.pointLogs = r.logs; this.savePointLogs();
         return r.added ? r.added.points : 0;
       },
+      revokeYearGoalAward(g) {
+        const r = P.revokeYearGoalAward(this.pointLogs, g.id);
+        if (r.reversed) { this.pointLogs = r.logs; this.savePointLogs(); }
+        return r.reversed;
+      },
 
       /* 月度结算：结算上一个完整月（本月数据未定型不结算）；settleMonth 幂等 */
       settleDue() {

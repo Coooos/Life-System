@@ -52,11 +52,12 @@ function pt(id, date, kind, points) { return { id, date, kind, points, source: "
   ok(approx(m.goals.rate, 5 / 6) && approx(m.goals.score, 5.3), "目标完成率 5/6、完成度 5.3", m.goals);
   ok(m.goals.rows[0].id === "g3" && m.goals.rows[2].id === "g2", "目标行未完成在前、完成沉底");
 
-  /* 习惯：2 习惯 × 31 天 = 62 格；完成 3+2=5 格 */
-  ok(m.habits.doneSlots === 5 && m.habits.totalSlots === 62, "打卡格 5/62", { d: m.habits.doneSlots, t: m.habits.totalSlots });
-  ok(approx(m.habits.rate, 5 / 62) && approx(m.habits.score, 0.8), "习惯打卡率与 0-10 分", m.habits);
+  /* 习惯：h1 8/1 起 31 格，h2 8/2 首次打卡起 30 格 = 61 GRID；完成 3+2=5 格
+   * （「启用」习惯从首次打卡日起算，见 Engine.habitRanges） */
+  ok(m.habits.doneSlots === 5 && m.habits.totalSlots === 61, "打卡格 5/61", { d: m.habits.doneSlots, t: m.habits.totalSlots });
+  ok(approx(m.habits.rate, 5 / 61) && approx(m.habits.score, 0.8), "习惯打卡率与 0-10 分", m.habits);
   ok(m.habits.checkinDays === 3, "有打卡天数 = 3（8/1、8/2、8/3）", m.habits.checkinDays);
-  ok(m.habits.fullDays === 2, "全勤天数 = 2（8/2、8/3 两个习惯都打）", m.habits.fullDays);
+  ok(m.habits.fullDays === 3, "全勤天数 = 3（8/1 只有 h1 在场，1/1 也算全勤）", m.habits.fullDays);
   ok(m.habits.bestStreak === 3, "本月最长连续 = 3", m.habits.bestStreak);
 
   /* 积分 */
@@ -82,7 +83,8 @@ function pt(id, date, kind, points) { return { id, date, kind, points, source: "
   const ym = today.slice(0, 7);
   const day = +today.slice(8, 10);
   const store = {
-    habits: [{ id: "h1", name: "阅读", active: true }],
+    /* validFrom = 月初：模拟「这个习惯本月一直存在」，避免被首次打卡日/今天截断分母 */
+    habits: [{ id: "h1", name: "阅读", active: true, validFrom: ym + "-01" }],
     habitLogs: { h1: { [today]: true } },
     goals: {}, pointLogs: [], settings: {}, weekScores: {}
   };
@@ -118,7 +120,8 @@ function pt(id, date, kind, points) { return { id, date, kind, points, source: "
   const store = {
     habits: [
       { id: "h1", name: "启用", active: true },
-      { id: "h2", name: "停用", active: false },
+      /* 停用习惯按「存在期」收窄，显式给出整月区间，验证的是「停用仍参与历史统计」 */
+      { id: "h2", name: "停用", active: false, validFrom: "2026-08-01", validTo: "2026-08-31" },
       { id: "h3", name: "归档", active: true, archived: true }
     ],
     habitLogs: {
@@ -165,6 +168,47 @@ function pt(id, date, kind, points) { return { id, date, kind, points, source: "
   const a = D.month(store, "2026-08", "2026-09-05");
   const b = D.month(store, "2026-07", "2026-09-05");
   ok(typeof a.streak.current === "number" && a.streak.current === b.streak.current, "当前连续为数字且不随查看月份变化", a.streak.current);
+}
+
+/* ============ 9. 五维周评分：只取有记录的周，缺维是 null 不是 0 ============ */
+{
+  const k1 = E.isoWeekKey(2026, 8, 10);
+  const k2 = E.isoWeekKey(2026, 8, 17); // 故意不填 → 应被跳过
+  const k3 = E.isoWeekKey(2026, 8, 24);
+  const weekScores = {};
+  weekScores[k1] = { 健康: 6, 学习工作: 8, 情绪: 5, 社交: 7, 财务: 4 };
+  weekScores[k3] = { 健康: 8, 学习工作: 8, 情绪: 3 };
+  const d = D.weekDims({ weekScores }, "2026-08", 4);
+
+  ok(d.has === true && d.weeks.length === 2, "只保留有记录的 2 周（中间空周跳过）", d.weeks.map((x) => x.label));
+  ok(d.rows.length === 5 && d.rows[0].name === "健康", "五行固定按 WEEK_DIMS 顺序", d.rows.map((r) => r.name));
+  const heal = d.rows.find((r) => r.name === "健康");
+  ok(heal.vals.length === 2 && heal.avg === 7, "健康 6/8 → 平均 7", heal);
+  const fin = d.rows.find((r) => r.name === "财务");
+  ok(fin.vals[1] === null && fin.avg === 4 && fin.filled === 1, "缺的维度是 null 不是 0，平均只按填过的算", fin);
+  ok(D.weekDims({ weekScores: {} }, "2026-08", 4).has === false, "全空 has=false 不画空图");
+  ok(D.weekDims({ weekScores: {} }, "bad", 4).has === false, "月份非法不崩，返回空矩阵");
+}
+
+/* ============ 10. 星期节律：周一起始、未来天不计、并列不标峰谷 ============ */
+{
+  const daily = [
+    { weekday: 1, done: 1, total: 1, isFuture: false }, // 周一
+    { weekday: 1, done: 0, total: 1, isFuture: false }, // 周一
+    { weekday: 6, done: 1, total: 2, isFuture: false }, // 周六
+    { weekday: 0, done: 0, total: 1, isFuture: true }   // 周日（未来，不计）
+  ];
+  const w = D.weekdayStats(daily);
+  ok(w.length === 7 && w[0].label === "周一" && w[6].label === "周日", "7 格且从周一开始", w.map((x) => x.label));
+  ok(w[0].done === 1 && w[0].total === 2 && w[0].pct === 50, "周一 1/2 → 50%", w[0]);
+  ok(w[5].pct === 50 && w[6].total === 0 && w[6].rate === null, "周六 50%；未来周日 total=0、率 null", { sat: w[5], sun: w[6] });
+  ok(w[0].peak !== true && w[0].low !== true, "最高最低并列时不标峰谷", w[0]);
+
+  const peakW = D.weekdayStats([
+    { weekday: 2, done: 1, total: 1, isFuture: false }, // 周二 100%
+    { weekday: 3, done: 0, total: 2, isFuture: false }  // 周三 0%
+  ]);
+  ok(peakW[1].peak === true && peakW[2].low === true, "有差距时标出最高（周二）与最低（周三）", { tue: peakW[1], wed: peakW[2] });
 }
 
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");

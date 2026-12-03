@@ -185,10 +185,17 @@
       },
       yearGoalsOfYear() {
         // 仅显示当前所选年份（yYM）且未归档的年度目标；归档的进下方「已归档」
-        // 自动排序：未完成置顶，已完成沉底；各自保持原添加顺序
+        // 排序：未评价 → 不合格 → 合格 → 良好 → 优秀（做得不好的在前，优秀的沉底）
+        // 同档按最近评价时间倒序（刚点过的排最前）；都未评价则保持添加顺序
+        const scoreOf = (g) => (g.rating && R.GOAL_RATINGS[g.rating] !== undefined ? R.GOAL_RATINGS[g.rating] : -1);
         return this.yearGoals
           .filter((g) => String(g.yr) === this.yYM && !g.archived)
-          .sort((a, b) => (a.done === b.done ? 0 : a.done ? 1 : -1));
+          .sort((a, b) => {
+            const sa = scoreOf(a), sb = scoreOf(b);
+            if (sa !== sb) return sa - sb;
+            if (!a.rating) return 0;
+            return (b.ratedAt || 0) - (a.ratedAt || 0);
+          });
       },
       /* 已归档年度目标 = 手动归档 + 已过完年份自动归档（yr < 当前年），记录都保留 */
       yearGoalArchived() {
@@ -520,23 +527,32 @@
           this.flashErr("年度目标最多 " + R.MAX_YEAR_GOALS + " 条，请先删除一条");
           return;
         }
-        this.yearGoals.push({ id: S.uid(), yr: +this.yYM, text, done: false, rating: "", archived: false });
+        this.yearGoals.push({ id: S.uid(), yr: +this.yYM, text, done: false, rating: "", ratedAt: 0, archived: false });
         this.ygf.text = "";
         this.yearAdding = false;
         this.saveYearGoals();
         this.flash("已添加年度目标：" + text);
       },
-      toggleYearGoal(g) {
-        const toDone = !g.done;
-        g.done = toDone;
-        if (toDone && !g.rating) g.rating = "good";
-        this.saveYearGoals();
-        if (toDone) this.awardYearGoal(g);
-      },
+      /* 评价即定档：点「优秀/良好/合格/不合格」哪个就定在哪档，按该档记分（100/80/60/0）。
+       * 没有勾选圈 —— 档位本身就是状态；再点一次已选档位＝取消评价，回到未评价。
+       * 「不合格」算未达成（done=false，不发「完成年度目标」奖励），但保留评价记录与 0 分。 */
       setYearGoalRating(g, rating) {
         if (!g) return;
+        if (g.rating === rating) {
+          g.rating = "";
+          g.done = false;
+          g.ratedAt = 0;
+          this.saveYearGoals();
+          this.revokeYearGoalAward(g);
+          return;
+        }
+        const wasDone = !!g.done;
         g.rating = rating;
+        g.done = rating !== "fail";
+        g.ratedAt = Date.now();
         this.saveYearGoals();
+        if (g.done) this.awardYearGoal(g);
+        else if (wasDone) this.revokeYearGoalAward(g);
       },
       async removeYearGoal(id) {
         if (!(await this.askConfirm("删除该年度目标？", "删除后该年度目标及其完成状态将被移除。", { confirmText: "删除", danger: true }))) return;

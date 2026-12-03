@@ -432,15 +432,12 @@
             <button v-if="!yearAdding && canAddYear" class="btn btn-sm btn-ghost" @click="openYearAdd">＋ 添加年度目标</button>
           </div>
           <div v-if="yearGoalsOfYear.length" class="goal-check-list">
-            <div v-for="g in yearGoalsOfYear" :key="g.id" class="goal-check-row" :class="{done: g.done}">
-              <button class="action-check" :class="{on: g.done}"
-                      :title="g.done ? '标记为未完成' : '标记完成'" @click="toggleYearGoal(g)">
-                <span v-if="g.done">✓</span>
-              </button>
-              <span class="gc-text" :class="{done: g.done}">{{ g.text }}</span>
+            <div v-for="g in yearGoalsOfYear" :key="g.id" class="goal-check-row">
+              <span class="gc-text">{{ g.text }}</span>
               <div class="gc-rating">
                 <button v-for="r in goalRatingOptions" :key="r.key" type="button"
-                        class="gc-rat" :class="{on: g.rating===r.key && g.done, off: !g.done}"
+                        class="gc-rat" :class="['r-' + r.key, { on: g.rating===r.key }]"
+                        :title="r.label + ' · 记 ' + r.score + ' 分（再点一次取消评价）'"
                         @click="setYearGoalRating(g, r.key)">{{ r.label }}</button>
               </div>
               <button class="goal-arch" title="归档（保留记录，可恢复）" @click="archiveYearGoal(g.id)">归档</button>
@@ -673,6 +670,18 @@
               <span class="lg lg-full"></span>全勤<span class="lg lg-part"></span>部分完成<span class="lg lg-none"></span>未打卡
               <span style="margin-left:auto">悬停圆点看当天明细 · 未来日期不画</span>
             </div>
+
+            <!-- 星期节律：按星期几累计，看出周几最容易漏 -->
+            <div class="dwk" v-if="dash.habits.totalSlots > 0">
+              <div class="dwk-head">周几最容易漏 <span class="db-note">只算已过日期 · 每格＝该星期几的平均完成率</span></div>
+              <div class="dwk-row">
+                <div v-for="d in dash.weekday" :key="d.w" class="dwk-col" :class="{ peak: d.peak, low: d.low }">
+                  <span class="dwk-pct">{{ d.rate === null ? '—' : d.pct + '%' }}</span>
+                  <span class="dwk-track"><i :style="{ height: d.pct + '%' }"></i></span>
+                  <span class="dwk-lab">{{ d.label }}</span>
+                </div>
+              </div>
+            </div>
           </div>
 
           <!-- 目标明细 + 近6月积分 -->
@@ -767,6 +776,42 @@
               <div v-else class="db-empty">近 12 个月还没有评分记录</div>
             </div>
           </div>
+        </div>
+
+        <!-- 五维周评分：近 4 周 × 健康/学习工作/情绪/社交/财务，同一行看波动 -->
+        <div class="card dash-extra">
+          <div class="card-title">
+            <h3><span class="t-ico t-teal">🧭</span>五维周评分</h3>
+            <span class="muted small">近 4 周 · 只显示填过分的周 · 1–10 分</span>
+          </div>
+          <div v-if="dimRadar" class="dwr">
+            <div class="dwr-figure">
+              <svg class="dwr-svg" viewBox="0 0 400 330" role="img" :aria-label="'五维能力雷达图：' + dimRadar.weekLabel + ' 对比近 4 周均值'">
+                <g class="dwr-grid">
+                  <polygon v-for="(g, i) in dimRadar.rings" :key="'ring' + i" :points="g.pts"></polygon>
+                  <line v-for="(s, i) in dimRadar.spokes" :key="'sp' + i" :x1="dimRadar.cx" :y1="dimRadar.cy" :x2="s.x" :y2="s.y"></line>
+                </g>
+                <polygon class="dwr-avg" :points="dimRadar.avgPoly"></polygon>
+                <polygon class="dwr-cur" :points="dimRadar.curPoly"></polygon>
+                <circle v-for="(p, i) in dimRadar.curPts" :key="'dot' + i" class="dwr-dot" :cx="p.x" :cy="p.y" r="3.4"></circle>
+                <text v-for="l in dimRadar.labels" :key="l.name" class="dwr-lab" :x="l.x" :y="l.y" :text-anchor="l.anchor">{{ l.name }}</text>
+              </svg>
+              <div class="dwr-legend">
+                <span><i class="dwr-sw cur"></i>{{ dimRadar.weekLabel }}</span>
+                <span><i class="dwr-sw avg"></i>近 4 周均值</span>
+              </div>
+            </div>
+            <div class="dwr-list">
+              <div class="dwr-item" v-for="r in dimRadar.rows" :key="r.name">
+                <span class="dwr-name">{{ r.name }}</span>
+                <b class="dwr-v">{{ r.cur === null ? '—' : r.cur.toFixed(1) }}</b>
+                <span class="dwr-avg-v">均值 {{ r.avg === null ? '—' : r.avg.toFixed(1) }}</span>
+                <span class="dwr-delta" :class="{ up: r.delta > 0, down: r.delta < 0 }">{{ r.delta === null ? '' : (r.delta > 0 ? '+' : '') + r.delta.toFixed(1) }}</span>
+              </div>
+              <div class="dwd-foot">实线是最近一周的形状，虚线是近 4 周均值；某根轴明显往里凹＝这维是本周短板</div>
+            </div>
+          </div>
+          <div v-else class="db-empty">近 4 周还没有带维度的周评分——去「复盘」页填一次，这里就会出现</div>
         </div>
 
         <div class="card dash-extra">
@@ -1649,10 +1694,10 @@
         <div class="setting-block">
           <h4>Obsidian 财务目录</h4>
           <div class="form-row">
-            <input v-model="obsDir" style="flex:1;min-width:200px;font-family:var(--mono);font-size:12px">
+            <input v-model="obsDir" placeholder="例如 D:\Obsidian\月度收支" style="flex:1;min-width:200px;font-family:var(--mono);font-size:12px">
             <button class="btn btn-primary btn-sm" @click="saveObsDir">保存</button>
           </div>
-          <div class="small">存放「YYYY-MM月度收支.md / 月度复盘报告.md」的文件夹，默认指向你的 Obsidian 库。</div>
+          <div class="small">存放「YYYY-MM月度收支.md / 月度复盘报告.md」的文件夹，填你自己的 Obsidian 库路径；留空则不同步。</div>
         </div>
 
         <div class="setting-block">

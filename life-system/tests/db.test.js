@@ -220,7 +220,7 @@ function fresh() { return new LifeDb(":memory:").open(); }
     habits: [{ id: "h1", name: "跑步", group: "健康", active: true }],
     habitLogs: { h1: { "2026-09-01": 1 } },
     goals: { "2026-09": [{ id: "g1", text: "读完一本书", prio: "高", status: "", note: "" }] },
-    yearGoals: [{ id: "y1", text: "读 24 本书", done: false }],
+    yearGoals: [{ id: "y1", text: "读 24 本书", done: true, rating: "good", ratedAt: 1760000000000 }],
     weekScores: { "2026-W39": { 健康: 8 } },
     weekSummaries: { "2026-W39": { highlights: "好", shortcomings: "差", next_plan: "继续", score: 8 } },
     monthSummaries: { "2026-09": { highlights: "好", shortcomings: "差", next_plan: "继续" } },
@@ -236,6 +236,7 @@ function fresh() { return new LifeDb(":memory:").open(); }
   const back = db.all();
   ok(JSON.stringify(back.goals) === JSON.stringify({ "2026-09": [{ id: "g1", text: "读完一本书", prio: "高", note: "", status: "", rating: "", progress_current: 0, progress_target: 1, dueDate: "", sort_order: 0 }] }), "goals 往返一致", back.goals);
   ok(back.budgets["2026-09"] === 2000, "budgets 往返一致", back.budgets);
+  ok(back.yearGoals[0].rating === "good" && back.yearGoals[0].ratedAt === 1760000000000, "yearGoals 档位与评价时间往返一致", back.yearGoals);
   ok(back.weekScores["2026-W39"].健康 === 8, "weekScores 往返一致", back.weekScores);
   ok(back.transactions[0].amount === 45.5, "transactions 往返一致", back.transactions);
   db.close();

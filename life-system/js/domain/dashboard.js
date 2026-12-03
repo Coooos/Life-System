@@ -71,6 +71,72 @@
     });
   };
 
+  /* 近 n 周 × 五维评分矩阵（数据源 weekScores，键为 R.WEEK_DIMS）
+   * - weeks 只保留「该周有记录」的周（升序、最多 n 个），与周趋势「空白周跳过」同口径
+   * - rows 按 WEEK_DIMS 固定顺序；avg 只对填过的维度求平均，全空为 null
+   * - 值域 1-10；0 / 非数字视作未填（与 Engine.weekAvgScore 的过滤口径一致）
+   */
+  Dash.weekDims = function (store, ym, n) {
+    const count = Math.max(1, n || 4);
+    const names = (R && R.WEEK_DIMS) || [];
+    const ws = (store && store.weekScores) || {};
+    const p = E.parseMonth(ym);
+    const blank = { has: false, weeks: [], rows: names.map((name) => ({ name, avg: null, vals: [], filled: 0 })) };
+    if (!p) return blank;
+
+    /* 从该月最后一天所在周往前找，最多回看 26 周，防死循环（shiftWeek 对坏 key 返回原值） */
+    let wk = E.isoWeekKey(p.y, p.m, E.daysInMonth(p.y, p.m));
+    const picked = [];
+    for (let i = 0; i < 26 && picked.length < count; i++) {
+      if (ws[wk]) picked.unshift(wk);
+      const prev = E.shiftWeek(wk, -1);
+      if (prev === wk) break;
+      wk = prev;
+    }
+    if (!picked.length) return blank;
+
+    const cell = (k, name) => {
+      const v = (ws[k] || {})[name];
+      return typeof v === "number" && v > 0 ? v : null;
+    };
+    const rows = names.map((name) => {
+      const vals = picked.map((k) => cell(k, name));
+      const got = vals.filter((v) => v !== null);
+      return {
+        name,
+        vals,
+        filled: got.length,
+        avg: got.length ? r1(got.reduce((a, b) => a + b, 0) / got.length) : null
+      };
+    });
+    return { has: true, weeks: picked.map((k) => ({ wk: k, label: k.slice(5) })), rows };
+  };
+
+  /* 星期节律：把每日明细按「星期几」累计，得出周几最容易漏（只算已过日期） */
+  Dash.weekdayStats = function (daily) {
+    const LAB = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+    const acc = LAB.map((label, i) => ({ w: i, label, done: 0, total: 0, days: 0 }));
+    (daily || []).forEach((d) => {
+      if (!d || d.isFuture) return;
+      const idx = (d.weekday + 6) % 7; // 0=周一
+      acc[idx].done += d.done;
+      acc[idx].total += d.total;
+      acc[idx].days++;
+    });
+    acc.forEach((a) => {
+      a.rate = a.total ? a.done / a.total : null;
+      a.pct = a.total ? Math.round((a.done / a.total) * 100) : 0;
+    });
+    /* 只在有数据的星期里标最高 / 最低（全相等不标） */
+    const rated = acc.filter((a) => a.rate !== null);
+    if (rated.length > 1) {
+      const max = Math.max(...rated.map((a) => a.rate));
+      const min = Math.min(...rated.map((a) => a.rate));
+      if (max > min) rated.forEach((a) => { a.peak = a.rate === max; a.low = a.rate === min; });
+    }
+    return acc;
+  };
+
   /* 主聚合：某月仪表盘数据 */
   Dash.month = function (store, ym, today) {
     const s = store || {};
@@ -152,6 +218,8 @@
         daily
       },
       streak: { current: currentStreak },
+      weekday: Dash.weekdayStats(daily),
+      dims: Dash.weekDims(s, ym, 4),
       points,
       pointsTrend,
       score: {
