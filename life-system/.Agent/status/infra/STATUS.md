@@ -8,7 +8,9 @@
 | 任务 | 优先级 | 状态 | 依赖 | 怎么算做完 |
 |---|---|---|---|---|
 | L-001 冻结未提交改动 | P0 | **已完成** | — | 2026-11-13 拆 4 笔提交（`fbba573` / `2a90965` / `e2b6541` / `45476c6`），`git status` 干净，16/16 绿 |
-| L-007 定唯一真相仓库 | P0 | 等拍板 | 不可逆，需人确认 | 只剩一个 `.git` 作为工作仓库 |
+| L-007 定唯一真相仓库 | P0 | **已完成** | — | 2026-12-03 定为 `Tools/.git`（远端 `Coooos/Life-System`）；`life-system/.git` 移到 `_private/life-system.git.bak` 后 `git -C life-system` 正确落到外层仓库 |
+| L-011 开源化改造 | P0 | **已交付** | — | 4 笔提交落 dev（脱敏 / 功能 / 开源物料 / 文档）；80 提交作者统一为 `Coooos@users.noreply.github.com`；17 套件全绿；PR 待开（dev → main） |
+| L-012 dev/main 分支模型 | P1 | **已完成** | — | `dev` 为开发主干、`main` 只放稳定版；本地 `main` 已指回 `origin/main`；CONTRIBUTING 与 AGENTS 写死规则（2026-12-03） |
 | L-002 拆 `knowledge.md` 为按页面分册 + 索引 | P1 | **已完成** | — | 首版按技术层拆 7 册 → 用户要求改口径 → **重排为「一页一册」**：6 页面册 + `07-地基.md` + `08–09` 日志，旧 5 册已删（2026-11-13） |
 | L-003 同步改 `sync-knowledge.mjs` 路径与 §7 锚点 | P1 | 等 L-002 | 与 L-002 同批 | `--apply` 能把日志写进 07-changelog，不报缺锚点 |
 | L-004 `experience.md` 建症状索引 | P1 | 待开始 | 无 | 按"现象"能查到条目；旧文件留作归档 |
@@ -19,23 +21,26 @@
 
 ## 下一步
 
-只剩 L-007（仓库归属）一个决定；L-002 与 L-008 均已完成。
+开源收尾三件事（都在等拍板，见"未决"1–3）：仓库转 public、历史邮箱重写、目录层级合并。代码侧无在办。
 
 ## 已排除
 
 | 方向 | 为什么 |
 |---|---|
 | 直接拆 `knowledge.md` | 已解决（2026-11-13）：先改脚本再拆——`sync-knowledge.mjs` 现按月份定位 `08-变更日志-YYYY-MM.md`，不存在则自动建册；旧「硬编码单文件 + §7 锚点」的隐患已消除 |
-| 现在合并两个 git 仓库 | 涉及改写/作废提交历史，不可逆 |
+| 现在合并两个 git 仓库 | 涉及改写/作废提交历史，不可逆（改为把旧 `life-system/.git` 移出仓库，不动历史） |
 | 通读 76KB 的 knowledge | 按章节查就够，整读等于自造上下文卡车 |
 | 单独维护一份 RULES.md / TODO.md | 规则本来就在 `AGENTS.md` §2–§6，同一规则两处正文必然打架（已删） |
 | 给每个 feature 预先建 STATUS | 空状态比没有更糟，会让下个会话以为这里有人在干 |
+| 开源时保留真实数据做 demo | 截图与 seed 全部改虚构示例，真实快照只留在 `_private/` |
 
 ## 坑
 
-- **磁盘是重构后的结构，`life-system/.git` 还停在重构前。** 这期间不要跑 `git checkout .` / `git reset --hard`，会把 js 分层和 docs 搬家整个回滚。
+- **仓库根是 `Tools/`，不是 `life-system/`。** 提交时路径前缀要带 `life-system/`；`life-system/.git` 已移走，别在项目目录里单独 init 仓库。
 - 改 `db/schema.js` 或 `server.js` 后必须重启 8848 上的 node 进程，否则验的是旧进程。
-- `AGENTS.md` 与 `skills.md` 都写过"git 仓库根在上级 `Tools/`"，但 `life-system` 自己也有一套 `.git`（16 次提交）。**仓库归属未定前，别照那句话执行 git 命令**。
+- **推 GitHub 要走代理**：直连 `github.com:443` 会被 reset，需 `-c http.proxy=http://127.0.0.1:7897`（本机 Clash 端口）。
+- **`main` 现在只放稳定版**：日常提交进 `dev`，往 `main` 提交会被分支模型打脸。
+- 新提交别用 `kjm@zixel.cn`（工作邮箱，仓库要开源），统一 `Coooos@users.noreply.github.com`。
 
 ## 验证
 
@@ -59,7 +64,10 @@
 
 ## 未决（需要你拍板）
 
-1. **唯一真相仓库**：`Tools/.git`（3 次提交，HEAD 已是重构后的树）还是 `life-system/.git`（16 次提交，索引停在重构前）？建议后者。
+1. ~~**唯一真相仓库**~~ → **已定**（2026-12-03）：`Tools/.git`；旧 `life-system/.git` 移到 `_private/life-system.git.bak`。
 2. ~~**118 项未提交改动**~~ → 已于 2026-11-13 拆 4 笔提交完成（见 L-001）。
 3. **`docs/` 权威范围**：只认 `ARCHITECTURE.md` + `REQUIREMENTS.md`，其余归档？`产品路线图.md` / `迭代执行计划.md` 的职责已被 `status/` 接管。
 4. ~~`archive/` 去留~~：**已完成**（2026-11-13）——基线 `git mv` 进 `tests/fixtures/`，`verify-split.mjs:13` 改读新路径，`archive/` 空目录已删；同步改掉 8 份文档里的 `archive/` 路径与 `README.md:125` 的过时句。
+5. **仓库转 public**：GitHub Settings → Danger Zone，或授权用 API 改。
+6. **历史邮箱**：`main` 上 6 个提交仍是 `KJM <kjm@zixel.cn>`；要清得重写远端历史 + force push（不可逆）。
+7. **目录层级**：仓库根是 `Tools/`，应用在 `life-system/`；合并成单层需重写全部路径，建议单独一轮。
