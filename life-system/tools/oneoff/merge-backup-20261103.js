@@ -1,7 +1,7 @@
 "use strict";
 /* merge-backup-20261103.js — 把用户导出的 localStorage 备份 JSON 合并进 SQLite 主库
  * 规则：只补 SQLite 缺失的主键（INSERT OR IGNORE），绝不覆盖/更新 SQLite 已有行。
- * 用法：node tools/oneoff/merge-backup-20261103.js --apply   （不带 --apply 时 dry-run）
+ * 用法：node tools/oneoff/merge-backup-20261103.js <备份.json> [--apply]   （不带 --apply 时 dry-run）
  * 安全：--apply 前自动复制 db 文件备份（带时间戳）。
  */
 const fs = require("fs");
@@ -9,8 +9,17 @@ const path = require("path");
 const { DatabaseSync } = require("node:sqlite");
 const { DEFAULT_FILE } = require("../../db");
 
-const BACKUP_JSON = "C:/Users/kuangjingmu/Downloads/生活系统备份-2026-11-03.json";
-const APPLY = process.argv.includes("--apply");
+const ARGS = process.argv.slice(2);
+const APPLY = ARGS.includes("--apply");
+const BACKUP_JSON = ARGS.filter((a) => !a.startsWith("--"))[0] || "";
+if (!BACKUP_JSON) {
+  console.error("用法：node tools/oneoff/merge-backup-20261103.js <备份.json> [--apply]");
+  process.exit(1);
+}
+if (!fs.existsSync(BACKUP_JSON)) {
+  console.error("找不到备份文件：" + BACKUP_JSON);
+  process.exit(1);
+}
 const now = () => new Date().toISOString().slice(0, 19).replace("T", " ");
 
 const raw = fs.readFileSync(BACKUP_JSON, "utf8");
