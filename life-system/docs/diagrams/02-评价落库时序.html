@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>生活系统 · 一次评价的落库路径</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #fbfcfe;
+      --color-ink:     #152235;
+      --color-muted:   #58708d;
+      --color-accent:  #3b6fb5;
+      --color-link:    #2f6fc0;
+      --font-sans:  'Geist', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+      --font-serif: 'Instrument Serif', 'Noto Serif', 'Songti SC', 'SimSun', serif;
+      --font-mono:  ui-monospace, 'Cascadia Mono', 'Consolas', monospace;
+    }
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+    .frame { max-width: 1200px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+    svg { width: 100%; min-width: 1000px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Sequence · Life System</p>
+    <h1>一次年度目标评价，怎么落到库里</h1>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 1000 620" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="seq-rating-title seq-rating-desc">
+        <title id="seq-rating-title">一次目标评价的落库路径</title>
+        <desc id="seq-rating-desc">从行动中心点档位开始，经 Store 缓存、本地服务与 SQLite 整表替换，再写入积分流水并回显「已保存」的完整往返。</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#58708d"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#3b6fb5"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2f6fc0"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#fbfcfe"/>
+
+        <!-- lifelines -->
+        <line x1="180" y1="108" x2="180" y2="560" stroke="#152235" stroke-opacity="0.20" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="420" y1="108" x2="420" y2="560" stroke="#152235" stroke-opacity="0.20" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="640" y1="108" x2="640" y2="560" stroke="#152235" stroke-opacity="0.20" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="860" y1="108" x2="860" y2="560" stroke="#152235" stroke-opacity="0.20" stroke-width="1" stroke-dasharray="3,3"/>
+
+        <!-- messages (drawn before nodes) -->
+        <!-- 1 组件 -> store -->
+        <line x1="188" y1="156" x2="410" y2="156" stroke="#58708d" stroke-width="1" marker-end="url(#arrow)"/>
+        <rect x="219" y="135" width="160" height="12" rx="2" fill="#fbfcfe"/>
+        <text x="299" y="144" fill="#5b7186" font-size="8" font-family="ui-monospace, 'Cascadia Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.06em">saveYearGoals()</text>
+
+        <!-- 2 store -> server -->
+        <line x1="428" y1="194" x2="630" y2="194" stroke="#2f6fc0" stroke-width="1" marker-end="url(#arrow-link)"/>
+        <rect x="456" y="166" width="148" height="16" rx="2" fill="#fbfcfe"/>
+        <text x="530" y="178" fill="#2f6fc0" font-size="8" font-family="ui-monospace, 'Cascadia Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.04em">POST /api/db/yearGoals</text>
+
+        <!-- 3 server -> sqlite -->
+        <line x1="648" y1="232" x2="850" y2="232" stroke="#58708d" stroke-width="1" marker-end="url(#arrow)"/>
+        <rect x="704" y="203" width="88" height="12" rx="2" fill="#fbfcfe"/>
+        <text x="748" y="212" fill="#5b7186" font-size="8" font-family="ui-monospace, 'Cascadia Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.06em">replace</text>
+
+        <!-- 4 sqlite -> server (return) -->
+        <line x1="852" y1="270" x2="650" y2="270" stroke="#58708d" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <rect x="716" y="249" width="72" height="12" rx="2" fill="#fbfcfe"/>
+        <text x="752" y="258" fill="#5b7186" font-size="8" font-family="ui-monospace, 'Cascadia Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.06em">22 rows</text>
+
+        <!-- 5 server -> store (headline success) -->
+        <line x1="632" y1="308" x2="430" y2="308" stroke="#3b6fb5" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+        <rect x="500" y="287" width="60" height="12" rx="2" fill="#fbfcfe"/>
+        <text x="530" y="296" fill="#3b6fb5" font-size="8" font-family="ui-monospace, 'Cascadia Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.06em">200 OK</text>
+
+        <!-- 6 store -> 组件 (return) -->
+        <line x1="412" y1="346" x2="188" y2="346" stroke="#58708d" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <rect x="238" y="318" width="124" height="16" rx="2" fill="#fbfcfe"/>
+        <text x="300" y="330" fill="#5b7186" font-size="12" font-family="'Geist', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">回显「已保存」</text>
+
+        <!-- 7 组件 -> store: 积分 -->
+        <line x1="188" y1="392" x2="410" y2="392" stroke="#58708d" stroke-width="1" marker-end="url(#arrow)"/>
+        <rect x="228" y="364" width="142" height="16" rx="2" fill="#fbfcfe"/>
+        <text x="299" y="376" fill="#5b7186" font-size="12" font-family="'Geist', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">发放或撤回积分</text>
+
+        <!-- 8 store -> server -->
+        <line x1="428" y1="430" x2="630" y2="430" stroke="#2f6fc0" stroke-width="1" marker-end="url(#arrow-link)"/>
+        <rect x="462" y="402" width="136" height="16" rx="2" fill="#fbfcfe"/>
+        <text x="530" y="414" fill="#2f6fc0" font-size="8" font-family="ui-monospace, 'Cascadia Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.04em">POST /api/db/pointLogs</text>
+
+        <!-- 9 server -> sqlite -->
+        <line x1="648" y1="468" x2="850" y2="468" stroke="#58708d" stroke-width="1" marker-end="url(#arrow)"/>
+        <rect x="690" y="440" width="116" height="16" rx="2" fill="#fbfcfe"/>
+        <text x="748" y="452" fill="#5b7186" font-size="12" font-family="'Geist', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">记一条流水</text>
+
+        <!-- 10 sqlite -> server (return) -->
+        <line x1="852" y1="492" x2="650" y2="492" stroke="#58708d" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <rect x="730" y="464" width="44" height="16" rx="2" fill="#fbfcfe"/>
+        <text x="752" y="476" fill="#5b7186" font-size="12" font-family="'Geist', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">已写入</text>
+
+        <!-- 11 server -> store (return) -->
+        <line x1="632" y1="530" x2="430" y2="530" stroke="#58708d" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <rect x="484" y="502" width="148" height="16" rx="2" fill="#fbfcfe"/>
+        <text x="558" y="514" fill="#5b7186" font-size="12" font-family="'Geist', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">积分余额已更新</text>
+
+        <!-- activation bars -->
+        <rect x="176" y="140" width="8" height="380" fill="#152235" fill-opacity="0.06" stroke="#58708d" stroke-width="0.8"/>
+        <rect x="416" y="150" width="8" height="390" fill="#152235" fill-opacity="0.06" stroke="#58708d" stroke-width="0.8"/>
+        <rect x="636" y="170" width="8" height="370" fill="#152235" fill-opacity="0.06" stroke="#58708d" stroke-width="0.8"/>
+        <rect x="856" y="190" width="8" height="320" fill="#152235" fill-opacity="0.06" stroke="#58708d" stroke-width="0.8"/>
+
+        <!-- actors -->
+        <rect x="96" y="60" width="168" height="48" rx="6" fill="#ffffff" stroke="#152235" stroke-width="1"/>
+        <text x="180" y="80" fill="#152235" font-size="12" font-weight="600" font-family="'Geist', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">行动中心</text>
+        <text x="180" y="96" fill="#58708d" font-size="9" font-family="ui-monospace, 'Cascadia Mono', 'Consolas', monospace" text-anchor="middle">app-templates · vue</text>
+
+        <rect x="336" y="60" width="168" height="48" rx="6" fill="#ffffff" stroke="#152235" stroke-width="1"/>
+        <text x="420" y="80" fill="#152235" font-size="12" font-weight="600" font-family="'Geist', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">Store 缓存</text>
+        <text x="420" y="96" fill="#58708d" font-size="9" font-family="ui-monospace, 'Cascadia Mono', 'Consolas', monospace" text-anchor="middle">js/data/store.js</text>
+
+        <rect x="556" y="60" width="168" height="48" rx="6" fill="#ffffff" stroke="#152235" stroke-width="1"/>
+        <text x="640" y="80" fill="#152235" font-size="12" font-weight="600" font-family="'Geist', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">本地服务</text>
+        <text x="640" y="96" fill="#58708d" font-size="9" font-family="ui-monospace, 'Cascadia Mono', 'Consolas', monospace" text-anchor="middle">server.js</text>
+
+        <rect x="776" y="60" width="168" height="48" rx="6" fill="#152235" fill-opacity="0.05" stroke="#58708d" stroke-width="1"/>
+        <text x="860" y="80" fill="#152235" font-size="12" font-weight="600" font-family="'Geist', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" text-anchor="middle">SQLite</text>
+        <text x="860" y="96" fill="#58708d" font-size="9" font-family="ui-monospace, 'Cascadia Mono', 'Consolas', monospace" text-anchor="middle">db/life-system.db</text>
+
+        <!-- footnote -->
+        <line x1="60" y1="574" x2="940" y2="574" stroke="#152235" stroke-opacity="0.10" stroke-width="0.8"/>
+        <text x="60" y="596" fill="#58708d" font-size="11" font-family="'Geist', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">写库是「整表替换」：前端先改内存，再 POST 整个集合，服务端用一个事务落盘；两次 POST 互不依赖，积分失败不回滚档位。</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

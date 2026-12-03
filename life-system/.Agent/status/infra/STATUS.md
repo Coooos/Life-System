@@ -1,7 +1,7 @@
 # infra · 当前状态
 
 > 跨功能的地基：仓库归属、知识库与文档结构、测试框架、提交流程。
-> 上次更新：2026-11-13
+> 上次更新：2026-12-03
 
 ## 正在做
 
@@ -14,6 +14,8 @@
 | L-004 `experience.md` 建症状索引 | P1 | 待开始 | 无 | 按"现象"能查到条目；旧文件留作归档 |
 | L-006 `docs/` 分层：权威 / specs / archive | P2 | 等拍板 | 先定权威范围 | 每份文档只有一个归属，README 链接全部有效 |
 | L-008 清理 `archive/` | P2 | **已完成** | — | 基线 `git mv` 到 `tests/fixtures/app.js.bak`，`verify-split.mjs:13` 改路径，空目录删除；`verify-split` 与 16 套件全绿（2026-11-13） |
+| L-009 生成项目逻辑链表 | P2 | **已完成** | — | 新增 `docs/项目逻辑链表.md`：50 节点 / 32 边 / 12 链 / 20 集合；静态核对登记 2 处字段断点、3 处文档与测试入口不一致；16/16 复跑通过（2026-11-13） |
+| L-010 docs 文件名中文化 | P2 | **已完成** | — | 顶层 7 + study 4 个英文 md 改中文名；正文引用与 study 坏链接（`./docs/` → `./study/`）同步修好；`ARCHITECTURE.md` / `REQUIREMENTS.md` 保留英文（README/AGENTS/skills 硬引用）；16/16 复跑通过。4 份历史文档（`产品路线图.md` / `迭代执行计划.md` / `理财内联方案.md` / `UI重设计提示词.md`）待 L-006 归档拍板（2026-11-26） |
 
 ## 下一步
 
@@ -44,13 +46,20 @@
 | 提交后全量回归 | `node tests/run-all.js` | **16/16 通过**（2026-11-13，提交 `45476c6` 之后） |
 | `archive/app.js.bak` 是否硬依赖 | 改成 `.probe` 后跑 `node tests/verify-split.mjs`，`finally` 还原 | **exit 1 / ENOENT**，确认 `verify-split.mjs:13` 硬依赖该文件 |
 | 知识库拆分完整性 | 各册体积 + 全项目 grep 旧路径 | 8 个文件（索引 2.9KB、最大 06 日志册 25.8KB）；`knowledge.md` 仅剩叙述性提及，**零路径残留**（2026-11-13） |
+| docs 改名后全量回归 | `node tests/run-all.js` | **16/16 通过，退出码 0**（2026-11-26，只动 md 与文件名） |
 | `sync-knowledge.mjs` 按月写入 | `node .../sync-knowledge.mjs --apply` | 正确追加到 `08-变更日志-2026-11.md` 的 `## 7. 变更日志 · 2026-11` 下（2026-11-13） |
 | 拆分后全量回归 | `node tests/run-all.js` | **16/16 通过**（2026-11-13） |
 | 按页面重排 | 目录清单 + 索引内链 + 旧册名 grep | 6 个页面册（行动中心 6.2KB / 数据分析 4.6 / 复盘 4.1 / 理财 4.1 / 奖励 4.5 / 设置 3.5）+ 地基 14.9KB + 日志 2 册；索引 9 条内链全部存在；旧册名仅剩历史叙述（2026-11-13） |
+| 桌面启动入口 | 读回桌面快捷方式属性 | Target=`启动生活系统.bat`、WorkDir=项目根、Icon=`assets\life-system.ico,0`、目标存在；ICO 7 帧（16/24/32/48/64/128/256）；`GET /assets/favicon.png` 200；17 套件全绿（2026-12-03） |
+
+## 交付物
+
+- `assets/life-system-icon.png`（512×512，四角透明）、`assets/life-system.ico`（7 帧）、`assets/favicon.png`（64×64，`index.html` 的 `<link rel="icon">` 指向它）。
+- 桌面快捷方式 `生活系统.lnk` —— 双击先刷行情（最多 60s，失败跳过），再起 8848 隐藏 node，再开浏览器；与直接跑 bat 等价。快捷方式本身不入库（每台机器路径不同）。
 
 ## 未决（需要你拍板）
 
 1. **唯一真相仓库**：`Tools/.git`（3 次提交，HEAD 已是重构后的树）还是 `life-system/.git`（16 次提交，索引停在重构前）？建议后者。
 2. ~~**118 项未提交改动**~~ → 已于 2026-11-13 拆 4 笔提交完成（见 L-001）。
-3. **`docs/` 权威范围**：只认 `ARCHITECTURE.md` + `REQUIREMENTS.md`，其余归档？`ROADMAP` / `EXECUTION-PLAN` 的职责已被 `status/` 接管。
+3. **`docs/` 权威范围**：只认 `ARCHITECTURE.md` + `REQUIREMENTS.md`，其余归档？`产品路线图.md` / `迭代执行计划.md` 的职责已被 `status/` 接管。
 4. ~~`archive/` 去留~~：**已完成**（2026-11-13）——基线 `git mv` 进 `tests/fixtures/`，`verify-split.mjs:13` 改读新路径，`archive/` 空目录已删；同步改掉 8 份文档里的 `archive/` 路径与 `README.md:125` 的过时句。

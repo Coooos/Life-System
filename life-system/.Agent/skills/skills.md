@@ -46,7 +46,7 @@
 1. **只改 rules-config**：主壳 `js/rules-config.js` 或 `wealth/js/rules-config.js`，禁止散落到 engine/app。
 2. **同步 settings 默认**：主壳 `settings.weights` 默认值在 rules-config，运行时用户可覆盖——确认改动是「新默认」还是「强制」，前者不动已存数据。
 3. **评估影响**：跑 `engine.test.js` 断言（权重变化会改变 monthScore 结果，先更新断言再改规则）。
-4. **同步文档**：REQUIREMENTS.md 规则表 + 相关出处笔记（理财规则必须核对 `D:\桌面\个人体系笔记\4-Wealth` 对应文档）。
+4. **同步文档**：REQUIREMENTS.md 规则表 + 相关出处笔记（理财规则必须核对个人理财笔记里的对应文档）。
 5. **提交**：见 SOP-6。
 
 **验收**：数字只在 rules-config 出现；测试与规则同步更新；文档一致。
@@ -72,12 +72,9 @@
 
 **触发**：任何影响计算/存储/同步的改动，或版本号变更。
 
-1. **一键全量**：`node tests/run-all.js`（9 个套件，逐个 spawn 独立进程，末行汇总）。
-   | 套件 | 断言 |
-   |---|---|
-   | `engine` / `store` / `points` / `report` / `server-sync` / `consistency` / `db` | 29 / 27 / 54 / 28 / 21 / 9 / 33 |
-   | `template.test.js` | 36（模板标签配对 + 标语栏不回归） |
-| `verify-split.mjs` | 对比 `tests/fixtures/app.js.bak` 与全部 mixins，无缺失 / 无重名 |
+1. **一键全量**：`node tests/run-all.js`（逐个 spawn 独立进程，末行汇总）。
+   套件清单以 `tests/run-all.js` 的 `SUITES` 为准（当前 17 个：deps / tasks / engine / store / store-save / points / report / dashboard / server-sync / consistency / db / data-quality / migrate-handwritten / handwritten-history / server-http / template / verify-split）。
+   **断言数不写死在这里**——用例会涨，写死必然过时；看每个套件末行摘要即可。新增测试文件必须同步加进 `SUITES`，否则「全绿」是假的（dashboard 套件曾漏在外面很久）。
 2. **浏览器**：开 `http://127.0.0.1:8848/tests/test.html` 与 `/tests/wealth-browser.html` 手测。
 3. **回归清单**：打卡三态、月评分、年度热力图、记账+预算、Obsidian 同步（备份生成）、理财档位/评分、**数据库模式（设置弹窗显示「SQLite 数据库」）、刷新后数据仍在**。
 4. **版本**：`rules-config.js` 的 `VERSION` 按语义化 bump（修复=patch，功能=minor）。
