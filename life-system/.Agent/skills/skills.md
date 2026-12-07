@@ -2,7 +2,7 @@
 
 > 本文件定义本项目所有**可重复任务的标准流程**，agent 与人都按此执行，保证一致性和可回溯。
 > 每个 SOP 含：触发条件 → 步骤 → 验收标准 → 相关文档。
-> 本文件与可执行 Skill 同在 `.Agent/skills/` 目录：本文件是流程总纲，`git-diff-knowledge-update/` 这类子目录是具体实现（含 `SKILL.md` 与脚本）。
+> 本文件与可执行 Skill 同在 `.Agent/skills/` 目录：本文件是流程总纲，`git-flow/`（简版 Git Flow）、`git-diff-knowledge-update/` 这类子目录是具体实现（含 `SKILL.md`，后者带脚本）。
 
 ---
 
@@ -132,9 +132,10 @@
 
 **触发**：每次提交。
 
+- **分支**：提交落在 `feature/*` / `fix/*` / `hotfix/*` 上；`main` 禁止直提，`dev` 只收文档 / 状态类小改与分支合并。开分支与合并见 SOP-11。
 - 消息格式：`<type>(<scope>): <摘要>`，如 `feat(habit): 打卡三态`、`refactor(finance): 明细上提`、`docs: 更新需求文档`。
 - type：`feat / fix / refactor / style / docs / chore / test / perf`。
-- scope：`life / finance / wealth / habit / sync(Obsidian同步) / engine / docs`。
+- scope：`action / dashboard / review / wealth / shop / settings / shell / sync / engine / docs`（以实际改动页面或层为准）。
 - **小步提交**：一次提交只做一件事；可独立回滚。
 - 提交前 `git diff` 自审：无调试代码、无意外删除、无未说明改动。
 - 结构变化后跑一次 `git-diff-knowledge-update`（见 SOP-7）。
@@ -145,7 +146,7 @@
 
 **触发**：每次提交涉及代码结构变化（新增/改名/删除函数、模块、API、路由、存储键、规则块）后；或用户说「根据 git diff 更新 knowledge」。
 
-> **注意**：git 仓库归属**未定**——上一级 `Tools/` 与 `life-system` 各有一套 `.git`。执行任何 git 命令前先读 `.Agent/status/infra/STATUS.md` 的"未决"，别按旧说法统一加 `life-system/` 前缀。
+> **注意**：仓库归属**已定**（2026-12-03）——唯一工作仓库是上一级 `Tools/.git`（远端 `Coooos/Life-System`），应用在 `life-system/` 子目录，提交路径要带 `life-system/` 前缀。`life-system/.git` 已移到仓库外 `Tools/_private/life-system.git.bak`，不要再启用。分支与发版见 SOP-11。
 
 1. **确保已提交**：先 `git add` + `git commit`（或至少工作区有明确 diff 范围，可直接用 `HEAD` 比对未提交改动）。
 2. **生成变更摘要**：
@@ -201,18 +202,37 @@
 
 ---
 
+## SOP-11 分支与发版（简版 Git Flow）
+
+**触发**：开新功能、修 bug、准备发版、稳定版紧急修复。
+
+完整命令、PR 流程与冲突处理见 `.Agent/skills/git-flow/SKILL.md`，这里只列判定。
+
+1. **选分支**：功能 `feature/*`、普通修复 `fix/*` 从 `dev` 出；只有稳定版紧急问题才开 `hotfix/*`，从 `main` 出。
+2. **出分支前**先 `git switch dev && git pull --ff-only`；分支名全小写、短横线、英文，一个任务一条。
+3. **分支上**按 SOP-6 小步提交；合并前 `node tests/run-all.js` 全绿。
+4. **回合并**：feature / fix → `dev`；hotfix → `main` 打 patch tag 后**必须回灌 `dev`**。合并用 `--no-ff`，合完删分支。
+5. **发版**：不设 `release/*`，`dev` → `main` 一次 PR（测试全绿 + 版本号 bump），在 `main` 打 `vX.Y.Z` annotated tag，再把 `main` 回灌 `dev`。
+6. **禁区**：`main` 上直接提交；对 `main` / `dev` force push；合并后留任务分支。
+
+**验收**：`git branch -a` 无遗留任务分支；`git log --graph` 看得出合并边界；`main` 的每个 tag 都能在 `dev` 找到对应提交（已回灌）。
+
+---
+
 ## 附：文档体系速查
 
 | 文档 | 内容 | 谁维护 |
 |---|---|---|
-| `agents.md` | agent 入口规则（先读什么、以什么为准、Knowledge / Experience / Memory 边界） | 规则变化时 |
+| `AGENTS.md` | agent 入口规则（先读什么、以什么为准、Knowledge / Experience / Memory 边界、Git 分支硬规则） | 规则变化时 |
+| `.Agent/README.md` | `.Agent` 架构总览：四块资料的分工、读写顺序与边界 | 架构变化时 |
 | `README.md` | 使用说明、功能表、快速开始 | 每次功能/文档变化 |
 | `REQUIREMENTS.md` | 需求与规则（要什么） | 功能变化时 |
 | `docs/ARCHITECTURE.md` | 分层与数据流（怎么做） | 结构变化时 |
 | `.Agent/knowledge/00-索引.md` + 7 册 | 按页面：一页一册（行动中心/数据分析/复盘/理财/奖励/设置）+ 地基册 | 每次代码变化（skill 列 diff + agent 手动改写） |
 | `.Agent/experience/experience.md` | 失败经验与防再犯 | 每次踩坑，当场记 |
 | `.Agent/skills/skills.md` | 本文件（SOP 流程） | 流程变化时 |
-| `.Agent/skills/` | 可执行 skill（`git-diff-knowledge-update`） | 需要时 |
+| `.Agent/skills/git-flow/SKILL.md` | 简版 Git Flow：分支、合并、发版、hotfix | Git 流程变化时 |
+| `.Agent/skills/` | 可执行 skill（`git-flow`、`git-diff-knowledge-update`） | 需要时 |
 | `.Agent/status/` | 各 track 的当前状态（在办 / 下一步 / 已排除 / 坑） | 每次会话收工 |
 
 ### 附：踩坑后要同步的四个地方
