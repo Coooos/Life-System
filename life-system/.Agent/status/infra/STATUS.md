@@ -1,7 +1,7 @@
 # infra · 当前状态
 
 > 跨功能的地基：仓库归属、知识库与文档结构、测试框架、提交流程。
-> 上次更新：2026-12-03
+> 上次更新：2026-12-07
 
 ## 正在做
 
@@ -11,6 +11,7 @@
 | L-007 定唯一真相仓库 | P0 | **已完成** | — | 2026-12-03 定为 `Tools/.git`（远端 `Coooos/Life-System`）；`life-system/.git` 移到 `_private/life-system.git.bak` 后 `git -C life-system` 正确落到外层仓库 |
 | L-011 开源化改造 | P0 | **已交付** | — | 4 笔提交落 dev（脱敏 / 功能 / 开源物料 / 文档）；80 提交作者统一为 `Coooos@users.noreply.github.com`；17 套件全绿；PR 待开（dev → main） |
 | L-012 dev/main 分支模型 | P1 | **已完成** | — | `dev` 为开发主干、`main` 只放稳定版；本地 `main` 已指回 `origin/main`；CONTRIBUTING 与 AGENTS 写死规则（2026-12-03） |
+| L-013 Agent 架构 + 简版 Git Flow | P1 | **已完成** | — | 新增 `.Agent/README.md`（四层总览）与 `skills/git-flow/SKILL.md`（`main` / `dev` / `feature` / `fix` / `hotfix`，无 `release/*`）；`AGENTS.md` §7、SOP-6/7/11、`07-地基.md` §1.3 同步；仓库级提交身份改为 `Coooos`（2026-12-07） |
 | L-002 拆 `knowledge.md` 为按页面分册 + 索引 | P1 | **已完成** | — | 首版按技术层拆 7 册 → 用户要求改口径 → **重排为「一页一册」**：6 页面册 + `07-地基.md` + `08–09` 日志，旧 5 册已删（2026-11-13） |
 | L-003 同步改 `sync-knowledge.mjs` 路径与 §7 锚点 | P1 | 等 L-002 | 与 L-002 同批 | `--apply` 能把日志写进 07-changelog，不报缺锚点 |
 | L-004 `experience.md` 建症状索引 | P1 | 待开始 | 无 | 按"现象"能查到条目；旧文件留作归档 |
@@ -21,7 +22,7 @@
 
 ## 下一步
 
-开源收尾三件事（都在等拍板，见"未决"1–3）：仓库转 public、历史邮箱重写、目录层级合并。代码侧无在办。
+开源收尾三件事（都在等拍板，见"未决"1–3）：仓库转 public、历史邮箱重写、目录层级合并。代码与 Agent 架构侧无在办；日常按 `.Agent/skills/git-flow/SKILL.md` 走分支，发版走 `dev` → `main`。
 
 ## 已排除
 
@@ -41,6 +42,8 @@
 - **推 GitHub 要走代理**：直连 `github.com:443` 会被 reset，需 `-c http.proxy=http://127.0.0.1:7897`（本机 Clash 端口）。
 - **`main` 现在只放稳定版**：日常提交进 `dev`，往 `main` 提交会被分支模型打脸。
 - 新提交别用 `kjm@zixel.cn`（工作邮箱，仓库要开源），统一 `Coooos@users.noreply.github.com`。
+- **发版 / hotfix 合并 `main` 后必须回灌 `dev`**（`git switch dev && git merge --no-ff main`），否则 `dev` 缺 tag 提交，下轮发版会重复或冲突。
+- **本机原仓库身份是 `KJM <kjm@zixel.cn>`**，2026-12-07 已改为仓库级 `Coooos`；换机器后先 `git config user.email` 核一遍再提交。
 
 ## 验证
 
@@ -56,6 +59,8 @@
 | 拆分后全量回归 | `node tests/run-all.js` | **16/16 通过**（2026-11-13） |
 | 按页面重排 | 目录清单 + 索引内链 + 旧册名 grep | 6 个页面册（行动中心 6.2KB / 数据分析 4.6 / 复盘 4.1 / 理财 4.1 / 奖励 4.5 / 设置 3.5）+ 地基 14.9KB + 日志 2 册；索引 9 条内链全部存在；旧册名仅剩历史叙述（2026-11-13） |
 | 桌面启动入口 | 读回桌面快捷方式属性 | Target=`启动生活系统.bat`、WorkDir=项目根、Icon=`assets\life-system.ico,0`、目标存在；ICO 7 帧（16/24/32/48/64/128/256）；`GET /assets/favicon.png` 200；17 套件全绿（2026-12-03） |
+| Agent 架构 + Git Flow 文档 | 文件清单 + 链接 + 分支表核对 | `.Agent/README.md`、`skills/git-flow/SKILL.md` 已建；AGENTS §7 / SOP-6/7/11 / 07 §1.3 已互链（2026-12-07） |
+| 只动文档后的全量回归 | `node tests/run-all.js` | **17/17 通过，退出码 0**（2026-12-07） |
 
 ## 交付物
 

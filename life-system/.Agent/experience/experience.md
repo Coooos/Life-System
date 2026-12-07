@@ -363,6 +363,15 @@
 - **防再犯**：写验证脚本时把这四条当模板固定下来；另外 `.has-text()` 定位在 overlay 打开时会超时，档位按钮打卡后随列表重排，需按文本 `.filter({ has: page.locator(...) })` 定位而不是索引。
 - **涉及文件**：无代码改动（测试手段经验）
 
+### [2026-12-07] 流程文档落后于已拍板事实，agent 会照着旧口径执行
+
+- **场景**：2026-12-03 已拍板唯一仓库为 `Tools/.git`，但 `.Agent/skills/skills.md` 的 SOP-7 仍写「仓库归属未定，别统一加 `life-system/` 前缀」。
+- **现象 / 失败**：agent 按 SOP 执行时会在错误目录跑 git，或提交路径不带前缀导致 `git add` 匹配不到；同一条规则在 `AGENTS.md` 与 SOP 里互相矛盾。
+- **根因**：拍板结果只写进了 `status/` 和 `AGENTS.md`，没有回写执行流程（SOP）。`status/` 是当前快照，`skills/` 才是下次干活的依据。
+- **修复**：SOP-7 改为「仓库根 `Tools/`，路径前缀 `life-system/`」；SOP-6/11 与 `git-flow` skill 同步分支与提交规则。
+- **防再犯**：拍板类决定落地时**同时改三处**——`AGENTS.md`（硬规则）、`skills/`（执行流程）、`status/`（当前进度）。只改 status 等于没改。
+- **涉及文件**：`.Agent/skills/skills.md`、`AGENTS.md`、`.Agent/status/infra/STATUS.md`
+
 ---
 
 ## 复盘规则
