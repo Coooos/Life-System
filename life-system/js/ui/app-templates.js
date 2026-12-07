@@ -71,7 +71,7 @@
           <input class="gt-date" type="date" :value="anchorDate" @change="setAnchorDate($event.target.value)" aria-label="日期">
           <button class="btn btn-sm" @click="shiftAnchorDays(-1)" aria-label="前一天">‹</button>
           <button class="btn btn-sm" @click="shiftAnchorDays(1)" aria-label="后一天">›</button>
-          <span class="gt-info">{{ anchorWKey }} · {{ anchorYM }}</span>
+          <span class="gt-info">{{ anchorWeekday }} · {{ anchorWKey }} · {{ anchorYM }}</span>
           <button v-if="anchorDate !== todayStr" class="btn btn-sm btn-primary gt-today" @click="goTodayAnchor">回到今天</button>
         </div>
       </div>
@@ -334,9 +334,9 @@
       <header class="action-center-hero">
         <div class="hero-title-row">
           <h1>行动中心</h1>
-          <span class="hero-date">{{ anchorDate }} · {{ anchorWKey }}</span>
+          <span class="hero-date">{{ anchorDate }} · {{ anchorWeekday }} · {{ anchorWKey }}</span>
         </div>
-        <p>{{ anchorDate === todayStr ? '今天先完成最重要的一步' : '查看 ' + anchorDate + ' 的安排' }}：还有 <b>{{ actionCenterSummary.tasks }} 项待办</b>、<b>{{ actionCenterSummary.habits }} 个习惯待打卡</b>。</p>
+        <p>{{ anchorDate === todayStr ? '今天（' + anchorWeekday + '）先完成最重要的一步' : '查看 ' + anchorDate + '（' + anchorWeekday + '）的安排' }}：还有 <b>{{ actionCenterSummary.tasks }} 项待办</b>、<b>{{ actionCenterSummary.habits }} 个习惯待打卡</b>。</p>
       </header>
 
         <div class="card action-card">

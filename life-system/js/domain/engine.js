@@ -61,6 +61,13 @@
       const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
       return m ? Engine.isoWeekKey(+m[1], +m[2], +m[3]) : null;
     },
+    /* 日期字符串 → 中文星期（如 2026-12-08 → 周二）；非法日期返回空串 */
+    weekdayLabel(date) {
+      if (!Engine.isValidDate(date)) return "";
+      const LAB = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+      const d = new Date(date + "T00:00:00").getDay(); // 0=周日…6=周六
+      return LAB[(d + 6) % 7];
+    },
     /* 日期字符串平移月：保持日号不变（超限取月末），跨年自动处理 */
     shiftMonthDate(date, delta) {
       if (!Engine.isValidDate(date)) return date;

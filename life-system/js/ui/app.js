@@ -201,9 +201,10 @@
       /* 月总结状态（复盘页「周/月复盘」卡） */
       monthSummaryDone() { const s = this.monthSummaries && this.monthSummaries[this.mYM]; return !!(s && (s.highlights || s.nextPlan || s.score !== undefined)); },
       monthSummaryScoreText() { const s = this.monthSummaries && this.monthSummaries[this.mYM]; return s && s.score !== undefined && s.score !== null ? Number(s.score).toFixed(1) : '—'; },
-      /* 锚点派生：年月 / ISO 周 */
+      /* 锚点派生：年月 / ISO 周 / 星期 */
       anchorYM() { return this.anchorDate.slice(0, 7); },
-      anchorWKey() { return E.weekKeyOf(this.anchorDate); }
+      anchorWKey() { return E.weekKeyOf(this.anchorDate); },
+      anchorWeekday() { return E.weekdayLabel(this.anchorDate); }
     },
 
     methods: {
