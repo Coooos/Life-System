@@ -233,10 +233,12 @@
         return E.r1(dims.reduce((a, b) => a + b, 0) / dims.length);
       },
       weekSavedScore() {
-        return E.weekAvgScore({ weekScores: this.weekScores }, this.wKey);
+        const v = E.weekTotalScore({ weekScores: this.weekScores, weekSummaries: this.weekSummaries }, this.wKey);
+        return v === null ? null : E.r1(v / 2);
       },
       previousWeekScore() {
-        return E.weekAvgScore({ weekScores: this.weekScores }, E.shiftWeek(this.wKey, -1));
+        const v = E.weekTotalScore({ weekScores: this.weekScores, weekSummaries: this.weekSummaries }, E.shiftWeek(this.wKey, -1));
+        return v === null ? null : E.r1(v / 2);
       },
       reviewScoreDelta() {
         if (this.weekSavedScore === null || this.previousWeekScore === null) return null;

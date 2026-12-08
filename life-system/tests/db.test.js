@@ -222,7 +222,7 @@ function fresh() { return new LifeDb(":memory:").open(); }
     goals: { "2026-09": [{ id: "g1", text: "读完一本书", prio: "高", status: "", note: "" }] },
     yearGoals: [{ id: "y1", text: "读 24 本书", done: true, rating: "good", ratedAt: 1760000000000 }],
     weekScores: { "2026-W39": { 健康: 8 } },
-    weekSummaries: { "2026-W39": { highlights: "好", shortcomings: "差", next_plan: "继续", score: 8 } },
+    weekSummaries: { "2026-W39": { highlights: "好", shortcomings: "差", nextPlan: "继续", score: 8, override: true, total: 9 } },
     monthSummaries: { "2026-09": { highlights: "好", shortcomings: "差", next_plan: "继续" } },
     funEvents: [{ id: "f1", date: "2026-09-01", content: "爬了山", tags: "户外" }],
     transactions: [{ id: "t1", date: "2026-09-01", type: "out", category: "餐饮", amount: 45.5, note: "" }],
@@ -238,6 +238,8 @@ function fresh() { return new LifeDb(":memory:").open(); }
   ok(back.budgets["2026-09"] === 2000, "budgets 往返一致", back.budgets);
   ok(back.yearGoals[0].rating === "good" && back.yearGoals[0].ratedAt === 1760000000000, "yearGoals 档位与评价时间往返一致", back.yearGoals);
   ok(back.weekScores["2026-W39"].健康 === 8, "weekScores 往返一致", back.weekScores);
+  ok(back.weekSummaries["2026-W39"].override === true && back.weekSummaries["2026-W39"].total === 9, "weekSummaries 手动总分与开关往返一致", back.weekSummaries);
+  ok(typeof back.weekSummaries["2026-W39"].override === "boolean", "weekSummaries override 读回布尔", typeof back.weekSummaries["2026-W39"].override);
   ok(back.transactions[0].amount === 45.5, "transactions 往返一致", back.transactions);
   db.close();
 }
@@ -270,6 +272,14 @@ function fresh() { return new LifeDb(":memory:").open(); }
     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
     deleted_at TEXT
   )`);
+  old.exec(`CREATE TABLE week_summaries (
+    id TEXT PRIMARY KEY, week_key TEXT NOT NULL UNIQUE,
+    highlights TEXT NOT NULL DEFAULT '', shortcomings TEXT NOT NULL DEFAULT '',
+    next_plan TEXT NOT NULL DEFAULT '', score REAL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    deleted_at TEXT
+  )`);
   old.exec("INSERT INTO habits(id,name,group_name,active) VALUES('old1','旧习惯','健康',1)");
   old.close();
 
@@ -277,6 +287,7 @@ function fresh() { return new LifeDb(":memory:").open(); }
   ok(db.migrated.indexOf("habits.archived") >= 0, "旧库自动补上 habits.archived 列", db.migrated);
   ok(db.migrated.indexOf("habits.valid_from") >= 0 && db.migrated.indexOf("habits.valid_to") >= 0, "旧库自动补上习惯生效区间列", db.migrated);
   ok(db.migrated.indexOf("month_summaries.score") >= 0, "旧库自动补上月总结评分列", db.migrated);
+  ok(db.migrated.indexOf("week_summaries.override") >= 0 && db.migrated.indexOf("week_summaries.total") >= 0, "旧库自动补上周总结手动分列", db.migrated);
 
   const before = db.read("habits");
   ok(before.length === 1 && before[0].name === "旧习惯", "老数据仍在", before.map((h) => h.name));
@@ -292,6 +303,9 @@ function fresh() { return new LifeDb(":memory:").open(); }
   ok(after.length === 2, "补列后可正常写入", after.length);
   ok(after.find((h) => h.id === "new1").archived === true, "archived=true 往返保真");
   ok(after.find((h) => h.id === "old1").archived === false, "archived=false 往返保真");
+  db.replace("weekSummaries", { "2026-W39": { highlights: "好", shortcomings: "", nextPlan: "", override: true, total: 8.5 } });
+  const ws = db.read("weekSummaries")["2026-W39"];
+  ok(ws.override === true && ws.total === 8.5, "补列后可写入手动总分并往返保真", ws);
   db.close();
 
   /* 幂等：再开一次不该重复 ALTER */

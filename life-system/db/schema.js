@@ -9,7 +9,7 @@
  */
 "use strict";
 
-const SCHEMA_VERSION = 11;
+const SCHEMA_VERSION = 12;
 
 /* 生命周期字段：所有实体表共用的列定义片段 */
 const LIFECYCLE = `
@@ -121,6 +121,8 @@ const TABLES = [
     shortcomings TEXT NOT NULL DEFAULT '',
     next_plan TEXT NOT NULL DEFAULT '',
     score REAL,
+    override INTEGER NOT NULL DEFAULT 0,
+    total REAL NOT NULL DEFAULT 0,
     ${LIFECYCLE}
   )`,
 
@@ -327,8 +329,8 @@ const COLLECTIONS = {
   },
   weekSummaries: {
     table: "week_summaries", kind: "mapObj", keyCol: "week_key",
-    cols: ["highlights", "shortcomings", "nextPlan", "score"],
-    colMap: { nextPlan: "next_plan" }, nums: ["score"]
+    cols: ["highlights", "shortcomings", "nextPlan", "score", "override", "total"],
+    colMap: { nextPlan: "next_plan" }, nums: ["score", "total"], bools: ["override"]
   },
   monthSummaries: {
     table: "month_summaries", kind: "mapObj", keyCol: "ym",
@@ -415,6 +417,10 @@ const COLUMN_UPGRADES = {
   ],
   point_logs: [{ col: "occurred_at", ddl: "occurred_at TEXT NOT NULL DEFAULT ''" }],
   month_summaries: [{ col: "score", ddl: "score REAL" }],
+  week_summaries: [
+    { col: "override", ddl: "override INTEGER NOT NULL DEFAULT 0" },
+    { col: "total", ddl: "total REAL NOT NULL DEFAULT 0" }
+  ],
   year_goals: [
     { col: "archived", ddl: "archived INTEGER NOT NULL DEFAULT 0" },
     { col: "rating", ddl: "rating TEXT NOT NULL DEFAULT ''" },
