@@ -21,17 +21,17 @@
       <button v-for="it in g.items" :key="it.key"
                 :class="['sb-item', {active: page===it.key}]"
                 @click="it.key==='mine' ? openSettings() : goPage(it.key)">
-          <span class="sb-ico">{{ it.icon }}</span>
+          <span class="sb-ico"><ui-icon :name="it.icon" /></span>
           <span class="sb-text">{{ it.name }}</span>
         </button>
       </div>
     </nav>
-    <button class="sb-backup" @click="doExport">↓ 导出本地备份</button>
+    <button class="sb-backup" @click="doExport"><ui-icon name="download" />导出本地备份</button>
   </aside>
   <div v-if="navOpen" class="nav-mask" @click="navOpen=false"></div>
 
   <main class="main">
-    <button class="nav-toggle" @click="navOpen=true">☰</button>
+    <button class="nav-toggle" @click="navOpen=true" aria-label="打开导航"><ui-icon name="menu" /></button>
 
     <div v-if="msg" class="msg msg-ok" role="status" aria-live="polite">{{ msg }}</div>
     <div v-if="err" class="msg msg-err" role="alert">{{ err }}</div>
@@ -49,7 +49,7 @@
     </div>
 
     <div v-if="showBackupTip" class="backup-tip">
-      <span class="bt-ico">📦</span>
+      <span class="bt-ico"><ui-icon name="package" /></span>
       <span class="grow">距上次备份{{ backupDays ? ' ' + backupDays + ' 天' : '' }}，建议导出备份以防数据丢失</span>
       <button class="btn btn-primary btn-sm" @click="doBackupNow">立即备份</button>
       <button class="btn btn-sm" @click="snoozeBackup">今天稍后</button>
@@ -60,24 +60,24 @@
       <div class="at-main">
         <div class="quick-capture" aria-label="快速捕捉">
           <span class="quick-label">快速捕捉</span>
-          <button class="quick-btn" @click="openQuick('action')">＋ 任务</button>
-          <button class="quick-btn" @click="openQuick('goal')">🎯 目标</button>
-          <button class="quick-btn" @click="openQuick('fun')">💖 趣事</button>
-          <button class="quick-btn" @click="openQuick('tx')">💰 大笔收支</button>
+          <button class="quick-btn" @click="openQuick('action')"><ui-icon name="plus" />任务</button>
+          <button class="quick-btn" @click="openQuick('goal')"><ui-icon name="target" />目标</button>
+          <button class="quick-btn" @click="openQuick('fun')"><ui-icon name="heart" />趣事</button>
+          <button class="quick-btn" @click="openQuick('tx')"><ui-icon name="wallet" />大笔收支</button>
         </div>
 
         <!-- 全局时间锚点：最左为可编辑日期，左右箭头逐日切换；月/周切换移到具体日历内 -->
         <div class="global-timebar" aria-label="全局时间">
           <input class="gt-date" type="date" :value="anchorDate" @change="setAnchorDate($event.target.value)" aria-label="日期">
-          <button class="btn btn-sm" @click="shiftAnchorDays(-1)" aria-label="前一天">‹</button>
-          <button class="btn btn-sm" @click="shiftAnchorDays(1)" aria-label="后一天">›</button>
+          <button class="btn btn-sm" @click="shiftAnchorDays(-1)" aria-label="前一天"><ui-icon name="chevron-left" /></button>
+          <button class="btn btn-sm" @click="shiftAnchorDays(1)" aria-label="后一天"><ui-icon name="chevron-right" /></button>
           <span class="gt-info">{{ anchorWeekday }} · {{ anchorWKey }} · {{ anchorYM }}</span>
           <button v-if="anchorDate !== todayStr" class="btn btn-sm btn-primary gt-today" @click="goTodayAnchor">回到今天</button>
         </div>
       </div>
 
       <button class="countdown-panel" @click="goPage('countdown')" aria-label="倒数日">
-        <span class="cp-ico">⏳</span>
+        <span class="cp-ico"><ui-icon name="hourglass" /></span>
         <span class="cp-body">
           <span class="cp-name">{{ countdownSummary ? countdownSummary.name : '倒数日' }}</span>
           <span v-if="countdownSummary" class="cp-days">{{ countdownSummary.days }} 天</span>
@@ -110,13 +110,13 @@
       </div>
 
       <div class="today-countdown-summary card" @click="goPage('countdown')" role="link" tabindex="0" @keyup.enter="goPage('countdown')">
-        <div><span class="t-ico t-rose">⏳</span><b>倒数日</b><span v-if="anniNext" class="muted"> · {{ anniNext.name }}还有 {{ anniNext.days }} 天</span><span v-else class="muted"> · 添加一个值得记住的日子</span></div>
+        <div><span class="t-ico t-rose"><ui-icon name="hourglass" /></span><b>倒数日</b><span v-if="anniNext" class="muted"> · {{ anniNext.name }}还有 {{ anniNext.days }} 天</span><span v-else class="muted"> · 添加一个值得记住的日子</span></div>
         <span class="today-summary-link">查看全部 →</span>
       </div>
 
       <div class="hero hero-bar" :class="{empty: monthEmpty}">
         <template v-if="monthEmpty">
-          <span class="hb-empty-emoji">🌙</span>
+          <span class="hb-empty-emoji"><ui-icon name="moon" /></span>
           <div class="hb-empty-txt">
             <b>本月还没有评分</b>
             <span>添加习惯或目标、开始打卡后，这里会自动汇总本月表现</span>
@@ -135,7 +135,7 @@
             <div class="hb-item"><b>{{ overview.a.toFixed(1) }}</b><span>周评分平均</span></div>
             <div class="hb-item"><b>{{ overview.g.toFixed(1) }}</b><span>目标完成度</span></div>
             <div class="hb-item"><b>{{ overview.h.toFixed(1) }}</b><span>习惯培养度</span></div>
-            <div class="hb-item"><b>{{ overview.streak }}</b><span>🔥 连续天数</span></div>
+            <div class="hb-item"><b>{{ overview.streak }}</b><span><ui-icon name="flame" />连续天数</span></div>
           </div>
           <div class="hb-meta">
             <span class="m-pill">{{ mYM }}</span>
@@ -154,8 +154,8 @@
 
       <div class="card action-card">
         <div class="card-title">
-          <h3><span class="t-ico t-teal">→</span>待办任务</h3>
-          <div><button class="btn btn-sm btn-ghost" @click="goPage('tasks')">查看全部</button> <button v-if="!actionFormOpen" class="btn btn-primary btn-sm" @click="actionFormOpen=true">＋ 添加任务</button></div>
+          <h3><span class="t-ico t-teal"><ui-icon name="list-todo" /></span>待办任务</h3>
+          <div><button class="btn btn-sm btn-ghost" @click="goPage('tasks')">查看全部</button> <button v-if="!actionFormOpen" class="btn btn-primary btn-sm" @click="actionFormOpen=true"><ui-icon name="plus" /> 添加任务</button></div>
         </div>
         <div v-if="actionFormOpen" class="action-form">
           <input v-model="actionDraft.title" placeholder="写下要做的事" @keyup.enter="addAction">
@@ -183,7 +183,7 @@
 
       <div class="card">
         <div class="card-title">
-          <h3><span class="t-ico t-green">✅</span>每日习惯打卡 <span v-if="historyMonths.length" class="hm-history-badge">历史 {{ historyMonths.length }} 个月</span></h3>
+          <h3><span class="t-ico t-green"><ui-icon name="circle-check" /></span>每日习惯打卡 <span v-if="historyMonths.length" class="hm-history-badge">历史 {{ historyMonths.length }} 个月</span></h3>
           <div class="month-switch">
             <button class="btn btn-sm" @click="shiftC(-1)">‹</button>
             <span class="switch-label">{{ cYM }}</span>
@@ -210,7 +210,7 @@
           </div>
         </div>
         <div v-else class="empty-state">
-          <span class="es-emoji">🌱</span>
+          <span class="es-emoji"><ui-icon name="sprout" /></span>
           <span class="es-title">还没有启用习惯</span>
           <span class="es-text">在下面添加第一个习惯，每天坚持打卡，连续天数和积分会自动累计</span>
         </div>
@@ -240,7 +240,7 @@
               <span class="pool-name">{{ h.name }}</span>
               <span class="pool-sub">历史完成 {{ habitDays(h.id) }} 天</span>
               <button class="btn btn-sm" :disabled="!canAddHabit" @click="toggleActive(h.id)">启用</button>
-              <button class="btn btn-sm btn-ghost" @click="archiveHabit(h.id)">📥 归档</button>
+              <button class="btn btn-sm btn-ghost" @click="archiveHabit(h.id)"><ui-icon name="archive" /> 归档</button>
               <button class="btn btn-sm btn-ghost btn-x" @click="removeHabit(h.id)">✕</button>
             </div>
           </template>
@@ -300,7 +300,7 @@
 
       <div class="card">
         <div class="card-title">
-          <h3><span class="t-ico t-sky">💖</span>生活趣事</h3>
+          <h3><span class="t-ico t-sky"><ui-icon name="heart" /></span>生活趣事</h3>
           <div class="form-row" style="margin:0;gap:6px">
             <input class="fun-input" v-model="ff.content" placeholder="记一件今天值得记住的事…" style="width:260px;max-width:40vw" @keyup.enter="addFun">
             <input v-model="ff.tags" placeholder="标签" style="width:100px">
@@ -308,7 +308,7 @@
           </div>
         </div>
         <div v-if="!funList.length" class="empty-state">
-          <span class="es-emoji es-rose">💖</span>
+          <span class="es-emoji es-rose"><ui-icon name="heart" /></span>
           <span class="es-title">还没有趣事</span>
           <span class="es-text">遇到开心、值得回味的小事，随手记下来</span>
         </div>
@@ -341,10 +341,10 @@
 
         <div class="card action-card">
           <div class="card-title">
-            <h3><span class="t-ico t-teal">→</span>今日行动 <span class="muted small">{{ anchorDate === todayStr ? '今天' : anchorDate }}</span></h3>
+            <h3><span class="t-ico t-teal"><ui-icon name="list-todo" /></span>今日行动 <span class="muted small">{{ anchorDate === todayStr ? '今天' : anchorDate }}</span></h3>
             <div>
-              <button v-if="!actionFormOpen" class="btn btn-sm btn-ghost" @click="actionFormOpen=true">＋ 添加任务</button>
-              <button v-if="!habitFormOpen" class="btn btn-sm btn-ghost" @click="habitFormOpen=true">＋ 添加习惯</button>
+              <button v-if="!actionFormOpen" class="btn btn-sm btn-ghost" @click="actionFormOpen=true"><ui-icon name="plus" /> 添加任务</button>
+              <button v-if="!habitFormOpen" class="btn btn-sm btn-ghost" @click="habitFormOpen=true"><ui-icon name="plus" /> 添加习惯</button>
             </div>
           </div>
           <div v-if="actionFormOpen" class="action-form">
@@ -398,8 +398,8 @@
 
         <div class="card action-card month-goal-card">
           <div class="card-title">
-            <h3><span class="t-ico t-blue">🎯</span>本月目标 <span class="muted small">{{ goalSummary.done }}/{{ goalSummary.total }} 完成 · 平均 {{ goalSummary.avg }} 分</span></h3>
-            <button v-if="!goalAdding && canAddGoal" class="btn btn-sm btn-ghost" @click="openGoalAdd">＋ 添加目标</button>
+            <h3><span class="t-ico t-blue"><ui-icon name="target" /></span>本月目标 <span class="muted small">{{ goalSummary.done }}/{{ goalSummary.total }} 完成 · 平均 {{ goalSummary.avg }} 分</span></h3>
+            <button v-if="!goalAdding && canAddGoal" class="btn btn-sm btn-ghost" @click="openGoalAdd"><ui-icon name="plus" /> 添加目标</button>
           </div>
           <div v-if="goalSummary.items.length" class="goal-check-list">
             <div v-for="g in goalSummary.items" :key="g.id" class="goal-check-row" :class="{done: goalProgressPct(g)>=100}">
@@ -428,8 +428,8 @@
 
         <div class="card action-card month-goal-card">
           <div class="card-title">
-            <h3><span class="t-ico t-blue">🌱</span>{{ yYM }} 年度目标 <span class="muted small">{{ yearGoalStats.done }}/{{ yearGoalStats.total }} 完成 · 平均 {{ yearGoalStats.avg }} 分</span></h3>
-            <button v-if="!yearAdding && canAddYear" class="btn btn-sm btn-ghost" @click="openYearAdd">＋ 添加年度目标</button>
+            <h3><span class="t-ico t-blue"><ui-icon name="sprout" /></span>{{ yYM }} 年度目标 <span class="muted small">{{ yearGoalStats.done }}/{{ yearGoalStats.total }} 完成 · 平均 {{ yearGoalStats.avg }} 分</span></h3>
+            <button v-if="!yearAdding && canAddYear" class="btn btn-sm btn-ghost" @click="openYearAdd"><ui-icon name="plus" /> 添加年度目标</button>
           </div>
           <div v-if="yearGoalsOfYear.length" class="goal-check-list">
             <div v-for="g in yearGoalsOfYear" :key="g.id" class="goal-check-row">
@@ -469,7 +469,7 @@
 
         <div class="card action-card fun-card">
           <div class="card-title">
-            <h3><span class="t-ico t-rose">💖</span>生活趣事 <span class="muted small">{{ centerFunLabel }} · {{ centerFunTotal }} 条</span></h3>
+            <h3><span class="t-ico t-rose"><ui-icon name="heart" /></span>生活趣事 <span class="muted small">{{ centerFunLabel }} · {{ centerFunTotal }} 条</span></h3>
             <div class="fun-quick-form">
               <button class="btn btn-sm btn-ghost" @click="toggleFunScope">{{ funScope==='all' ? '‹ 回到本月' : '查看全部' }}</button>
               <input v-model="ff.content" class="fun-input" placeholder="记一件今天值得记住的事…" @keyup.enter="addFun">
@@ -502,7 +502,7 @@
             </div>
           </div>
           <div v-else class="empty-state">
-            <span class="es-emoji es-rose">💖</span>
+            <span class="es-emoji es-rose"><ui-icon name="heart" /></span>
             <span class="es-title">{{ funScope==='all' ? '还没有趣事' : '这个月还没有趣事' }}</span>
             <span class="es-text">{{ funScope==='all' ? '遇到开心、值得回味的小事，随手记下来' : '上面记一条，或点「查看全部」回看以前' }}</span>
           </div>
@@ -519,9 +519,9 @@
       <div class="page-head countdown-head">
         <div><span class="page-kicker">重要的日子</span><h1>倒数日</h1><p>记住那些值得期待、值得庆祝的日子。</p></div>
         <div class="countdown-head-actions">
-          <button v-if="!notifOn" class="btn btn-sm" @click="enableNotif">🔔 开启桌面提醒</button>
-          <span v-else class="tag anni-on">🔔 已开启提醒</span>
-          <button class="btn btn-primary" @click="openAddAnni">＋ 添加倒数日</button>
+          <button v-if="!notifOn" class="btn btn-sm" @click="enableNotif"><ui-icon name="bell" /> 开启桌面提醒</button>
+          <span v-else class="tag anni-on"><ui-icon name="bell" /> 已开启提醒</span>
+          <button class="btn btn-primary" @click="openAddAnni"><ui-icon name="plus" /> 添加倒数日</button>
         </div>
       </div>
 
@@ -530,10 +530,10 @@
         <div class="countdown-hero-copy"><span>下一个重要日子</span><h2>{{ anniNext.name }}</h2><p>{{ anniNext.dateLabel }} · {{ anniNext.occDate }}<template v-if="anniNext.note"> · {{ anniNext.note }}</template></p></div>
         <strong>{{ anniNext.days === 0 ? '今天' : '还有 ' + anniNext.days + ' 天' }}</strong>
       </div>
-      <div v-else class="countdown-empty card"><div class="countdown-empty-icon">🗓️</div><h2>还没有倒数日</h2><p>添加生日、纪念日或任何值得记住的日子。</p><button class="btn btn-primary" @click="openAddAnni">＋ 添加第一个倒数日</button></div>
+      <div v-else class="countdown-empty card"><div class="countdown-empty-icon"><ui-icon name="calendar-days" /></div><h2>还没有倒数日</h2><p>添加生日、纪念日或任何值得记住的日子。</p><button class="btn btn-primary" @click="openAddAnni"><ui-icon name="plus" /> 添加第一个倒数日</button></div>
 
       <div class="card anni-card">
-        <div class="card-title"><h3><span class="t-ico t-rose">🎂</span>近期提醒</h3><span class="muted small">提前 {{ anniLead }} 天显示</span></div>
+        <div class="card-title"><h3><span class="t-ico t-rose"><ui-icon name="cake" /></span>近期提醒</h3><span class="muted small">提前 {{ anniLead }} 天显示</span></div>
         <div v-if="anniUpcoming.length" class="anni-up">
           <div v-for="d in anniUpcoming" :key="d.id" class="anni-row" :class="{today:d.isToday}">
             <span class="anni-ico">{{ d.meta.ico }}</span>
@@ -545,7 +545,7 @@
       </div>
 
       <div class="card anni-card">
-        <div class="card-title"><h3><span class="t-ico t-blue">🗓️</span>全部日子</h3><button v-if="!anniFormOpen" class="btn btn-primary btn-sm" @click="openAddAnni">＋ 添加</button></div>
+        <div class="card-title"><h3><span class="t-ico t-blue"><ui-icon name="calendar-days" /></span>全部日子</h3><button v-if="!anniFormOpen" class="btn btn-primary btn-sm" @click="openAddAnni"><ui-icon name="plus" /> 添加</button></div>
         <div v-if="anniFormOpen" class="anni-form">
           <div class="form-row"><input v-model="af.name" placeholder="称呼，如：妈妈 / 我们" style="flex:1;min-width:140px" @keyup.enter="submitAnni"><select v-model="af.type" style="width:112px"><option value="birthday">🎂 生日</option><option value="anniversary">💞 纪念日</option><option value="once">📌 特别的日子</option></select><div class="seg"><button type="button" :class="{on:!af.lunar}" @click="af.lunar=false;clampAfDay()">公历</button><button type="button" :class="{on:af.lunar}" @click="af.lunar=true;clampAfDay()">农历</button></div></div>
           <div class="form-row"><input v-model.number="af.year" type="number" min="1900" max="2100" :placeholder="af.type==='once'?'年份（必填）':'出生/起始年（可选）'" style="width:168px"><select v-model.number="af.month" @change="clampAfDay" style="width:104px"><option v-for="mo in afMonthOptions" :key="mo.value" :value="mo.value">{{ mo.label }}</option></select><select v-model.number="af.day" style="width:92px"><option v-for="dd in afDayOptions" :key="dd.value" :value="dd.value">{{ dd.label }}</option></select><label v-if="af.lunar" class="anni-leap" :class="{off:!afLeapPossible}" :title="afLeapPossible?'该农历年有此闰月':'闰月不是每年都有，需先填写出生/起始年且该年确有此闰月'"><input type="checkbox" v-model="af.leap" :disabled="!afLeapPossible" @change="clampAfDay"> 闰月</label><input v-model="af.note" placeholder="备注（可选）" style="flex:1;min-width:120px"></div>
@@ -561,7 +561,7 @@
     <section v-if="page==='dashboard'">
       <div class="card dash-card">
         <div class="card-title">
-          <h3><span class="t-ico dash-title-ico">📊</span>月度仪表盘</h3>
+          <h3><span class="t-ico dash-title-ico"><ui-icon name="chart-column" /></span>月度仪表盘</h3>
           <div class="month-switch">
             <button class="btn btn-sm" @click="shiftDash(-1)" aria-label="上一月">‹</button>
             <span class="switch-label">{{ dashYM }}</span>
@@ -570,7 +570,7 @@
         </div>
 
         <div v-if="dashEmpty" class="empty-state">
-          <span class="es-emoji">📊</span>
+          <span class="es-emoji"><ui-icon name="chart-column" /></span>
           <span class="es-title">这个月还没有数据</span>
           <span class="es-text">添加习惯、目标并开始打卡后，这里会自动汇总完成率、连续天数和积分</span>
         </div>
@@ -592,7 +592,7 @@
             </div>
 
             <div class="dk-card">
-              <span class="dk-ico dk-blue">🎯</span>
+              <span class="dk-ico dk-blue"><ui-icon name="target" /></span>
               <b>{{ pctText(dash.goals.rate) }}</b>
               <span class="dk-k">目标完成率</span>
               <div class="progress dk-bar"><i :style="{width:(dash.goals.rate===null?0:Math.round(dash.goals.rate*100))+'%'}"></i></div>
@@ -600,7 +600,7 @@
             </div>
 
             <div class="dk-card">
-              <span class="dk-ico dk-green">✅</span>
+              <span class="dk-ico dk-green"><ui-icon name="circle-check" /></span>
               <b>{{ pctText(dash.habits.rate) }}</b>
               <span class="dk-k">习惯打卡率</span>
               <div class="progress dk-bar"><i class="bar-green" :style="{width:(dash.habits.rate===null?0:Math.round(dash.habits.rate*100))+'%'}"></i></div>
@@ -608,7 +608,7 @@
             </div>
 
             <div class="dk-card">
-              <span class="dk-ico dk-amber">⭐</span>
+              <span class="dk-ico dk-amber"><ui-icon name="star" /></span>
               <b>{{ dash.points.earned }}</b>
               <span class="dk-k">当月积分</span>
               <div class="dk-pt"><span class="v-green">+{{ dash.points.earned }}</span><span class="v-red">−{{ dash.points.spent }}</span></div>
@@ -619,7 +619,7 @@
           <!-- 坚持 + 评分构成 -->
           <div class="dash-cols">
             <div class="dash-box">
-              <div class="db-title">🔥 坚持情况</div>
+              <div class="db-title"><ui-icon name="flame" />坚持情况</div>
               <div class="ds-hero"><b>{{ dash.streak.current }}</b><span>天 · 当前连续</span></div>
               <div class="ds-grid">
                 <div><b>{{ dash.habits.bestStreak }}</b><span>本月最长连续</span></div>
@@ -714,7 +714,7 @@
         <!-- 评分趋势：左周（近8周）/ 右月（近12月）折线图，空白周/月自动跳过 -->
         <div class="card dash-extra">
           <div class="card-title">
-            <h3><span class="t-ico t-teal">📈</span>评分趋势</h3>
+            <h3><span class="t-ico t-teal"><ui-icon name="trending-up" /></span>评分趋势</h3>
             <span class="muted small">近 8 周 · 近 12 月 · 无评分自动跳过</span>
           </div>
           <div class="trend-cols">
@@ -781,7 +781,7 @@
         <!-- 五维周评分：近 4 周 × 健康/学习工作/情绪/社交/财务，同一行看波动 -->
         <div class="card dash-extra">
           <div class="card-title">
-            <h3><span class="t-ico t-teal">🧭</span>五维周评分</h3>
+            <h3><span class="t-ico t-teal"><ui-icon name="compass" /></span>五维周评分</h3>
             <span class="muted small">近 4 周 · 只显示填过分的周 · 1–10 分</span>
           </div>
           <div v-if="dimRadar" class="dwr">
@@ -816,7 +816,7 @@
 
         <div class="card dash-extra">
           <div class="card-title">
-            <h3><span class="t-ico t-sky">📅</span>年度打卡总览</h3>
+            <h3><span class="t-ico t-sky"><ui-icon name="calendar-days" /></span>年度打卡总览</h3>
             <div style="display:flex;align-items:center;gap:6px">
               <div v-show="yearOpen" class="month-switch">
                 <button class="btn btn-sm" @click="shiftY(-1)">‹</button>
@@ -830,7 +830,7 @@
             </div>
           </div>
           <div v-if="!yearOpen" class="year-collapsed" @click="yearOpen=true">
-            <span>📊 展开查看 {{ yYM }} 全年打卡热力图与连续天数</span>
+            <span><ui-icon name="chart-column" /> 展开查看 {{ yYM }} 全年打卡热力图与连续天数</span>
           </div>
           <div v-show="yearOpen">
             <div class="y-stats">
@@ -869,7 +869,7 @@
 
         <div class="card dash-extra">
           <div class="card-title">
-            <h3><span class="t-ico t-amber">🪙</span>积分流水</h3>
+            <h3><span class="t-ico t-amber"><ui-icon name="coins" /></span>积分流水</h3>
             <button class="btn btn-sm btn-ghost" @click="goPage('shop')">去商城 ›</button>
           </div>
           <div v-if="!feedList.length" class="db-empty">还没有积分记录——打卡、完成目标会自动累计</div>
@@ -886,7 +886,7 @@
 
         <div class="card dash-extra">
           <div class="card-title">
-            <h3><span class="t-ico t-green">💰</span>财务摘要 <span class="muted small">{{ fYM }}</span></h3>
+            <h3><span class="t-ico t-green"><ui-icon name="wallet" /></span>财务摘要 <span class="muted small">{{ fYM }}</span></h3>
           </div>
           <div class="fs-grid">
             <div class="fs-item"><span>收入</span><b class="v-green">¥{{ finStats.inc.toFixed(2) }}</b></div>
@@ -933,7 +933,7 @@
       </div>
       <div class="card" v-if="weekDraft">
         <div class="card-title">
-          <h3><span class="t-ico t-sky">📋</span>本周复盘</h3>
+          <h3><span class="t-ico t-sky"><ui-icon name="clipboard-list" /></span>本周复盘</h3>
           <div class="month-switch">
             <button class="btn btn-sm" @click="shiftW(-1)">‹</button>
             <span class="switch-label">{{ wKey }}</span>
@@ -964,7 +964,7 @@
 
       <div class="card">
         <div class="card-title">
-          <h3><span class="t-ico t-sky">📝</span>本月总结</h3>
+          <h3><span class="t-ico t-sky"><ui-icon name="notebook-pen" /></span>本月总结</h3>
           <div class="month-switch">
             <button class="btn btn-sm" @click="shiftM(-1)">‹</button>
             <span class="switch-label">{{ mYM }}</span>
@@ -997,7 +997,7 @@
 
       <div class="card finance-card">
         <div class="card-title">
-          <h3><span class="t-ico t-amber">💰</span>每月收支 · {{ fYM }}</h3>
+          <h3><span class="t-ico t-amber"><ui-icon name="wallet" /></span>每月收支 · {{ fYM }}</h3>
           <div class="month-switch">
             <button class="btn btn-sm" @click="shiftF(-1)" aria-label="上一月">‹</button>
             <span class="switch-label">{{ fYM }}</span>
@@ -1041,7 +1041,7 @@
         </div>
 
         <div class="fin-sec">
-          <div class="fin-sec-title"><span class="fin-sec-ico">📒</span>本月总账</div>
+          <div class="fin-sec-title"><span class="fin-sec-ico"><ui-icon name="notebook-pen" /></span>本月总账</div>
           <div class="ledger-form">
             <label>总收入 <input v-model.number="financeTotalInput.income" type="number" min="0" step="0.01" placeholder="例如 10000"></label>
             <label>总支出 <input v-model.number="financeTotalInput.expense" type="number" min="0" step="0.01" placeholder="例如 6500"></label>
@@ -1052,7 +1052,7 @@
         </div>
 
         <div class="fin-sec">
-          <div class="fin-sec-title"><span class="fin-sec-ico">➕</span>记一笔大笔收支</div>
+          <div class="fin-sec-title"><span class="fin-sec-ico"><ui-icon name="plus" /></span>记一笔大笔收支</div>
           <div class="form-row">
             <input v-model="tf.date" placeholder="YYYY-MM-DD" style="width:118px">
             <select v-model="tf.type" style="width:74px" @change="onTxTypeChange"><option value="out">支出</option><option value="in">收入</option></select>
@@ -1064,7 +1064,7 @@
         </div>
 
         <div class="fin-sec">
-          <div class="fin-sec-title"><span class="fin-sec-ico">🧾</span>大笔收支明细<span class="fin-sec-count">{{ txList.length }} 笔</span></div>
+          <div class="fin-sec-title"><span class="fin-sec-ico"><ui-icon name="receipt" /></span>大笔收支明细<span class="fin-sec-count">{{ txList.length }} 笔</span></div>
           <div v-if="!txList.length" class="db-empty">本月还没有明细——先记一笔大额收支，或只填总账也够统计</div>
           <div v-for="t in txList" :key="t.id" class="tx-row">
             <span class="tx-date">{{ t.date }}</span>
@@ -1076,7 +1076,7 @@
         </div>
 
         <div class="fin-sec">
-          <div class="fin-sec-title"><span class="fin-sec-ico">💹</span>月预算</div>
+          <div class="fin-sec-title"><span class="fin-sec-ico"><ui-icon name="trending-up" /></span>月预算</div>
           <div class="form-row">
             <input v-model="budgetInput" type="number" step="0.01" placeholder="预算金额" style="width:110px">
             <button class="btn btn-primary btn-sm" @click="setBudget">设置</button>
@@ -1085,7 +1085,7 @@
         </div>
 
         <div class="fin-sec finance-month-review-card">
-          <div class="fin-sec-title"><span class="fin-sec-ico">🧭</span>本月财务复盘</div>
+          <div class="fin-sec-title"><span class="fin-sec-ico"><ui-icon name="compass" /></span>本月财务复盘</div>
           <div class="sum-grid">
             <div class="sum-col"><label class="sum-label">本月值得保留的支出</label><textarea v-model="financeReviewDraft.highlights" rows="3" placeholder="哪些支出确实改善了生活或带来长期价值？"></textarea></div>
             <div class="sum-col"><label class="sum-label">本月需要修正的支出</label><textarea v-model="financeReviewDraft.shortcomings" rows="3" placeholder="哪些支出冲动、重复或回报不足？"></textarea></div>
@@ -1477,19 +1477,19 @@
     <section v-if="page==='shop'">
       <div class="point-stats">
         <div class="ps-card">
-          <div class="ps-k"><span class="t-ico t-gold">💰</span>可兑换积分</div>
+          <div class="ps-k"><span class="t-ico t-gold"><ui-icon name="wallet" /></span>可兑换积分</div>
           <div class="ps-v">{{ pointTotals.balance }} <span class="ps-u">分</span></div>
           <div class="ps-sub">当前可用余额</div>
           <div v-if="nextReward" class="ps-next">距离「{{ nextReward.name }}」还差 {{ nextReward.cost - pointTotals.balance }} 分</div>
           <div v-else class="ps-next ps-next-ok">已可兑换全部奖励</div>
         </div>
         <div class="ps-card">
-          <div class="ps-k"><span class="t-ico t-sky">✨</span>今日积分</div>
+          <div class="ps-k"><span class="t-ico t-sky"><ui-icon name="sparkles" /></span>今日积分</div>
           <div class="ps-v">{{ pointTotals.todayEarned }} <span class="ps-u">分</span></div>
           <div class="ps-sub">今天获得</div>
         </div>
         <div class="ps-card">
-          <div class="ps-k"><span class="t-ico t-green">🏆</span>总积分</div>
+          <div class="ps-k"><span class="t-ico t-green"><ui-icon name="trophy" /></span>总积分</div>
           <div class="ps-v">{{ pointTotals.earned }} <span class="ps-u">分</span></div>
           <div class="ps-sub">累计获得</div>
         </div>
@@ -1502,12 +1502,12 @@
 
       <div v-if="shopTab==='rewards'" class="card">
         <div class="card-title">
-          <h3><span class="t-ico t-gold">🎁</span>积分商城</h3>
+          <h3><span class="t-ico t-gold"><ui-icon name="gift" /></span>积分商城</h3>
           <div class="shop-tools">
             <span class="small">1 分 ≈ ¥1 · 余额 {{ pointTotals.balance }}</span>
             <span class="shop-count" :class="{full: !canAddItem}">{{ shopItems.length }} / {{ shopLimit }}</span>
             <button class="btn btn-sm" :disabled="!canAddItem" @click="openAddItem"
-                    :title="canAddItem ? '添加一个自定义奖励' : '已达上限 ' + shopLimit + ' 个'">＋ 新增奖励</button>
+                    :title="canAddItem ? '添加一个自定义奖励' : '已达上限 ' + shopLimit + ' 个'"><ui-icon name="plus" /> 新增奖励</button>
             <button v-if="shopRetired.length" class="btn btn-sm btn-ghost" title="把删掉的默认奖励补回来（自定义奖励保留）" @click="restoreDefaultItems">↺ 恢复默认</button>
             <button class="btn btn-sm btn-ghost" title="按历史打卡 / 目标 / 复盘记录补算积分，幂等不会重复发放" @click="rebuildPoints(false)">↻ 补算历史积分</button>
           </div>
@@ -1531,7 +1531,7 @@
               <label>说明</label><input v-model="ef.desc" placeholder="可选，一句话" style="flex:1;min-width:160px">
             </div>
             <div class="goods-foot">
-              <button class="btn btn-primary btn-sm" @click="addShopItem">＋ 添加</button>
+              <button class="btn btn-primary btn-sm" @click="addShopItem"><ui-icon name="plus" /> 添加</button>
               <button class="btn btn-sm btn-ghost" @click="cancelEdit">取消</button>
             </div>
           </div>
@@ -1543,7 +1543,7 @@
                :class="{off: !it.affordable, editing: editingId===it.id, 'goods-wide': editingId===it.id}">
             <!-- 浏览态 -->
             <template v-if="editingId!==it.id">
-              <button class="goods-del" title="删除这个奖励" @click="removeShopItem(it)">🗑</button>
+              <button class="goods-del" title="删除这个奖励" @click="removeShopItem(it)"><ui-icon name="trash-2" /></button>
               <div class="goods-emoji">{{ it.emoji || '🎁' }}</div>
               <div class="goods-top">
                 <span class="goods-cost">{{ it.cost }} 分</span>
@@ -1555,14 +1555,14 @@
                 <button class="btn btn-primary btn-sm" :disabled="!it.affordable" @click="doRedeem(it)">
                   {{ it.affordable ? '立即兑换' : '积分不足' }}
                 </button>
-                <button class="btn btn-sm btn-ghost" @click="startEditItem(it)">✏️ 编辑</button>
+                <button class="btn btn-sm btn-ghost" @click="startEditItem(it)"><ui-icon name="pencil" /> 编辑</button>
               </div>
             </template>
             <!-- 编辑态 -->
             <template v-else>
               <div class="goods-edit-head">
                 <span class="goods-edit-title">编辑奖励</span>
-                <button class="btn btn-sm btn-ghost btn-x" title="删除这个奖励" @click="removeShopItem(it)">🗑 删除</button>
+                <button class="btn btn-sm btn-ghost btn-x" title="删除这个奖励" @click="removeShopItem(it)"><ui-icon name="trash-2" /> 删除</button>
               </div>
               <div class="form-row">
                 <label>图标</label><input v-model="ef.emoji" placeholder="🍰" style="width:76px">
@@ -1575,7 +1575,7 @@
                 <label>说明</label><input v-model="ef.desc" style="flex:1;min-width:160px">
               </div>
               <div class="goods-foot">
-                <button class="btn btn-primary btn-sm" @click="saveEditItem">💾 保存</button>
+                <button class="btn btn-primary btn-sm" @click="saveEditItem"><ui-icon name="save" /> 保存</button>
                 <button class="btn btn-sm btn-ghost" @click="cancelEdit">取消</button>
               </div>
             </template>
@@ -1584,9 +1584,9 @@
       </div>
 
       <div v-if="shopTab==='feed'" class="card">
-        <div class="card-title"><h3><span class="t-ico t-sky">📒</span>积分流水（含兑换）</h3><span class="small">最近 {{ feedList.length }} 条 · 兑换可撤销</span></div>
+        <div class="card-title"><h3><span class="t-ico t-sky"><ui-icon name="book" /></span>积分流水（含兑换）</h3><span class="small">最近 {{ feedList.length }} 条 · 兑换可撤销</span></div>
         <div v-if="!feedList.length" class="empty-state">
-          <span class="es-emoji es-warm">🪙</span>
+          <span class="es-emoji es-warm"><ui-icon name="coins" /></span>
           <span class="es-title">还没有积分记录</span>
           <span class="es-text">去打卡或完成目标，积分会自动记在这里</span>
         </div>
@@ -1602,7 +1602,7 @@
       <!-- 积分获取规则：默认收起，点击整行展开 -->
       <div class="card rules-card">
         <button class="rules-head" @click="rulesOpen=!rulesOpen" :aria-expanded="rulesOpen">
-          <span class="rh-left"><span class="t-ico t-amber">📜</span><b>积分获取规则</b></span>
+          <span class="rh-left"><span class="t-ico t-amber"><ui-icon name="scroll-text" /></span><b>积分获取规则</b></span>
           <span class="rules-toggle">{{ rulesOpen ? '收起 ▴' : '点击展开 ▾' }}</span>
         </button>
         <div v-show="rulesOpen" class="rules-body">
@@ -1622,7 +1622,7 @@
     <div v-if="quickOpen" class="overlay quick-overlay" @click.self="closeQuick">
       <div class="modal quick-modal" role="dialog" aria-modal="true" aria-label="快速捕捉">
         <div class="modal-head">
-        <h3>{{ quickType==='action' ? '＋ 快速添加任务' : quickType==='goal' ? '🎯 快速添加目标' : quickType==='fun' ? '💖 记录趣事' : '💰 记一笔大笔收支' }}</h3>
+        <h3><ui-icon :name="quickType==='action' ? 'plus' : quickType==='goal' ? 'target' : quickType==='fun' ? 'heart' : 'wallet'" />{{ quickType==='action' ? '快速添加任务' : quickType==='goal' ? '快速添加目标' : quickType==='fun' ? '记录趣事' : '记一笔大笔收支' }}</h3>
           <button class="close-x" aria-label="关闭" @click="closeQuick">✕</button>
         </div>
         <p class="quick-help" v-if="quickType==='action'">先写下要做的下一步，截止日期可以稍后补。</p>
@@ -1647,7 +1647,7 @@
     <div v-if="showSettings" class="overlay" @click.self="showSettings=false">
       <div class="modal">
         <div class="modal-head">
-          <h3>⚙ 设置</h3>
+          <h3><ui-icon name="settings" /> 设置</h3>
           <button class="close-x" @click="showSettings=false">✕</button>
         </div>
 
@@ -1767,20 +1767,20 @@
         <button :class="{on:taskView==='today'}" @click="setTaskView('today')">今天</button>
         <button :class="{on:taskView==='upcoming'}" @click="setTaskView('upcoming')">近期</button>
         <button :class="{on:taskView==='done'}" @click="setTaskView('done')">已完成</button>
-        <div class="task-nav-heading">清单 <button aria-label="添加清单" @click="taskListDraft=window.prompt('新清单名称')||'';addTaskList()">＋</button></div>
+        <div class="task-nav-heading">清单 <button aria-label="添加清单" @click="taskListDraft=window.prompt('新清单名称')||'';addTaskList()"><ui-icon name="plus" /></button></div>
         <button v-for="list in taskListRows" :key="list.id" :class="{on:taskView===list.id}" @click="setTaskView(list.id)">{{ list.name }} <small>{{ tasks.filter(t=>t.listId===list.id&&t.status==='todo').length }}</small><span class="task-list-tools"><i @click.stop="renameTaskList(list)">···</i><i v-if="list.id!=='default'" @click.stop="archiveTaskList(list)">收起</i></span></button>
       </aside>
       <div class="task-main">
         <header class="task-toolbar">
           <div><h2>{{ taskMode==='calendar' ? '日历' : taskView==='inbox'?'收集箱':taskView==='today'?'今天':taskView==='upcoming'?'近期':taskView==='done'?'已完成':(taskListRows.find(l=>l.id===taskView)||{}).name||'任务' }}</h2><span v-if="taskMode==='calendar'">{{ taskCalendarTitle }}</span></div>
-          <div class="task-toolbar-actions"><button class="task-mode-btn" :class="{on:taskMode==='list'}" @click="taskMode='list'">列表</button><button class="task-mode-btn" :class="{on:taskMode==='calendar'}" @click="taskMode='calendar'">日历</button><button v-if="taskMode==='calendar'" @click="shiftTaskCalendar(-1)" aria-label="上一段">‹</button><button v-if="taskMode==='calendar'" @click="resetTaskCalendar">今天</button><button v-if="taskMode==='calendar'" @click="shiftTaskCalendar(1)" aria-label="下一段">›</button><select v-if="taskMode==='calendar'" v-model.number="taskRange" aria-label="显示周数"><option :value="1">1 周</option><option :value="2">2 周</option><option :value="4">4 周</option></select><button class="btn btn-primary btn-sm" @click="taskCreateDate='';taskDraftTitle='';$nextTick(()=>document.querySelector('.task-add-input').focus())">＋ 新建任务</button></div>
+          <div class="task-toolbar-actions"><button class="task-mode-btn" :class="{on:taskMode==='list'}" @click="taskMode='list'">列表</button><button class="task-mode-btn" :class="{on:taskMode==='calendar'}" @click="taskMode='calendar'">日历</button><button v-if="taskMode==='calendar'" @click="shiftTaskCalendar(-1)" aria-label="上一段">‹</button><button v-if="taskMode==='calendar'" @click="resetTaskCalendar">今天</button><button v-if="taskMode==='calendar'" @click="shiftTaskCalendar(1)" aria-label="下一段">›</button><select v-if="taskMode==='calendar'" v-model.number="taskRange" aria-label="显示周数"><option :value="1">1 周</option><option :value="2">2 周</option><option :value="4">4 周</option></select><button class="btn btn-primary btn-sm" @click="taskCreateDate='';taskDraftTitle='';$nextTick(()=>document.querySelector('.task-add-input').focus())"><ui-icon name="plus" /> 新建任务</button></div>
         </header>
         <div class="task-add-row"><input class="task-add-input" v-model="taskDraftTitle" :placeholder="taskCreateDate?'添加到 '+taskCreateDate:'添加任务，回车保存'" @keyup.enter="addTask"><input v-if="taskCreateDate" type="date" v-model="taskCreateDate" aria-label="任务日期"><button @click="addTask">添加</button></div>
         <div v-if="taskMode==='list'" class="task-list">
           <button v-for="task in taskRows" :key="task.id" class="task-row" :class="{selected:selectedTaskId===task.id,done:task.status==='done'}" @click="selectedTaskId=task.id"><span class="task-check" role="checkbox" :aria-checked="task.status==='done'" tabindex="0" @click.stop="toggleTask(task)" @keyup.enter.stop="toggleTask(task)">{{ task.status==='done'?'✓':'' }}</span><span class="task-row-title">{{ task.title }}</span><span class="task-row-meta"><b v-if="task.priority!=='none'">{{ task.priority==='high'?'高':task.priority==='medium'?'中':'低' }}</b>{{ task.dueDate }} · {{ (taskListRows.find(l=>l.id===task.listId)||{}).name||'我的任务' }}</span></button>
           <div v-if="!taskRows.length" class="task-empty"><b>这里暂时没有任务</b><span>添加一项要做的事，或从收集箱整理任务。</span></div>
         </div>
-        <div v-else class="task-calendar-scroll"><div class="task-calendar"><div v-for="(day,i) in calendarDays" :key="day.date" class="task-day" :class="{today:day.date===todayStr,weekend:i%7===0||i%7===6}"><button class="task-day-head" @click="createTaskOnDate(day.date)"><span>{{ ['日','一','二','三','四','五','六'][i%7] }}</span><b>{{ day.day }}</b></button><button v-for="task in day.tasks" :key="task.id" class="task-calendar-item" :class="{done:task.status==='done'}" @click="selectedTaskId=task.id">{{ task.title }}</button><button class="task-day-add" :aria-label="'在 '+day.date+' 添加任务'" @click="createTaskOnDate(day.date)">＋</button></div></div></div>
+        <div v-else class="task-calendar-scroll"><div class="task-calendar"><div v-for="(day,i) in calendarDays" :key="day.date" class="task-day" :class="{today:day.date===todayStr,weekend:i%7===0||i%7===6}"><button class="task-day-head" @click="createTaskOnDate(day.date)"><span>{{ ['日','一','二','三','四','五','六'][i%7] }}</span><b>{{ day.day }}</b></button><button v-for="task in day.tasks" :key="task.id" class="task-calendar-item" :class="{done:task.status==='done'}" @click="selectedTaskId=task.id">{{ task.title }}</button><button class="task-day-add" :aria-label="'在 '+day.date+' 添加任务'" @click="createTaskOnDate(day.date)"><ui-icon name="plus" /></button></div></div></div>
       </div>
       <aside class="task-detail" :class="{open:!!selectedTask}"><template v-if="selectedTask"><button class="task-detail-close" @click="selectedTaskId=''">‹ 返回</button><label>任务名称<input v-model="selectedTask.title" @change="saveTasks"></label><label>清单<select v-model="selectedTask.listId" @change="saveTasks"><option v-for="list in taskListRows" :value="list.id">{{ list.name }}</option></select></label><label>日期<input type="date" v-model="selectedTask.dueDate" @change="saveTasks"></label><label>优先级<select v-model="selectedTask.priority" @change="saveTasks"><option value="none">无</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option></select></label><label>备注<textarea v-model="selectedTask.note" rows="5" @change="saveTasks"></textarea></label><button class="btn btn-sm" @click="toggleTask(selectedTask)">{{ selectedTask.status==='done'?'恢复待办':'标记完成' }}</button><button class="btn btn-sm btn-ghost" @click="archiveTask(selectedTask)">归档任务</button><small>来源：{{ actionSourceLabel(selectedTask) }}</small></template><div v-else class="task-detail-empty">选择一项任务查看详情</div></aside>
     </section>

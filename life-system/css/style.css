@@ -181,18 +181,20 @@ body {
   letter-spacing: .2px;
 }
 /* 卡片标题的 emoji 圆底：偏圆的 squircle + 柔和投影，是可爱感的主要来源 */
+/* 卡片标题图标：单色线性图标，语义色只染图标本身，不再套彩色方块。
+   注意：颜色放在 .t-ico / .t-* 这一层（低优先级），不要写进 .card-title h3 .t-ico，
+   否则会压过语义色。 */
+.t-ico { color: var(--muted); }
 .card-title h3 .t-ico {
-  width: 44px; height: 44px; border-radius: 15px; display: inline-flex;
-  align-items: center; justify-content: center; font-size: 23px; flex: none;
-  border: 1.5px solid rgba(255, 255, 255, .8);
-  box-shadow: 0 6px 14px rgba(31, 42, 55, .10);
+  width: 20px; height: 20px; display: inline-flex; flex: none;
+  align-items: center; justify-content: center;
 }
-.t-teal { background: linear-gradient(135deg, #d5f5ee, #aee9dc); }
-.t-amber { background: linear-gradient(135deg, #fdeccb, #f9d79b); }
-.t-rose { background: linear-gradient(135deg, #fddcd9, #f9c1bc); }
-.t-sky { background: linear-gradient(135deg, #dbeafe, #bcd9f7); }
-.t-green { background: linear-gradient(135deg, #d3f3e1, #a6e3c4); }
-.t-gold { background: linear-gradient(135deg, #fdeccb, #f8cf7e); }
+.t-teal { color: var(--teal); }
+.t-amber { color: var(--amber); }
+.t-rose { color: var(--rose); }
+.t-sky { color: var(--sky); }
+.t-green { color: var(--green); }
+.t-gold { color: var(--amber); }
 .muted { color: var(--muted); }
 .small { font-size: 13px; color: var(--muted); }
 
@@ -1050,15 +1052,14 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
   position: relative;
   transition: background .15s, color .15s;
 }
-/* 侧边栏图标：统一彩色 emoji + 圆底，与卡片标题图标同一套语言 */
+/* 侧边栏图标：线性图标，跟随文字色；选中态提亮为主色 */
 .sb-item .sb-ico {
-  width: 28px; height: 28px; flex: none; border-radius: var(--radius-sm);
+  width: 19px; height: 19px; flex: none;
   display: flex; align-items: center; justify-content: center;
-  font-size: 16px; background: rgba(255, 255, 255, .09);
-  transition: .15s;
+  color: #8fa3ba; transition: color .15s;
 }
 .sb-item:hover { background: rgba(255, 255, 255, .07); color: #fff; }
-.sb-item:hover .sb-ico { background: rgba(255, 255, 255, .16); }
+.sb-item:hover .sb-ico { color: #dbe6f4; }
 /* 选中态：轻胶囊 + 左侧高亮条，去掉整块渐变（更轻、更 iOS） */
 .sb-item.active {
   background: rgba(255, 255, 255, .10);
@@ -1069,7 +1070,7 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
   width: 3px; height: 20px; border-radius: var(--radius-pill);
   background: linear-gradient(180deg, #6f9bd4, var(--accent));
 }
-.sb-item.active .sb-ico { background: rgba(255, 255, 255, .18); }
+.sb-item.active .sb-ico { color: #6fd3c2; }
 /* 备份按钮：提升为常驻卡片，不再是若隐若现的一行 */
 .sb-backup {
   margin: var(--sp-3) var(--sp-4) var(--sp-5);
@@ -1177,10 +1178,8 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
   font-size: var(--fs-note); color: var(--muted); font-weight: 700;
 }
 .ps-k .t-ico {
-  width: 30px; height: 30px; border-radius: var(--radius-sm); flex: none;
-  display: inline-flex; align-items: center; justify-content: center; font-size: 16px;
-  border: 1.5px solid rgba(255, 255, 255, .8);
-  box-shadow: 0 3px 8px rgba(31, 42, 55, .08);
+  width: 18px; height: 18px; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
 }
 /* Apple Watch 式大数字 */
 .ps-v {
@@ -1330,11 +1329,11 @@ body {
 .sb-group { margin-bottom: 18px; }
 .sb-group-label { color: #8498ae; font-size: 11px; letter-spacing: .08em; padding: 0 12px 7px; }
 .sb-item { padding: 9px 12px; border-radius: 11px; color: #bfccda; font-size: 14.5px; }
-.sb-item .sb-ico { width: 27px; height: 27px; border-radius: 9px; font-size: 15px; background: rgba(255,255,255,.07); }
+.sb-item .sb-ico { width: 19px; height: 19px; color: #8fa3ba; }
 .sb-item.active { background: rgba(255,255,255,.12); }
 .sb-item.active::before { background: var(--teal); width: 3px; }
-.sb-item.active .sb-ico { background: rgba(82,190,170,.23); }
-.sb-backup { margin: 12px 16px 18px; border-color: rgba(255,255,255,.12); color: #afc0d2; background: rgba(255,255,255,.055); }
+.sb-item.active .sb-ico { color: #6fd3c2; }
+.sb-backup { margin: 12px 16px 18px; border-color: rgba(255,255,255,.12); color: #afc0d2; background: rgba(255,255,255,.055); display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
 
 .today-command-center {
   position: relative;
@@ -1476,7 +1475,7 @@ body {
 .rs-item span { color: var(--ink-600); font-size: 12.5px; }
 .rs-item .rs-sub { color: var(--muted); font-size: 11.5px; }
 /* ---------- 行动中心：本月 / 年度目标打卡卡 ---------- */
-.t-blue { background: linear-gradient(135deg, #dbe9fb, #bcd6f2); }
+.t-blue { color: var(--accent); }
 .month-goal-card .card-title { margin-bottom: 12px; }
 .month-goal-card + .month-goal-card { margin-top: 14px; }
 .goal-check-list { display: flex; flex-direction: column; gap: 8px; }
@@ -1521,7 +1520,7 @@ body {
 }
 .card-title { margin-bottom: 14px; }
 .card-title h3 { color: var(--ink-950); font-size: 16px; }
-.card-title h3 .t-ico { width: 36px; height: 36px; border-radius: 11px; font-size: 19px; box-shadow: none; }
+
 .anni-row, .habit-line, .pool-item { border-color: #e6ecf2; background: var(--paper); }
 .habit-line:hover { background: #f2f8f7; border-color: #cde4df; }
 .hl-go { color: var(--teal); border-color: #7bbdb3; }
@@ -1590,9 +1589,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 .rh-left { display: flex; align-items: center; gap: 12px; font-size: 16px; color: var(--text); }
 .rh-left .t-ico {
-  width: 40px; height: 40px; border-radius: 13px; flex: none;
-  display: inline-flex; align-items: center; justify-content: center; font-size: 21px;
-  border: 1.5px solid rgba(255, 255, 255, .8); box-shadow: 0 4px 10px rgba(31, 42, 55, .08);
+  width: 20px; height: 20px; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
 }
 .rules-toggle {
   flex: none; font-size: 13.5px; font-weight: 700; color: var(--accent-deep);
@@ -1678,7 +1676,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .seg button.on { background: #fff; color: var(--accent-deep); box-shadow: 0 2px 6px rgba(31, 42, 55, .10); }
 
 /* ============ 月度仪表盘 ============ */
-.dash-title-ico { background: var(--accent-soft); }
+.dash-title-ico { color: var(--accent); }
 /* KPI 四卡 */
 .dash-kpi { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr; gap: 14px; margin: 14px 0 16px; }
 .dk-card {
@@ -1974,7 +1972,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   letter-spacing: -.01em;
 }
 .today-page > .card .card-title h3 .t-ico, .review-page > .card .card-title h3 .t-ico {
-  width: 38px; height: 38px; border-radius: 12px; box-shadow: none;
+  width: 20px; height: 20px;
 }
 .today-page .btn-sm, .review-page .btn-sm, .goals-page .btn-sm { border-radius: 10px; }
 .today-page .form-row, .review-page .form-row { gap: 10px; }
@@ -2183,7 +2181,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 [data-theme="dark"] .action-mini-row, [data-theme="dark"] .action-card,
 [data-theme="dark"] .seg-tabs, [data-theme="dark"] .chip,
 [data-theme="dark"] .hm-history-note, [data-theme="dark"] .sync-box,
-[data-theme="dark"] .goal-hero, [data-theme="dark"] .t-blue {
+[data-theme="dark"] .goal-hero {
   background: var(--card); border-color: var(--line); color: var(--text);
 }
 [data-theme="dark"] .action-row.done { background: #263548; border-color: var(--line); }
@@ -2192,7 +2190,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 [data-theme="dark"] .check-btn, [data-theme="dark"] .miss-btn,
 [data-theme="dark"] .habit-action, [data-theme="dark"] .goal-radio,
 [data-theme="dark"] .gc-rat, [data-theme="dark"] .anni-ico,
-[data-theme="dark"] .goods-emoji, [data-theme="dark"] .ps-k .t-ico,
+[data-theme="dark"] .goods-emoji,
 [data-theme="dark"] .nav-toggle, [data-theme="dark"] .quick-btn,
 [data-theme="dark"] .gt-date, [data-theme="dark"] .habit-form input,
 [data-theme="dark"] .action-tool, [data-theme="dark"] .seg-tab.active {
@@ -2335,3 +2333,37 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 @media (max-width:1100px) { .action-center-kpis { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 @media (max-width:720px) { .action-center-hero { display:grid; padding:16px 18px; } .action-center-hero h1 { font-size:18px; } .action-center-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } .action-center-next-grid { grid-template-columns:1fr; } .action-center-section-head { padding:13px 14px; } .action-center-section-body { padding:0 14px 14px; } }
 @media (prefers-reduced-motion: reduce) { .action-center-section-head,.action-center-task-row button,.action-center-habit-row button { transition:none !important; } }
+
+/* ==================== 线性图标系统（<ui-icon>） ==================== */
+.ui-icon {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 1.1em; height: 1.1em;
+}
+.ui-icon svg { width: 100%; height: 100%; display: block; }
+
+/* 按钮 / 胶囊里的图标跟着字号走 */
+.quick-btn { display: inline-flex; align-items: center; gap: 5px; }
+.nav-toggle .ui-icon { width: 20px; height: 20px; }
+.goods-del { display: inline-flex; align-items: center; justify-content: center; }
+.goods-del .ui-icon { width: 16px; height: 16px; }
+.modal-head h3 { display: inline-flex; align-items: center; gap: 7px; }
+/* 行内文字里的图标：基线略抬一点，跟汉字视觉中心对齐 */
+.tag .ui-icon, .year-collapsed .ui-icon { vertical-align: -0.16em; }
+
+/* 独立图标位：统一尺寸 + 语义色 */
+.cp-ico { width: 30px; height: 30px; color: var(--teal); }
+.bt-ico { width: 18px; height: 18px; color: var(--accent-deep); }
+.fin-sec-ico { width: 16px; height: 16px; color: var(--accent-deep); }
+.countdown-empty-icon { width: 34px; height: 34px; margin: 0 auto 8px; color: var(--accent-deep); }
+.dk-ico { color: var(--accent-deep); }
+.dk-green { color: var(--green); }
+.dk-amber { color: var(--amber); }
+
+/* 空态图标：保留圆底，图标改单色 */
+.empty-state .es-emoji { color: var(--accent-deep); }
+.empty-state .es-emoji .ui-icon { width: 28px; height: 28px; }
+.empty-state .es-emoji.es-warm { color: var(--amber); }
+.empty-state .es-emoji.es-rose { color: var(--rose); }
+.empty-state .es-emoji.es-green { color: var(--green); }
+.hero-bar.empty .hb-empty-emoji { color: var(--accent-deep); }
+.hero-bar.empty .hb-empty-emoji .ui-icon { width: 24px; height: 24px; }
