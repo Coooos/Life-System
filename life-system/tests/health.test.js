@@ -52,6 +52,31 @@ const band = H.weightBand(78, -1.5);
 ok(band && band.fast === true && band.limit === 0.8, "单周掉 1.5kg 判定为掉太快", band);
 ok(H.weightBand(78, -0.3).fast === false, "单周掉 0.3kg 属正常波动");
 
+/* ---------- 三围（胸 / 腰 / 臀） ---------- */
+const girthRows = [
+  { id: "g1", date: "2026-11-01", weight: 79, chest: 100, waist: 88, hip: 98 },
+  { id: "g2", date: "2026-11-20", weight: 78.6, waist: 87 },                 /* 只量了腰 */
+  { id: "g3", date: "2026-12-10", weight: 78, chest: "", waist: 85.5, hip: null } /* 空串 / null 都不算数 */
+];
+const g = H.girthStats(girthRows);
+ok(g.chest.now === 100 && g.chest.count === 1, "胸围只取有值的那条", g.chest);
+ok(g.chest.delta === 0, "只有一条胸围时变化为 0（模板据此显示首次）", g.chest);
+ok(g.waist.now === 85.5 && g.waist.first === 88, "腰围取最早与最晚", g.waist);
+ok(g.waist.delta === -2.5 && g.waist.count === 3, "腰围变化 -2.5cm", g.waist);
+ok(g.hip.now === 98 && g.hip.date === "2026-11-01", "臀围缺后续值时退回最早那条", g.hip);
+ok(H.girthStats([]).waist === null, "没有记录时三围为 null");
+
+/* ---------- 本月是否更新过（月提醒） ---------- */
+const thisMonth = [
+  { bodyMetrics: [{ date: "2026-12-10" }], workouts: [], bodyChecks: [], injuries: [] },
+  { bodyMetrics: [], workouts: [{ date: "2026-12-02" }], bodyChecks: [], injuries: [] },
+  { bodyMetrics: [], workouts: [], bodyChecks: [{ date: "2026-12-05" }], injuries: [] },
+  { bodyMetrics: [], workouts: [], bodyChecks: [], injuries: [{ startedDate: "2026-12-01" }] }
+];
+ok(thisMonth.every((c) => H.monthLogged(c, "2026-12") === true), "四类里任意一类有本月记录就算更新过");
+ok(H.monthLogged({ bodyMetrics: [{ date: "2026-11-30" }], workouts: [], bodyChecks: [], injuries: [] }, "2026-12") === false, "上个月的记录不算本月");
+ok(H.monthLogged({}, "2026-12") === false, "空集合不算更新过");
+
 /* ---------- 训练 ---------- */
 /* 2026-12-14 是周一，属于 ISO 2026-W51；12-08 / 12-10 落在 W50，用来验证「同周才合并」 */
 const wk = "2026-W51";

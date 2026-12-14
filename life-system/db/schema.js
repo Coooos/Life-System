@@ -9,7 +9,7 @@
  */
 "use strict";
 
-const SCHEMA_VERSION = 13;
+const SCHEMA_VERSION = 14;
 
 /* 生命周期字段：所有实体表共用的列定义片段 */
 const LIFECYCLE = `
@@ -249,7 +249,9 @@ const TABLES = [
     date TEXT NOT NULL,
     weight REAL,
     body_fat REAL,
+    chest REAL,
     waist REAL,
+    hip REAL,
     note TEXT NOT NULL DEFAULT '',
     ${LIFECYCLE}
   )`,
@@ -438,8 +440,8 @@ const COLLECTIONS = {
   /* ---------- 健康 ---------- */
   bodyMetrics: {
     table: "body_metrics", kind: "rows",
-    cols: ["id", "date", "weight", "bodyFat", "waist", "note"],
-    colMap: { bodyFat: "body_fat" }, nums: ["weight", "bodyFat", "waist"]
+    cols: ["id", "date", "weight", "bodyFat", "chest", "waist", "hip", "note"],
+    colMap: { bodyFat: "body_fat" }, nums: ["weight", "bodyFat", "chest", "waist", "hip"]
   },
   workouts: {
     table: "workouts", kind: "rows",
@@ -501,6 +503,11 @@ const COLUMN_UPGRADES = {
     { col: "archived", ddl: "archived INTEGER NOT NULL DEFAULT 0" },
     { col: "rating", ddl: "rating TEXT NOT NULL DEFAULT ''" },
     { col: "rated_at", ddl: "rated_at INTEGER NOT NULL DEFAULT 0" }
+  ],
+  /* 三围：胸 / 臀补进 body_metrics（腰围本来就有），三个都可空 —— 有人只量腰 */
+  body_metrics: [
+    { col: "chest", ddl: "chest REAL" },
+    { col: "hip", ddl: "hip REAL" }
   ]
 };
 

@@ -56,6 +56,15 @@
       <button class="btn btn-sm btn-ghost" @click="offBackup">不再提醒</button>
     </div>
 
+    <!-- 每月至少更新一次身体数据：本月一条都没有才出现。和备份提醒并存，但要能一眼区分 -->
+    <div v-if="showHealthTip" class="backup-tip health-tip">
+      <span class="bt-ico"><ui-icon name="heart" /></span>
+      <span class="grow">本月还没更新过身体数据，抽一分钟记一条体重或三围</span>
+      <button class="btn btn-primary btn-sm" @click="goHealthRecord">去记录</button>
+      <button class="btn btn-sm" @click="snoozeHealthTip">本月不再提醒</button>
+      <button class="btn btn-sm btn-ghost" @click="offHealthTip">关闭此提醒</button>
+    </div>
+
     <div class="action-topbar" v-if="page==='action-center'">
       <div class="at-main">
         <div class="quick-capture" aria-label="快速捕捉">
@@ -1520,14 +1529,19 @@
             <label>日期</label><input v-model="bmDraft.date" type="date">
             <label>体重</label><input v-model="bmDraft.weight" type="number" step="0.1" placeholder="78.0" style="width:92px">
             <label>体脂</label><input v-model="bmDraft.bodyFat" type="number" step="0.1" placeholder="可选" style="width:84px">
+          </div>
+          <div class="form-row">
+            <label>胸围</label><input v-model="bmDraft.chest" type="number" step="0.1" placeholder="可选" style="width:84px">
             <label>腰围</label><input v-model="bmDraft.waist" type="number" step="0.1" placeholder="可选" style="width:84px">
+            <label>臀围</label><input v-model="bmDraft.hip" type="number" step="0.1" placeholder="可选" style="width:84px">
+            <span class="h-hint-inline">cm，量一个也能存</span>
           </div>
           <div class="form-row">
             <label>备注</label><input v-model="bmDraft.note" placeholder="可选：空腹 / 训练后 / 水肿" style="flex:1;min-width:200px" @keyup.enter="addBodyMetric">
             <button class="btn btn-primary btn-sm" @click="addBodyMetric"><ui-icon name="save" /> 保存</button>
             <button class="btn btn-sm btn-ghost" @click="hForm=''">取消</button>
           </div>
-          <div class="h-hint">同一天再记一次会覆盖，不会多出一条；体重积分每天只发一次。</div>
+          <div class="h-hint">同一天再记一次会覆盖，不会多出一条；体重积分每天只发一次。三围会带出上次的值，只改变了的那个。</div>
         </div>
 
         <div class="health-body-grid">
@@ -1569,11 +1583,23 @@
           </div>
         </div>
 
+        <!-- 三围：各列独立算「最近一次 vs 最早一次」，缺的列不占位 -->
+        <div v-if="hGirth.chest || hGirth.waist || hGirth.hip" class="h-girth">
+          <div v-for="g in [['chest','胸围'],['waist','腰围'],['hip','臀围']]" v-show="hGirth[g[0]]" :key="g[0]" class="h-girth-item">
+            <span class="h-girth-k">{{ g[1] }}</span>
+            <span class="h-girth-v">{{ hGirth[g[0]].now }}<i>cm</i></span>
+            <span class="h-girth-d" :class="hGirth[g[0]].delta < 0 ? 'h-down' : (hGirth[g[0]].delta > 0 ? 'h-up' : '')">
+              {{ hGirth[g[0]].count > 1 ? (hGirth[g[0]].delta > 0 ? '+' : '') + hGirth[g[0]].delta + ' cm' : '首次' }}
+            </span>
+            <span class="h-girth-d-sub">{{ hGirth[g[0]].date }}</span>
+          </div>
+        </div>
+
         <div v-if="hMetrics.length" class="h-list">
           <div v-for="m in hMetrics" :key="m.id" class="h-row">
             <span class="h-row-date">{{ m.date }}</span>
             <span class="h-row-main">{{ m.weight }} kg</span>
-            <span class="h-row-sub">{{ m.bodyFat ? '体脂 ' + m.bodyFat + '%' : '' }}{{ m.waist ? ' · 腰围 ' + m.waist + ' cm' : '' }}</span>
+            <span class="h-row-sub">{{ m.bodyFat ? '体脂 ' + m.bodyFat + '%' : '' }}{{ m.chest ? ' · 胸 ' + m.chest : '' }}{{ m.waist ? ' · 腰 ' + m.waist : '' }}{{ m.hip ? ' · 臀 ' + m.hip : '' }}</span>
             <span class="h-row-note">{{ m.note }}</span>
             <button class="btn btn-xs btn-ghost" title="删除这条" @click="removeBodyMetric(m)"><ui-icon name="trash-2" /></button>
           </div>

@@ -23,7 +23,7 @@
         hForm: "",
         hHeight: 0,
         hGoal: 0,
-        bmDraft: { date: "", weight: "", bodyFat: "", waist: "", note: "" },
+        bmDraft: { date: "", weight: "", bodyFat: "", chest: "", waist: "", hip: "", note: "" },
         woDraft: { date: "", type: H.WORKOUT_TYPES[0], minutes: 60, rpe: 7, note: "" },
         bcDraft: { date: "", label: "", value: "", unit: "", ref: "" },
         injDraft: { part: "", startedDate: "", cause: "", severity: 1, note: "" },
@@ -56,6 +56,16 @@
       /* 最近一周的变化量（用 7 天口径估，用来提示「掉太快」） */
       hWeekDelta() { return HD.weightDelta(this.bodyMetrics, 7); },
       hBand() { return HD.weightBand(this.hLatest && this.hLatest.weight, this.hWeekDelta); },
+
+      /* 三围：三列各自「最近一次 vs 最早一次」，缺哪一列就留空，不拿别的列顶 */
+      hGirth() { return HD.girthStats(this.bodyMetrics); },
+      /* 本月有没有记过任何健康数据（顶部月提醒用） */
+      hMonthLogged() {
+        return HD.monthLogged({
+          bodyMetrics: this.bodyMetrics, workouts: this.workouts,
+          bodyChecks: this.bodyChecks, injuries: this.injuries
+        }, E.currentMonthKey());
+      },
 
       /* 体重折线：less than 2 条时不出图，交给模板显示空态 */
       hChart() {
@@ -123,6 +133,15 @@
         if (key === "bm" && !this.bmDraft.date) {
           this.bmDraft.date = today();
           this.bmDraft.weight = this.hLatest ? this.hLatest.weight : "";
+          /* 三围回填最近一次量过的值：减脂期多是「只有腰变了」，改一个数就行 */
+          const last = (this.bodyMetrics || []).slice()
+            .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+            .find((m) => m && (m.chest != null || m.waist != null || m.hip != null));
+          if (last) {
+            this.bmDraft.chest = last.chest == null ? "" : last.chest;
+            this.bmDraft.waist = last.waist == null ? "" : last.waist;
+            this.bmDraft.hip = last.hip == null ? "" : last.hip;
+          }
         }
         if (key === "wo" && !this.woDraft.date) {
           const last = HD.latestWorkout(this.workouts);
@@ -156,7 +175,9 @@
           date: d.date,
           weight,
           bodyFat: d.bodyFat === "" ? null : +d.bodyFat,
+          chest: d.chest === "" ? null : +d.chest,
           waist: d.waist === "" ? null : +d.waist,
+          hip: d.hip === "" ? null : +d.hip,
           note: String(d.note || "").trim()
         };
         this.bodyMetrics = [row, ...this.bodyMetrics.filter((m) => m.date !== d.date)];
@@ -166,7 +187,7 @@
         const r = P.earnHealthWeigh(this.pointLogs, row.date);
         if (r.added) { this.pointLogs = r.logs; this.savePointLogs(); }
 
-        this.bmDraft = { date: "", weight: "", bodyFat: "", waist: "", note: "" };
+        this.bmDraft = { date: "", weight: "", bodyFat: "", chest: "", waist: "", hip: "", note: "" };
         this.hForm = "";
         this.flash(prev ? "已更新 " + row.date + " 的体重" : "记下了 · +" + R.POINTS.healthWeigh + " 分");
       },

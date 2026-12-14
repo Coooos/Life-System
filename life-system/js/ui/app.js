@@ -75,6 +75,8 @@
 
         showBackupTip: false,
         backupDays: 0,
+        /* 健康月提醒的静音戳：snooze / 关闭时自增，让 showHealthTip 这个 computed 重算 */
+        healthTipTick: 0,
         msg: null,
         err: null,
         confirmDialog: null,
@@ -100,6 +102,16 @@
     },
 
     computed: {
+      /* 每月至少更新一次身体数据：本月四类记录一条都没有才提示。
+       * 依赖 healthTipTick，否则点了「本月不再提醒」这个 computed 不会重算。 */
+      showHealthTip() {
+        void this.healthTipTick;
+        try {
+          if (localStorage.getItem("ls_healthTipOff")) return false;
+          if (localStorage.getItem("ls_healthTipSnoozed") === E.currentMonthKey()) return false;
+        } catch (e) { /* 隐私模式读不到就照常提示 */ }
+        return !this.hMonthLogged;
+      },
       activeHabits() { return this.habits.filter((h) => h.active && !h.archived); },
       /* 停用：不在今日列表、不占名额，但历史统计仍算（否则上个月热力图会整片空白） */
       idleHabits() { return this.habits.filter((h) => !h.active && !h.archived); },
@@ -536,6 +548,20 @@
       offBackup() {
         localStorage.setItem("ls_backupOff", "1");
         this.showBackupTip = false;
+      },
+
+      /* 健康月提醒：本月一条健康数据都没有就提示。记忆放 localStorage（纯本机偏好，不进数据库、不进备份） */
+      goHealthRecord() {
+        this.goPage("health");
+        this.toggleHForm("bm");
+      },
+      snoozeHealthTip() {
+        try { localStorage.setItem("ls_healthTipSnoozed", E.currentMonthKey()); } catch (e) { /* ignore */ }
+        this.healthTipTick++;
+      },
+      offHealthTip() {
+        try { localStorage.setItem("ls_healthTipOff", "1"); } catch (e) { /* ignore */ }
+        this.healthTipTick++;
       },
       checkBackup() {
         try {

@@ -99,6 +99,37 @@
       return { fast: true, limit, dir: d > 0 ? "up" : "down" };
     },
 
+    /* 三围：胸 / 腰 / 臀各自取「最近一次有值」与「最早一次有值」算变化。
+     * 三列都可空 —— 有人只量腰，不能因为缺胸围就把整段时间轴丢掉。 */
+    girthStats(metrics, keys) {
+      const list = (keys || ["chest", "waist", "hip"]);
+      const rows = (metrics || [])
+        .filter((m) => m && m.date)
+        .slice()
+        .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+      const out = {};
+      list.forEach((k) => {
+        const pts = rows.filter((m) => num(m[k]) !== null).map((m) => ({ date: m.date, v: num(m[k]) }));
+        if (!pts.length) { out[k] = null; return; }
+        const first = pts[0], now = pts[pts.length - 1];
+        out[k] = {
+          now: now.v, date: now.date, first: first.v,
+          delta: r1(now.v - first.v), count: pts.length
+        };
+      });
+      return out;
+    },
+
+    /* 本月有没有记过任何一条健康数据（提醒用，四类都算） */
+    monthLogged(collections, ym) {
+      const c = collections || {};
+      const inMonth = (d) => !!d && String(d).slice(0, 7) === ym;
+      return (c.bodyMetrics || []).some((x) => x && inMonth(x.date))
+        || (c.workouts || []).some((x) => x && inMonth(x.date))
+        || (c.bodyChecks || []).some((x) => x && inMonth(x.date))
+        || (c.injuries || []).some((x) => x && inMonth(x.startedDate));
+    },
+
     /* ---------- 训练 ---------- */
 
     /* 某一周的训练统计；met = 达到周目标次数 */
