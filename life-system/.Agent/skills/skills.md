@@ -132,7 +132,7 @@
 
 **触发**：每次提交。
 
-- **分支**：提交落在 `feature/*` / `fix/*` / `hotfix/*` 上；`main` 禁止直提，`dev` 只收文档 / 状态类小改与分支合并。开分支与合并见 SOP-11。
+- **分支**：提交落在 `feat/*` / `fix/*` / `hotfix/*` 上；`main` 禁止直提，`dev` 只收文档 / 状态类小改与分支合并。开分支与合并见 SOP-11。
 - 消息格式：`<type>(<scope>): <摘要>`，如 `feat(habit): 打卡三态`、`refactor(finance): 明细上提`、`docs: 更新需求文档`。
 - type：`feat / fix / refactor / style / docs / chore / test / perf`。
 - scope：`action / dashboard / review / wealth / shop / settings / shell / sync / engine / docs`（以实际改动页面或层为准）。
@@ -212,10 +212,10 @@
 
 完整命令、PR 流程与冲突处理见 `.Agent/skills/git-flow/SKILL.md`，这里只列判定。
 
-1. **选分支**：功能 `feature/*`、普通修复 `fix/*` 从 `dev` 出；只有稳定版紧急问题才开 `hotfix/*`，从 `main` 出。
+1. **选分支**：功能 `feat/*`、普通修复 `fix/*` 从 `dev` 出；只有稳定版紧急问题才开 `hotfix/*`，从 `main` 出。
 2. **出分支前**先 `git switch dev && git pull --ff-only`；分支名全小写、短横线、英文，一个任务一条。
 3. **分支上**按 SOP-6 小步提交；合并前 `node tests/run-all.js` 全绿。
-4. **回合并**：feature / fix → `dev`；hotfix → `main` 打 patch tag 后**必须回灌 `dev`**。合并用 `--no-ff`，合完删分支。
+4. **回合并**：feat / fix / refactor 这类任务分支 → `dev`；hotfix → `main` 打 patch tag 后**必须回灌 `dev`**。合并用 `--no-ff`，合完删分支。
 5. **发版**：不设 `release/*`，`dev` → `main` 一次 PR（测试全绿 + 版本号 bump），在 `main` 打 `vX.Y.Z` annotated tag，再把 `main` 回灌 `dev`。
 6. **禁区**：`main` 上直接提交；对 `main` / `dev` force push；合并后留任务分支。
 

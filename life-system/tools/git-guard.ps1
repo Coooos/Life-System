@@ -58,8 +58,8 @@ if ($branch -eq 'HEAD') {
     Add-Err '处于 detached HEAD，先 git switch -c <branch> 再提交'
 } elseif ($branch -eq 'main') {
     Add-Err '当前在 main 上：main 零直提，改动请走 dev 或 hotfix 分支'
-} elseif ($branch -ne 'dev' -and $branch -notmatch '^(feature|fix|hotfix|docs|chore|refactor|test|perf)/') {
-    Add-Warn "分支名 '$branch' 不符合 feature/ fix/ hotfix/ docs/ chore/ 约定"
+} elseif ($branch -ne 'dev' -and $branch -notmatch '^(feat|fix|refactor|docs|chore|test|perf|hotfix)/') {
+    Add-Warn "分支名 '$branch' 不符合 feat/ fix/ refactor/ docs/ chore/ test/ perf/ hotfix/ 约定"
 } else {
     $notes.Add("分支：$branch")
 }
@@ -106,7 +106,7 @@ if (Git @('rev-parse', '--verify', '--quiet', $remoteBase)) {
 }
 
 # ---------- 5. 遗留任务分支 ----------
-$tmp = Git @('branch', '--list', 'feature/*', 'fix/*', 'hotfix/*', 'docs/*', 'chore/*')
+$tmp = Git @('branch', '--list', 'feat/*', 'fix/*', 'refactor/*', 'docs/*', 'chore/*', 'test/*', 'perf/*', 'hotfix/*')
 if ($tmp) {
     $names = @($tmp | Where-Object { $_.Trim() } | ForEach-Object { $_.Trim() } | Where-Object { $_ -notmatch ('^[*]?\s*' + [regex]::Escape($branch) + '$') })
     if ($names.Count -gt 0) { $notes.Add("本地还有任务分支：$($names -join '、')（合并后记得删）") }

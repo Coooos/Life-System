@@ -72,7 +72,7 @@
 - 改了 `db/schema.js` 或 `server.js`，**必须重启 8848 上的 node 进程**才生效，否则会打到旧进程、误判「改了没用」。
 - 给已有表加字段：建表 DDL + `COLLECTIONS.cols` + `COLUMN_UPGRADES` 三处齐改，并升 `SCHEMA_VERSION`；流程见 `.Agent/skills/skills.md` 的 SOP-8。
 - **git 仓库归属已定**：唯一工作仓库是上一级 `Tools/.git`（远端 `Coooos/Life-System`），项目在 `life-system/` 子目录；因此在本机提交时路径前缀是 `life-system/`。`life-system/.git` 是重构前的旧仓库，已移到仓库外 `Tools/_private/life-system.git.bak`，**不要再启用**。
-- **分支模型**：简版 Git Flow——`main` 只收 `dev` / `hotfix` 的 PR 并打 tag，`dev` 是日常主干，功能 / 修复走 `feature/*` / `fix/*`。完整命令见 `.Agent/skills/git-flow/SKILL.md`，硬规则见 §7。
+- **分支模型**：简版 Git Flow——`main` 只收 `dev` / `hotfix` 的 PR 并打 tag，`dev` 是日常主干，功能 / 修复走 `feat/*` / `fix/*`。完整命令见 `.Agent/skills/git-flow/SKILL.md`，硬规则见 §7。
 - **提交身份**：新提交用 `Coooos <Coooos@users.noreply.github.com>`，不要用工作邮箱 `kjm@zixel.cn`（仓库要开源）。
 - **删或移任何被测试读取的文件之前，先实测**：`grep` 出引用只说明"有人提到"，不等于"真依赖"。把目标文件临时改成 `.probe`（`try/finally` 里还原），跑一次对应套件看会不会 `ENOENT`——文档里写"别删"只是历史描述，可能是过时的。
 - **文件名的大小写以文件系统为准**：`Write` 写 `agents.md` 可能落盘成 `AGENTS.md`，此时 `git add agents.md` **静默不匹配**。新增文件后先看 `git status --short` 确认真名，再 add。
@@ -87,9 +87,11 @@
 |---|---|---|---|
 | `main` | — | — | 稳定版；只接受 `dev` / `hotfix/*` 的 PR，合并即打 `vX.Y.Z` tag |
 | `dev` | `main` | — | 日常主干；feature / fix 都汇到这里 |
-| `feature/<name>` | `dev` | `dev` | 新功能，一个任务一条，合并后删 |
+| `feat/<name>` | `dev` | `dev` | 新功能，一个任务一条，合并后删 |
 | `fix/<name>` | `dev` | `dev` | 普通 bug 修复 |
 | `hotfix/<name>` | `main` | `main` + `dev` | 稳定版紧急修复；合并后必须回灌 `dev` |
+
+- **分支前缀与 commit type 同名**：`feat/` `fix/` `refactor/` `docs/` `chore/` `test/` `perf/` 从 `dev` 出、合回 `dev`；只有 `hotfix/` 从 `main` 出。旧前缀 `feature/` 已废弃，不要再开。
 
 - **不设 `release/*`**：发版 = `dev` → `main` 的 PR（测试全绿 + 版本号 bump）。
 - **`main` 零直提**：任何情况下不在 `main` 上 commit，只做合并与打 tag。
@@ -99,7 +101,7 @@
 - **提交信息**按 SOP-6：`<type>(<scope>): <摘要>`；路径带 `life-system/` 前缀；推送代理见 `.Agent/status/infra/STATUS.md` 的「坑」。
 - **消息语法**：祈使句、一般现在时、不加 `我/我们` 主语、句尾无句号；不写 `update` / `wip` / `修改代码`。
 - **大改动分层提交**：接口、模块、构建、测试可以分成几条提交，每条自洽可回滚；不要为了「一任务一提交」把无法 review 的巨型改动硬塞进一条。
-- **`--force-with-lease` 只给任务分支**：`amend` / `rebase` 后推自己的 `feature/*` / `fix/*` 可以用；`main`、`dev` 永不强推，要撤就 `git revert`。
+- **`--force-with-lease` 只给任务分支**：`amend` / `rebase` 后推自己的 `feat/*` / `fix/*` 可以用；`main`、`dev` 永不强推，要撤就 `git revert`。
 - **出事照场景清单**：误 `reset`、冲突、`amend` 后推送、分支落后、误在 `main` 上改代码 → `.Agent/skills/git-flow/SKILL.md` §九；提交前先跑 `pwsh -File tools/git-guard.ps1 -Message "<消息>"`，`error=0` 才 commit。
 
 > 完整命令、PR 流程、冲突与打错 tag 的处理：`.Agent/skills/git-flow/SKILL.md`。

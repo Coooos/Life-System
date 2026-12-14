@@ -20,10 +20,12 @@
 | 分支 | 从哪出 | 合回哪 | 活多久 | 用途 |
 |---|---|---|---|---|
 | `main` | — | — | 永久 | 稳定版；只接受 `dev` / `hotfix/*` 的 PR，合并即打 `vX.Y.Z` tag |
-| `dev` | `main`（首次） | — | 永久 | 日常集成分支；feature / fix 都汇到这里 |
-| `feature/<name>` | `dev` | `dev` | 一个任务 | 新功能 |
+| `dev` | `main`（首次） | — | 永久 | 日常集成分支；feat / fix / refactor 等都汇到这里 |
+| `feat/<name>` | `dev` | `dev` | 一个任务 | 新功能 |
 | `fix/<name>` | `dev` | `dev` | 一个 bug | 普通修复 |
 | `hotfix/<name>` | `main` | `main` + `dev` | 一个紧急修复 | 稳定版线上问题 |
+
+**分支类型与 commit type 同名**（`<type>/<name>`，2026-12-14 起统一，不再用 `feature/` 这个旧前缀）：`feat/` `fix/` `refactor/` `docs/` `chore/` `test/` `perf/` 都从 `dev` 出、回 `dev`；只有 `hotfix/` 从 `main` 出。类型表与 SOP-6 的 commit type 一一对应，不要另造前缀。
 
 **三个简化点**
 
@@ -31,7 +33,7 @@
 2. **`dev` 允许小改直提**：文档、状态、单文件 chore 可以直接提交；功能 / 修复 / 结构改动必须走任务分支。
 3. **`main` 零直提**：任何情况下不在 `main` 上 commit，只做合并与打 tag。
 
-**命名**：全小写、短横线、英文，如 `feature/wealth-score`、`fix/week-score-empty`、`hotfix/login-500`。一个任务一条分支，合并后立刻删。
+**命名**：全小写、短横线、英文，如 `feat/wealth-score`、`fix/week-score-empty`、`refactor/score-engine`、`docs/git-flow`、`hotfix/login-500`。一个任务一条分支，合并后立刻删。
 
 ## 二、日常：开功能 / 修 bug
 
@@ -42,7 +44,7 @@ cd "D:/桌面/个人体系笔记/1-Life&Wealth/Tools"
 # 1) 从最新 dev 出分支
 git switch dev
 git pull --ff-only origin dev
-git switch -c feature/wealth-score
+git switch -c feat/wealth-score
 
 # 2) 在分支上小步提交（消息按 SOP-6）
 git add -A -- life-system/
@@ -53,12 +55,12 @@ cd life-system && node tests/run-all.js && cd ..
 
 # 4) 回 dev 合并（保留分支边界），删分支，推送
 git switch dev
-git merge --no-ff feature/wealth-score
-git branch -d feature/wealth-score
+git merge --no-ff feat/wealth-score
+git branch -d feat/wealth-score
 git push origin dev
 ```
 
-> 有远端协作 / 想留 PR 记录时，第 4 步改成：`git push -u origin feature/wealth-score` → 在 GitHub 开 PR 到 `dev` → 用 **Create a merge commit** 合并 → 删远端分支 → 本地 `git switch dev && git pull --ff-only`。
+> 有远端协作 / 想留 PR 记录时，第 4 步改成：`git push -u origin feat/wealth-score` → 在 GitHub 开 PR 到 `dev` → 用 **Create a merge commit** 合并 → 删远端分支 → 本地 `git switch dev && git pull --ff-only`。
 
 **分支落后 `dev` 时**：在任务分支上 `git merge dev`，冲突在任务分支解决并复跑测试；**不要**在 `dev` 或 `main` 上解冲突。
 
@@ -133,7 +135,7 @@ git branch -d hotfix/login-500
 
 ## 六、验收清单
 
-- [ ] `git branch -a` 没有遗留的 `feature/*` / `fix/*` / `hotfix/*`（远端也要删）
+- [ ] `git branch -a` 没有遗留的 `feat/*` / `fix/*` / `refactor/*` / `docs/*` / `chore/*` / `hotfix/*`（远端也要删）
 - [ ] `git log --graph --oneline -20` 能看出 `--no-ff` 的合并边界
 - [ ] `main` 的每个 `vX.Y.Z` tag 都能在 `dev` 找到对应提交（已回灌）
 - [ ] `main` 上没有直接提交（`git log --first-parent main` 只有合并与 release 提交）
@@ -143,7 +145,7 @@ git branch -d hotfix/login-500
 
 | 现象 | 处理 |
 |---|---|
-| 在 `dev` 上改到一半发现该开分支 | `git switch -c feature/xxx` 带走未提交改动，再继续 |
+| 在 `dev` 上改到一半发现该开分支 | `git switch -c feat/xxx` 带走未提交改动，再继续 |
 | 分支合错了（合到 main） | 未推送：`git reset --hard` 回合并前；已推送：`git revert -m 1 <merge>`，不要 force push |
 | 发版后忘了回灌 dev | 立即 `git switch dev && git merge --no-ff main && git push origin dev` |
 | tag 打错提交 | 未推送：删本地 tag 重打；已推送：`git tag -d` + 重新 push，并通知所有克隆方 |
