@@ -22,7 +22,7 @@
 
 ## 下一步
 
-开源收尾三件事（都在等拍板，见"未决"1–3）：仓库转 public、历史邮箱重写、目录层级合并。2026-12-14 已把 `dev` 合到 `main` 并发 `v1.0.0` tag（**仅本地**）：`feature/ui-commercial-polish` 与 `fix/p0-hardening` 均已合回 `dev` 并删除，`backup/pre-rewrite` 已删。当天直连 GitHub 443 不通、本机无可用的 Clash 端口，`dev` / `main` / tag 都还没推送，网络恢复后补 `git push origin dev main --follow-tags`。
+开源收尾三件事（都在等拍板，见"未决"1–3）：仓库转 public、历史邮箱重写、目录层级合并。2026-12-14 已把 `dev` 合到 `main` 并发 `v1.0.0` tag，同日推送 `origin dev` / `main` / tag 成功：`feature/ui-commercial-polish` 与 `fix/p0-hardening` 均已合回 `dev` 并删除，`backup/pre-rewrite` 已删。
 
 ## 已排除
 
