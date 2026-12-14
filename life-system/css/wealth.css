@@ -1,0 +1,172 @@
+/* wealth.css — 理财面板样式
+ * 作用域：全部规则限定在 .wd-page 内，避免与主应用同名类（card / btn / badge / tbl / topbar / stat 等）互相污染。
+ * 主题：主壳切换 html[data-theme] 时，这里通过 html[data-theme="dark"] .wd-page 同步暗色变量。
+ * 改动样式请直接改本文件（原独立理财页的样式已并入这里，不再有第二份）。
+ */
+
+/* wealth-dashboard 样式 — 浅色主题，涨红跌绿；视觉对齐生活页（蓝白 + 粗边 + 大圆角） */
+.wd-page {
+  --bg: #f6f8fb;
+  --bg-1: #eceff4;
+  --card: #ffffff;
+  --border: #e4e9f1;
+  --border-strong: #c7d2e0;
+  --text: #1b2531;
+  --muted: #5c6b7e;
+  --up: #d9534f;        /* 涨/盈利 = 红（中国约定，语义不变） */
+  --down: #15803d;      /* 跌/亏损 = 绿 */
+  --warn: #b45309;
+  --danger-bg: #fbeceb;
+  --ok-bg: #e7f4ec;
+  --warn-bg: #fbf2e2;
+  --accent: #3b6fb5;
+  --accent-deep: #2c548c;
+  --accent-soft: #eaf1f9;
+  --radius: 22px;
+  --radius-md: 14px;
+  --radius-sm: 10px;
+  --radius-pill: 999px;
+  --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px;
+  --fs-num: 40px; --fs-num3: 28px; --fs-title: 17px; --fs-body: 15.5px; --fs-note: 13.5px;
+  --shadow: 0 1px 2px rgba(25, 45, 80, .04), 0 10px 30px rgba(25, 45, 80, .07);
+  --font: -apple-system, "Segoe UI", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+}.wd-page * { box-sizing: border-box; margin: 0; padding: 0; }.wd-page {
+  font: 15.5px/1.7 var(--font);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}/* 顶部栏 */
+.wd-page .topbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 6px 2px 14px; }.wd-page .topbar-left { display: flex; align-items: center; gap: 10px; }.wd-page .logo { font-size: 18px; font-weight: 700; display: inline-flex; align-items: center; gap: var(--sp-2); }.wd-page .logo-ico {
+  width: 30px; height: 30px; border-radius: var(--radius-sm); flex: none;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 16px;
+  background: var(--accent-soft); border: 1.5px solid rgba(255,255,255,.8);
+  box-shadow: 0 3px 8px rgba(31,42,55,.08);
+}.wd-page .topbar-sub { color: var(--muted); font-size: 13px; }.wd-page .topbar-right { display: flex; align-items: center; gap: 14px; }.wd-page .total-assets { font-weight: 800; font-size: 18px; font-variant-numeric: tabular-nums; }.wd-page .wd-msg {
+  display: flex; align-items: center; gap: 8px; margin: 0 2px 12px; padding: 9px 12px;
+  border-radius: 10px; font-size: 13.5px; line-height: 1.45;
+}.wd-page .wd-msg-ok { color: #145c2c; background: var(--ok-bg); border: 1px solid #cce6d5; }.wd-page .wd-msg-error { color: #8f2525; background: var(--danger-bg); border: 1px solid #f0c8c5; }.wd-page .wd-msg-icon { width: 20px; height: 20px; flex: none; display: grid; place-items: center; border-radius: 50%; font-weight: 800; }.wd-page .wd-msg-ok .wd-msg-icon { background: #cce6d5; }.wd-page .wd-msg-error .wd-msg-icon { background: #f0c8c5; }.wd-page .wd-msg > span:nth-child(2) { flex: 1; }.wd-page .wd-msg-close { width: 24px; height: 24px; border: 0; border-radius: 7px; background: transparent; color: inherit; cursor: pointer; font-size: 18px; line-height: 1; }.wd-page .wd-msg-close:hover { background: rgba(0,0,0,.06); }.wd-page .env-switch { display: flex; gap: 5px; }.wd-page .env-btn { width: 36px; height: 32px; border: 1.5px solid var(--border); border-radius: 10px; background: var(--card); cursor: pointer; font-size: 15.5px; opacity: .5; transition: .15s; }.wd-page .env-btn.active { opacity: 1; border-width: 2px; }.wd-page .env-green.active { border-color: var(--down); background: var(--ok-bg); }.wd-page .env-yellow.active { border-color: #d1a01e; background: var(--warn-bg); }.wd-page .env-orange.active { border-color: #dd7c2a; background: #fdeede; }.wd-page .env-red.active { border-color: var(--up); background: var(--danger-bg); }/* Tab（分段胶囊，替代下划线） */
+.wd-page .tabs {
+  display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 18px;
+  background: rgba(255, 255, 255, .75); border: 1.5px solid var(--border);
+  border-radius: 999px; padding: 4px; width: max-content; max-width: 100%;
+  box-shadow: var(--shadow);
+}.wd-page .tab-btn {
+  border: none; background: none; padding: 7px 18px; font-size: 14.5px;
+  font-weight: 600; cursor: pointer; color: var(--muted);
+  border-radius: 999px; margin-bottom: 0; transition: .18s;
+}.wd-page .tab-btn.active {
+  color: #fff; background: var(--accent);
+  box-shadow: 0 2px 6px rgba(59, 111, 181, .22);
+}.wd-page .tab-dot { color: var(--up); font-size: 11.5px; vertical-align: top; }/* 卡片 */
+.wd-page .content { display: block; }.wd-page .dash-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }.wd-page .action-banner {
+  grid-column: 1 / -1; display: flex; align-items: flex-start; gap: 12px; padding: 13px 16px;
+  border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card);
+}.wd-page .action-mark { width: 24px; height: 24px; flex: none; border-radius: 50%; display: grid; place-items: center; font-weight: 800; }.wd-page .action-banner b { display: block; font-size: 14px; margin-bottom: 2px; }.wd-page .action-banner span:not(.action-mark) { display: block; color: var(--muted); font-size: 13px; line-height: 1.5; }.wd-page .action-positive .action-mark { color: #145c2c; background: var(--ok-bg); }.wd-page .action-warning .action-mark { color: var(--warn); background: var(--warn-bg); }.wd-page .action-danger .action-mark { color: #9c2a2a; background: var(--danger-bg); }.wd-page .action-neutral .action-mark { color: var(--accent-deep); background: var(--accent-soft); }.wd-page .card { background: var(--card); border: 1.5px solid var(--border); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 16px; box-shadow: var(--shadow); }/* 数据过期：不再整卡红框，只用标题旁小标签提示（报警集中、不制造焦虑） */
+.wd-page .stale-tag {
+  font-size: 12.5px; font-weight: 600; color: var(--warn);
+  background: var(--warn-bg); border-radius: 999px; padding: 2px 9px; white-space: nowrap;
+}.wd-page .card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 11px; flex-wrap: wrap; gap: 6px; }.wd-page .card-head h3 { font-size: 15.5px; font-weight: 700; }.wd-page .card-body { display: block; }.wd-page .muted, .wd-page .card-body.muted { color: var(--muted); }.wd-page .kv { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px dashed var(--border); font-size: 14px; gap: 10px; }.wd-page .kv b { font-variant-numeric: tabular-nums; }.wd-page .advice { margin: 10px 0 4px; padding: 9px 11px; border-radius: 10px; font-size: 14px; }.wd-page .advice-buy { background: var(--ok-bg); color: #145c2c; }.wd-page .advice-sell { background: var(--danger-bg); color: #9c2a2a; }.wd-page .advice-hold { background: var(--warn-bg); color: var(--warn); }/* 待补数据聚合块（替代多个红色"待手填"） */
+.wd-page .need-data {
+  display: flex; align-items: center; gap: 11px; flex-wrap: wrap;
+  background: var(--warn-bg); border: 1px dashed #e3c58f;
+  border-radius: 12px; padding: 11px 13px; margin: 6px 0;
+}.wd-page .need-data .nd-emoji {
+  width: 38px; height: 38px; border-radius: 50%; flex: none; background: #fff;
+  display: flex; align-items: center; justify-content: center; font-size: 19px;
+}.wd-page .need-data .nd-txt { flex: 1; min-width: 160px; display: flex; flex-direction: column; gap: 1px; }.wd-page .need-data .nd-txt b { font-size: 14px; color: var(--text); }.wd-page .need-data .nd-txt span { font-size: 13px; color: var(--muted); line-height: 1.45; }.wd-page .amount { font-size: 15.5px; margin: 8px 0; }.wd-page .amount b { color: var(--accent-deep); }.wd-page .src { color: var(--muted); font-size: 13px; margin-top: 8px; }.wd-page .log summary { cursor: pointer; font-size: 13px; color: var(--muted); }.wd-page .log ol { padding-left: 20px; font-size: 13px; color: var(--muted); }/* 徽章 */
+.wd-page .badge { display: inline-block; padding: 2px 11px; border-radius: 999px; font-size: 13px; font-weight: 600; }.wd-page .badge-ok { background: var(--ok-bg); color: #145c2c; }.wd-page .badge-warn { background: var(--warn-bg); color: var(--warn); }.wd-page .badge-danger { background: var(--danger-bg); color: #9c2a2a; }.wd-page .badge-wait { background: #eef2f7; color: var(--muted); }/* 红涨绿跌 */
+.wd-page .text-up, .wd-page .pos { color: var(--up); }.wd-page .text-down, .wd-page .neg { color: var(--down); }.wd-page .text-danger { color: var(--up); font-weight: 600; }/* 绿灯（圆形指示灯，替代原生方 checkbox） */
+.wd-page .card-green .gl { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 14px; }.wd-page .card-green .gl em { color: var(--muted); font-size: 13px; font-style: normal; margin-left: auto; }.wd-page .card-green .gl-dot {
+  width: 22px; height: 22px; border-radius: 50%; flex: none; cursor: pointer;
+  border: 2px solid var(--border-strong); background: #fff; position: relative; transition: .15s;
+}.wd-page .card-green .gl-dot:hover { border-color: var(--accent); transform: scale(1.08); }.wd-page .card-green .gl-dot:focus-visible { outline: 3px solid rgba(59,111,181,.32); outline-offset: 2px; }.wd-page .card-green .gl-dot.on { background: var(--accent); border-color: var(--accent); }.wd-page .card-green .gl-dot.on::after {
+  content: "✓"; position: absolute; inset: 0; display: flex; align-items: center;
+  justify-content: center; color: #fff; font-size: 13px; font-weight: 700; line-height: 1;
+}/* 配比条 */
+.wd-page .ratio-bar { height: 18px; border-radius: 10px; background: #eef2f7; overflow: hidden; display: flex; }.wd-page .ratio-long { background: linear-gradient(90deg, var(--accent), #6f9bd4); height: 100%; }.wd-page .ratio-legend { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); font-size: 13.5px; margin: 6px 0 10px; }.wd-page .violation { padding: 7px 11px; background: var(--danger-bg); border-radius: 10px; margin-bottom: 6px; font-size: 14px; }/* 总仓位卡（仪表盘全宽） */
+.wd-page .pos-card { grid-column: 1 / -1; }.wd-page .pos-card .card-head .badge em.pos-cap { font-style: normal; font-size: 12px; opacity: .72; margin-left: 2px; }.wd-page .pos-card .ratio-legend { align-items: baseline; }.wd-page .pos-card .pos-env { font-size: 12.5px; }.wd-page .pos-card .pos-env em.pos-cap { font-style: normal; font-size: 11.5px; opacity: .6; }.wd-page .pos-tbl-wrap { overflow-x: auto; }.wd-page .pos-tbl th, .wd-page .pos-tbl td { white-space: nowrap; }.wd-page .pos-tbl .over-tag { color: var(--up); font-size: 12.5px; font-weight: 600; }.wd-page .pos-tbl b { font-variant-numeric: tabular-nums; }.wd-page .pos-add { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line, #e3e8ef); }.wd-page .pos-add select, .wd-page .pos-add input { padding: 6px 10px; border: 1px solid var(--line, #dbe2ea); border-radius: 8px; font-size: 13.5px; background: var(--card, #fff); color: var(--text, #1f2937); }.wd-page .pos-add select { min-width: 130px; }.wd-page .pos-add .btn-sm { padding: 6px 14px; }/* 评分台账：三标的买入判断（表格对齐） */
+.wd-page .judge-tbl th, .wd-page .judge-tbl td { padding: 10px 12px; text-align: left; vertical-align: middle; }.wd-page .judge-tbl th { font-size: 12.5px; color: var(--muted, #6b7280); font-weight: 600; border-bottom: 1px solid var(--line, #e3e8ef); }.wd-page .judge-tbl td { border-bottom: 1px dashed var(--line, #e3e8ef); font-size: 13.5px; }.wd-page .judge-tbl tr:last-child td { border-bottom: none; }.wd-page .judge-tbl .judge-name { min-width: 84px; font-weight: 600; white-space: nowrap; }.wd-page .judge-tbl .judge-signal { color: var(--text, #1f2937); font-variant-numeric: tabular-nums; }.wd-page .judge-tbl .judge-cell { min-width: 300px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }.wd-page .judge-tbl .badge { min-width: 108px; justify-content: center; }.wd-page .judge-tbl .judge-concl { font-weight: 600; white-space: nowrap; }/* 六维绿灯横排胶囊（评分台账页） */
+.wd-page .gl-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0 2px; padding-top: 12px; border-top: 1px dashed var(--line, #e3e8ef); }.wd-page .gl-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border: 1px solid var(--line, #dbe2ea); border-radius: 999px; font-size: 13px; background: var(--card, #fff); }.wd-page .gl-chip .gl-dot { width: 15px; height: 15px; border-radius: 50%; border: 2px solid #cbd5e1; cursor: pointer; flex: none; }.wd-page .gl-chip .gl-dot.on { background: var(--accent, #3b6fb5); border-color: var(--accent, #3b6fb5); }.wd-page .gl-chip .gl-dot:focus-visible { outline: 3px solid rgba(59, 111, 181, .32); outline-offset: 2px; }.wd-page .gl-state { margin-left: auto; font-size: 13px; font-weight: 600; }.wd-page .advice-ok { color: var(--down, #16a34a); }.wd-page .advice-wait { color: var(--warn, #d97706); }.wd-page .advice-sell { color: var(--up, #dc2626); }.wd-page .advice-hold { color: var(--muted, #6b7280); }/* 定投计划 */
+.wd-page .drip-bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; font-size: 13px; padding: 7px 0; }.wd-page .drip-bar .drip-ok { color: var(--down, #16a34a); font-weight: 600; }.wd-page .drip-bar .drip-miss { color: var(--warn, #d97706); font-weight: 600; }/* 目标总仓位 */
+.wd-page .target-cap { margin-top: 10px; padding: 10px 12px; border: 1px dashed var(--line, #dbe2ea); border-radius: 10px; background: var(--bg, #f8fafc); }.wd-page .target-head { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-weight: 600; font-size: 13.5px; margin-bottom: 6px; }.wd-page .target-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; font-size: 13px; padding: 3px 0; font-variant-numeric: tabular-nums; }.wd-page .target-row > span:first-child { min-width: 118px; font-weight: 600; }/* 持仓成本与收益 */
+.wd-page .cost-in { width: 74px; padding: 4px 6px; border: 1px solid var(--line, #dbe2ea); border-radius: 6px; font-size: 12.5px; background: var(--card, #fff); color: var(--text, #1f2937); }/* 表格 */
+.wd-page .tbl { width: 100%; border-collapse: collapse; font-size: 14px; }.wd-page .tbl th { text-align: left; color: var(--muted); font-weight: 600; font-size: 13px; padding: 7px 8px; border-bottom: 1.5px solid var(--border); }.wd-page .tbl td { padding: 8px; border-bottom: 1px solid #eef2f7; }.wd-page .tbl tr.qdll td { color: #55606e; }.wd-page .tbl .code { color: var(--muted); font-size: 12.5px; margin-left: 4px; font-style: normal; }.wd-page .rowWarn td { background: var(--warn-bg); }/* 表单 */
+.wd-page input, .wd-page select {
+  border: 1.5px solid var(--border); border-radius: var(--radius-sm); padding: 7px 12px;
+  font-size: 14.5px; font-family: inherit; background: #fff; color: var(--text); transition: .15s;
+}.wd-page input:focus, .wd-page select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(59, 111, 181, .12); }.wd-page .btn {
+  border: none; background: linear-gradient(135deg, var(--accent), #5b8bc9); color: #fff;
+  border-radius: var(--radius-sm); padding: 7px 18px; cursor: pointer; font-size: 14.5px;
+  font-family: inherit; font-weight: 600; box-shadow: 0 4px 12px rgba(59, 111, 181, .25);
+  transition: .15s; display: inline-flex; align-items: center; gap: 6px;
+}.wd-page .btn:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(59, 111, 181, .32); }.wd-page .btn-sm { padding: 4px 11px; font-size: 13px; border-radius: 8px; }.wd-page .btn-file { position: relative; overflow: hidden; display: inline-block; }.wd-page .btn-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }.wd-page .btn-del { border: none; background: none; color: var(--muted); cursor: pointer; font-size: 13px; }.wd-page .btn-del:hover { color: var(--up); }.wd-page .btn-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }.wd-page .pos-form, .wd-page .trade-form { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: center; }.wd-page .pos-form input, .wd-page .trade-form input, .wd-page .trade-form select { width: auto; min-width: 110px; }.wd-page .filters { display: flex; gap: 12px; flex-wrap: wrap; }.wd-page .filters .gl, .wd-page .sf-exit .gl, .wd-page .sf-hard .gl { display: flex; align-items: center; gap: 6px; font-size: 13.5px; }/* 评分 */
+.wd-page .sf-row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }.wd-page .sf-row label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }.wd-page .sf-row input, .wd-page .sf-row select { min-width: 120px; }.wd-page .sf-rr { align-self: flex-end; padding: 6px 0; font-size: 14px; color: var(--muted); }.wd-page .sf-dims { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 16px; margin: 8px 0 14px; }.wd-page .dim-head { display: flex; font-size: 13.5px; }.wd-page .dim-head em { color: var(--muted); font-style: normal; margin-left: auto; }.wd-page .dim input[type=range] { width: 100%; accent-color: var(--accent); }.wd-page .dim-hint { font-size: 12.5px; color: var(--muted); }.wd-page .sf-exit { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; }.wd-page .sf-hard { border: 1.5px solid #f0d2d0; border-radius: 12px; padding: 10px 12px; margin-bottom: 14px; }.wd-page .sf-hard legend { font-size: 13px; color: var(--up); padding: 0 6px; }.wd-page .sf-hard .gl { display: inline-flex; margin: 3px 14px 3px 0; }.wd-page .score-result { border-top: 1.5px solid var(--border); padding-top: 14px; display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }.wd-page .score-total { font-size: 40px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.5px; }.wd-page .grade-pass { color: var(--down); }.wd-page .grade-okay { color: var(--accent-deep); }.wd-page .grade-bare { color: var(--warn); }.wd-page .grade-fail { color: var(--up); }.wd-page .score-meta { display: flex; flex-direction: column; gap: 4px; }.wd-page .score-meta span { color: var(--muted); font-size: 13.5px; }.wd-page .score-dims { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--muted); width: 100%; }.wd-page .deductions { margin: 6px 0 0 18px; font-size: 13px; color: var(--up); width: 100%; }/* 统计 */
+.wd-page .stats { display: flex; gap: 12px; flex-wrap: wrap; }.wd-page .stat { background: #f7f9fc; border: 1.5px solid var(--border); border-radius: 14px; padding: 11px 22px; text-align: center; }.wd-page .stat b { font-size: 20px; display: block; font-variant-numeric: tabular-nums; }.wd-page .stat span { color: var(--muted); font-size: 13px; }.wd-page .cooldown-warn, .wd-page .warning { background: var(--warn-bg); color: var(--warn); border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; font-size: 14px; }.wd-page .rule-line { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; font-size: 13px; }.wd-page .rule-line span { color: var(--muted); font-size: 12.5px; }.wd-page code { background: #eef2f7; padding: 1px 6px; border-radius: 5px; font-size: 13px; }.wd-page .foot { text-align: center; color: var(--muted); font-size: 13px; padding: 20px 0 12px; }.wd-page .confirm-overlay { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(20,35,32,.42); backdrop-filter: blur(3px); }.wd-page .confirm-modal { width: min(430px, 100%); padding: 22px 24px; border-radius: 18px; background: #fff; box-shadow: 0 18px 50px rgba(26,42,64,.2); }.wd-page .confirm-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }.wd-page .confirm-head h3 { font-size: 16px; }.wd-page .confirm-close { width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; font-size: 17px; }.wd-page .confirm-close:hover { background: #eef2f7; color: var(--text); }.wd-page .confirm-message { color: var(--muted); font-size: 14px; line-height: 1.65; }.wd-page .confirm-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 20px; }.wd-page .confirm-actions .btn-ghost { color: var(--text); background: #f4f7fb; box-shadow: none; }.wd-page .confirm-actions .btn-danger { background: var(--up); }
+
+@media (max-width: 640px) {.wd-page .tab-btn { padding: 7px 13px; }.wd-page .dash-grid { grid-template-columns: 1fr; }.wd-page .tbl { font-size: 13px; }.wd-page .tbl th, .wd-page .tbl td { padding: 6px 5px; }.wd-page .score-total { font-size: 32px; }
+
+}/* 与主壳共享 LifeOS 的视觉语义：数据先给结论，细节退到解释层。 */
+.wd-page {
+  --ink-950: #152235;
+  --ink-800: #263b56;
+  --teal: #2f8f83;
+  --teal-soft: #e5f3f0;
+  --shadow-soft: 0 1px 2px rgba(21,34,53,.03), 0 8px 22px rgba(21,34,53,.045);
+}.wd-page .topbar { padding: 4px 2px 15px; }.wd-page .logo { color: var(--ink-950); }.wd-page .logo-ico { background: var(--teal-soft); border-color: #c6e5df; box-shadow: none; }.wd-page .tabs { border: 1px solid #dfe7ee; box-shadow: 0 4px 14px rgba(21,34,53,.05); }.wd-page .tab-btn.active { background: var(--ink-950); box-shadow: 0 5px 12px rgba(21,34,53,.18); }.wd-page .card { border: 1px solid #e2e8ef; border-radius: 16px; box-shadow: var(--shadow-soft); }.wd-page .card-head h3 { color: var(--ink-950); }.wd-page .action-banner { border-color: #dce7ed; box-shadow: none; }.wd-page .btn { background: var(--ink-950); box-shadow: 0 6px 12px rgba(21,34,53,.16); }.wd-page .btn:hover { background: var(--ink-800); box-shadow: 0 8px 16px rgba(21,34,53,.2); }.wd-page input:focus, .wd-page select:focus { border-color: var(--teal); box-shadow: 0 0 0 3px rgba(47,143,131,.18); }.wd-page .advice-buy, .wd-page .badge-ok { background: var(--teal-soft); color: #216e65; }.wd-page .score-result { border-top-color: #e3e9ef; }.wd-page button:focus-visible, .wd-page input:focus-visible, .wd-page select:focus-visible, .wd-page textarea:focus-visible, .wd-page a:focus-visible { outline: 3px solid rgba(47,143,131,.25); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {.wd-page *, .wd-page *::before, .wd-page *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; } 
+}/* ---------- 主题切换 ---------- */
+html[data-theme="dark"] .wd-page {
+  color-scheme: dark;
+  --bg: #101722;
+  --bg-1: #182230;
+  --card: #202c3b;
+  --border: #354457;
+  --border-strong: #50627a;
+  --text: #edf3fa;
+  --muted: #aab8c8;
+  --accent: #79a9e3;
+  --accent-deep: #a9c9ef;
+  --accent-soft: #263e5a;
+  --danger-bg: #4a292d;
+  --ok-bg: #234332;
+  --warn-bg: #4b3820;
+  --ink-950: #dce9f8;
+  --ink-800: #b9d2ed;
+  --teal: #72c9bb;
+  --teal-soft: #244640;
+  --shadow-soft: 0 1px 2px rgba(0,0,0,.18), 0 8px 22px rgba(0,0,0,.24);
+}html[data-theme="dark"] .wd-page .tabs { background: rgba(32,44,59,.86); border-color: var(--border); }html[data-theme="dark"] .wd-page .card { border-color: var(--border); }html[data-theme="dark"] .wd-page .action-banner { border-color: var(--border); }html[data-theme="dark"] .wd-page input, html[data-theme="dark"] .wd-page select, html[data-theme="dark"] .wd-page textarea { background: var(--card); color: var(--text); border-color: var(--border-strong); }html[data-theme="dark"] .wd-page .logo-ico { border-color: var(--border); }html[data-theme="dark"] .wd-page .advice-buy, html[data-theme="dark"] .wd-page .badge-ok { color: #a5e7cf; }html[data-theme="dark"] .wd-page .rowWarn td { background: var(--warn-bg); }html[data-theme="dark"] .wd-page .tbl td { border-bottom-color: var(--border); }html[data-theme="dark"] .wd-page .stat { background: #263548; border-color: var(--border); }html[data-theme="dark"] .wd-page .wd-msg-ok { color: #b5edc9; border-color: #35684a; }html[data-theme="dark"] .wd-page .wd-msg-error { color: #ffc0bc; border-color: #75434a; }html[data-theme="dark"] .wd-page .env-btn { background: var(--card); border-color: var(--border); }html[data-theme="dark"] .wd-page .settings label { color: var(--text); }html[data-theme="dark"] .wd-page .confirm-modal, html[data-theme="dark"] .wd-page .settings section, html[data-theme="dark"] .wd-page .position-card, html[data-theme="dark"] .wd-page .trade-card, html[data-theme="dark"] .wd-page .score-card, html[data-theme="dark"] .wd-page .ratio-bar, html[data-theme="dark"] .wd-page code { background: #243243; color: var(--text); }html[data-theme="dark"] .wd-page .badge-wait { background: #2a394c; color: var(--muted); }html[data-theme="dark"] .wd-page .advice-sell, html[data-theme="dark"] .wd-page .badge-danger { color: #ffaaa8; }html[data-theme="dark"] .wd-page .action-positive .action-mark { color: #a9e6c8; }html[data-theme="dark"] .wd-page .action-danger .action-mark { color: #ffaaa8; }html[data-theme="dark"] .wd-page .tbl tr.qdll td { color: var(--muted); }html[data-theme="dark"] .wd-page input::placeholder, html[data-theme="dark"] .wd-page textarea::placeholder { color: #8fa1b5; }
+
+/* ==========================================================================
+   理财页视觉并入主壳设计系统（蓝白 / 22px 大圆角 / 分段胶囊 / 蓝色主按钮）
+   —— 这一段是手工覆盖层；改动请直接在这里加，重新生成基础样式时需保留
+   ========================================================================== */
+.wd-page { padding: 0; --radius: 16px; }
+
+.wd-page .topbar { padding: 0 2px 14px; }
+.wd-page .total-assets { font-size: 19px; letter-spacing: -.3px; }
+.wd-page .env-btn { width: 34px; height: 30px; border-radius: 999px; }
+
+.wd-page .tabs {
+  background: #f4f7fb; border: 1px solid var(--border);
+  border-radius: 999px; padding: 4px; width: max-content; max-width: 100%;
+  box-shadow: none; margin-bottom: 14px;
+}
+.wd-page .tab-btn { padding: 7px 16px; font-size: 14px; font-weight: 700; color: var(--muted); }
+.wd-page .tab-btn.active { background: #fff; color: var(--accent-deep); box-shadow: 0 2px 7px rgba(30,55,80,.1); }
+html[data-theme="dark"] .wd-page .tabs { background: rgba(32,44,59,.72); }
+html[data-theme="dark"] .wd-page .tab-btn.active { background: rgba(255,255,255,.12); color: var(--text); box-shadow: none; }
+
+.wd-page .dash-grid { gap: 20px; }
+.wd-page .card { border-radius: var(--radius); padding: 22px 26px; margin-bottom: 20px; }
+.wd-page .card-head { margin-bottom: 14px; }
+.wd-page .card-head h3 { font-size: 17px; letter-spacing: .2px; }
+
+.wd-page .btn { border-radius: 14px; font-weight: 700; }
+.wd-page .btn:not(.btn-ghost):not(.btn-danger):not(.btn-del) {
+  background: linear-gradient(135deg, var(--accent), #5b8bc9);
+  color: #fff; border: none; box-shadow: 0 6px 16px rgba(59,111,181,.28);
+}
+.wd-page .btn:not(.btn-ghost):not(.btn-danger):not(.btn-del):hover { filter: brightness(1.05); }
+html[data-theme="dark"] .wd-page .btn:not(.btn-ghost):not(.btn-danger):not(.btn-del) { color: #fff; }
+/* 确认弹层压住主壳任何弹层（主壳 overlay 为 120） */
+.wd-page .confirm-overlay { z-index: 140; }

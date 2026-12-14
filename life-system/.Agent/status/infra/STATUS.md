@@ -1,0 +1,78 @@
+# infra · 当前状态
+
+> 跨功能的地基：仓库归属、知识库与文档结构、测试框架、提交流程。
+> 上次更新：2026-12-07
+
+## 正在做
+
+| 任务 | 优先级 | 状态 | 依赖 | 怎么算做完 |
+|---|---|---|---|---|
+| L-001 冻结未提交改动 | P0 | **已完成** | — | 2026-11-13 拆 4 笔提交（`fbba573` / `2a90965` / `e2b6541` / `45476c6`），`git status` 干净，16/16 绿 |
+| L-007 定唯一真相仓库 | P0 | **已完成** | — | 2026-12-03 定为 `Tools/.git`（远端 `Coooos/Life-System`）；`life-system/.git` 移到 `_private/life-system.git.bak` 后 `git -C life-system` 正确落到外层仓库 |
+| L-011 开源化改造 | P0 | **已交付** | — | 4 笔提交落 dev（脱敏 / 功能 / 开源物料 / 文档）；80 提交作者统一为 `Coooos@users.noreply.github.com`；17 套件全绿；PR 待开（dev → main） |
+| L-012 dev/main 分支模型 | P1 | **已完成** | — | `dev` 为开发主干、`main` 只放稳定版；本地 `main` 已指回 `origin/main`；CONTRIBUTING 与 AGENTS 写死规则（2026-12-03） |
+| L-013 Agent 架构 + 简版 Git Flow | P1 | **已完成** | — | 新增 `.Agent/README.md`（四层总览）与 `skills/git-flow/SKILL.md`（`main` / `dev` / `feature` / `fix` / `hotfix`，无 `release/*`）；`AGENTS.md` §7、SOP-6/7/11、`07-地基.md` §1.3 同步；仓库级提交身份改为 `Coooos`（2026-12-07） |
+| L-002 拆 `knowledge.md` 为按页面分册 + 索引 | P1 | **已完成** | — | 首版按技术层拆 7 册 → 用户要求改口径 → **重排为「一页一册」**：6 页面册 + `07-地基.md` + `08–09` 日志，旧 5 册已删（2026-11-13） |
+| L-003 同步改 `sync-knowledge.mjs` 路径与 §7 锚点 | P1 | 等 L-002 | 与 L-002 同批 | `--apply` 能把日志写进 07-changelog，不报缺锚点 |
+| L-004 `experience.md` 建症状索引 | P1 | 待开始 | 无 | 按"现象"能查到条目；旧文件留作归档 |
+| L-006 `docs/` 分层：权威 / specs / archive | P2 | 等拍板 | 先定权威范围 | 每份文档只有一个归属，README 链接全部有效 |
+| L-008 清理 `archive/` | P2 | **已完成** | — | 基线 `git mv` 到 `tests/fixtures/app.js.bak`，`verify-split.mjs:13` 改路径，空目录删除；`verify-split` 与 16 套件全绿（2026-11-13） |
+| L-009 生成项目逻辑链表 | P2 | **已完成** | — | 新增 `docs/项目逻辑链表.md`：50 节点 / 32 边 / 12 链 / 20 集合；静态核对登记 2 处字段断点、3 处文档与测试入口不一致；16/16 复跑通过（2026-11-13） |
+| L-010 docs 文件名中文化 | P2 | **已完成** | — | 顶层 7 + study 4 个英文 md 改中文名；正文引用与 study 坏链接（`./docs/` → `./study/`）同步修好；`ARCHITECTURE.md` / `REQUIREMENTS.md` 保留英文（README/AGENTS/skills 硬引用）；16/16 复跑通过。4 份历史文档（`产品路线图.md` / `迭代执行计划.md` / `理财内联方案.md` / `UI重设计提示词.md`）待 L-006 归档拍板（2026-11-26） |
+
+## 下一步
+
+开源收尾三件事（都在等拍板，见"未决"1–3）：仓库转 public、历史邮箱重写、目录层级合并。代码与 Agent 架构侧无在办；日常按 `.Agent/skills/git-flow/SKILL.md` 走分支，发版走 `dev` → `main`。
+
+## 已排除
+
+| 方向 | 为什么 |
+|---|---|
+| 直接拆 `knowledge.md` | 已解决（2026-11-13）：先改脚本再拆——`sync-knowledge.mjs` 现按月份定位 `08-变更日志-YYYY-MM.md`，不存在则自动建册；旧「硬编码单文件 + §7 锚点」的隐患已消除 |
+| 现在合并两个 git 仓库 | 涉及改写/作废提交历史，不可逆（改为把旧 `life-system/.git` 移出仓库，不动历史） |
+| 通读 76KB 的 knowledge | 按章节查就够，整读等于自造上下文卡车 |
+| 单独维护一份 RULES.md / TODO.md | 规则本来就在 `AGENTS.md` §2–§6，同一规则两处正文必然打架（已删） |
+| 给每个 feature 预先建 STATUS | 空状态比没有更糟，会让下个会话以为这里有人在干 |
+| 开源时保留真实数据做 demo | 截图与 seed 全部改虚构示例，真实快照只留在 `_private/` |
+
+## 坑
+
+- **仓库根是 `Tools/`，不是 `life-system/`。** 提交时路径前缀要带 `life-system/`；`life-system/.git` 已移走，别在项目目录里单独 init 仓库。
+- 改 `db/schema.js` 或 `server.js` 后必须重启 8848 上的 node 进程，否则验的是旧进程。
+- **推 GitHub 要走代理**：直连 `github.com:443` 会被 reset，需 `-c http.proxy=http://127.0.0.1:7897`（本机 Clash 端口）。
+- **`main` 现在只放稳定版**：日常提交进 `dev`，往 `main` 提交会被分支模型打脸。
+- 新提交别用 `kjm@zixel.cn`（工作邮箱，仓库要开源），统一 `Coooos@users.noreply.github.com`。
+- **发版 / hotfix 合并 `main` 后必须回灌 `dev`**（`git switch dev && git merge --no-ff main`），否则 `dev` 缺 tag 提交，下轮发版会重复或冲突。
+- **本机原仓库身份是 `KJM <kjm@zixel.cn>`**，2026-12-07 已改为仓库级 `Coooos`；换机器后先 `git config user.email` 核一遍再提交。
+
+## 验证
+
+| 验什么 | 命令 | 结果 |
+|---|---|---|
+| 全量回归 | `node tests/run-all.js` | 16 个套件全通过（2026-11-13，重构前基线） |
+| 本次改动（只动 md） | `node tests/run-all.js` | **16/16 通过，退出码 0**（2026-11-13） |
+| 提交后全量回归 | `node tests/run-all.js` | **16/16 通过**（2026-11-13，提交 `45476c6` 之后） |
+| `archive/app.js.bak` 是否硬依赖 | 改成 `.probe` 后跑 `node tests/verify-split.mjs`，`finally` 还原 | **exit 1 / ENOENT**，确认 `verify-split.mjs:13` 硬依赖该文件 |
+| 知识库拆分完整性 | 各册体积 + 全项目 grep 旧路径 | 8 个文件（索引 2.9KB、最大 06 日志册 25.8KB）；`knowledge.md` 仅剩叙述性提及，**零路径残留**（2026-11-13） |
+| docs 改名后全量回归 | `node tests/run-all.js` | **16/16 通过，退出码 0**（2026-11-26，只动 md 与文件名） |
+| `sync-knowledge.mjs` 按月写入 | `node .../sync-knowledge.mjs --apply` | 正确追加到 `08-变更日志-2026-11.md` 的 `## 7. 变更日志 · 2026-11` 下（2026-11-13） |
+| 拆分后全量回归 | `node tests/run-all.js` | **16/16 通过**（2026-11-13） |
+| 按页面重排 | 目录清单 + 索引内链 + 旧册名 grep | 6 个页面册（行动中心 6.2KB / 数据分析 4.6 / 复盘 4.1 / 理财 4.1 / 奖励 4.5 / 设置 3.5）+ 地基 14.9KB + 日志 2 册；索引 9 条内链全部存在；旧册名仅剩历史叙述（2026-11-13） |
+| 桌面启动入口 | 读回桌面快捷方式属性 | Target=`启动生活系统.bat`、WorkDir=项目根、Icon=`assets\life-system.ico,0`、目标存在；ICO 7 帧（16/24/32/48/64/128/256）；`GET /assets/favicon.png` 200；17 套件全绿（2026-12-03） |
+| Agent 架构 + Git Flow 文档 | 文件清单 + 链接 + 分支表核对 | `.Agent/README.md`、`skills/git-flow/SKILL.md` 已建；AGENTS §7 / SOP-6/7/11 / 07 §1.3 已互链（2026-12-07） |
+| 只动文档后的全量回归 | `node tests/run-all.js` | **17/17 通过，退出码 0**（2026-12-07） |
+
+## 交付物
+
+- `assets/life-system-icon.png`（512×512，四角透明）、`assets/life-system.ico`（7 帧）、`assets/favicon.png`（64×64，`index.html` 的 `<link rel="icon">` 指向它）。
+- 桌面快捷方式 `生活系统.lnk` —— 双击先刷行情（最多 60s，失败跳过），再起 8848 隐藏 node，再开浏览器；与直接跑 bat 等价。快捷方式本身不入库（每台机器路径不同）。
+
+## 未决（需要你拍板）
+
+1. ~~**唯一真相仓库**~~ → **已定**（2026-12-03）：`Tools/.git`；旧 `life-system/.git` 移到 `_private/life-system.git.bak`。
+2. ~~**118 项未提交改动**~~ → 已于 2026-11-13 拆 4 笔提交完成（见 L-001）。
+3. **`docs/` 权威范围**：只认 `ARCHITECTURE.md` + `REQUIREMENTS.md`，其余归档？`产品路线图.md` / `迭代执行计划.md` 的职责已被 `status/` 接管。
+4. ~~`archive/` 去留~~：**已完成**（2026-11-13）——基线 `git mv` 进 `tests/fixtures/`，`verify-split.mjs:13` 改读新路径，`archive/` 空目录已删；同步改掉 8 份文档里的 `archive/` 路径与 `README.md:125` 的过时句。
+5. **仓库转 public**：GitHub Settings → Danger Zone，或授权用 API 改。
+6. **历史邮箱**：`main` 上 6 个提交仍是 `KJM <kjm@zixel.cn>`；要清得重写远端历史 + force push（不可逆）。
+7. **目录层级**：仓库根是 `Tools/`，应用在 `life-system/`；合并成单层需重写全部路径，建议单独一轮。

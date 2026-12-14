@@ -1,0 +1,43 @@
+# 理财行情 / 净值缓存
+#
+# js/data/wealth-market.js 由 tools/fetch_wealth_market.py 抓取生成。仓库里保留一份
+# 当天快照（公开行情、不含个人信息），clone 后即可直接跑起来；重新抓取会覆盖它。
+# 不想抓取也可以：理财「设置」→ 手动填数。
+
+# 数据库文件（运行时生成，含个人数据）
+db/*.db
+db/*.db-journal
+db/*.db-wal
+db/*.db-shm
+db/*.bak-*
+db/backups/
+
+# 备份与临时产物
+.备份/
+*.bak.tmp
+*.log
+*.log.err
+
+# 依赖与临时截图
+node_modules/
+_shot_*.png
+
+# AI 助手工作目录（会话记忆，非项目内容）
+.workbuddy/
+
+# 界面评审截图（临时产物）
+.shots/
+
+# 根目录界面检查截图（临时产物）
+goals-check.png
+heatmap-qa.png
+qa-desktop.png
+
+# 数据库备份归档（二进制，只留在本机）
+db/archive/
+
+# 独立参考项目（不属于本仓库内容）
+CodeSlice/
+
+# 私人备份区（真实持仓快照、个人导出、一次性脚本原件）
+_private/

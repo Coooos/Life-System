@@ -1,7 +1,7 @@
-# 行情缓存（wealth/fetch_data.py 自动抓取生成，clone 后可按 README 手动填数降级）
+# 行情缓存（fetch_wealth_market.py 自动抓取生成；仓库内保留一份公开快照）
 life-system/wealth/data.js
 
-# Python 虚拟环境（fetch_data.py 纯标准库，无需安装依赖）
+# Python 虚拟环境（抓取脚本纯标准库，无需安装依赖）
 .venv/
 venv/
 
@@ -9,6 +9,7 @@ venv/
 .DS_Store
 Thumbs.db
 *.log
+*.log.err
 .vscode/
 .idea/
 
@@ -17,3 +18,15 @@ node_modules/
 
 # 备份目录（server.js Obsidian 同步自动生成 .备份/）
 .备份/
+
+# 本地 SQLite 运行库与备份（含个人数据，禁止提交）
+life-system/db/*.db
+life-system/db/*.bak*
+life-system/db/archive/
+life-system/db/backups/
+
+# 私人备份区：真实持仓快照、一次性迁移脚本原件、个人数据导出（绝不入库）
+_private/
+
+# 桌面快捷方式 / 本机图标缓存
+*.lnk

@@ -1,0 +1,83 @@
+/* template.test.js — 主壳模板静态校验（标签配对 + 已移除元素不回归）
+ * 运行：node tests/template.test.js
+ * 不依赖浏览器：只做文本级检查，用来挡住「改模板把页面改坏」这类低级错误。
+ */
+"use strict";
+const fs = require("fs");
+global.window = global;
+require("../js/ui/app-templates.js");
+const TPL = global.TPL;
+const wealthCss = fs.readFileSync(require("path").join(__dirname, "../css/wealth.css"), "utf8");
+const wealthPanel = fs.readFileSync(require("path").join(__dirname, "../js/ui/wealth-panel.js"), "utf8");
+
+let pass = 0, fail = 0;
+function ok(cond, name, extra) {
+  if (cond) { pass++; console.log("✓ " + name); }
+  else { fail++; console.log("✗ " + name + (extra !== undefined ? "  (实际: " + JSON.stringify(extra) + ")" : "")); }
+}
+
+/* 自闭和 / 空元素不参与配对统计 */
+const VOID = ["input", "br", "hr", "img", "circle", "option", "path", "meta", "link"];
+const PAIRS = ["div", "section", "header", "aside", "main", "nav", "span", "button", "template", "svg", "label", "h3", "h4", "select", "textarea"];
+
+function count(src, re) { return (src.match(re) || []).length; }
+
+/* ---- 1. 模板段落齐全（目标页已并入行动中心，goals/finance 段落移除） ---- */
+["head", "actionCenter", "tasks", "today", "review", "wealth", "shop", "tail", "full"].forEach((k) => {
+  ok(typeof TPL[k] === "string" && TPL[k].length > 0, "模板段落存在：" + k);
+});
+
+/* ---- 2. 常见标签开闭配对 ---- */
+const src = TPL.full;
+for (const tag of PAIRS) {
+  if (VOID.includes(tag)) continue;
+  const open = count(src, new RegExp("<" + tag + "(?=[\\s>])", "g"));
+  const close = count(src, new RegExp("</" + tag + ">", "g"));
+  ok(open === close, "<" + tag + "> 开闭配对", { open, close });
+}
+
+/* ---- 3. 已移除的标语栏 / 全局搜索不回归 ---- */
+["main-head", "search-box", "search-pop", "sr-item", "sb-search-ico", "crumb", "main-title"].forEach((c) => {
+  ok(count(src, new RegExp(c, "g")) === 0, "模板中不再出现 " + c);
+});
+ok(count(src, /pageMeta/g) === 0, "模板不再引用 pageMeta 标语");
+
+/* ---- 4. 关键区块仍在 ---- */
+[["侧边栏", 'class="sidebar"'], ["设置弹层", 'class="modal"'], ["今日分区", "page==='today'"], ["理财挂载点", "<wealth-panel />"]].forEach(([name, needle]) => {
+  ok(src.includes(needle), "仍包含：" + name);
+});
+[["任务工作区", "task-workspace"], ["日历视图", "task-calendar"], ["1/2/4 周切换", "taskRange"], ["任务详情", "task-detail"], ["清单新增", "addTaskList()"]].forEach(([name, needle]) => { ok(src.includes(needle), "任务包含：" + name); });
+[["行动中心", "action-center"], ["今日行动混合卡", "今日行动"], ["习惯徽标", "type-habit"], ["倒数日入口", "countdown"]].forEach(([name, needle]) => { ok(src.includes(needle), "行动中心包含：" + name); });
+
+/* ---- 5. 行动层入口不回归 ---- */
+[["快速捕捉入口", "quick-capture"], ["快速捕捉弹层", "quick-modal"], ["目标打卡档位", "gc-rat"], ["复盘转行动", "addReviewActions"]].forEach(([name, needle]) => {
+  ok(src.includes(needle), "仍包含：" + name);
+});
+
+/* ---- 6. 全局保存状态反馈 ---- */
+ok(src.includes("save-state"), "显示全局保存状态");
+ok(src.includes("retrySave"), "保存失败时提供重试入口");
+ok(src.includes("仅保存在当前浏览器"), "降级模式明确说明本地保存位置");
+ok(src.includes("storageHint"), "显示当前数据源提示");
+ok(src.includes("effectiveSlots"), "年度统计显示有效打卡名额");
+ok(src.includes("monthDraft.score"), "月总结支持独立数值评分");
+ok(src.includes("☀️ 浅色") && src.includes("🌙 深色"), "设置中提供浅色与深色主题");
+ok(src.includes("setTheme('light')") && src.includes("setTheme('dark')"), "主题选择调用 setTheme");
+/* ---- 7. 理财模块内联：不再是 iframe 里的独立应用 ---- */
+ok(!/src="wealth\/index\.html"/.test(src), "主壳模板不再引用 wealth 独立页面");
+ok(count(src, /<iframe/g) === 0, "主壳模板中不再出现 iframe");
+ok(typeof TPL.wealthPanel === "string" && TPL.wealthPanel.includes('class="wd-page"'), "理财面板模板存在且根节点为 .wd-page");
+ok(wealthPanel.includes("window.WealthPanel = Panel"), "理财面板以 window.WealthPanel 组件形式注册");
+ok(wealthPanel.includes("template: window.TPL.wealthPanel"), "理财面板模板取自 TPL.wealthPanel");
+ok(!wealthPanel.includes("app.mount("), "理财面板不再自己 mount 独立应用");
+ok(!wealthPanel.includes("life-system-theme"), "理财面板不再走 postMessage 主题桥接");
+
+/* ---- 8. 理财样式作用域：不污染主壳同名类 ---- */
+const bareRules = (wealthCss.match(/\n\s*(body|#app|:root|\*)\s*\{/g) || []).length;
+ok(bareRules === 0, "理财样式中没有裸 body/#app/:root/* 规则", bareRules);
+const unscoped = (wealthCss.match(/\n\s*\.(card|btn|badge|tbl|topbar|stat|muted|pos|neg)\s*\{/g) || []).length;
+ok(unscoped === 0, "理财样式通用类已全部作用域到 .wd-page", unscoped);
+ok(wealthCss.includes('html[data-theme="dark"] .wd-page'), "理财暗色主题跟随主壳 html[data-theme]");
+
+console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
+process.exit(fail ? 1 : 0);
