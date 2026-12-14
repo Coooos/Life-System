@@ -18,7 +18,7 @@
    - `.Agent/skills/git-flow/SKILL.md` —— 简版 Git Flow：开分支、合并、发版、hotfix。
    - `.Agent/skills/git-diff-knowledge-update/SKILL.md` —— 按 git diff 更新知识库。
 5. **开新功能 / 修 bug / 改结构**：先按 `.Agent/skills/skills.md` 的 SOP 写清"做什么、怎么算做完"再动手——新增功能 SOP-1、修 bug SOP-2、改规则数字 SOP-3、改数据库结构 SOP-8。
-6. **收工**（不许省）：改 `status/<track>/STATUS.md`，再同步 `status/README.md` "在办"表的状态与最近更新两列。**没干活的 track 不要新建文件**，空状态比没有更糟。
+6. **收工**（不许省）：改 `status/<track>/STATUS.md`，再同步 `status/README.md` "在办"表的状态与最近更新两列。**没干活的 track 不要新建文件**，空状态比没有更糟。收工前跑 `pwsh -File tools/agent-lint.ps1`，`error=0` 才算收工：断链、在办表与 `STATUS.md` 日期不一致、索引漏登记、遗留临时文件都会在这里暴露。
 
 > 读完这几样之后，只加载**本次任务真正需要**的那一节，不要整册通读（最大的一册 21KB，整读等于自造一辆上下文卡车）。
 
