@@ -1,7 +1,7 @@
 # infra · 当前状态
 
 > 跨功能的地基：仓库归属、知识库与文档结构、测试框架、提交流程。
-> 上次更新：2026-12-07
+> 上次更新：2026-12-14
 
 ## 正在做
 
@@ -9,7 +9,7 @@
 |---|---|---|---|---|
 | L-001 冻结未提交改动 | P0 | **已完成** | — | 2026-11-13 拆 4 笔提交（`fbba573` / `2a90965` / `e2b6541` / `45476c6`），`git status` 干净，16/16 绿 |
 | L-007 定唯一真相仓库 | P0 | **已完成** | — | 2026-12-03 定为 `Tools/.git`（远端 `Coooos/Life-System`）；`life-system/.git` 移到 `_private/life-system.git.bak` 后 `git -C life-system` 正确落到外层仓库 |
-| L-011 开源化改造 | P0 | **已交付** | — | 4 笔提交落 dev（脱敏 / 功能 / 开源物料 / 文档）；80 提交作者统一为 `Coooos@users.noreply.github.com`；17 套件全绿；PR 待开（dev → main） |
+| L-011 开源化改造 | P0 | **已发版** | — | 4 笔提交落 dev（脱敏 / 功能 / 开源物料 / 文档）；80 提交作者统一为 `Coooos@users.noreply.github.com`；2026-12-14 dev → `main` 合并并打 `v1.0.0` tag，已回灌 dev（2026-12-14） |
 | L-012 dev/main 分支模型 | P1 | **已完成** | — | `dev` 为开发主干、`main` 只放稳定版；本地 `main` 已指回 `origin/main`；CONTRIBUTING 与 AGENTS 写死规则（2026-12-03） |
 | L-013 Agent 架构 + 简版 Git Flow | P1 | **已完成** | — | 新增 `.Agent/README.md`（四层总览）与 `skills/git-flow/SKILL.md`（`main` / `dev` / `feature` / `fix` / `hotfix`，无 `release/*`）；`AGENTS.md` §7、SOP-6/7/11、`07-地基.md` §1.3 同步；仓库级提交身份改为 `Coooos`（2026-12-07） |
 | L-002 拆 `knowledge.md` 为按页面分册 + 索引 | P1 | **已完成** | — | 首版按技术层拆 7 册 → 用户要求改口径 → **重排为「一页一册」**：6 页面册 + `07-地基.md` + `08–09` 日志，旧 5 册已删（2026-11-13） |
@@ -22,7 +22,7 @@
 
 ## 下一步
 
-开源收尾三件事（都在等拍板，见"未决"1–3）：仓库转 public、历史邮箱重写、目录层级合并。代码与 Agent 架构侧无在办；日常按 `.Agent/skills/git-flow/SKILL.md` 走分支，发版走 `dev` → `main`。
+开源收尾三件事（都在等拍板，见"未决"1–3）：仓库转 public、历史邮箱重写、目录层级合并。2026-12-14 已把 `dev` 合到 `main` 并发 `v1.0.0` tag（**仅本地**）：`feature/ui-commercial-polish` 与 `fix/p0-hardening` 均已合回 `dev` 并删除，`backup/pre-rewrite` 已删。当天直连 GitHub 443 不通、本机无可用的 Clash 端口，`dev` / `main` / tag 都还没推送，网络恢复后补 `git push origin dev main --follow-tags`。
 
 ## 已排除
 
@@ -61,6 +61,7 @@
 | 桌面启动入口 | 读回桌面快捷方式属性 | Target=`启动生活系统.bat`、WorkDir=项目根、Icon=`assets\life-system.ico,0`、目标存在；ICO 7 帧（16/24/32/48/64/128/256）；`GET /assets/favicon.png` 200；17 套件全绿（2026-12-03） |
 | Agent 架构 + Git Flow 文档 | 文件清单 + 链接 + 分支表核对 | `.Agent/README.md`、`skills/git-flow/SKILL.md` 已建；AGENTS §7 / SOP-6/7/11 / 07 §1.3 已互链（2026-12-07） |
 | 只动文档后的全量回归 | `node tests/run-all.js` | **17/17 通过，退出码 0**（2026-12-07） |
+| 发版前全量回归（含 shell / review 合并） | `node tests/run-all.js` | **17/17 通过，退出码 0**（2026-12-14，`v1.0.0` 合并前） |
 
 ## 交付物
 
