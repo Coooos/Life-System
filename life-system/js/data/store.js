@@ -61,6 +61,10 @@
     shopItems: [],
     redemptions: [],
     anniversaries: [],
+    bodyMetrics: [],
+    workouts: [],
+    bodyChecks: [],
+    injuries: [],
     budgets: {},
     settings: {
       weekDims: R.WEEK_DIMS.slice(),
@@ -68,6 +72,8 @@
       inCats: R.IN_CATS.slice(),
       weights: Object.assign({}, R.WEIGHTS),
       theme: "light",
+      /* 健康页的用户参数：身高（算 BMI）、目标体重、复检周期 */
+      health: { heightCm: 0, weightGoal: 0 },
       /* 用户主动删除的默认商品 id：记在这本账上，mergeDefaultItems 会跳过它们，
        * 否则「删掉的奶茶」每次刷新都会被自动补齐回来。「恢复默认奖励」清空此数组。 */
       shopRetired: []
@@ -85,6 +91,8 @@
       inCats: Array.isArray(s.inCats) && s.inCats.length ? s.inCats : defaults.settings.inCats,
       weights: Object.assign({}, defaults.settings.weights, s.weights || {}),
       theme: s.theme === "dark" ? "dark" : "light",
+      /* 健康参数是嵌套对象，必须单独合并，否则老用户存过的 {weightGoal} 会把 heightCm 挤掉 */
+      health: Object.assign({}, defaults.settings.health, s.health || {}),
       /* 空数组是合法状态（用户没删过商品），不能像 outCats 那样「空了就回默认」 */
       shopRetired: Array.isArray(s.shopRetired) ? s.shopRetired.filter((x) => typeof x === "string") : []
     });

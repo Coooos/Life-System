@@ -9,7 +9,7 @@
  */
 "use strict";
 
-const SCHEMA_VERSION = 12;
+const SCHEMA_VERSION = 13;
 
 /* 生命周期字段：所有实体表共用的列定义片段 */
 const LIFECYCLE = `
@@ -241,6 +241,61 @@ const TABLES = [
     ${LIFECYCLE}
   )`,
 
+  /* ---------- 健康（体重 / 训练 / 体检 / 伤病） ---------- */
+  /* 一条 = 某天的一组身体数据。weight 必填，体脂与腰围可空（NULL 表示这次没量），
+   * 不用 0 代替缺失——0 会把体重折线拉成断崖，也让「最近一条」判定出错。 */
+  `CREATE TABLE IF NOT EXISTS body_metrics (
+    id TEXT PRIMARY KEY,
+    date TEXT NOT NULL,
+    weight REAL,
+    body_fat REAL,
+    waist REAL,
+    note TEXT NOT NULL DEFAULT '',
+    ${LIFECYCLE}
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_body_metrics_date ON body_metrics(date)`,
+
+  /* 一条训练 = 一句话摘要（日期 / 类型 / 时长 / 主观强度 / 备注）。
+   * 故意不拆动作与组数：这个系统的训练是事后补记，逐组录入必被放弃。 */
+  `CREATE TABLE IF NOT EXISTS workouts (
+    id TEXT PRIMARY KEY,
+    date TEXT NOT NULL,
+    type TEXT NOT NULL DEFAULT '',
+    minutes INTEGER NOT NULL DEFAULT 0,
+    rpe INTEGER NOT NULL DEFAULT 0,
+    note TEXT NOT NULL DEFAULT '',
+    ${LIFECYCLE}
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_workouts_date ON workouts(date)`,
+
+  /* 体检指标：一次体检 = 同一天多条（每条一个指标）。
+   * value 可空（有的项目是定性结果，写进 note），ref_range 存参考区间原文。 */
+  `CREATE TABLE IF NOT EXISTS body_checks (
+    id TEXT PRIMARY KEY,
+    date TEXT NOT NULL,
+    label TEXT NOT NULL,
+    value REAL,
+    unit TEXT NOT NULL DEFAULT '',
+    ref_range TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT '',
+    ${LIFECYCLE}
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_body_checks_date ON body_checks(date)`,
+
+  /* 伤病：一条 = 一次发作。ended_date 为空表示仍在恢复期；
+   * 同一部位的多次记录就是复发历史（旧伤像右踝韧带这种，看的就是复发频率）。 */
+  `CREATE TABLE IF NOT EXISTS injuries (
+    id TEXT PRIMARY KEY,
+    part TEXT NOT NULL,
+    started_date TEXT NOT NULL,
+    ended_date TEXT NOT NULL DEFAULT '',
+    cause TEXT NOT NULL DEFAULT '',
+    severity INTEGER NOT NULL DEFAULT 0,
+    note TEXT NOT NULL DEFAULT '',
+    ${LIFECYCLE}
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_injuries_part ON injuries(part)`,
+
   /* ---------- 设置（键值，不走生命周期） ---------- */
   `CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
@@ -379,6 +434,27 @@ const COLLECTIONS = {
     table: "anniversaries", kind: "rows",
     cols: ["id", "name", "type", "lunar", "year", "month", "day", "leap", "note"],
     nums: ["year", "month", "day"], bools: ["lunar", "leap"]
+  },
+  /* ---------- 健康 ---------- */
+  bodyMetrics: {
+    table: "body_metrics", kind: "rows",
+    cols: ["id", "date", "weight", "bodyFat", "waist", "note"],
+    colMap: { bodyFat: "body_fat" }, nums: ["weight", "bodyFat", "waist"]
+  },
+  workouts: {
+    table: "workouts", kind: "rows",
+    cols: ["id", "date", "type", "minutes", "rpe", "note"],
+    nums: ["minutes", "rpe"]
+  },
+  bodyChecks: {
+    table: "body_checks", kind: "rows",
+    cols: ["id", "date", "label", "value", "unit", "ref", "note"],
+    colMap: { ref: "ref_range" }, nums: ["value"]
+  },
+  injuries: {
+    table: "injuries", kind: "rows",
+    cols: ["id", "part", "startedDate", "endedDate", "cause", "severity", "note"],
+    colMap: { startedDate: "started_date", endedDate: "ended_date" }, nums: ["severity"]
   },
   settings: { table: "settings", kind: "kv" }
 };

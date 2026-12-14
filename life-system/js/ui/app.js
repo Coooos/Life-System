@@ -9,7 +9,7 @@
   const THEME_KEY = "ls_theme";
 
   const App = {
-    mixins: [window.LifeMixin, window.FinanceMixin, window.ShopMixin, window.AnniMixin, window.DashMixin],
+    mixins: [window.LifeMixin, window.FinanceMixin, window.ShopMixin, window.AnniMixin, window.DashMixin, window.HealthMixin],
 
     components: { WealthPanel: window.WealthPanel },
 
@@ -36,6 +36,7 @@
             { key: "dashboard", name: "数据分析", icon: "chart-column" },
             { key: "review", name: "复盘", icon: "clipboard-list" },
             { key: "wealth", name: "理财", icon: "trending-up" },
+            { key: "health", name: "健康", icon: "heart" },
             { key: "shop", name: "奖励", icon: "gift" },
             { key: "mine", name: "设置", icon: "settings" }
           ] }
@@ -697,7 +698,13 @@
         this.shopItems = S.load("shopItems");
         this.redemptions = S.load("redemptions");
         this.anniversaries = S.load("anniversaries");
+        this.bodyMetrics = S.load("bodyMetrics");
+        this.workouts = S.load("workouts");
+        this.bodyChecks = S.load("bodyChecks");
+        this.injuries = S.load("injuries");
         this.settings = S.load("settings");
+        this.hHeight = +((this.settings.health || {}).heightCm || 0);
+        this.hGoal = +((this.settings.health || {}).weightGoal || 0);
         if (this.weekDraft) this.loadWeekDraft();
         this.loadMonthDraft();
       }
@@ -745,5 +752,5 @@
         '<div style="padding:40px;font:14px/1.8 system-ui">启动失败：' +
         (e && e.message ? e.message : e) + '</div>';
     });
-  if (typeof LS !== "undefined" && LS.register) LS.register("ui.app", ["core.rules", "domain.engine", "data.store", "domain.report", "ui.templates", "ui.icons", "ui.wealth", "ui.mixin.life", "ui.mixin.finance", "ui.mixin.shop", "ui.mixin.anniversary", "ui.mixin.dashboard"], App);
+  if (typeof LS !== "undefined" && LS.register) LS.register("ui.app", ["core.rules", "domain.engine", "data.store", "domain.report", "ui.templates", "ui.icons", "ui.wealth", "ui.mixin.life", "ui.mixin.finance", "ui.mixin.shop", "ui.mixin.anniversary", "ui.mixin.dashboard", "ui.mixin.health"], App);
 })();

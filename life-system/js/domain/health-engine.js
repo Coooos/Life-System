@@ -1,0 +1,206 @@
+/* health-engine.js — 健康页纯函数层（体重 / 训练 / 体检 / 伤病）
+ * 依赖：engine.js（日期与周键）、rules-config.js（HEALTH 规则块）
+ * 约定：不碰 DOM、不写存储，入参是 store 里的数组，出参直接喂模板。
+ *
+ * 为什么不做热量与动作组数：这个系统是「事后一分钟补记」，逐组录入与食物库都会
+ * 在两周内被放弃。健康页只追求两件事——数值有连续曲线、事件有结构化一条。
+ */
+(function (global) {
+  "use strict";
+  const E = global.Engine, R = global.RULES;
+  const H = (R && R.HEALTH) || {};
+
+  const WEEKLY_TARGET = H.WEEKLY_WORKOUTS || 3;
+  const RPE_MIN = H.RPE_MIN || 1;
+  const RPE_MAX = H.RPE_MAX || 10;
+  const BAND_PCT = H.WEIGHT_BAND_PCT || 1;
+
+  /* 数值清洗：空串 / null / "abc" 一律回 null，不能变 0（0 会被当成真实体重画进曲线） */
+  function num(v) {
+    if (v === null || v === undefined || v === "") return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+  function r1(v) { return Math.round(v * 10) / 10; }
+
+  function dayDiff(from, to) {
+    if (!from || !to) return null;
+    const a = new Date(from + "T00:00:00");
+    const b = new Date(to + "T00:00:00");
+    if (isNaN(a) || isNaN(b)) return null;
+    return Math.round((b - a) / 86400000);
+  }
+
+  function addDays(date, n) {
+    const d = new Date(date + "T00:00:00");
+    if (isNaN(d)) return "";
+    d.setDate(d.getDate() + n);
+    return E.ymd(d);
+  }
+
+  const Health = {
+    WEEKLY_TARGET,
+    RPE_MIN,
+    RPE_MAX,
+
+    /* ---------- 身体数据 ---------- */
+
+    /* BMI（中国成人标准分档）：缺身高就返回 null，不猜 */
+    bmi(weightKg, heightCm) {
+      const w = num(weightKg), h = num(heightCm);
+      if (!w || !h || w <= 0 || h <= 0) return null;
+      const m = h / 100;
+      return r1(w / (m * m));
+    },
+
+    /* 18.5 / 24 / 28 三条线是中国成人标准，不是 WHO 的 25/30 */
+    bmiLabel(v) {
+      const b = num(v);
+      if (b === null) return "";
+      if (b < 18.5) return "偏瘦";
+      if (b < 24) return "正常";
+      if (b < 28) return "超重";
+      return "肥胖";
+    },
+
+    /* 按日期升序、只保留有体重的那几条 */
+    weightSeries(metrics) {
+      return (metrics || [])
+        .filter((m) => m && m.date && num(m.weight) !== null)
+        .slice()
+        .sort((a, b) => String(a.date).localeCompare(String(b.date)))
+        .map((m) => ({ id: m.id, date: m.date, weight: num(m.weight) }));
+    },
+
+    latestWeight(metrics) {
+      const s = Health.weightSeries(metrics);
+      return s.length ? s[s.length - 1] : null;
+    },
+
+    /* 最近一条 vs N 天前最近一条的差值（拿不到基准就 null，不按 0 算） */
+    weightDelta(metrics, days) {
+      const s = Health.weightSeries(metrics);
+      if (s.length < 2) return null;
+      const last = s[s.length - 1];
+      const baseDate = addDays(last.date, -(days || 30));
+      let base = null;
+      for (const row of s) { if (row.date <= baseDate) base = row; }
+      if (!base) base = s[0];
+      if (!base || base.date === last.date) return null;
+      return r1(last.weight - base.weight);
+    },
+
+    /* 单周掉/涨太快提示：超过体重的 1% 就不是「正常波动」了 */
+    weightBand(latestWeight, weeklyDelta) {
+      const w = num(latestWeight), d = num(weeklyDelta);
+      if (!w || d === null) return null;
+      const limit = r1((w * BAND_PCT) / 100);
+      if (Math.abs(d) <= limit) return { fast: false, limit };
+      return { fast: true, limit, dir: d > 0 ? "up" : "down" };
+    },
+
+    /* ---------- 训练 ---------- */
+
+    /* 某一周的训练统计；met = 达到周目标次数 */
+    weekStats(workouts, weekKey) {
+      const rows = (workouts || []).filter((w) => w && w.date && E.weekKeyOf(w.date) === weekKey);
+      const minutes = rows.reduce((a, w) => a + (num(w.minutes) || 0), 0);
+      const rpes = rows.map((w) => num(w.rpe)).filter((v) => v !== null && v > 0);
+      const rpeAvg = rpes.length ? r1(rpes.reduce((a, b) => a + b, 0) / rpes.length) : null;
+      return { count: rows.length, minutes, rpeAvg, met: rows.length >= WEEKLY_TARGET };
+    },
+
+    /* 近 n 周的柱状数据（含本周），week 号越大越靠右 */
+    weekSeries(workouts, endWeek, n) {
+      const list = [];
+      for (let i = (n || 8) - 1; i >= 0; i--) {
+        const wk = E.shiftWeek(endWeek, -i);
+        const st = Health.weekStats(workouts, wk);
+        list.push({
+          key: wk,
+          label: "W" + String(wk).split("-W")[1],
+          count: st.count,
+          minutes: st.minutes,
+          met: st.met
+        });
+      }
+      return list;
+    },
+
+    /* 某月训练汇总（月度报告与复盘用） */
+    monthStats(workouts, ym) {
+      const rows = (workouts || []).filter((w) => w && w.date && String(w.date).slice(0, 7) === ym);
+      const minutes = rows.reduce((a, w) => a + (num(w.minutes) || 0), 0);
+      const days = new Set(rows.map((w) => w.date));
+      return { count: rows.length, minutes, days: days.size };
+    },
+
+    /* 连续有训练的周数（从本周往回数；本周还没练不算断，继续看上周） */
+    weekStreak(workouts, today) {
+      let wk = E.weekKeyOf(today || E.today());
+      let streak = 0;
+      const cur = Health.weekStats(workouts, wk);
+      if (!cur.count) wk = E.shiftWeek(wk, -1);
+      for (let i = 0; i < 520; i++) {
+        const st = Health.weekStats(workouts, wk);
+        if (!st.count) break;
+        streak++;
+        wk = E.shiftWeek(wk, -1);
+      }
+      return streak;
+    },
+
+    /* ---------- 体检 ---------- */
+
+    /* 最近一次体检：以日期为单位聚合（同一天的多条指标算一次） */
+    checkup(checks, today, cycleDays, leadDays) {
+      const cycle = num(cycleDays) || (H.CHECKUP && H.CHECKUP.cycleDays) || 365;
+      const lead = num(leadDays) || (H.CHECKUP && H.CHECKUP.leadDays) || 30;
+      const rows = (checks || []).filter((c) => c && c.date);
+      if (!rows.length) return { last: null, next: "", daysLeft: null, status: "none", items: [] };
+      const last = rows.map((c) => c.date).sort().slice(-1)[0];
+      const items = rows.filter((c) => c.date === last);
+      const next = addDays(last, cycle);
+      const daysLeft = dayDiff(today || E.today(), next);
+      let status = "ok";
+      if (daysLeft !== null && daysLeft < 0) status = "overdue";
+      else if (daysLeft !== null && daysLeft <= lead) status = "due";
+      return { last, next, daysLeft, status, items };
+    },
+
+    /* ---------- 伤病 ---------- */
+
+    /* 进行中（endedDate 空）/ 已恢复；天数按各自口径算
+     * 复发次数 = 同一部位的记录条数（含本次） */
+    injuryStats(injuries, today) {
+      const t = today || E.today();
+      const rows = (injuries || []).filter((x) => x && x.part && x.startedDate);
+      const partCount = {};
+      rows.forEach((x) => { partCount[x.part] = (partCount[x.part] || 0) + 1; });
+      const active = [];
+      const recovered = [];
+      rows.forEach((x) => {
+        const days = x.endedDate ? dayDiff(x.startedDate, x.endedDate) : dayDiff(x.startedDate, t);
+        const row = {
+          id: x.id, part: x.part, startedDate: x.startedDate, endedDate: x.endedDate || "",
+          cause: x.cause || "", severity: num(x.severity) || 0, note: x.note || "",
+          days, dayNo: days + 1, recurrences: partCount[x.part] || 1
+        };
+        (x.endedDate ? recovered : active).push(row);
+      });
+      active.sort((a, b) => String(b.startedDate).localeCompare(String(a.startedDate)));
+      recovered.sort((a, b) => String(b.startedDate).localeCompare(String(a.startedDate)));
+      return { active, recovered, partCount, total: rows.length };
+    },
+
+    /* 最近一条记录（用来回填表单的日期，省一次点日历） */
+    latestWorkout(workouts) {
+      const rows = (workouts || []).filter((w) => w && w.date).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+      return rows[0] || null;
+    }
+  };
+
+  global.Health = Health;
+  if (typeof module !== "undefined" && module.exports) module.exports = Health;
+  if (typeof LS !== "undefined" && LS.register) LS.register("domain.health", ["core.rules", "domain.engine"], Health);
+})(typeof window !== "undefined" ? window : global);

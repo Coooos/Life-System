@@ -165,6 +165,41 @@
       return Points.award(logs, { source: "checkin", points: P.checkin, ref: habitId + "@" + date, date, note: "每日打卡" });
     },
 
+    /* 健康：记一次训练 +5（ref 用训练 id，改几次都只发一次） */
+    earnHealthWorkout(logs, wo) {
+      if (!wo || !wo.id) return { logs: logs || [], added: null };
+      return Points.award(logs, {
+        source: "healthWorkout", points: P.healthWorkout, ref: "wo@" + wo.id,
+        date: wo.date || E.today(), note: "训练：" + (wo.type || "训练")
+      });
+    },
+
+    /* 健康：周训练次数达标（ref 用周键，一周只发一次；未达标不发也不扣） */
+    earnHealthWeek(logs, weekKey, count, date) {
+      const target = (R.HEALTH && R.HEALTH.WEEKLY_WORKOUTS) || 3;
+      if (!weekKey || !(count >= target)) return { logs: logs || [], added: null };
+      return Points.award(logs, {
+        source: "healthWeek", points: P.healthWeek, ref: "woWeek@" + weekKey,
+        date: date || E.today(), note: "本周训练 " + count + " 次，达标"
+      });
+    },
+
+    /* 健康：记一次体重 +2（同一日期只发一次，补录不重复给） */
+    earnHealthWeigh(logs, date) {
+      if (!date) return { logs: logs || [], added: null };
+      return Points.award(logs, { source: "healthWeigh", points: P.healthWeigh, ref: "weigh@" + date, date, note: "记录体重" });
+    },
+
+    /* 撤回健康奖励（删训练 / 删体重时用）：按 source + ref 精确移除，返回回退掉的分值 */
+    revokeHealth(logs, source, ref) {
+      const list = logs || [];
+      const hit = list.filter((l) => l.source === source && l.ref === ref);
+      return {
+        logs: list.filter((l) => !(l.source === source && l.ref === ref)),
+        reversed: hit.reduce((a, l) => a + (+l.points || 0), 0)
+      };
+    },
+
     /* 撤回月度目标奖励：移除对应幂等奖励流水，使余额回退且之后可重新完成再发。 */
     revokeGoalAward(logs, ym, goalId) {
       const ref = "goal@" + ym + "@" + goalId;
@@ -363,6 +398,26 @@
         const r = Points.settleMonth(sub, ym);
         list = r.logs;
         r.added.forEach((x) => added.push(x));
+      });
+
+      /* 9) 健康：每次训练 / 每周训练达标 / 每次称重（都靠 source+ref 幂等，重复执行不重发） */
+      const healthWorkouts = store.workouts || [];
+      healthWorkouts.forEach((w) => {
+        if (!w || !w.date) return;
+        const rw = Points.earnHealthWorkout(list, w);
+        list = rw.logs;
+        if (rw.added) added.push(rw.added);
+        const wk = E.weekKeyOf(w.date);
+        const st = global.Health ? global.Health.weekStats(healthWorkouts, wk) : null;
+        const rwk = Points.earnHealthWeek(list, wk, st ? st.count : 0, w.date);
+        list = rwk.logs;
+        if (rwk.added) added.push(rwk.added);
+      });
+      (store.bodyMetrics || []).forEach((m) => {
+        if (!m || !m.date) return;
+        const rw = Points.earnHealthWeigh(list, m.date);
+        list = rw.logs;
+        if (rw.added) added.push(rw.added);
       });
 
       return { logs: list, added, points: added.reduce((a, b) => a + b.points, 0) };
