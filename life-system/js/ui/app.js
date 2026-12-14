@@ -29,15 +29,15 @@
         taskDraftTitle: "",
         taskCreateDate: "",
         taskListDraft: "",
-        /* 图标统一为彩色 emoji，与卡片标题的 emoji 圆底同一套视觉语言 */
+        /* icon 填线性图标名（见 js/ui/icons.js），模板里渲染成 <ui-icon>，颜色跟随文字色 */
         navGroups: [
           { label: "nav", items: [
-            { key: "action-center", name: "行动中心", icon: "⚡" },
-            { key: "dashboard", name: "数据分析", icon: "📊" },
-            { key: "review", name: "复盘", icon: "📋" },
-            { key: "wealth", name: "理财", icon: "📈" },
-            { key: "shop", name: "奖励", icon: "🎁" },
-            { key: "mine", name: "设置", icon: "⚙️" }
+            { key: "action-center", name: "行动中心", icon: "zap" },
+            { key: "dashboard", name: "数据分析", icon: "chart-column" },
+            { key: "review", name: "复盘", icon: "clipboard-list" },
+            { key: "wealth", name: "理财", icon: "trending-up" },
+            { key: "shop", name: "奖励", icon: "gift" },
+            { key: "mine", name: "设置", icon: "settings" }
           ] }
         ],
         navOpen: false,
@@ -735,7 +735,9 @@
     .then((m) => S.migrateActionsToTasks().then(() => m).catch(e => { if(window.Logger)Logger.error("行动迁移失败",e.message);return m; }))
     .then((m) => {
       if (window.Logger) Logger.info("存储模式:", m);
-      Vue.createApp(App).mount("#app");
+      const app = Vue.createApp(App);
+      app.component("ui-icon", window.Icons.component());
+      app.mount("#app");
     })
     .catch((e) => {
       if (window.Logger) Logger.error("启动失败:", e && e.message);
@@ -743,5 +745,5 @@
         '<div style="padding:40px;font:14px/1.8 system-ui">启动失败：' +
         (e && e.message ? e.message : e) + '</div>';
     });
-  if (typeof LS !== "undefined" && LS.register) LS.register("ui.app", ["core.rules", "domain.engine", "data.store", "domain.report", "ui.templates", "ui.wealth", "ui.mixin.life", "ui.mixin.finance", "ui.mixin.shop", "ui.mixin.anniversary", "ui.mixin.dashboard"], App);
+  if (typeof LS !== "undefined" && LS.register) LS.register("ui.app", ["core.rules", "domain.engine", "data.store", "domain.report", "ui.templates", "ui.icons", "ui.wealth", "ui.mixin.life", "ui.mixin.finance", "ui.mixin.shop", "ui.mixin.anniversary", "ui.mixin.dashboard"], App);
 })();
