@@ -28,6 +28,7 @@
 - 浏览器 `evaluate` 在隔离世界，`window.Store` 读不到；验数据只能走 `/api/db/all`、`/api/db/stats`。
 - `SCHEMA_VERSION` 与 `feat/weekly-brief` 分支撞号（周报 13、健康页已 14），恢复 stash 取 14 并保证两边表集合都在。
 - 浏览器窗口被关掉时 `viewport=0x0`，`click()` 和 `screenshot()` 都会失败；此时只能 `evaluate` 里 `button.click()` + 读 DOM 验证，或重新 `createBrowserTab` 拉起窗口。
+- 要验证「空数据才出现」的界面，别清用户数据：把 `index.html / server.js / server-sync.js / css / js / lib / db(schema.js,index.js)` 拷到 `%TEMP%\ls-verify`，起服务（8848 被占会自动落到 8849，空库），验完停进程删目录。
 - 服务用 `Start-Process` 起时 stdout 丢失，查错只能靠 API 与浏览器网络面板。
 
 ## 验证
@@ -44,5 +45,5 @@
 | 伤病 | 录右踝 | 「恢复中 · 第 1 天」，可标记已恢复 / 删除 |
 | BMI 联动 | 身高 175、目标 72.5 | BMI 25.3 超重，距目标还差 5.1 kg |
 | 三围空态 | 只有体重、没有围度 | 三围块整块不渲染，不出现空壳卡片 |
-| 月提醒 | 本月有记录 | 提醒条不出现（本月已记过） ；逻辑本身由 `H.monthLogged` 的 6 条断言覆盖，模板绑定未在浏览器里跑出「显示」态（本机当月已有数据，不便清空验证） |
+| 月提醒 | 空库副本（临时起在 8849，只拷 index/css/js/lib/db 的 schema+index） | 条正常出现「本月还没更新过身体数据…｜去记录｜本月不再提醒｜关闭此提醒」；「去记录」跳到健康页并直接展开体重表单；「本月不再提醒」写入 `ls_healthTipSnoozed=2026-12` 且刷新后不再出现。本机 8848 当月已有记录，故不出现——符合判定 |
 | 数据残留 | 清掉演示数据后 `/api/db/stats` | 4 个集合 0 条，`pointLogs` 仍 382 |
