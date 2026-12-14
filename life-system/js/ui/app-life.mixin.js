@@ -233,11 +233,11 @@
         return E.r1(dims.reduce((a, b) => a + b, 0) / dims.length);
       },
       weekSavedScore() {
-        const v = E.weekTotalScore({ weekScores: this.weekScores, weekSummaries: this.weekSummaries }, this.wKey);
+        const v = E.weekTotalScore({ weekScores: this.weekScores, weekSummaries: this.weekSummaries, settings: this.settings }, this.wKey);
         return v === null ? null : E.r1(v / 2);
       },
       previousWeekScore() {
-        const v = E.weekTotalScore({ weekScores: this.weekScores, weekSummaries: this.weekSummaries }, E.shiftWeek(this.wKey, -1));
+        const v = E.weekTotalScore({ weekScores: this.weekScores, weekSummaries: this.weekSummaries, settings: this.settings }, E.shiftWeek(this.wKey, -1));
         return v === null ? null : E.r1(v / 2);
       },
       reviewScoreDelta() {
@@ -254,7 +254,7 @@
       },
       reviewPointValue() { return R.POINTS.weekReview; },
       recentWeeks() {
-        return E.recentWeekScores({ weekScores: this.weekScores }, 8);
+        return E.recentWeekScores({ weekScores: this.weekScores, settings: this.settings }, 8);
       },
       /* 近 8 自然周评分趋势：无评分周 score=null，折线直接略过（不置 0、不断开） */
       weekTrend() {
@@ -264,7 +264,7 @@
           items.push({
             key: wk,
             label: weekTrendLabel(wk),
-            score: E.weekAvgScore({ weekScores: this.weekScores }, wk),
+            score: E.weekAvgScore({ weekScores: this.weekScores, settings: this.settings }, wk),
             cur: wk === cur
           });
         }
@@ -311,7 +311,7 @@
             goals: this.goals, weekScores: this.weekScores,
             settings: this.settings
           }, this.mYM),
-          a: E.monthWeekAvg({ weekScores: this.weekScores }, this.mYM) || 0,
+          a: E.monthWeekAvg({ weekScores: this.weekScores, settings: this.settings }, this.mYM) || 0,
           g: E.goalScore({ goals: this.goals }, this.mYM),
           h: E.habitScore({ habits: this.habits, habitLogs: this.habitLogs }, this.mYM),
           rate: E.monthHabitRate({ habits: this.habits, habitLogs: this.habitLogs }, this.mYM),

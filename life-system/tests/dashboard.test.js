@@ -188,6 +188,9 @@ function pt(id, date, kind, points) { return { id, date, kind, points, source: "
   ok(fin.vals[1] === null && fin.avg === 4 && fin.filled === 1, "缺的维度是 null 不是 0，平均只按填过的算", fin);
   ok(D.weekDims({ weekScores: {} }, "2026-08", 4).has === false, "全空 has=false 不画空图");
   ok(D.weekDims({ weekScores: {} }, "bad", 4).has === false, "月份非法不崩，返回空矩阵");
+  const custom = D.weekDims({ weekScores, settings: { weekDims: ["健康", "专注"] } }, "2026-08", 4);
+  ok(custom.rows.length === 2 && custom.rows[0].name === "健康" && custom.rows[1].name === "专注", "雷达行按 settings.weekDims 排列", custom.rows.map((r) => r.name));
+  ok(custom.rows[1].avg === null && custom.rows[1].filled === 0, "新维度无数据时留空，不画成 0", custom.rows[1]);
 }
 
 /* ============ 10. 星期节律：周一起始、未来天不计、并列不标峰谷 ============ */

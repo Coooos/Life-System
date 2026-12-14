@@ -197,7 +197,9 @@
     r1(x) { return Math.round(x * 10) / 10; },
     weekAvgScore(store, wk) {
       const ws = (store.weekScores || {})[wk]; if (!ws) return null;
-      const dims = R.WEEK_DIMS.map((d) => ws[d]).filter((v) => typeof v === "number" && v > 0);
+      const custom = store.settings && Array.isArray(store.settings.weekDims) ? store.settings.weekDims : null;
+      const names = custom && custom.length ? custom : R.WEEK_DIMS;
+      const dims = names.map((d) => ws[d]).filter((v) => typeof v === "number" && v > 0);
       if (!dims.length) return null;
       return Engine.r1(dims.reduce((a, b) => a + b, 0) / dims.length);
     },

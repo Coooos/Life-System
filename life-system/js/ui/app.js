@@ -562,7 +562,11 @@
         this.saveSettings();
         this.flash("已添加维度");
       },
-      removeDim(i) { this.settings.weekDims.splice(i, 1); this.saveSettings(); },
+      removeDim(i) {
+        if (this.settings.weekDims.length <= 1) { this.flashErr("至少保留一个评分维度"); return; }
+        this.settings.weekDims.splice(i, 1);
+        this.saveSettings();
+      },
       addCat() {
         const name = prompt("新支出分类：");
         if (!name || !name.trim()) return;

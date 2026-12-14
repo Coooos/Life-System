@@ -62,6 +62,9 @@ ok(E.weekTotalScore({ weekScores: s.weekScores, weekSummaries: { [wk0]: { overri
 ok(E.weekTotalScore({ weekScores: s.weekScores, weekSummaries: { [wk0]: { override: false, total: 9 } } }, wk0) === 7.0, "取消覆盖后回到五维均值");
 ok(E.weekTotalScore({ weekScores: {}, weekSummaries: { [wk0]: { override: true, total: 9 } } }, wk0) === 9, "无五维数据也能单独使用总结分");
 ok(E.weekTotalScore({ weekScores: {}, weekSummaries: {} }, "2026-W01") === null, "无任何周评分 -> null");
+const customWeek = { [wk0]: { 健康: 8, 情绪: 6, 社交: 4, 专注: 9 } };
+ok(E.weekAvgScore({ weekScores: customWeek, settings: { weekDims: ["健康", "情绪", "专注"] } }, wk0) === 7.7, "自定义维度只平均设置里的项（8+6+9)/3", E.weekAvgScore({ weekScores: customWeek, settings: { weekDims: ["健康", "情绪", "专注"] } }, wk0));
+ok(E.weekAvgScore({ weekScores: customWeek, settings: { weekDims: ["健康"] } }, wk0) === 8, "删掉的维度不再参与评分");
 
 /* ---- 目标四档评分（打卡制） ---- */
 const rs = { goals: { "2026-10": [
