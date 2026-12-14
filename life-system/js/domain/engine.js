@@ -197,13 +197,20 @@
     r1(x) { return Math.round(x * 10) / 10; },
     weekAvgScore(store, wk) {
       const ws = (store.weekScores || {})[wk]; if (!ws) return null;
-      const dims = R.WEEK_DIMS.map((d) => ws[d]).filter((v) => typeof v === "number" && v > 0);
+      const custom = store.settings && Array.isArray(store.settings.weekDims) ? store.settings.weekDims : null;
+      const names = custom && custom.length ? custom : R.WEEK_DIMS;
+      const dims = names.map((d) => ws[d]).filter((v) => typeof v === "number" && v > 0);
       if (!dims.length) return null;
       return Engine.r1(dims.reduce((a, b) => a + b, 0) / dims.length);
     },
+    /* 周总结评分（0-10）：手动覆盖优先；没覆盖时回退五维均值。
+     * 只在「本周评分」展示用，不参与月评分（月评分口径是五维均值）。 */
     weekTotalScore(store, wk) {
       const sm = (store.weekSummaries || {})[wk];
-      if (sm && sm.override) return sm.total;
+      if (sm && sm.override) {
+        const v = Number(sm.total);
+        return Number.isFinite(v) ? v : null;
+      }
       return Engine.weekAvgScore(store, wk);
     },
     // 当月所有周（按 ISO 周去重）的综合分均值；无评分返回 null

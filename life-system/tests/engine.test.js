@@ -56,6 +56,15 @@ ok(near(E.monthWeekAvg(s, "2026-08"), 7.0), "周评分平均 -> 7.0", E.monthWee
 ok(near(E.monthScore(s, "2026-08"), 7.3), "月评分 7.0*0.6+5.3*0.2+10*0.2 -> 7.3", E.monthScore(s, "2026-08"));
 ok(E.weekAvgScore(s, Object.keys(weeks)[0]) === 7.0, "单周均值 7.0");
 ok(E.weekAvgScore({ weekScores: {} }, "2026-W01") === null, "无数据周 -> null");
+const wk0 = Object.keys(weeks)[0];
+ok(E.weekTotalScore(s, wk0) === 7.0, "周总结分未覆盖时回退五维均值");
+ok(E.weekTotalScore({ weekScores: s.weekScores, weekSummaries: { [wk0]: { override: true, total: 9 } } }, wk0) === 9, "手动覆盖 priority 高于五维均值");
+ok(E.weekTotalScore({ weekScores: s.weekScores, weekSummaries: { [wk0]: { override: false, total: 9 } } }, wk0) === 7.0, "取消覆盖后回到五维均值");
+ok(E.weekTotalScore({ weekScores: {}, weekSummaries: { [wk0]: { override: true, total: 9 } } }, wk0) === 9, "无五维数据也能单独使用总结分");
+ok(E.weekTotalScore({ weekScores: {}, weekSummaries: {} }, "2026-W01") === null, "无任何周评分 -> null");
+const customWeek = { [wk0]: { 健康: 8, 情绪: 6, 社交: 4, 专注: 9 } };
+ok(E.weekAvgScore({ weekScores: customWeek, settings: { weekDims: ["健康", "情绪", "专注"] } }, wk0) === 7.7, "自定义维度只平均设置里的项（8+6+9)/3", E.weekAvgScore({ weekScores: customWeek, settings: { weekDims: ["健康", "情绪", "专注"] } }, wk0));
+ok(E.weekAvgScore({ weekScores: customWeek, settings: { weekDims: ["健康"] } }, wk0) === 8, "删掉的维度不再参与评分");
 
 /* ---- 目标四档评分（打卡制） ---- */
 const rs = { goals: { "2026-10": [

@@ -71,14 +71,15 @@
     });
   };
 
-  /* 近 n 周 × 五维评分矩阵（数据源 weekScores，键为 R.WEEK_DIMS）
+  /* 近 n 周 × 五维评分矩阵（数据源 weekScores，维度顺序读 settings.weekDims，缺省回退 R.WEEK_DIMS）
    * - weeks 只保留「该周有记录」的周（升序、最多 n 个），与周趋势「空白周跳过」同口径
-   * - rows 按 WEEK_DIMS 固定顺序；avg 只对填过的维度求平均，全空为 null
+   * - rows 按 settings.weekDims（缺省 R.WEEK_DIMS）顺序；avg 只对填过的维度求平均，全空为 null
    * - 值域 1-10；0 / 非数字视作未填（与 Engine.weekAvgScore 的过滤口径一致）
    */
   Dash.weekDims = function (store, ym, n) {
     const count = Math.max(1, n || 4);
-    const names = (R && R.WEEK_DIMS) || [];
+    const custom = store && store.settings && Array.isArray(store.settings.weekDims) ? store.settings.weekDims : null;
+    const names = custom && custom.length ? custom : ((R && R.WEEK_DIMS) || []);
     const ws = (store && store.weekScores) || {};
     const p = E.parseMonth(ym);
     const blank = { has: false, weeks: [], rows: names.map((name) => ({ name, avg: null, vals: [], filled: 0 })) };
