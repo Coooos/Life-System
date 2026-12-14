@@ -33,6 +33,11 @@
   let flushTimer = null;
   let retryTimer = null;
   const FLUSH_DELAY = 400;
+  /* Chrome 对 keepalive 请求有 64KB/请求 的配额，超了直接 Failed to fetch（不是排队、不会自动拆包）。
+   * pointLogs / habitLogs / transactions 都是整表替换，用久了必然越过这条线；
+   * 所以按体积决定：小请求带 keepalive（切页/关页时还能写出去），大请求退回普通请求。
+   * 留 4KB 余量给请求头，别卡在 65536 这个整数上。 */
+  const KEEPALIVE_LIMIT = 60000;
 
   function log(m) { if (global.Logger) global.Logger.debug("[store] " + m); }
   function warn(m) { if (global.Logger) global.Logger.warn("[store] " + m); }
@@ -164,11 +169,13 @@
     const version = versions.get(key) || 0;
     const value = clone(cache[key] === undefined ? null : cache[key]);
     const metadata = dirtyMeta.get(key) || { source: "manual" };
+    const payload = JSON.stringify(Object.assign({ value }, metadata));
+    const keepalive = payload.length < KEEPALIVE_LIMIT;
     const request = Promise.resolve().then(() => fetch("/api/db/" + key, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(Object.assign({ value }, metadata)),
-        keepalive: true
+        body: payload,
+        keepalive
       }))
       .then((r) => { if (!r.ok) throw new Error(key + " " + r.status); })
       .then(() => {
