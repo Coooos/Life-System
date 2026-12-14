@@ -7,7 +7,8 @@
 
 | track | 在做什么 | 状态 | 最近更新 |
 |---|---|---|---|
-| `infra` | 开源改造 + Agent 架构：简版 Git Flow 已落地；2026-12-14 两条任务分支合回 `dev`、发 `v1.0.0` 到 `main` 并推送远端；同日吸收实习期 Git 规约（§九 场景处置 + `tools/git-guard.ps1` 提交自检），分支前缀统一为 `feat/`、`CONTRIBUTING.md` 补 PR 模板；剩仓库转 public、历史邮箱、目录层级 3 个决定 | 进行中 · 等 3 个决定 | 2026-12-14 |
+| `infra` | 开源改造 + Agent 架构：简版 Git Flow 已落地；2026-12-14 两条任务分支合回 `dev`、发 `v1.0.0` 到 `main` 并推送远端；同日吸收实习期 Git 规约（§九 场景处置 + `tools/git-guard.ps1` 提交自检），分支前缀统一为 `feat/`、`CONTRIBUTING.md` 补 PR 模板；同日修 `store.writeKey` 的 keepalive 64KB 静默失败；周报改动暂存在 `stash@{0}`（基于 `feat/weekly-brief`，与健康页的 `SCHEMA_VERSION 13` 撞号）；剩仓库转 public、历史邮箱、目录层级 3 个决定 | 进行中 · 等 3 个决定 | 2026-12-14 |
+| `health` | 健康页四件套（体重 / 训练 / 体检 / 伤病）+ 独立健康积分已在 `feat/health` 落地并在真实浏览器验收通过 | 待提交 · 待合回 dev | 2026-12-14 |
 | `shell` | 前端商业化改造（线性图标 / 圆角阴影 token / 列表改分隔线）已完成，无在办 | 已完成 · 无在办 | 2026-12-14 |
 | `report` | 数据分析页加深理解：五维周评分 + 星期节律两张图已落地，等用户看真实数据验收 | 已交付 · 待验收 | 2026-12-02 |
 
@@ -21,6 +22,7 @@
 | `report` | 报表、看板 | `js/domain/report.js`、`js/domain/dashboard.js` | `report` 套件 |
 | `anniversary` | 纪念日、农历换算 | `js/domain/anniversary.js`、`js/domain/lunar.js` | `anniversary` 套件 |
 | `wealth` | 理财面板、行情、评分规则 | `js/domain/wealth-engine.js`、`js/data/wealth-*.js`、`js/ui/wealth-panel.js`、`js/core/wealth-rules-config.js` | `transactions` `budgets` `financeSummaries` · 规则块改动见 SOP-3 |
+| `health` | 健康页：体重与 BMI、训练周目标、体检复检、伤病复发、健康积分 | `js/domain/health-engine.js`、`js/ui/app-health.mixin.js`、`js/domain/points.js`（健康三类） | `bodyMetrics` `workouts` `bodyChecks` `injuries` · `health` 套件 |
 | `shell` | 主壳、页面路由、渲染模板、样式 | `js/ui/app.js`、`js/ui/app-templates.js`、`js/ui/*.mixin.js`、`index.html`、`css/` | `template` 套件 |
 | `sync` | Obsidian 同步 | `server-sync.js` | `server-sync` 套件 |
 | `infra` | 跨功能的地基：`server.js`、`db/schema.js`、`js/data/store.js`、测试框架、`docs/`、`.Agent/`、仓库与提交 | 上述 + `tests/run-all.js` | `db` `consistency` `data-quality` 套件 |

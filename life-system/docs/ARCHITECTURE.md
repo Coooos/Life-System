@@ -13,7 +13,7 @@
 js/ui/        渲染与交互：app.js + 按页拆分的 mixin + app-templates.js（模板集中在一个文件）
    ↓ 只调用
 js/domain/    纯函数业务层：engine（评分/打卡）、dashboard（聚合）、points（积分）、
-              report（月报）、tasks、anniversary、wealth-engine
+              report（月报）、tasks、anniversary、health-engine、wealth-engine
    ↓ 只调用
 js/data/      存储层：store.js（镜像 + localStorage + SQLite 双写/降级）、
               wealth-store / wealth-loader / wealth-seed
@@ -28,9 +28,9 @@ db/ + server.js   SQLite 表结构与生命周期（schema.js / index.js）、HT
 1. `core/modules.js` → `core/logger.js` → `lib/vue.global.prod.js`
 2. `core/rules-config.js`（主壳规则常量）
 3. `domain/engine.js` → `domain/lunar.js` → `data/store.js`
-4. `domain/tasks.js` → `points.js` → `anniversary.js` → `report.js` → `dashboard.js`
+4. `domain/tasks.js` → `points.js` → `anniversary.js` → `report.js` → `dashboard.js` → `health-engine.js`
 5. 理财数据层：`core/wealth-rules-config.js` → `domain/wealth-engine.js` → `data/wealth-store.js` → `data/wealth-market.js` → `data/wealth-loader.js` → `data/wealth-seed.js`
-6. UI：`app-templates.js` → 各 mixin → `wealth-panel.js` → `app.js`（最后挂载）
+6. UI：`app-templates.js` → 各 mixin（life / finance / shop / anniversary / dashboard / health）→ `wealth-panel.js` → `app.js`（最后挂载）
 
 顺序不能随意改：`store.js` 依赖 `RULES`，各 domain 模块注册时依赖 `LS.register`（模块表用来做一致性校验），mixin 依赖 `TPL`。
 
