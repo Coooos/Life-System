@@ -138,6 +138,10 @@
 - scope：`action / dashboard / review / wealth / shop / settings / shell / sync / engine / docs`（以实际改动页面或层为准）。
 - **小步提交**：一次提交只做一件事；可独立回滚。
 - 提交前 `git diff` 自审：无调试代码、无意外删除、无未说明改动。
+- **消息语法**：祈使句、一般现在时、不加 `我 / 我们` 主语、句尾无句号；`update` / `wip` / `修改代码` 这类等于没写。
+- **分层提交**：接口、模块、构建、测试可以分成几条提交，每条自洽可回滚；别为了「一任务一提交」把 review 不了的巨型改动硬塞成一条。
+- **暂存只点名文件**：`git add <file>`，不写 `git add .` / `git add -A`。
+- **提交前跑闸门**：`pwsh -File tools/git-guard.ps1 -Message "<消息>"`，`error=0` 才 commit（分支、暂存黑名单、消息格式一次过）。
 - 结构变化后跑一次 `git-diff-knowledge-update`（见 SOP-7）。
 
 ---

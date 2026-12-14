@@ -12,6 +12,7 @@
 | L-011 开源化改造 | P0 | **已发版** | — | 4 笔提交落 dev（脱敏 / 功能 / 开源物料 / 文档）；80 提交作者统一为 `Coooos@users.noreply.github.com`；2026-12-14 dev → `main` 合并并打 `v1.0.0` tag，已回灌 dev（2026-12-14） |
 | L-012 dev/main 分支模型 | P1 | **已完成** | — | `dev` 为开发主干、`main` 只放稳定版；本地 `main` 已指回 `origin/main`；CONTRIBUTING 与 AGENTS 写死规则（2026-12-03） |
 | L-013 Agent 架构 + 简版 Git Flow | P1 | **已完成** | — | 新增 `.Agent/README.md`（四层总览）与 `skills/git-flow/SKILL.md`（`main` / `dev` / `feature` / `fix` / `hotfix`，无 `release/*`）；`AGENTS.md` §7、SOP-6/7/11、`07-地基.md` §1.3 同步；仓库级提交身份改为 `Coooos`（2026-12-07） |
+| L-014 吸收实习期 Git 规约 | P1 | **已完成** | — | 把子虔实习《Git 开发规约与场景手册》+《git 开发流程学习》里对单人仓库有效的部分落进 `AGENTS.md` §2/§6/§7、SOP-6、`skills/git-flow/SKILL.md` §九（场景处置）/§十（自检 gate）；新增 `tools/git-guard.ps1`；`qa` 分支、多远端、cherry-pick 回灌等不适用项写明「不搬」的理由（2026-12-14） |
 | L-002 拆 `knowledge.md` 为按页面分册 + 索引 | P1 | **已完成** | — | 首版按技术层拆 7 册 → 用户要求改口径 → **重排为「一页一册」**：6 页面册 + `07-地基.md` + `08–09` 日志，旧 5 册已删（2026-11-13） |
 | L-003 同步改 `sync-knowledge.mjs` 路径与 §7 锚点 | P1 | 等 L-002 | 与 L-002 同批 | `--apply` 能把日志写进 07-changelog，不报缺锚点 |
 | L-004 `experience.md` 建症状索引 | P1 | 待开始 | 无 | 按"现象"能查到条目；旧文件留作归档 |
@@ -44,6 +45,8 @@
 - 新提交别用 `kjm@zixel.cn`（工作邮箱，仓库要开源），统一 `Coooos@users.noreply.github.com`。
 - **发版 / hotfix 合并 `main` 后必须回灌 `dev`**（`git switch dev && git merge --no-ff main`），否则 `dev` 缺 tag 提交，下轮发版会重复或冲突。
 - **本机原仓库身份是 `KJM <kjm@zixel.cn>`**，2026-12-07 已改为仓库级 `Coooos`；换机器后先 `git config user.email` 核一遍再提交。
+- **`git add -A -- life-system/` 会顺带 `tools/oneoff/` 的临时脚本**：暂存只点名文件；提交前跑 `tools/git-guard.ps1` 把黑名单和消息格式一次过。
+- **本机 `git.exe` 在 `E:\Git\cmd`，profile 里还可能有同名别名**：脚本里一律用 `(Get-Command git -CommandType Application).Source` 取绝对路径再调，别直接 `& git`（会绕成递归、报 call depth overflow）。
 
 ## 验证
 
@@ -58,6 +61,8 @@
 | `sync-knowledge.mjs` 按月写入 | `node .../sync-knowledge.mjs --apply` | 正确追加到 `08-变更日志-2026-11.md` 的 `## 7. 变更日志 · 2026-11` 下（2026-11-13） |
 | 拆分后全量回归 | `node tests/run-all.js` | **16/16 通过**（2026-11-13） |
 | 按页面重排 | 目录清单 + 索引内链 + 旧册名 grep | 6 个页面册（行动中心 6.2KB / 数据分析 4.6 / 复盘 4.1 / 理财 4.1 / 奖励 4.5 / 设置 3.5）+ 地基 14.9KB + 日志 2 册；索引 9 条内链全部存在；旧册名仅剩历史叙述（2026-11-13） |
+| `tools/git-guard.ps1` 自检 | `pwsh -File life-system/tools/git-guard.ps1 -Message "docs(git-flow): …"` 与 `-Message "update"`（反例） | 正例 `error=0 warn=1`（暂存为空）、反例 `error=2` 并拦下 `update`（2026-12-14） |
+| 文档体检 | `pwsh -File tools/agent-lint.ps1` | `error=0`（2026-12-14，本次改 AGENTS/skills/git-flow/status 之后） |
 | 桌面启动入口 | 读回桌面快捷方式属性 | Target=`启动生活系统.bat`、WorkDir=项目根、Icon=`assets\life-system.ico,0`、目标存在；ICO 7 帧（16/24/32/48/64/128/256）；`GET /assets/favicon.png` 200；17 套件全绿（2026-12-03） |
 | Agent 架构 + Git Flow 文档 | 文件清单 + 链接 + 分支表核对 | `.Agent/README.md`、`skills/git-flow/SKILL.md` 已建；AGENTS §7 / SOP-6/7/11 / 07 §1.3 已互链（2026-12-07） |
 | 只动文档后的全量回归 | `node tests/run-all.js` | **17/17 通过，退出码 0**（2026-12-07） |

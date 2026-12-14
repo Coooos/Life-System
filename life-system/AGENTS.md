@@ -31,6 +31,7 @@
 - Knowledge 与源码不一致 → 以源码为准，不要照着过时文档写代码；同时把 Knowledge 里那段标为过时并改正，不要留「曾经正确、现在已错」的描述。
 - **Experience 是历史指引，不是当前代码状态的证据。** 它记的坑可能带着当时的前提，用之前按现在的代码再核一遍。
 - 发现自己改错了 Knowledge 的判断，就在回复里说清楚改了什么，别默默改。
+- **规则打架时的裁决顺序**：本仓库 `AGENTS.md` + `.Agent/skills/` > 用户本次明确要求 > 通用 Git 规范 / 网上教程 > 个人习惯。别把「实习团队的 GitLab Flow（`dev`→`qa`→`main`）、多远端 `upstream`/`origin`、子模块」整套搬进来——本仓库没有 `qa` 环境、没有第二远端，多出来的分支和远端只会空转。
 
 ---
 
@@ -75,6 +76,8 @@
 - **提交身份**：新提交用 `Coooos <Coooos@users.noreply.github.com>`，不要用工作邮箱 `kjm@zixel.cn`（仓库要开源）。
 - **删或移任何被测试读取的文件之前，先实测**：`grep` 出引用只说明"有人提到"，不等于"真依赖"。把目标文件临时改成 `.probe`（`try/finally` 里还原），跑一次对应套件看会不会 `ENOENT`——文档里写"别删"只是历史描述，可能是过时的。
 - **文件名的大小写以文件系统为准**：`Write` 写 `agents.md` 可能落盘成 `AGENTS.md`，此时 `git add agents.md` **静默不匹配**。新增文件后先看 `git status --short` 确认真名，再 add。
+- **暂存只点名文件**：`git add <file1> <file2>`；不写 `git add .` 或 `git add -A`——全量暂存会把 `tools/oneoff/` 下的临时脚本、新文档、截图一起带上去。
+- **危险操作先留退路**：`rebase` / `reset --hard` / `amend` / 强推之前先 `git branch backup/<what>`；已经误操作就停手，靠 `git reflog` 找回来，别接着乱动。
 
 ---
 
@@ -94,5 +97,9 @@
 - **合并用 `--no-ff`**，保留分支边界；已推送的 `main` / `dev` 不做 force push。
 - **合并后删分支**；发版 / hotfix 后把 `main` 回灌 `dev`，否则下轮发版会把 `main` 的提交当成“新东西”。
 - **提交信息**按 SOP-6：`<type>(<scope>): <摘要>`；路径带 `life-system/` 前缀；推送代理见 `.Agent/status/infra/STATUS.md` 的「坑」。
+- **消息语法**：祈使句、一般现在时、不加 `我/我们` 主语、句尾无句号；不写 `update` / `wip` / `修改代码`。
+- **大改动分层提交**：接口、模块、构建、测试可以分成几条提交，每条自洽可回滚；不要为了「一任务一提交」把无法 review 的巨型改动硬塞进一条。
+- **`--force-with-lease` 只给任务分支**：`amend` / `rebase` 后推自己的 `feature/*` / `fix/*` 可以用；`main`、`dev` 永不强推，要撤就 `git revert`。
+- **出事照场景清单**：误 `reset`、冲突、`amend` 后推送、分支落后、误在 `main` 上改代码 → `.Agent/skills/git-flow/SKILL.md` §九；提交前先跑 `pwsh -File tools/git-guard.ps1 -Message "<消息>"`，`error=0` 才 commit。
 
 > 完整命令、PR 流程、冲突与打错 tag 的处理：`.Agent/skills/git-flow/SKILL.md`。

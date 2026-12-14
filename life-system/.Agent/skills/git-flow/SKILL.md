@@ -155,3 +155,44 @@ git branch -d hotfix/login-500
 - **SOP-7**：合并前用 `git-diff-knowledge-update` 同步知识库。
 - **SOP-10**：会话收工写 `status/`。
 - **SOP-11**：分支与发版的判定摘要（本文件是展开版）。
+
+---
+
+## 九、场景处置（出事时照这张表）
+
+> 吸收自实习期团队的《Git 开发规约与场景手册》，只保留本仓库真会碰到的部分。
+> 分支模型仍以第一节为准（本仓库没有 `qa`，也不设 `release/*`）。
+
+| # | 现象 | 处置 |
+|---|---|---|
+| 1 | 手滑 `reset --hard` / `checkout -- .` 把改动弄丢了 | **立刻停手**。`git reflog` 找到丢失的那条（`HEAD@{n}`）→ `git branch recovery/lost-<sha>` → `git diff HEAD..recovery/lost-<sha> --stat` 核对。从没 commit 也没 stash 的改动基本回不来，所以动作前先 `git branch backup/...`。 |
+| 2 | 任务分支落后 `dev` | 在任务分支上 `git merge dev`，**不用 rebase**（分支推送过、rebase 会重写历史）；冲突在本分支解决，解完重跑 `node tests/run-all.js`。 |
+| 3 | 合并冲突怎么解 | `git status` 看冲突文件 → 手改 → `git grep -n -E "^(<<<<<<<|=======|>>>>>>>)"` 确认无残留 → `git add <file>` → `git merge --continue`；彻底乱了就 `git merge --abort` 重来。**只在任务分支解，不在 `dev` / `main` 上解。** |
+| 4 | 提交消息写错 / 漏了文件（还没推） | `git commit --amend`；只补文件就先 `git add <file>` 再 `--amend --no-edit`。只对**本地未推送**的提交用。 |
+| 5 | `amend` 之后要更新已存在的远程分支 | `git push --force-with-lease origin <branch>`；**只限任务分支**。`main` / `dev` 不推 force，要撤销就 `git revert` 反向提交。 |
+| 6 | 发现自己在 `main` 上改了代码 | 未提交：`git switch -c fix/xxx` 把改动带走，回 `main` 后 `git reset --hard origin/main`。已提交未推送：同样先开分支把提交带走，再重置 `main`。已推送：只能 `git revert`，**不重写历史**。 |
+| 7 | 把日志 / 截图 / 私有数据提交上去了 | 未推：`git reset --soft HEAD~1` 重暂存；已推：`git rm --cached <file>` + 补进 `.gitignore` 再提交一次。**不要用 filter-branch 洗历史**，本仓库不需要。 |
+| 8 | 一堆改动不知道哪来的 | `git status --short` → `git diff --stat` → `git log --oneline -- <file>` → `git blame <file>`。先看清再动手，别边猜边改。 |
+
+**两条不搬的**：① `qa` 预发分支——本仓库本地直跑，没有第二套环境可验；② `hotfix` 用 `cherry-pick` 回补 `dev`——本仓库 `main` 上只有合并提交，直接 `merge main` 回灌更干净，`cherry-pick` 只在「某个提交要单独搬」时才用。
+
+---
+
+## 十、提交前自检 gate（每次 commit 前跑）
+
+```powershell
+cd "D:/桌面/个人体系笔记/1-Life&Wealth/Tools"
+pwsh -File life-system/tools/git-guard.ps1 -Message "feat(wealth): 评分台账增加档位列"
+```
+
+脚本只读、不改仓库，检查五项：分支不在 `main`、暂存区没有日志/截图/私有区/数据库、消息符合 `<type>(<scope>): <摘要>`、分支没落后 `origin/dev`、没有该删没删的任务分支。**`error=0` 才 commit，`WARN` 要人工判断。**
+
+想让它变成硬闸门，把 `.git/hooks/commit-msg` 指向它（可选，装之前跟用户确认）：
+
+```bash
+printf '#!/bin/sh\npwsh -NoProfile -File "$(git rev-parse --show-toplevel)/life-system/tools/git-guard.ps1" -MessageFile "$1" || exit 1\n' > .git/hooks/commit-msg
+chmod +x .git/hooks/commit-msg
+```
+
+> 这条 hook 只拦消息与分支，不跑测试——测试仍按 §二「合并前 `node tests/run-all.js` 全绿」执行，别以为装了钩子就免测。
+
