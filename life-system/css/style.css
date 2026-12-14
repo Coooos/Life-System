@@ -1370,8 +1370,15 @@ body {
 .action-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 14px; padding: 12px; border-radius: 12px; background: var(--teal-soft); }
 .action-form input:first-child { flex: 1; min-width: 200px; }
 .action-form input, .action-form select { min-height: 36px; }
-.action-list { display: flex; flex-direction: column; gap: 7px; }
-.action-row { display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 8px; border: 1px solid #e1ecea; border-radius: 12px; background: #fff; }
+/* 今日行动 / 待办列表：分隔线列表，行间只留一条线，不再每行一个圆角底 */
+.action-list { display: flex; flex-direction: column; }
+.action-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 11px 4px; border-bottom: 1px solid var(--line);
+  transition: background .15s;
+}
+.action-row:hover { background: var(--bg-0); }
+.action-list > .action-row:last-child { border-bottom: 0; }
 .action-check { width: 28px; height: 28px; border: 1.5px solid #79b9af; border-radius: 50%; background: #f5fbfa; color: var(--teal); cursor: pointer; font-size: 19px; line-height: 1; }
 .action-check:hover { background: var(--teal-soft); }
 .action-main { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
@@ -1387,10 +1394,10 @@ body {
 .action-archive:hover { color: var(--teal); opacity: 1; }
 /* 行动中心「今日已完成」沉底区：分隔条 + 完成态任务行 */
 .action-done-divider {
-  margin: 8px 4px 0; padding: 10px 2px 0; border-top: 1px dashed var(--line);
+  padding: 14px 4px 4px;
   font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .02em;
 }
-.action-row.done { opacity: .75; background: #f8fafc; border-color: #e8edf4; }
+.action-row.done { opacity: .75; }
 .action-row.done .action-main b { color: var(--muted); font-weight: 600; text-decoration: line-through; }
 .action-row.done .action-main span { color: var(--muted); }
 .action-row.done .type-badge { opacity: .8; }
@@ -2127,7 +2134,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 
 /* 深色主题：覆盖历史组件中遗留的浅色表面与深色文字 */
 [data-theme="dark"] .main, [data-theme="dark"] .card, [data-theme="dark"] .setting-block,
-[data-theme="dark"] .action-card, [data-theme="dark"] .action-row, [data-theme="dark"] .action-mini-row,
+[data-theme="dark"] .action-card, [data-theme="dark"] .action-mini-row,
 [data-theme="dark"] .anni-row, [data-theme="dark"] .habit-line, [data-theme="dark"] .pool-item,
 [data-theme="dark"] .goods, [data-theme="dark"] .dash-box, [data-theme="dark"] .finance-tx-review,
 [data-theme="dark"] .quick-capture, [data-theme="dark"] .quick-modal, [data-theme="dark"] .quick-modal .modal,
@@ -2146,8 +2153,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 [data-theme="dark"] .trend-lab { stroke: #243243; }
 [data-theme="dark"] .action-row:hover, [data-theme="dark"] .habit-line:hover,
 [data-theme="dark"] .goods:hover, [data-theme="dark"] .goal-item:hover { background: #29394d; }
-[data-theme="dark"] .action-row.done { background: #263548; border-color: var(--line); }
-[data-theme="dark"] .action-done-divider { border-color: var(--line); color: #8fa1b5; }
+[data-theme="dark"] .action-done-divider { color: #8fa1b5; }
 [data-theme="dark"] .goal-item, [data-theme="dark"] .yg-item { background: #243243; border-color: var(--line); color: var(--text); }
 [data-theme="dark"] .goal-item.done, [data-theme="dark"] .yg-item.done { background: var(--blue-4); border-color: var(--line-strong); }
 [data-theme="dark"] .goal-result input, [data-theme="dark"] .ledger-form input { background: var(--card); color: var(--text); }
@@ -2183,7 +2189,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 [data-theme="dark"] .goal-hero {
   background: var(--card); border-color: var(--line); color: var(--text);
 }
-[data-theme="dark"] .action-row.done { background: #263548; border-color: var(--line); }
 
 /* 内层白色小块：勾选圆 / 操作钮 / 图标圆 / 商品封面 / 输入与小徽章 */
 [data-theme="dark"] .check-btn, [data-theme="dark"] .miss-btn,
