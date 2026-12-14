@@ -64,6 +64,10 @@
       shopItems: "ls_shopItems",
       redemptions: "ls_redemptions",
       anniversaries: "ls_anniversaries", // 生日 / 纪念日列表
+      bodyMetrics: "ls_bodyMetrics",     // 健康：体重 / 腰围 / 体脂
+      workouts: "ls_workouts",           // 健康：训练（一条 = 一句话摘要）
+      bodyChecks: "ls_bodyChecks",       // 健康：体检指标（一条 = 一个指标）
+      injuries: "ls_injuries",           // 健康：伤病与复发记录
       settings: "ls_settings"
     },
 
@@ -81,7 +85,25 @@
       monthSummary: 30,                 // 写月总结·月
       financeExpenseReview: 2,          // 评价 1 笔大额支出
       financeMonthReview: 20,            // 完成财务月度复盘
-      yearGoal: 100                     // 勾选年度目标·个
+      yearGoal: 100,                    // 勾选年度目标·个
+      /* 健康页（独立来源，与习惯打卡互不替代） */
+      healthWorkout: 5,                 // 记一次训练
+      healthWeek: 20,                   // 一周训练次数达标（≥ HEALTH.WEEKLY_WORKOUTS）
+      healthWeigh: 2                    // 记一次体重（同一日期只发一次）
+    },
+
+    /* 健康页（体重 / 训练 / 体检 / 伤病）。记录成本优先：一次训练只要求一句话摘要，
+     * 不做动作库与逐组录入——这条边界写在 REQUIREMENTS 健康小节，别在 UI 里偷偷加回来。 */
+    HEALTH: {
+      WEEKLY_WORKOUTS: 3,          // 周训练达标次数：达标发积分，也是「本周完成度」的分母
+      WEEKLY_MINUTES: 150,         // 周训练时长参考值（只做提示，不发积分）
+      RPE_MIN: 1,
+      RPE_MAX: 10,
+      WORKOUT_TYPES: ["推", "拉", "蹲", "有氧", "球类", "其他"],
+      WEIGHT_BAND_PCT: 1,          // 单周体重变化超过体重的 1% 时提示「掉太快」
+      WEIGHT_TREND_N: 10,          // 体重折线最多取最近几条
+      CHECKUP: { cycleDays: 365, leadDays: 30 },  // 体检复检周期 / 提前多少天提醒
+      INJURY_LIST_N: 6             // 已恢复伤病最多列几条
     },
 
     // 旧网页版 localStorage key（迁移用）

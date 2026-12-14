@@ -9,7 +9,7 @@
   const THEME_KEY = "ls_theme";
 
   const App = {
-    mixins: [window.LifeMixin, window.FinanceMixin, window.ShopMixin, window.AnniMixin, window.DashMixin],
+    mixins: [window.LifeMixin, window.FinanceMixin, window.ShopMixin, window.AnniMixin, window.DashMixin, window.HealthMixin],
 
     components: { WealthPanel: window.WealthPanel },
 
@@ -36,6 +36,7 @@
             { key: "dashboard", name: "数据分析", icon: "chart-column" },
             { key: "review", name: "复盘", icon: "clipboard-list" },
             { key: "wealth", name: "理财", icon: "trending-up" },
+            { key: "health", name: "健康", icon: "heart" },
             { key: "shop", name: "奖励", icon: "gift" },
             { key: "mine", name: "设置", icon: "settings" }
           ] }
@@ -74,6 +75,8 @@
 
         showBackupTip: false,
         backupDays: 0,
+        /* 健康月提醒的静音戳：snooze / 关闭时自增，让 showHealthTip 这个 computed 重算 */
+        healthTipTick: 0,
         msg: null,
         err: null,
         confirmDialog: null,
@@ -99,6 +102,16 @@
     },
 
     computed: {
+      /* 每月至少更新一次身体数据：本月四类记录一条都没有才提示。
+       * 依赖 healthTipTick，否则点了「本月不再提醒」这个 computed 不会重算。 */
+      showHealthTip() {
+        void this.healthTipTick;
+        try {
+          if (localStorage.getItem("ls_healthTipOff")) return false;
+          if (localStorage.getItem("ls_healthTipSnoozed") === E.currentMonthKey()) return false;
+        } catch (e) { /* 隐私模式读不到就照常提示 */ }
+        return !this.hMonthLogged;
+      },
       activeHabits() { return this.habits.filter((h) => h.active && !h.archived); },
       /* 停用：不在今日列表、不占名额，但历史统计仍算（否则上个月热力图会整片空白） */
       idleHabits() { return this.habits.filter((h) => !h.active && !h.archived); },
@@ -532,6 +545,20 @@
         localStorage.setItem("ls_backupOff", "1");
         this.showBackupTip = false;
       },
+
+      /* 健康月提醒：本月一条健康数据都没有就提示。记忆放 localStorage（纯本机偏好，不进数据库、不进备份） */
+      goHealthRecord() {
+        this.goPage("health");
+        this.toggleHForm("bm");
+      },
+      snoozeHealthTip() {
+        try { localStorage.setItem("ls_healthTipSnoozed", E.currentMonthKey()); } catch (e) { /* ignore */ }
+        this.healthTipTick++;
+      },
+      offHealthTip() {
+        try { localStorage.setItem("ls_healthTipOff", "1"); } catch (e) { /* ignore */ }
+        this.healthTipTick++;
+      },
       checkBackup() {
         try {
           if (localStorage.getItem("ls_backupOff")) return;
@@ -693,7 +720,13 @@
         this.shopItems = S.load("shopItems");
         this.redemptions = S.load("redemptions");
         this.anniversaries = S.load("anniversaries");
+        this.bodyMetrics = S.load("bodyMetrics");
+        this.workouts = S.load("workouts");
+        this.bodyChecks = S.load("bodyChecks");
+        this.injuries = S.load("injuries");
         this.settings = S.load("settings");
+        this.hHeight = +((this.settings.health || {}).heightCm || 0);
+        this.hGoal = +((this.settings.health || {}).weightGoal || 0);
         if (this.weekDraft) this.loadWeekDraft();
         this.loadMonthDraft();
       }
@@ -741,5 +774,5 @@
         '<div style="padding:40px;font:14px/1.8 system-ui">启动失败：' +
         (e && e.message ? e.message : e) + '</div>';
     });
-  if (typeof LS !== "undefined" && LS.register) LS.register("ui.app", ["core.rules", "domain.engine", "data.store", "domain.report", "ui.templates", "ui.icons", "ui.wealth", "ui.mixin.life", "ui.mixin.finance", "ui.mixin.shop", "ui.mixin.anniversary", "ui.mixin.dashboard"], App);
+  if (typeof LS !== "undefined" && LS.register) LS.register("ui.app", ["core.rules", "domain.engine", "data.store", "domain.report", "ui.templates", "ui.icons", "ui.wealth", "ui.mixin.life", "ui.mixin.finance", "ui.mixin.shop", "ui.mixin.anniversary", "ui.mixin.dashboard", "ui.mixin.health"], App);
 })();

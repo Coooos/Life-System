@@ -1,0 +1,187 @@
+/* health.test.js — 健康页纯函数 + 健康积分断言
+ * 运行：node tests/health.test.js
+ *
+ * 覆盖三块：
+ *   1. health-engine：BMI / 体重序列与变化 / 周训练统计 / 体检到期 / 伤病复发
+ *   2. points 健康来源：单次训练、周达标、称重各自的幂等与撤回
+ *   3. rebuild：历史数据补算时健康积分不会漏也不会重
+ */
+"use strict";
+global.window = global;
+require("../js/core/rules-config.js");
+require("../js/domain/engine.js");
+require("../js/domain/health-engine.js");
+require("../js/domain/points.js");
+
+const E = global.Engine, R = global.RULES, H = global.Health, P = global.Points;
+
+let pass = 0, fail = 0;
+function ok(cond, name, extra) {
+  if (cond) { pass++; console.log("✓ " + name); }
+  else { fail++; console.log("✗ " + name + (extra !== undefined ? "  (实际: " + JSON.stringify(extra) + ")" : "")); }
+}
+
+/* ---------- BMI ---------- */
+ok(H.bmi(78, 175) === 25.5, "BMI 78kg/175cm = 25.5", H.bmi(78, 175));
+ok(H.bmi(78, 0) === null, "缺身高不算 BMI");
+ok(H.bmi(0, 175) === null, "体重为 0 不算 BMI");
+ok(H.bmi("abc", 175) === null, "非法体重不算 BMI");
+ok(H.bmiLabel(18.4) === "偏瘦" && H.bmiLabel(23.9) === "正常", "BMI 分档 偏瘦/正常");
+ok(H.bmiLabel(25.5) === "超重" && H.bmiLabel(28) === "肥胖", "BMI 分档 超重/肥胖");
+
+/* ---------- 体重序列 ---------- */
+const metrics = [
+  { id: "a", date: "2026-12-02", weight: "77.8" },
+  { id: "b", date: "2026-11-30", weight: 78.2 },
+  { id: "c", date: "2026-12-01", weight: null },
+  { id: "d", date: "2026-11-20", weight: 79 }
+];
+const series = H.weightSeries(metrics);
+ok(series.length === 3, "体重序列丢掉空值", series.length);
+ok(series[0].date === "2026-11-20" && series[2].date === "2026-12-02", "体重序列按日期升序", series.map((x) => x.date));
+ok(series[0].weight === 79, "字符串体重转成数字", series[2].weight);
+
+const latest = H.latestWeight(metrics);
+ok(latest && latest.weight === 77.8, "最新体重取日期最大那条", latest);
+
+/* 12-02 减 30 天 = 11-02，没有更早记录时退到第一条 11-20 */
+ok(H.weightDelta(metrics, 30) === -1.2, "30 天体重变化 -1.2kg", H.weightDelta(metrics, 30));
+ok(H.weightDelta([metrics[0]], 30) === null, "只有一条记录时无变化", H.weightDelta([metrics[0]], 30));
+
+const band = H.weightBand(78, -1.5);
+ok(band && band.fast === true && band.limit === 0.8, "单周掉 1.5kg 判定为掉太快", band);
+ok(H.weightBand(78, -0.3).fast === false, "单周掉 0.3kg 属正常波动");
+
+/* ---------- 三围（胸 / 腰 / 臀） ---------- */
+const girthRows = [
+  { id: "g1", date: "2026-11-01", weight: 79, chest: 100, waist: 88, hip: 98 },
+  { id: "g2", date: "2026-11-20", weight: 78.6, waist: 87 },                 /* 只量了腰 */
+  { id: "g3", date: "2026-12-10", weight: 78, chest: "", waist: 85.5, hip: null } /* 空串 / null 都不算数 */
+];
+const g = H.girthStats(girthRows);
+ok(g.chest.now === 100 && g.chest.count === 1, "胸围只取有值的那条", g.chest);
+ok(g.chest.delta === 0, "只有一条胸围时变化为 0（模板据此显示首次）", g.chest);
+ok(g.waist.now === 85.5 && g.waist.first === 88, "腰围取最早与最晚", g.waist);
+ok(g.waist.delta === -2.5 && g.waist.count === 3, "腰围变化 -2.5cm", g.waist);
+ok(g.hip.now === 98 && g.hip.date === "2026-11-01", "臀围缺后续值时退回最早那条", g.hip);
+ok(H.girthStats([]).waist === null, "没有记录时三围为 null");
+
+/* ---------- 本月是否更新过（月提醒） ---------- */
+const thisMonth = [
+  { bodyMetrics: [{ date: "2026-12-10" }], workouts: [], bodyChecks: [], injuries: [] },
+  { bodyMetrics: [], workouts: [{ date: "2026-12-02" }], bodyChecks: [], injuries: [] },
+  { bodyMetrics: [], workouts: [], bodyChecks: [{ date: "2026-12-05" }], injuries: [] },
+  { bodyMetrics: [], workouts: [], bodyChecks: [], injuries: [{ startedDate: "2026-12-01" }] }
+];
+ok(thisMonth.every((c) => H.monthLogged(c, "2026-12") === true), "四类里任意一类有本月记录就算更新过");
+ok(H.monthLogged({ bodyMetrics: [{ date: "2026-11-30" }], workouts: [], bodyChecks: [], injuries: [] }, "2026-12") === false, "上个月的记录不算本月");
+ok(H.monthLogged({}, "2026-12") === false, "空集合不算更新过");
+
+/* ---------- 训练 ---------- */
+/* 2026-12-14 是周一，属于 ISO 2026-W51；12-08 / 12-10 落在 W50，用来验证「同周才合并」 */
+const wk = "2026-W51";
+const workouts = [
+  { id: "w1", date: "2026-12-14", type: "推", minutes: 70, rpe: 8 },
+  { id: "w2", date: "2026-12-15", type: "拉", minutes: 60, rpe: 9 },
+  { id: "w3", date: "2026-12-16", type: "蹲", minutes: 50, rpe: 7 },
+  { id: "w4", date: "2026-12-01", type: "有氧", minutes: 30, rpe: 5 }
+];
+const st = H.weekStats(workouts, wk);
+ok(st.count === 3, "本周训练 3 次", st.count);
+ok(st.minutes === 180, "本周训练 180 分钟", st.minutes);
+ok(st.rpeAvg === 8, "本周平均 RPE 8", st.rpeAvg);
+ok(st.met === true, "本周达到周目标", st.met);
+ok(H.weekStats(workouts, "2026-W50").met === false, "上周不足目标", H.weekStats(workouts, "2026-W50"));
+
+const bars = H.weekSeries(workouts, wk, 8);
+ok(bars.length === 8, "周柱状 8 条", bars.length);
+ok(bars[7].key === wk && bars[7].count === 3, "最后一根是本周", bars[7]);
+ok(bars[6].key === "2026-W50", "往前一周连续", bars[6].key);
+ok(bars[7].label === "W51", "周标签取 W 号", bars[7].label);
+
+ok(H.monthStats(workouts, "2026-12").count === 4, "12 月共 4 练", H.monthStats(workouts, "2026-12").count);
+ok(H.monthStats(workouts, "2026-11").count === 0, "11 月没有训练");
+
+/* weekStreak：本周有、上周有、上上周没有 → 2 */
+const streakWorkouts = [
+  { id: "s1", date: "2026-12-14" },
+  { id: "s2", date: "2026-12-07" }
+];
+ok(H.weekStreak(streakWorkouts, "2026-12-14") === 2, "连续训练 2 周", H.weekStreak(streakWorkouts, "2026-12-14"));
+/* 本周还没练，但上周练了 → 仍算 1（不因为周一没练就清零） */
+ok(H.weekStreak([{ id: "s3", date: "2026-12-07" }], "2026-12-14") === 1, "本周未练不清零上周");
+
+/* ---------- 体检 ---------- */
+const checks = [
+  { id: "c1", date: "2026-01-10", label: "尿酸", value: 430, unit: "μmol/L", ref: "<420" },
+  { id: "c2", date: "2026-01-10", label: "甘油三酯", value: 1.2, unit: "mmol/L", ref: "<1.7" },
+  { id: "c3", date: "2025-12-01", label: "尿酸", value: 460 }
+];
+const ck = H.checkup(checks, "2026-12-14", 365, 30);
+ok(ck.last === "2026-01-10", "上次体检取最近日期", ck.last);
+ok(ck.next === "2027-01-10", "下次复检 = 上次 + 365 天", ck.next);
+ok(ck.daysLeft === 27, "距复检 27 天", ck.daysLeft);
+ok(ck.status === "due", "27 天内 → 该安排复检了", ck.status);
+ok(ck.items.length === 2, "同一天的两条指标归为一次体检", ck.items.length);
+ok(H.checkup([], "2026-12-14", 365, 30).status === "none", "没有记录时状态 none");
+ok(H.checkup(checks, "2026-12-14", 300, 30).status === "overdue", "逾期判定", H.checkup(checks, "2026-12-14", 300, 30).status);
+
+/* ---------- 伤病 ---------- */
+const injuries = [
+  { id: "i1", part: "右踝", startedDate: "2026-11-01", endedDate: "", cause: "打球落地", severity: 3 },
+  { id: "i2", part: "右踝", startedDate: "2026-05-01", endedDate: "2026-05-20", cause: "跑步", severity: 2 },
+  { id: "i3", part: "腰", startedDate: "2026-03-01", endedDate: "2026-03-05", severity: 1 }
+];
+const inj = H.injuryStats(injuries, "2026-12-14");
+ok(inj.active.length === 1 && inj.active[0].part === "右踝", "进行中的伤病 1 条", inj.active.length);
+ok(inj.active[0].days === 43, "恢复中已 43 天", inj.active[0].days);
+ok(inj.active[0].recurrences === 2, "右踝第 2 次复发", inj.active[0].recurrences);
+ok(inj.recovered.length === 2, "已恢复 2 条", inj.recovered.length);
+const ankleHistory = inj.recovered.find((x) => x.part === "右踝");
+ok(ankleHistory && ankleHistory.days === 19, "上次右踝 19 天恢复", ankleHistory && ankleHistory.days);
+
+/* ---------- 健康积分 ---------- */
+const wo = { id: "w1", date: "2026-12-08", type: "推" };
+let r = P.earnHealthWorkout([], wo);
+ok(r.added && r.added.points === R.POINTS.healthWorkout, "训练 +5 分", r.added && r.added.points);
+ok(r.logs.length === 1 && r.logs[0].source === "healthWorkout" && r.logs[0].ref === "wo@w1", "流水来源与幂等键正确", r.logs[0]);
+const again = P.earnHealthWorkout(r.logs, wo);
+ok(again.added === null && again.logs.length === 1, "同一次训练不重复加分", again.logs.length);
+
+let hw = P.earnHealthWeek([], "2026-W50", 2, "2026-12-10");
+ok(hw.added === null, "本周 2 次未达标不发分");
+hw = P.earnHealthWeek([], "2026-W50", 3, "2026-12-14");
+ok(hw.added && hw.added.points === R.POINTS.healthWeek, "第 3 次达标 +20", hw.added && hw.added.points);
+ok(P.earnHealthWeek(hw.logs, "2026-W50", 4, "2026-12-15").added === null, "同周达标奖只发一次");
+
+let wg = P.earnHealthWeigh([], "2026-12-14");
+ok(wg.added && wg.added.points === R.POINTS.healthWeigh, "称重 +2", wg.added && wg.added.points);
+ok(P.earnHealthWeigh(wg.logs, "2026-12-14").added === null, "同一天称重只发一次");
+ok(P.earnHealthWeigh(wg.logs, "2026-12-15").added !== null, "换一天可以再得");
+
+const rv = P.revokeHealth(wg.logs, "healthWeigh", "weigh@2026-12-14");
+ok(rv.logs.length === 0 && rv.reversed === R.POINTS.healthWeigh, "撤回称重分", rv.reversed);
+
+/* ---------- rebuild 补算 ---------- */
+const store = {
+  habits: [], habitLogs: {}, goals: {}, yearGoals: [], weekScores: {}, monthSummaries: {},
+  financeReviews: {}, transactions: [], pointLogs: [],
+  workouts: [
+    { id: "w1", date: "2026-12-14", type: "推", minutes: 70 },
+    { id: "w2", date: "2026-12-15", type: "拉", minutes: 60 },
+    { id: "w3", date: "2026-12-16", type: "蹲", minutes: 50 }
+  ],
+  bodyMetrics: [{ id: "m1", date: "2026-12-14", weight: 78 }]
+};
+const rb = P.rebuild(store, "2026-12-14");
+const bySource = (s) => rb.logs.filter((l) => l.source === s).length;
+ok(bySource("healthWorkout") === 3, "补算 3 条训练分", bySource("healthWorkout"));
+ok(bySource("healthWeek") === 1, "补算 1 条周达标（3 次在同一周）", bySource("healthWeek"));
+ok(bySource("healthWeigh") === 1, "补算 1 条称重分", bySource("healthWeigh"));
+ok(rb.points === 3 * R.POINTS.healthWorkout + R.POINTS.healthWeek + R.POINTS.healthWeigh, "补算总分对得上", rb.points);
+const rb2 = P.rebuild(Object.assign({}, store, { pointLogs: rb.logs }), "2026-12-14");
+ok(rb2.logs.length === rb.logs.length, "重复补算是幂等的", rb2.logs.length);
+
+console.log("");
+console.log("结果：" + pass + " 通过 / " + fail + " 失败");
+process.exit(fail ? 1 : 0);

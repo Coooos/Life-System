@@ -33,6 +33,11 @@
   let flushTimer = null;
   let retryTimer = null;
   const FLUSH_DELAY = 400;
+  /* Chrome 对 keepalive 请求有 64KB/请求 的配额，超了直接 Failed to fetch（不是排队、不会自动拆包）。
+   * pointLogs / habitLogs / transactions 都是整表替换，用久了必然越过这条线；
+   * 所以按体积决定：小请求带 keepalive（切页/关页时还能写出去），大请求退回普通请求。
+   * 留 4KB 余量给请求头，别卡在 65536 这个整数上。 */
+  const KEEPALIVE_LIMIT = 60000;
 
   function log(m) { if (global.Logger) global.Logger.debug("[store] " + m); }
   function warn(m) { if (global.Logger) global.Logger.warn("[store] " + m); }
@@ -56,6 +61,10 @@
     shopItems: [],
     redemptions: [],
     anniversaries: [],
+    bodyMetrics: [],
+    workouts: [],
+    bodyChecks: [],
+    injuries: [],
     budgets: {},
     settings: {
       weekDims: R.WEEK_DIMS.slice(),
@@ -63,6 +72,8 @@
       inCats: R.IN_CATS.slice(),
       weights: Object.assign({}, R.WEIGHTS),
       theme: "light",
+      /* 健康页的用户参数：身高（算 BMI）、目标体重、复检周期 */
+      health: { heightCm: 0, weightGoal: 0 },
       /* 用户主动删除的默认商品 id：记在这本账上，mergeDefaultItems 会跳过它们，
        * 否则「删掉的奶茶」每次刷新都会被自动补齐回来。「恢复默认奖励」清空此数组。 */
       shopRetired: []
@@ -80,6 +91,8 @@
       inCats: Array.isArray(s.inCats) && s.inCats.length ? s.inCats : defaults.settings.inCats,
       weights: Object.assign({}, defaults.settings.weights, s.weights || {}),
       theme: s.theme === "dark" ? "dark" : "light",
+      /* 健康参数是嵌套对象，必须单独合并，否则老用户存过的 {weightGoal} 会把 heightCm 挤掉 */
+      health: Object.assign({}, defaults.settings.health, s.health || {}),
       /* 空数组是合法状态（用户没删过商品），不能像 outCats 那样「空了就回默认」 */
       shopRetired: Array.isArray(s.shopRetired) ? s.shopRetired.filter((x) => typeof x === "string") : []
     });
@@ -164,11 +177,13 @@
     const version = versions.get(key) || 0;
     const value = clone(cache[key] === undefined ? null : cache[key]);
     const metadata = dirtyMeta.get(key) || { source: "manual" };
+    const payload = JSON.stringify(Object.assign({ value }, metadata));
+    const keepalive = payload.length < KEEPALIVE_LIMIT;
     const request = Promise.resolve().then(() => fetch("/api/db/" + key, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(Object.assign({ value }, metadata)),
-        keepalive: true
+        body: payload,
+        keepalive
       }))
       .then((r) => { if (!r.ok) throw new Error(key + " " + r.status); })
       .then(() => {
