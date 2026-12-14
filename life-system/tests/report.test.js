@@ -38,7 +38,7 @@ function makeStore(over = {}) {
   const md = Report.build(makeStore(), "2026-09");
   ok("生成非空 Markdown", typeof md === "string" && md.length > 100);
   ok("标题含月份", has(md, "# 2026-09 月度复盘报告"));
-  ok("含评分口径（权重 60:20:20）", has(md, "周评分平均×60% + 目标完成度×20% + 习惯培养度×20%"));
+  ok("含评分口径（权重 60:20:20）", has(md, "周评分平均×60% + 目标完成度×20% + 习惯强度×20%"));
   ok("含月评分 0.0", has(md, "0.0 / 10"));
   ok("本月目标未设定", has(md, "本月目标：未设定"));
   ok("年度目标未设定", has(md, "未设定年度目标"));

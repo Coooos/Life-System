@@ -2,13 +2,15 @@
  * 依赖：engine.js（window.Engine）。积分流水按月聚合在本文件内完成。
  * 口径：
  *  - 目标完成率 = done / total（partial 不计入完成，单列「进行中」）；无目标为 null。
- *  - 习惯打卡率 = 已完成打卡格 / 应打卡格；当前月只统计到今天（未来天不计分母），历史月算整月。
- *    与 Engine.habitScore 同口径（非归档习惯参与，停用仍算历史）。
+ *  - 习惯打卡率 = 已完成打卡格 / **应打卡格**（应打卡格按排程算：隔天、每周 N 次的习惯在不该做的日子不进分母）；
+ *    当前月只统计到今天（未来天不计分母），历史月算整月。
+ *    与 Engine.monthHabitRate 同口径（非归档习惯参与，停用仍算历史）。
+ *  - 习惯强度分 = Engine.habitStrengthMonth（Loop 口径指数平滑，漏一天不清零）；
+ *    月评分构成里的习惯分量用它，不用打卡率。
  *  - 连续天数：current 为「此刻」全局连续（任一习惯打卡即连续，Engine.calcStreak）；
- *    bestStreak 为所选月内最长「有打卡」连续段。
+ *    bestStreak 为所选月内最长「有打卡」连续段。界面已不再展示，只留给积分里程碑。
  *  - 积分：当月 earn / spend 由 pointLogs 按 date 前缀聚合；balance 为全时余额。
- *  - 月评分总分沿用 Engine.monthScore（与今日页一致）；构成里的习惯分量用本模块打卡率×10，
- *    保证与页面「习惯打卡率」卡数字自洽（默认 today=今天时与 Engine 完全一致）。
+ *  - 月评分总分沿用 Engine.monthScore（与今日页一致）；构成里的习惯分量用强度分×10。
  */
 (function (global) {
   "use strict";
@@ -183,6 +185,10 @@
     });
     const habitRate = totalSlots > 0 ? doneSlots / totalSlots : null;
     const habitScore10 = habitRate === null ? 0 : r1(habitRate * 10);
+    /* 强度分（Loop 口径指数平滑）：坚持情况卡与月评分构成里的习惯分量都用它，
+     * 与打卡率分开——打卡率是「这个月做了几格」，强度分是「习惯养成了多稳」。 */
+    const strength = E.habitStrengthMonth(s, ym, todayStr);
+    const strength10 = r1(strength.value * 10);
 
     /* ---- 连续（current 始终是「此刻」全局连续） ---- */
     const currentStreak = E.calcStreak(s);
@@ -214,6 +220,7 @@
       habits: {
         count: habitCount, activeCount,
         rate: habitRate, score: habitScore10,
+        strength: strength.value, strengthRows: strength.habits,
         doneSlots, totalSlots,
         checkinDays, fullDays, bestStreak: best,
         daily
@@ -226,7 +233,7 @@
       score: {
         total: manualScore !== null ? manualScore : autoTotal,
         manual: manualScore,
-        week: weekAvg, goal: goalScore10, habit: habitScore10,
+        week: weekAvg, goal: goalScore10, habit: strength10,
         weights
       }
     };

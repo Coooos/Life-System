@@ -122,7 +122,7 @@
         yYM: String(new Date().getFullYear()),
         yearOpen: true,        // 有历史导入时直接展示年度打卡大图，避免历史记录被藏起来
         selDate: today,
-        hf: { name: "", group: "健康", validFrom: "", validTo: "" },
+        hf: { name: "", group: "健康", validFrom: "", validTo: "", schedType: "daily", schedN: 2 },
         gf: { text: "", prio: "中", dueDate: "" },
         ygf: { text: "" },
         goalAdding: false,      // 本月目标“添加表单”展开态
@@ -171,7 +171,25 @@
       checkinRate() {
         return E.monthHabitRate({ habits: this.habits, habitLogs: this.habitLogs }, this.cYM);
       },
-      streak() { return E.calcStreak({ habits: this.habits, habitLogs: this.habitLogs }); },
+      /* 习惯统计上下文（存在期等）缓存一份：强度分与应做日判定都要用，别在 v-for 里反复重算 */
+      habitCtxNow() {
+        return E.habitCtx({ habits: this.habits, habitLogs: this.habitLogs });
+      },
+      /* 全部习惯此刻的平均强度分（0~1）——今日页顶部与行动中心展示 */
+      strengthNow() {
+        const ctx = this.habitCtxNow;
+        const list = ctx.habits;
+        if (!list.length) return 0;
+        let sum = 0, n = 0;
+        list.forEach((h) => {
+          const from = E.habitFrom(h, ctx);
+          if (!from) return;
+          sum += E.habitStrengthRun({ habits: this.habits, habitLogs: this.habitLogs }, h.id, E.today(), ctx).value;
+          n++;
+        });
+        return n ? sum / n : 0;
+      },
+      strengthPct() { return Math.round(this.strengthNow * 100); },
       goalsOfMonth() {
         const list = this.goals[this.gYM] || [];
         // 自动排序：未完成置顶，已完成沉底；各自保持原添加顺序
@@ -315,7 +333,7 @@
           g: E.goalScore({ goals: this.goals }, this.mYM),
           h: E.habitScore({ habits: this.habits, habitLogs: this.habitLogs }, this.mYM),
           rate: E.monthHabitRate({ habits: this.habits, habitLogs: this.habitLogs }, this.mYM),
-          streak: E.calcStreak({ habits: this.habits, habitLogs: this.habitLogs }),
+          strength: this.strengthNow,
           goalDone: g.done, goalTotal: g.total,
           w: this.settings.weights
         };
@@ -396,7 +414,7 @@
       /* 热力图格子提示：1 习惯A ✓ · 2 习惯B × · 3 习惯C · */
       cellTip(c) {
         if (!c.marks || !c.marks.length) return c.date;
-        const sym = (m) => (m.done ? " ✓" : m.miss ? " ×" : " ·");
+        const sym = (m) => (m.done ? " ✓" : m.miss ? " ×" : m.off ? "（不用做）" : " ·");
         return c.date + "\n" + c.marks.map((m) => m.idx + " " + m.name + sym(m)).join("\n");
       },
       addHabit() {
@@ -411,10 +429,50 @@
         if ((validFrom && !E.isValidDate(validFrom)) || (validTo && !E.isValidDate(validTo)) || (validFrom && validTo && validFrom > validTo)) {
           this.flashErr("习惯生效/停用日期不合法"); return;
         }
-        this.habits.push({ id: S.uid(), name, group: this.hf.group || "其他", active: true, createdAt: E.today(), validFrom: validFrom || null, validTo: validTo || null });
+        /* 排程交给 engine 归一：类型非法回退每天、N 越界收敛到上下限 */
+        const sc = E.habitSchedule({ schedType: this.hf.schedType, schedN: this.hf.schedN });
+        this.habits.push({
+          id: S.uid(), name, group: this.hf.group || "其他", active: true, createdAt: E.today(),
+          validFrom: validFrom || null, validTo: validTo || null,
+          schedType: sc.type, schedN: sc.n
+        });
         this.hf.name = ""; this.hf.validFrom = ""; this.hf.validTo = "";
         this.saveHabits();
-        this.flash("已添加习惯：" + name);
+        this.flash("已添加习惯：" + name + "（" + E.scheduleLabel({ schedType: sc.type, schedN: sc.n }) + "）");
+      },
+      /* 表单里换排程类型时，把次数换成该类型的默认值（每 N 天=2，每周=3） */
+      onSchedTypeChange() {
+        const lim = (R.HABIT_SCHEDULE_LIMITS || {})[this.hf.schedType];
+        this.hf.schedN = lim ? lim.def : 1;
+      },
+      /* 排程标签（每天 / 隔天 / 每 3 天 / 每周 3 次） */
+      schedLabel(h) { return E.scheduleLabel(h); },
+      /* 某天这个习惯应不应该做（默认看当前选中的日期） */
+      habitDueOn(id, date) {
+        const h = this.habits.find((x) => x.id === id);
+        if (!h) return true;
+        const ctx = this.habitCtxNow;
+        return E.isHabitDue(h, date || this.selDate, this.habitLogs[id], E.habitFrom(h, ctx));
+      },
+      /* 某个习惯截至选中日的强度分（0-100 的整数） */
+      habitStrengthPct(id) {
+        const v = E.habitStrengthRun({ habits: this.habits, habitLogs: this.habitLogs }, id, this.selDate, this.habitCtxNow).value;
+        return Math.round(v * 100);
+      },
+      /* 改排程：强度分按新排程重算历史（应做日变了），这是预期行为——排程改了，习惯的「应做日」就变了 */
+      setHabitSchedule(id, type, n) {
+        const h = this.habits.find((x) => x.id === id);
+        if (!h) return;
+        /* 换类型时把次数换成该类型的默认值（每 N 天=2 / 每周=3），避免「每周 5 次」悄悄变成「每 5 天」；
+         * 同类型只改次数时沿用传入的 n。 */
+        const cur = E.habitSchedule(h);
+        const lim = (R.HABIT_SCHEDULE_LIMITS || {})[type];
+        const nextN = type === cur.type ? n : (lim ? lim.def : 1);
+        const sc = E.habitSchedule({ schedType: type, schedN: nextN });
+        h.schedType = sc.type;
+        h.schedN = sc.n;
+        this.saveHabits();
+        this.flash("已改为「" + E.scheduleLabel({ schedType: sc.type, schedN: sc.n }) + "」：" + h.name);
       },
       toggleActive(id) {
         const h = this.habits.find((x) => x.id === id); if (!h) return;

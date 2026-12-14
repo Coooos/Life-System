@@ -121,7 +121,7 @@
             <b>本月还没有评分</b>
             <span>添加习惯或目标、开始打卡后，这里会自动汇总本月表现</span>
           </div>
-          <span class="hb-empty-w" title="月评分 = 周评分平均×权重 + 目标完成度×权重 + 习惯培养度×权重">
+          <span class="hb-empty-w" title="月评分 = 周评分平均×权重 + 目标完成度×权重 + 习惯强度×权重">
             权重 {{ overview.w.week }}:{{ overview.w.goal }}:{{ overview.w.habit }}
           </span>
         </template>
@@ -134,13 +134,13 @@
           <div class="hb-stats">
             <div class="hb-item"><b>{{ overview.a.toFixed(1) }}</b><span>周评分平均</span></div>
             <div class="hb-item"><b>{{ overview.g.toFixed(1) }}</b><span>目标完成度</span></div>
-            <div class="hb-item"><b>{{ overview.h.toFixed(1) }}</b><span>习惯培养度</span></div>
-            <div class="hb-item"><b>{{ overview.streak }}</b><span><ui-icon name="flame" />连续天数</span></div>
+            <div class="hb-item"><b>{{ overview.h.toFixed(1) }}</b><span>习惯强度</span></div>
+            <div class="hb-item"><b>{{ strengthPct }}%</b><span><ui-icon name="flame" />习惯强度</span></div>
           </div>
           <div class="hb-meta">
             <span class="m-pill">{{ mYM }}</span>
             <span class="hb-goal">目标 {{ overview.goalDone }}/{{ overview.goalTotal }}</span>
-            <span class="hb-w" title="月评分 = 周评分平均×权重 + 目标完成度×权重 + 习惯培养度×权重">权重 {{ overview.w.week }}:{{ overview.w.goal }}:{{ overview.w.habit }}</span>
+            <span class="hb-w" title="月评分 = 周评分平均×权重 + 目标完成度×权重 + 习惯强度×权重">权重 {{ overview.w.week }}:{{ overview.w.goal }}:{{ overview.w.habit }}</span>
           </div>
         </template>
       </div>
@@ -148,7 +148,7 @@
       <div class="today-week-brief">
         <div><span>本周进展</span><b>{{ weekSavedScore === null ? '待填写' : weekSavedScore.toFixed(1) + ' / 5' }}</b></div>
         <div><span>待填写维度</span><b>{{ reviewMissingDims }}</b></div>
-        <div><span>连续打卡</span><b>{{ streak }} 天</b></div>
+        <div><span>习惯强度</span><b>{{ strengthPct }}%</b></div>
         <button class="btn btn-sm btn-ghost" @click="goPage('review')">去复盘 →</button>
       </div>
 
@@ -195,11 +195,19 @@
         </div>
 
         <div v-if="activeHabits.length" class="habit-lines">
-          <div v-for="h in activeHabits" :key="h.id" class="habit-line">
+          <div v-for="h in activeHabits" :key="h.id" class="habit-line" :class="{off: !habitDueOn(h.id)}">
             <span class="hl-ico">{{ activeHabits.indexOf(h) + 1 }}</span>
             <div class="hl-main">
-              <div class="hl-name">{{ h.name }} <span class="habit-group">{{ h.group }}</span></div>
-              <div class="hl-sub">连续 {{ habitStreak(h.id) }} 天 · 每次 +1 分</div>
+              <div class="hl-name">{{ h.name }} <span class="habit-group">{{ h.group }}</span><span v-if="!habitDueOn(h.id)" class="hl-rest">今日无需</span></div>
+              <div class="hl-sub">
+                强度 {{ habitStrengthPct(h.id) }}% · 每次 +1 分
+                <select class="hl-sched" :value="h.schedType || 'daily'" aria-label="排程" @change="setHabitSchedule(h.id, $event.target.value, h.schedN)">
+                  <option value="daily">每天</option>
+                  <option value="everyN">每 N 天</option>
+                  <option value="weekly">每周 N 次</option>
+                </select>
+                <input v-if="(h.schedType || 'daily') !== 'daily'" class="hl-sched-n" type="number" min="1" max="30" :value="h.schedN" aria-label="排程次数" @change="setHabitSchedule(h.id, h.schedType, +$event.target.value)">
+              </div>
             </div>
             <button class="habit-action hl-go" :class="{on:isDone(h.id)}" :aria-label="isDone(h.id) ? '取消今日打卡' : '完成今日打卡'" :title="isDone(h.id) ? '取消今日打卡' : '完成今日打卡'" @click="toggleHabit(h.id)">
               <span aria-hidden="true">✓</span>
@@ -212,7 +220,7 @@
         <div v-else class="empty-state">
           <span class="es-emoji"><ui-icon name="sprout" /></span>
           <span class="es-title">还没有启用习惯</span>
-          <span class="es-text">在下面添加第一个习惯，每天坚持打卡，连续天数和积分会自动累计</span>
+          <span class="es-text">在下面添加第一个习惯，按自己的节奏打卡，强度分和积分会自动累计</span>
         </div>
 
         <div class="form-row" style="margin-top:12px">
@@ -220,6 +228,12 @@
           <select v-model="hf.group" style="width:104px">
             <option v-for="g in groups" :key="g" :value="g">{{ g }}</option>
           </select>
+          <select v-model="hf.schedType" style="width:104px" aria-label="排程" @change="onSchedTypeChange">
+            <option value="daily">每天</option>
+            <option value="everyN">每 N 天</option>
+            <option value="weekly">每周 N 次</option>
+          </select>
+          <input v-if="hf.schedType !== 'daily'" v-model.number="hf.schedN" type="number" min="1" max="30" style="width:72px" aria-label="排程次数" title="每 N 天：2 = 隔天；每周 N 次：1–7">
           <input v-model="hf.validFrom" type="date" aria-label="生效日期" title="可选：习惯开始统计日期" style="width:140px">
           <input v-model="hf.validTo" type="date" aria-label="停用日期" title="可选：习惯停止统计日期" style="width:140px">
           <button class="btn btn-primary btn-sm" @click="addHabit" :disabled="!canAddHabit">+ 添加习惯</button>
@@ -281,8 +295,8 @@
               <span class="hm-day">{{ c.day }}</span>
               <span v-if="c.marks && c.marks.length" class="hm-marks">
                 <b v-for="m in c.marks" :key="m.id"
-                   :class="['hm-mark', {on:m.done, x:m.miss && !m.done, auto:m.auto, hist:m.historical}]"
-                   :title="(m.idx ? m.idx + ' · ' : '') + m.name + (m.done ? ' ✓' : m.miss ? ' ×' : '')"
+                   :class="['hm-mark', {on:m.done, x:m.miss && !m.done, auto:m.auto, hist:m.historical, off:m.off}]"
+                   :title="(m.idx ? m.idx + ' · ' : '') + m.name + (m.done ? ' ✓' : m.miss ? ' ×' : m.off ? '（不用做）' : '')"
                    @click="setHabitDay(m.id, c.date, $event)">{{ m.done ? (m.idx || '✓') : (m.miss ? '×' : (m.idx || '·')) }}</b>
               </span>
             </template>
@@ -294,7 +308,7 @@
           <span><span class="sw" style="background:#cfe2f5"></span>部分</span>
           <span><span class="sw" style="background:#8fb8e0"></span>过半</span>
           <span><span class="sw" style="background:var(--accent)"></span>全完成</span>
-          <span class="tip">点格子里的 1/2/3 循环 ✓→×→空 · 启用中的习惯过期没打会自动标 ×</span>
+          <span class="tip">点格子里的 1/2/3 循环 ✓→×→空 · 启用中的习惯过期没打会自动标 × · 排程不用做的日子是灰点</span>
         </div>
       </div>
 
@@ -357,6 +371,12 @@
           <div v-if="habitFormOpen" class="habit-form">
             <input v-model="hf.name" placeholder="习惯名称，如：每天阅读 20 分钟" style="flex:1;min-width:160px" @keyup.enter="addHabit">
             <select v-model="hf.group" style="width:104px"><option v-for="g in groups" :key="g" :value="g">{{ g }}</option></select>
+            <select v-model="hf.schedType" style="width:104px" aria-label="排程" @change="onSchedTypeChange">
+              <option value="daily">每天</option>
+              <option value="everyN">每 N 天</option>
+              <option value="weekly">每周 N 次</option>
+            </select>
+            <input v-if="hf.schedType !== 'daily'" v-model.number="hf.schedN" type="number" min="1" max="30" style="width:72px" aria-label="排程次数" title="每 N 天：2 = 隔天；每周 N 次：1–7">
             <button class="btn btn-primary btn-sm" @click="addHabit" :disabled="!canAddHabit">+ 添加习惯</button>
             <button class="btn btn-sm btn-ghost" @click="habitFormOpen=false">取消</button>
           </div>
@@ -372,11 +392,17 @@
                 <button class="action-archive" title="归档" @click="archiveAction(a)">收起</button>
               </div>
             </div>
-            <div v-for="h in centerHabits" :key="h.id" class="action-row habit-row">
+            <div v-for="h in centerHabits" :key="h.id" class="action-row habit-row" :class="{rest: !habitDueOn(h.id)}">
               <button class="action-check" :class="{on:isDone(h.id)}" :aria-label="isDone(h.id) ? '取消打卡' : '完成打卡'" @click="toggleHabit(h.id)"><span aria-hidden="true">{{ isDone(h.id) ? '✓' : '○' }}</span></button>
               <span class="type-badge type-habit">习惯</span>
-              <div class="action-main"><b>{{ h.name }}</b><span>{{ h.group }} · 连续 {{ habitStreak(h.id) }} 天<template v-if="isMissHabit(h.id)"> · 已放弃</template></span></div>
+              <div class="action-main"><b>{{ h.name }}</b><span>{{ h.group }} · 强度 {{ habitStrengthPct(h.id) }}% · {{ schedLabel(h) }}<template v-if="!habitDueOn(h.id)"> · 今日无需</template><template v-if="isMissHabit(h.id)"> · 已放弃</template></span></div>
               <div class="action-tools">
+                <select class="hl-sched" :value="h.schedType || 'daily'" aria-label="排程" @change="setHabitSchedule(h.id, $event.target.value, h.schedN)">
+                  <option value="daily">每天</option>
+                  <option value="everyN">每 N 天</option>
+                  <option value="weekly">每周 N 次</option>
+                </select>
+                <input v-if="(h.schedType || 'daily') !== 'daily'" class="hl-sched-n" type="number" min="1" max="30" :value="h.schedN" aria-label="排程次数" @change="setHabitSchedule(h.id, h.schedType, +$event.target.value)">
                 <button class="action-tool habit-arch" title="归档习惯（保留打卡记录，可恢复）" @click="archiveHabit(h.id)">归档</button>
               </div>
             </div>
@@ -572,7 +598,7 @@
         <div v-if="dashEmpty" class="empty-state">
           <span class="es-emoji"><ui-icon name="chart-column" /></span>
           <span class="es-title">这个月还没有数据</span>
-          <span class="es-text">添加习惯、目标并开始打卡后，这里会自动汇总完成率、连续天数和积分</span>
+          <span class="es-text">添加习惯、目标并开始打卡后，这里会自动汇总强度分、打卡率和积分</span>
         </div>
 
         <template v-else>
@@ -620,19 +646,20 @@
           <div class="dash-cols">
             <div class="dash-box">
               <div class="db-title"><ui-icon name="flame" />坚持情况</div>
-              <div class="ds-hero"><b>{{ dash.streak.current }}</b><span>天 · 当前连续</span></div>
+              <div class="ds-hero"><b>{{ Math.round(dash.habits.strength * 100) }}%</b><span>当月平均强度</span></div>
               <div class="ds-grid">
-                <div><b>{{ dash.habits.bestStreak }}</b><span>本月最长连续</span></div>
+                <div><b>{{ dash.habits.doneSlots }}<i>/{{ dash.habits.totalSlots }}</i></b><span>应做格完成</span></div>
                 <div><b>{{ dash.habits.checkinDays }}<i>/{{ dash.elapsed }}</i></b><span>打卡天数</span></div>
                 <div><b>{{ dash.habits.fullDays }}</b><span>全勤天数</span></div>
               </div>
+              <div class="db-note" style="margin-top:8px">强度分按指数衰减计算：漏一天只小幅下滑，不会清零</div>
             </div>
 
             <div class="dash-box">
               <div class="db-title">月评分构成 <span class="db-note">权重 {{ dash.score.weights.week }}:{{ dash.score.weights.goal }}:{{ dash.score.weights.habit }}</span></div>
               <div class="bar-row"><span class="lbl">周评分平均</span><div class="progress"><i :style="{width:(dash.score.week===null?0:dash.score.week*10)+'%'}"></i></div><span class="val">{{ scoreText(dash.score.week) }}</span></div>
               <div class="bar-row"><span class="lbl">目标完成度</span><div class="progress"><i :style="{width:dash.score.goal*10+'%'}"></i></div><span class="val">{{ dash.score.goal.toFixed(1) }}</span></div>
-              <div class="bar-row"><span class="lbl">习惯培养度</span><div class="progress"><i class="bar-green" :style="{width:dash.score.habit*10+'%'}"></i></div><span class="val">{{ dash.score.habit.toFixed(1) }}</span></div>
+              <div class="bar-row"><span class="lbl">习惯强度</span><div class="progress"><i class="bar-green" :style="{width:dash.score.habit*10+'%'}"></i></div><span class="val">{{ dash.score.habit.toFixed(1) }}</span></div>
               <div class="bar-row" v-if="dash.score.manual !== null"><span class="lbl">手动评分（月总结）</span><div class="progress"><i class="bar-amber" :style="{width:dash.score.manual*10+'%'}"></i></div><span class="val">{{ dash.score.manual.toFixed(1) }}</span></div>
               <div class="db-note" style="margin-top:8px">有月总结手动评分时，月评分以手动为准；周评分未填时计 0</div>
             </div>
@@ -830,7 +857,7 @@
             </div>
           </div>
           <div v-if="!yearOpen" class="year-collapsed" @click="yearOpen=true">
-            <span><ui-icon name="chart-column" /> 展开查看 {{ yYM }} 全年打卡热力图与连续天数</span>
+            <span><ui-icon name="chart-column" /> 展开查看 {{ yYM }} 全年打卡热力图与习惯强度</span>
           </div>
           <div v-show="yearOpen">
             <div class="y-stats">
@@ -838,8 +865,8 @@
               <div class="y-stat"><b>{{ yearData.stats.totalDone }}</b><span>完成次数</span></div>
               <div class="y-stat"><b>{{ yearData.stats.rate }}%</b><span>完成率</span></div>
               <div class="y-stat"><b>{{ yearData.stats.effectiveSlots }}</b><span>有效名额</span></div>
-              <div class="y-stat"><b>{{ yearData.stats.curStreak }}</b><span>当前连续</span></div>
-              <div class="y-stat"><b>{{ yearData.stats.bestStreak }}</b><span>最长连续</span></div>
+              <div class="y-stat"><b>{{ strengthPct }}%</b><span>当前强度</span></div>
+              <div class="y-stat"><b>{{ yearData.stats.habits }}</b><span>习惯数</span></div>
             </div>
             <div class="yheat">
               <div class="yh-months">
@@ -1687,7 +1714,7 @@
           <h4>月评分权重（和须为 100）</h4>
           <div class="form-row"><label>周评分平均 %</label><input type="number" v-model.number="settings.weights.week" style="width:80px"></div>
           <div class="form-row"><label>目标完成度 %</label><input type="number" v-model.number="settings.weights.goal" style="width:80px"></div>
-          <div class="form-row"><label>习惯培养度 %</label><input type="number" v-model.number="settings.weights.habit" style="width:80px"></div>
+          <div class="form-row"><label>习惯强度 %</label><input type="number" v-model.number="settings.weights.habit" style="width:80px"></div>
           <button class="btn btn-primary btn-sm" @click="saveWeights">保存权重</button>
         </div>
 

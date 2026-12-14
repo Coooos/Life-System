@@ -53,12 +53,14 @@
       push("# " + ym + " 月度复盘报告（供 AI 评判）");
       push("");
       push("## 一、评分口径（读懂数字用）");
-      push("- 月评分 = 周评分平均×" + w.week + "% + 目标完成度×" + w.goal + "% + 习惯培养度×" + w.habit + "%（满分 10）");
+      push("- 月评分 = 周评分平均×" + w.week + "% + 目标完成度×" + w.goal + "% + 习惯强度×" + w.habit + "%（满分 10）");
+      push("- 习惯强度分：指数衰减口径（全勤的每日习惯约 1 个月到 80%），漏一天只小幅下滑、不会清零；")
+      push("  排程支持每天 / 每 N 天一次 / 每周 N 次，不该做的日子既不扣强度分也不进打卡率分母");
       push("- 打卡三态：✓=完成，×=主动未完成，空白=未打卡");
       push("- 财务只记录收入与大额消费，日常零散支出不记");
       push("");
       push("## 二、本月事实");
-      push("- 月评分：**" + score.toFixed(1) + " / 10**" + (a !== null ? "（周评分平均 " + a.toFixed(1) + "，目标完成度 " + g.toFixed(1) + "，习惯培养度 " + h.toFixed(1) + "）" : "（本月还没有周评分，评分仅来自目标/习惯或为 0）"));
+      push("- 月评分：**" + score.toFixed(1) + " / 10**" + (a !== null ? "（周评分平均 " + a.toFixed(1) + "，目标完成度 " + g.toFixed(1) + "，习惯强度 " + h.toFixed(1) + "）" : "（本月还没有周评分，评分仅来自目标/习惯或为 0）"));
       push("- 打卡完成率：**" + E.monthHabitRate(store, ym).toFixed(0) + "%**" + (habits.length ? "（习惯：" + habits.map((x) => x.name).join("、") + "）" : "（还没有启用习惯）"));
       push("- 本月目标：" + (goals.length ? goals.map((gg) => {
         const pct = Math.round(E.goalProgress(gg) * 100);

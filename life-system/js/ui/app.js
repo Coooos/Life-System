@@ -141,12 +141,13 @@
         return [
           { k: "周评分平均", val: o.a.toFixed(1), pct: p(o.a) },
           { k: "目标完成度", val: o.g.toFixed(1), pct: p(o.g) },
-          { k: "习惯培养度", val: o.h.toFixed(1), pct: p(o.h) },
+          { k: "习惯强度", val: o.h.toFixed(1), pct: p(o.h) },
           { k: "打卡完成率", val: o.rate.toFixed(0) + "%", pct: o.rate }
         ];
       },
       todayActionCount() {
-        const habits = this.activeHabits.filter((h) => !this.isDoneToday(h.id)).length;
+        /* 只数「今天应做且还没打卡」的习惯：隔天 / 每周 N 次的习惯今天不该做，就不算待办 */
+        const habits = this.activeHabits.filter((h) => this.habitDueOn(h.id, E.today()) && !this.isDoneToday(h.id)).length;
         const goals = (this.goalsOfMonth || []).filter((g) => E.goalProgress(g) < 1 && !g.done).length;
         return habits + goals + this.actionList.length;
       },
@@ -158,9 +159,10 @@
       },
       todayActions() { return this.actionList.slice(0, 3); },
       moreActionCount() { return Math.max(0, this.actionList.length - this.todayActions.length); },
-      /* 行动中心习惯列表：未打卡置顶、已打卡沉底（不改动全局 activeHabits 顺序） */
+      /* 行动中心习惯列表：今天不该做的沉底，其次已打卡沉底（不改动全局 activeHabits 顺序） */
       centerHabits() {
-        return this.activeHabits.slice().sort((a, b) => (this.isDone(a.id) ? 1 : 0) - (this.isDone(b.id) ? 1 : 0));
+        const rank = (h) => (this.habitDueOn(h.id) ? (this.isDone(h.id) ? 1 : 0) : 2);
+        return this.activeHabits.slice().sort((a, b) => rank(a) - rank(b));
       },
       /* 行动中心「今日已完成」：今天完成的任务沉底显示，供恢复/回顾 */
       doneTodayActions() {
@@ -173,13 +175,13 @@
       nextTodayAction() {
         const action = this.actionList[0];
         if (action) return { type: "action", id: action.id, label: "完成：" + action.title };
-        const habit = this.activeHabits.find((h) => !this.isDoneToday(h.id));
+        const habit = this.activeHabits.find((h) => this.habitDueOn(h.id, E.today()) && !this.isDoneToday(h.id));
         if (habit) return { type: "habit", id: habit.id, label: "打卡：" + habit.name };
         return null;
       },
       actionCenterSummary() {
         const o = this.overview || {};
-        return { score: Number(o.score || 0), week: Number(o.a || 0), goal: Number(o.g || 0), habit: Number(o.h || 0), streak: Number(o.streak || 0), tasks: this.actionList.length, habits: this.activeHabits.filter(h => !this.isDone(h.id)).length };
+        return { score: Number(o.score || 0), week: Number(o.a || 0), goal: Number(o.g || 0), habit: Number(o.h || 0), strength: Number(o.strength || 0), tasks: this.actionList.length, habits: this.activeHabits.filter(h => this.habitDueOn(h.id) && !this.isDone(h.id)).length };
       },
       goalSummary() {
         const gs = this.goalsOfMonth || [];
@@ -512,14 +514,8 @@
         if (v === null || v === undefined || isNaN(v)) return "—";
         return Number(Math.round(v * 100) / 100).toLocaleString("zh-CN");
       },
-      habitStreak(id) {
-        const logs = this.habitLogs[id] || {};
-        const d = new Date();
-        if (!E.isDoneVal(logs[E.ymd(d)])) d.setDate(d.getDate() - 1);
-        let n = 0;
-        while (E.isDoneVal(logs[E.ymd(d)])) { n++; d.setDate(d.getDate() - 1); }
-        return n;
-      },
+      /* 某个习惯的强度分（0-100）与应做日判定在 LifeMixin 里（habitStrengthPct / habitDueOn），
+       * 连续天数已从界面撤掉，只留给积分里程碑（Engine.calcStreak）。 */
 
       /* 备份提醒 */
       doBackupNow() {

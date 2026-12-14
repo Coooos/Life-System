@@ -369,6 +369,8 @@ body {
 .hm-mark.hist.on { color: #fff; background: #8fb0d4; border-color: #8fb0d4; }
 .hm-mark.hist { opacity: .58; }
 .hm-mark.hist.on { opacity: 1; box-shadow: 0 2px 6px rgba(55, 92, 135, .22); }
+/* 排程不用做的日子：灰点，既不是漏打也不进分母 */
+.hm-mark.off { opacity: .4; border-style: dashed; }
 .hm-legend { display: flex; gap: 14px; font-size: 13px; color: var(--muted); margin-top: 12px; align-items: center; flex-wrap: wrap; }
 .hm-legend .sw { width: 14px; height: 14px; border-radius: 5px; display: inline-block; margin-right: 5px; vertical-align: -2px; }
 .hm-legend .hm-legend-sep { color: #cbd5e1; }
@@ -1115,6 +1117,18 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
   padding: 0 8px; border-radius: 999px; margin-left: 5px;
 }
 .hl-sub { font-size: 12.5px; color: var(--muted); margin-top: 1px; }
+/* 排程不该做的日子：整行压暗，但仍可补卡 */
+.habit-line.off { opacity: .62; }
+.action-row.rest { opacity: .62; }
+.hl-rest {
+  font-size: 11.5px; font-weight: 600; color: var(--muted); background: #eef2f7;
+  padding: 0 8px; border-radius: 999px; margin-left: 5px;
+}
+.hl-sched, .hl-sched-n {
+  font-size: 12px; color: var(--muted); background: var(--paper);
+  border: 1px solid #e2e8ef; border-radius: 8px; padding: 1px 4px; margin-left: 4px;
+}
+.hl-sched-n { width: 56px; }
 .habit-action {
   flex: none; width: 32px; height: 32px; padding: 0;
   display: inline-flex; align-items: center; justify-content: center;

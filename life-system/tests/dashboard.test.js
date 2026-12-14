@@ -68,8 +68,10 @@ function pt(id, date, kind, points) { return { id, date, kind, points, source: "
 
   /* 月评分构成（无周评分 → week=null；total = 目标*.2 + 习惯*.2） */
   ok(m.score.week === null, "无周评分时 week 为 null", m.score.week);
-  ok(approx(m.score.goal, 5.3) && approx(m.score.habit, 0.8), "构成：目标 5.3 / 习惯 0.8", m.score);
-  ok(approx(m.score.total, E.r1(5.3 * 0.2 + 0.8 * 0.2)), "月评分总分 = 1.2", m.score.total);
+  ok(approx(m.score.goal, 5.3) && approx(m.score.habit, 0.3), "构成：目标 5.3 / 习惯 0.3（强度分）", m.score);
+  ok(approx(m.score.total, E.r1(5.3 * 0.2 + 0.3 * 0.2)), "月评分总分 = 1.1", m.score.total);
+  ok(m.habits.strength > 0 && m.habits.strength < 0.1 && m.habits.strengthRows.length === 2,
+    "强度分单独给出（0~1）并带每个习惯的明细", m.habits.strength);
 
   /* 趋势：6 个月升序，末月 2026-08 */
   const tr = m.pointsTrend;
