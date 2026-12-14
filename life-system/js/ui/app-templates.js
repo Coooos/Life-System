@@ -1479,10 +1479,10 @@
       <div class="point-stats health-stats">
         <div class="ps-card">
           <div class="ps-k"><span class="t-ico t-sky"><ui-icon name="heart" /></span>最新体重</div>
-          <div class="ps-v">{{ hLatest ? hLatest.weight : '—' }}<span class="ps-u"> kg</span></div>
+          <div class="ps-v">{{ hLatest ? hLatest.weight : '—' }}<span v-if="hLatest" class="ps-u"> kg</span></div>
           <div class="ps-sub">{{ hLatest ? hLatest.date : '还没记过体重' }}<template v-if="hBmi"> · BMI {{ hBmi }} {{ hBmiLabel }}</template></div>
           <div v-if="hDelta30 !== null" class="ps-next">近 30 天 {{ hDelta30 > 0 ? '+' : '' }}{{ hDelta30 }} kg</div>
-          <div v-else class="ps-next ps-next-ok">两条以上记录才看得出趋势</div>
+          <div v-else-if="hLatest" class="ps-next ps-next-ok">再记一条就能看趋势</div>
         </div>
         <div class="ps-card">
           <div class="ps-k"><span class="t-ico t-green"><ui-icon name="flame" /></span>本周训练</div>
