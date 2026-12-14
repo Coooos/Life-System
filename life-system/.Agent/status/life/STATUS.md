@@ -3,10 +3,13 @@
 > 上次更新：2026-12-14
 
 ## 正在做
-- 任务：习惯强度分（Loop 指数衰减）+ 弹性排程（每天 / 每 N 天一次 / 每周 N 次），替换「连续天数 / 达成率」展示｜状态：已实现并验证，待合回 `dev`｜依赖：无
+- 任务：习惯强度分（Loop 指数衰减）+ 弹性排程（每天 / 每 N 天一次 / 每周 N 次），替换「连续天数 / 达成率」展示｜状态：**已合入 `dev`（aad07d6）**，未推送｜依赖：无
 
 ## 下一步
-把 `feat/habit-strength-schedule` 合回 `dev`。合并时注意：健康页 / weekly-brief 两条在办分支同样改了 `db/schema.js` 与 `js/core/rules-config.js`，`SCHEMA_VERSION` 与 RULES 顶部会撞同一区域，需要人工取最大版本号并核对 `COLUMN_UPGRADES`。
+1. 推送 `dev` 到 `origin`（尚未推）。
+2. 健康页 / weekly-brief 之后合 `dev` 时，`db/schema.js` 的 `SCHEMA_VERSION` 与 `js/core/rules-config.js` 顶部会撞同一区域：本分支已把 `SCHEMA_VERSION` 提到 13，对方若也是 13 需取最大值并核对 `COLUMN_UPGRADES`。
+3. 主工作区回到 `dev` 后重启 8848，否则浏览器里仍是旧口径（8848 现在服务的是主工作区的 `feat/health`）。
+4. 清理：分支 `feat/habit-strength-schedule` 与 worktree `_wt-habit-strength` 已可删。
 
 ## 已排除
 | 方向 | 为什么 |
