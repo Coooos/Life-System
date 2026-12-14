@@ -85,6 +85,21 @@
       const dt = new Date(+m[1], +m[2] - 1, +m[3] + n);
       return Engine.ymd(dt);
     },
+    /* 两个日期字符串相差多少天（b - a，按 UTC 算，避免时区/夏令时干扰） */
+    daysBetween(a, b) {
+      const ms = (s) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
+      return Math.round((ms(b) - ms(a)) / 864e5);
+    },
+    /* 某天所在 ISO 周的周一（排程「每周 N 次」按周一起算） */
+    weekStartOf(date) {
+      if (!Engine.isValidDate(date)) return date;
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+      const dt = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+      const dow = (dt.getUTCDay() + 6) % 7; // 0=周一
+      dt.setUTCDate(dt.getUTCDate() - dow);
+      const p = (n) => String(n).padStart(2, "0");
+      return dt.getUTCFullYear() + "-" + p(dt.getUTCMonth() + 1) + "-" + p(dt.getUTCDate());
+    },
 
     /* ============ 打卡状态（三态） ============
      * 存储值：true/"done"=✓完成，"miss"=×未完成，不存在=空（未到/未记）
@@ -159,16 +174,23 @@
      * 否则导入 3 年前的历史习惯，会把之后每个月的分母全部撑大、习惯分集体塌方。 */
     habitsOn(store, ymd, ctx) {
       const c = ctx || Engine.habitCtx(store);
-      const today = Engine.today();
-      return c.habits.filter((h) => {
-        const r = c.ranges[h.id];
-        /* 起点：有记录就从首次打卡日算起；还没打过卡的启用习惯从今天算起。
-         * 不能往前无限延伸——否则新加的习惯会把过去所有月份都画成 miss 红叉。 */
-        const from = r ? r.from : (h.active ? today : null);
-        if (!from || ymd < from) return false;
-        /* 止点：启用中的持续在场；有明确 validTo 时也必须遵守。 */
-        return h.active && !h.validTo || (r.to && ymd <= r.to);
-      });
+      return c.habits.filter((h) => Engine.habitInScope(h, ymd, c));
+    },
+    /* 统计起点：有打卡记录就从首次打卡日算起；还没打过卡的启用习惯从今天算起；
+     * 停用且没有任何记录 → 不在场（null）。不能往前无限延伸，否则新加的习惯会把过去所有月份都画成 miss。 */
+    habitFrom(h, ctx) {
+      const r = ctx.ranges[h.id];
+      return r ? r.from : (h.active ? Engine.today() : null);
+    },
+    /* 某天这个习惯是否在场（参与统计）。与 habitsOn 同一口径，只是写成单个习惯的判定，
+     * 强度分逐日推进时要用它决定「哪天开始、哪天结束」。 */
+    habitInScope(h, ymd, ctx) {
+      const from = Engine.habitFrom(h, ctx);
+      if (!from || ymd < from) return false;
+      /* 启用中的持续在场；有明确 validTo 时也必须遵守（此时走存在期末次） */
+      if (h.active && !h.validTo) return true;
+      const r = ctx.ranges[h.id];
+      return !!(r && r.to && ymd <= r.to);
     },
     /* 习惯在「当前启用列表」里的编号（今日页的 1..N）。
      * 不在启用列表里返回 0，热力图据此显示圆点而不是数字。 */
@@ -191,6 +213,126 @@
       return list.map((h) =>
         h.id === id ? Object.assign({}, h, { archived: !!archived, active: archived ? false : h.active }) : h
       );
+    },
+
+    /* ============ 排程（每天 / 每 N 天一次 / 每周 N 次） ============
+     * 习惯上存两个字段：schedType ∈ daily | everyN | weekly，schedN 是 N。
+     * 旧数据没有这两个字段 → 一律「每天」，不需要迁移历史打卡。 */
+    habitSchedule(h) {
+      const types = R.HABIT_SCHEDULES || ["daily", "everyN", "weekly"];
+      const def = R.HABIT_SCHEDULE_DEFAULT || { type: "daily", n: 1 };
+      const raw = h && (h.schedType || (h.schedule && h.schedule.type));
+      const type = types.indexOf(raw) >= 0 ? raw : def.type;
+      if (type === "daily") return { type: "daily", n: 1 };
+      const lim = (R.HABIT_SCHEDULE_LIMITS || {})[type] || { min: 1, max: 7, def: 1 };
+      let n = Number(h && h.schedN !== undefined ? h.schedN : (h && h.schedule && h.schedule.n));
+      if (!Number.isFinite(n)) n = lim.def;
+      n = Math.max(lim.min, Math.min(lim.max, Math.round(n)));
+      return { type, n };
+    },
+    /* 排程的中文标签，界面直接用 */
+    scheduleLabel(h) {
+      const sc = Engine.habitSchedule(h);
+      if (sc.type === "daily") return "每天";
+      if (sc.type === "everyN") return sc.n === 2 ? "隔天" : "每 " + sc.n + " 天";
+      return "每周 " + sc.n + " 次";
+    },
+    /* 某天这个习惯「应不应该做」。
+     *  daily  —— 每天都算
+     *  everyN —— 从起点起每 N 天一次（隔天 = 2）
+     *  weekly —— 本周（周一起）已完成的次数还没到 N 之前，每天都算应做；
+     *            名额打满之后剩下的日子不再算应做，也就不扣强度分（Loop 的做法）
+     * logs 是这个习惯自己的打卡表，from 是它的统计起点。 */
+    isHabitDue(h, ymd, logs, from) {
+      const sc = Engine.habitSchedule(h);
+      if (sc.type === "daily") return true;
+      if (!from || ymd < from) return false;
+      if (sc.type === "everyN") {
+        const diff = Engine.daysBetween(from, ymd);
+        return diff >= 0 && diff % sc.n === 0;
+      }
+      const start = Engine.weekStartOf(ymd);
+      let done = 0;
+      for (let d = start; d < ymd; d = Engine.shiftDateDays(d, 1)) {
+        if (Engine.isDoneVal(logs && logs[d])) done++;
+      }
+      return done < sc.n;
+    },
+    /* 某天「应做」的习惯（在场的习惯里再按排程筛一层）。 */
+    dueHabitsOn(store, ymd, ctx) {
+      const c = ctx || Engine.habitCtx(store);
+      const logs = store.habitLogs || {};
+      return Engine.habitsOn(store, ymd, c).filter((h) =>
+        Engine.isHabitDue(h, ymd, logs[h.id], Engine.habitFrom(h, c))
+      );
+    },
+
+    /* ============ 强度分（Loop 口径的指数平滑） ============
+     * 从习惯起点逐日推到 upto：
+     *   应做日 + 完成 → s += (1 - s) * w
+     *   应做日 + 漏做 → s -= s * w
+     *   非应做日     → 不变（既不加分也不扣分）
+     * w 来自 RULES.STRENGTH.weight（1/19）：全勤的每日习惯约 1 个月到 80%，
+     * 漏一天只相对掉约 5% —— 断一天不会清零，这是换掉「连续天数」的理由。
+     * 不算未来：upto 超过今天就截到今天。返回 { from, upto, value, due, done }。 */
+    habitStrengthRun(store, habitId, upto, ctx, todayStr) {
+      const c = ctx || Engine.habitCtx(store);
+      const today = todayStr || Engine.today();
+      const end = upto && upto < today ? upto : today;
+      const blank = { from: null, upto: end, value: 0, due: 0, done: 0 };
+      const h = c.habits.find((x) => x.id === habitId);
+      if (!h) return blank;
+      const from = Engine.habitFrom(h, c);
+      if (!from || end < from) return blank;
+      const logs = (store.habitLogs || {})[habitId] || {};
+      const S = R.STRENGTH || { weight: 1 / 19, init: 0 };
+      let s = S.init, due = 0, done = 0, last = from;
+      for (let d = from; d <= end; d = Engine.shiftDateDays(d, 1)) {
+        if (!Engine.habitInScope(h, d, c)) break; // 存在期结束就停
+        last = d;
+        if (!Engine.isHabitDue(h, d, logs, from)) continue;
+        const isDone = Engine.isDoneVal(logs[d]);
+        /* 今天还没过完：没打卡不算漏做。否则每天早上一睁眼强度分就掉一截，
+         * 打卡之后才回升——那是催办，不是习惯强度。 */
+        if (!isDone && d === today) continue;
+        due++;
+        if (isDone) { done++; s += (1 - s) * S.weight; }
+        else s -= s * S.weight;
+      }
+      return { from, upto: last, value: s, due, done };
+    },
+    /* 单个习惯此刻（或指定日）的强度分，0~1 */
+    habitStrength(store, habitId, upto, todayStr) {
+      return Engine.habitStrengthRun(store, habitId, upto, null, todayStr).value;
+    },
+    /* 某月的习惯强度：对当月在场过的每个习惯，取「当月最后一个在场日」的强度分求平均。
+     * 只统计到今天（未来月为空）。返回 { value: 0~1, habits: [{id,name,value,due,done,asOf}] }。 */
+    habitStrengthMonth(store, ym, todayStr) {
+      const p = Engine.parseMonth(ym);
+      if (!p) return { value: 0, habits: [] };
+      const ctx = Engine.habitCtx(store);
+      const today = todayStr || Engine.today();
+      const days = Engine.daysInMonth(p.y, p.m);
+      const prefix = Engine.monthKey(p.y, p.m) + "-";
+      const lastDay = prefix + String(days).padStart(2, "0");
+      const end = lastDay < today ? lastDay : today;
+      if (end < prefix + "01") return { value: 0, habits: [] };
+      /* 先扫一遍当月每天的在场清单，记住每个习惯最后一个在场日 */
+      const lastOf = {};
+      for (let d = 1; d <= days; d++) {
+        const ds = prefix + String(d).padStart(2, "0");
+        if (ds > end) break;
+        Engine.habitsOn(store, ds, ctx).forEach((h) => { lastOf[h.id] = ds; });
+      }
+      const rows = [];
+      Object.keys(lastOf).forEach((id) => {
+        const h = ctx.habits.find((x) => x.id === id);
+        if (!h) return;
+        const run = Engine.habitStrengthRun(store, id, lastOf[id], ctx, today);
+        rows.push({ id, name: h.name, value: run.value, due: run.due, done: run.done, asOf: run.upto });
+      });
+      const value = rows.length ? rows.reduce((a, b) => a + b.value, 0) / rows.length : 0;
+      return { value, habits: rows };
     },
 
     /* ============ 评分（口径：周均值 / 6:2:2） ============ */
@@ -262,25 +404,11 @@
       }
       return 0;
     },
-    // 习惯培养度 0-10 = 当月完成率*10（当月只统计到今天）
-    habitScore(store, ym) {
-      const p = Engine.parseMonth(ym); if (!p) return 0;
-      const ctx = Engine.habitCtx(store);
-      const now = new Date();
-      const maxDay = (p.y === now.getFullYear() && p.m === now.getMonth() + 1)
-        ? now.getDate() : Engine.daysInMonth(p.y, p.m);
-      if (maxDay < 1) return 0;
-      let done = 0, total = 0;
-      const logs = store.habitLogs || {};
-      for (let d = 1; d <= maxDay; d++) {
-        const ds = Engine.monthKey(p.y, p.m) + "-" + String(d).padStart(2, "0");
-        /* 分母只算当天「在场」的习惯：启用的 + 停用但处于自身存在期内的 */
-        for (const h of Engine.habitsOn(store, ds, ctx)) {
-          if (Engine.isDoneVal(logs[h.id] && logs[h.id][ds])) done++;
-          total++;
-        }
-      }
-      return total ? Engine.r1((done / total) * 10) : 0;
+    /* 习惯培养度 0-10 = 当月各习惯强度分均值 ×10（当月只统计到今天）。
+     * 口径从「当月完成率」换成强度分：完成率每漏一天就按 1/当月天数掉，强度分只相对掉约 5%，
+     * 一次漏打不会让月评分里的习惯分量跳变。打卡率另有 monthHabitRate，两者不要混用。 */
+    habitScore(store, ym, todayStr) {
+      return Engine.r1(Engine.habitStrengthMonth(store, ym, todayStr).value * 10);
     },
     // 月评分 = 周均*60% + 目标*20% + 习惯*20%（权重读 settings）
     monthScore(store, ym) {
@@ -293,7 +421,31 @@
     },
 
     /* ============ 统计 ============ */
-    monthHabitRate(store, ym) { return Engine.habitScore(store, ym) * 10; },
+    /* 当月打卡率（0-100）：已完成格 / 应做格。
+     * 分母只算「应做日」——隔天、每周 3 次的习惯在不该做的日子既不进分母也不算漏打。
+     * 界面上的「习惯打卡率」卡用它；月评分里的习惯分量用 habitScore（强度分），两者口径不同。 */
+    monthHabitRate(store, ym) {
+      const p = Engine.parseMonth(ym); if (!p) return 0;
+      const ctx = Engine.habitCtx(store);
+      const today = Engine.today();
+      const days = Engine.daysInMonth(p.y, p.m);
+      const prefix = Engine.monthKey(p.y, p.m) + "-";
+      const logs = store.habitLogs || {};
+      let done = 0, total = 0;
+      for (let d = 1; d <= days; d++) {
+        const ds = prefix + String(d).padStart(2, "0");
+        if (ds > today) break;
+        for (const h of Engine.habitsOn(store, ds, ctx)) {
+          if (!Engine.isHabitDue(h, ds, logs[h.id], Engine.habitFrom(h, ctx))) continue;
+          total++;
+          if (Engine.isDoneVal(logs[h.id] && logs[h.id][ds])) done++;
+        }
+      }
+      return total ? Engine.r1((done / total) * 100) : 0;
+    },
+    /* 全局连续天数：任一习惯当天有打卡就算连续。
+     * 界面已经换成强度分，这个函数只留给积分里程碑（7/30/100 天）用，口径不动，
+     * 免得历史积分流水对不上。 */
     calcStreak(store) {
       const logs = store.habitLogs || {};
       const ctx = Engine.habitCtx(store);
@@ -363,33 +515,39 @@
       const out = [];
       for (let d = 1; d <= days; d++) {
         const ds = Engine.monthKey(p.y, p.m) + "-" + String(d).padStart(2, "0");
-        let done = 0;
+        let done = 0, dueCount = 0;
         const dayHabits = Engine.habitsOn(store, ds, ctx);
         const marks = dayHabits.map((h) => {
           const v = logs[h.id] ? logs[h.id][ds] : undefined;
           const isDone = Engine.isDoneVal(v);
           const realMiss = Engine.isMissVal(v);
+          const due = Engine.isHabitDue(h, ds, logs[h.id], Engine.habitFrom(h, ctx));
+          if (due) dueCount++;
           /* 过期（早于今天）且没打卡 → 自动标 ×；只用于显示，不写数据，仍可补卡。
-           * 只对「启用中」的习惯生效：自动 × 是催办，针对你当下承诺每天做的事。
+           * 只对「启用中 + 当天应做」的习惯生效：自动 × 是催办，针对你当下承诺今天要做的事。
            * 历史习惯不能这么标——导入的数据里没记录的日子，往往只是那天压根没有这个任务
-           * （滴答清单的重复任务只在被排期的日子生成实例），画成红叉等于凭空造假漏打卡。 */
-          const autoMiss = h.active && !isDone && !realMiss && ds < todayStr;
+           * （滴答清单的重复任务只在被排期的日子生成实例），画成红叉等于凭空造假漏打卡。
+           * 排程不该做的日子同理：不催办、不扣分，界面画灰点（off）。 */
+          const autoMiss = due && h.active && !isDone && !realMiss && ds < todayStr;
           if (isDone) done++;
           return {
             /* 编号 = 今日页启用列表里的序号；停用/归档过的习惯没有编号，返回 0 → 界面画圆点 */
             idx: ctx.aim[h.id] || 0, name: h.name, id: h.id,
             historical: !h.active,
+            due, off: !due && !isDone,
             done: isDone, miss: realMiss || autoMiss, auto: autoMiss
           };
         });
-        const pct = dayHabits.length ? done / dayHabits.length : 0;
+        /* 分母只算「应做格」：隔天 / 每周 N 次的习惯在不该做的日子不进分母。
+         * 非应做日的补卡仍然算完成（done 可以大于分母，比例封顶 1）。 */
+        const pct = dueCount ? Math.min(1, done / dueCount) : (done > 0 ? 1 : 0);
         /* 色阶按「完成比例」而不是「完成个数」分档：
          * 原来用 Math.min(done,3) 取档，习惯超过 3 个以后「9 个里做了 3 个」也会满色，
          * 显示成「全完成」。分档与图例文案（部分 / 过半 / 全完成）严格对应。 */
         const level = done === 0 ? 0 : (pct <= 0.5 ? 1 : (pct < 1 ? 2 : 3));
         out.push({
           date: ds, day: d,
-          done, total: dayHabits.length,
+          done, total: dueCount,
           marks, level,
           pct,
           isToday: ds === todayStr
@@ -424,15 +582,17 @@
       const seenIds = new Set();   // 这一年里出现过的习惯（含已停用的历史习惯）
       for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
         const ds = Engine.ymd(d);
-        let done = 0;
+        let done = 0, dueCount = 0;
         const dayHabits = Engine.habitsOn(store, ds, ctx);
         for (const h of dayHabits) {
           seenIds.add(h.id);
           if (Engine.isDoneVal(logs[h.id] && logs[h.id][ds])) done++;
+          if (Engine.isHabitDue(h, ds, logs[h.id], Engine.habitFrom(h, ctx))) dueCount++;
         }
         const isFuture = ds > todayStr;
-        if (!isFuture) totalSlots += dayHabits.length;
-        col.push({ date: ds, day: d.getDate(), done, total: dayHabits.length, isToday: ds === todayStr, isFuture });
+        /* 分母是「逐日应做格之和」：历史习惯只在自身存在期内占名额，排程不该做的日子也不算 */
+        if (!isFuture) totalSlots += dueCount;
+        col.push({ date: ds, day: d.getDate(), done, total: dueCount, isToday: ds === todayStr, isFuture });
         dayCount[ds] = done;
         if (!isFuture) {
           totalDone += done;

@@ -48,12 +48,15 @@ const allNew = new Set([
 /* 已知有意移除（架构演进，非遗漏）：
  * pages —— 旧顶部 tab 数组，v3 改为侧边栏 navGroups + 单个 page 字符串
  * pageMeta / search / searchFocus / searchResults / blurSearch —— 顶部标语栏与其全局搜索框已整体移除
- * _ensureWdFit / _stopWdFit / fitWd / wealthLoaded / wdH —— 理财改内联组件后，iframe 测高机制整体废弃 */
+ * _ensureWdFit / _stopWdFit / fitWd / wealthLoaded / wdH —— 理财改内联组件后，iframe 测高机制整体废弃
+ * streak —— 习惯展示口径换成强度分（Loop 指数衰减）后，overview 不再返回连续天数；
+ *           连续天数仍由 Engine.calcStreak 保留给积分里程碑（7/30/100 天） */
 const KNOWN_REMOVED = new Set([
   "pages",
   "pageMeta", "search", "searchFocus", "searchResults", "blurSearch",
   "syncToObsidian", "syncState", "syncBusy",
-  "_ensureWdFit", "_stopWdFit", "fitWd", "wealthLoaded", "wdH"
+  "_ensureWdFit", "_stopWdFit", "fitWd", "wealthLoaded", "wdH",
+  "streak"
 ]);
 const missing = [...oldKeys.methods, ...oldKeys.data].filter((k) => !allNew.has(k) && !KNOWN_REMOVED.has(k));
 /* 真冲突 = 同一个方法名在两个及以上文件出现（data() 是各 mixin 生命周期钩子，排除） */

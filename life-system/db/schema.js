@@ -9,7 +9,7 @@
  */
 "use strict";
 
-const SCHEMA_VERSION = 12;
+const SCHEMA_VERSION = 13;
 
 /* 生命周期字段：所有实体表共用的列定义片段 */
 const LIFECYCLE = `
@@ -29,6 +29,8 @@ const TABLES = [
     archived INTEGER NOT NULL DEFAULT 0,
     valid_from TEXT,
     valid_to TEXT,
+    schedule_type TEXT NOT NULL DEFAULT 'daily',
+    schedule_n INTEGER NOT NULL DEFAULT 1,
     ${LIFECYCLE}
   )`,
   /* 一条打卡 = 某个习惯在某天的值。同一习惯同一天唯一。
@@ -296,8 +298,9 @@ const TABLES = [
 const COLLECTIONS = {
   habits: {
     table: "habits", kind: "rows",
-    cols: ["id", "name", "group", "active", "archived", "validFrom", "validTo"],
-    colMap: { group: "group_name", validFrom: "valid_from", validTo: "valid_to" }, bools: ["active", "archived"]
+    cols: ["id", "name", "group", "active", "archived", "validFrom", "validTo", "schedType", "schedN"],
+    colMap: { group: "group_name", validFrom: "valid_from", validTo: "valid_to", schedType: "schedule_type", schedN: "schedule_n" },
+    bools: ["active", "archived"], nums: ["schedN"]
   },
   habitLogs: {
     table: "habit_logs", kind: "nested",
@@ -401,7 +404,9 @@ const COLUMN_UPGRADES = {
   habits: [
     { col: "archived", ddl: "archived INTEGER NOT NULL DEFAULT 0" },
     { col: "valid_from", ddl: "valid_from TEXT" },
-    { col: "valid_to", ddl: "valid_to TEXT" }
+    { col: "valid_to", ddl: "valid_to TEXT" },
+    { col: "schedule_type", ddl: "schedule_type TEXT NOT NULL DEFAULT 'daily'" },
+    { col: "schedule_n", ddl: "schedule_n INTEGER NOT NULL DEFAULT 1" }
   ],
   goals: [
     { col: "rating", ddl: "rating TEXT NOT NULL DEFAULT ''" },

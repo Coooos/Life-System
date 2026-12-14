@@ -51,9 +51,13 @@ Object.keys(weeks).forEach((wk) => {
   s.weekScores[wk] = { 健康: 8, 学习工作: 8, 情绪: 6, 社交: 6, 财务: 7 };
 });
 ok(near(E.goalScore(s, "2026-08"), 5.3), "目标评分：完成 2（默认良好 80）+ 未完成 0 -> (80+80+0)/3/10=5.3", E.goalScore(s, "2026-08"));
-ok(near(E.habitScore(s, "2026-08"), 10.0), "习惯培养度 全打 -> 10", E.habitScore(s, "2026-08"));
+/* 习惯分口径已从「当月完成率」换成「当月强度分」：
+ * 8 月全勤 31 天 → 1-(18/19)^31 ≈ 0.81 → 8.1（完成率口径下是 10）。
+ * 打卡率仍走 monthHabitRate（完成格 / 应做格），两者不要混用。 */
+ok(near(E.habitScore(s, "2026-08"), 8.1), "习惯培养度 = 当月强度分×10（全勤 31 天 -> 8.1）", E.habitScore(s, "2026-08"));
+ok(near(E.monthHabitRate(s, "2026-08"), 100), "打卡率仍是完成格/应做格（全勤 -> 100%）", E.monthHabitRate(s, "2026-08"));
 ok(near(E.monthWeekAvg(s, "2026-08"), 7.0), "周评分平均 -> 7.0", E.monthWeekAvg(s, "2026-08"));
-ok(near(E.monthScore(s, "2026-08"), 7.3), "月评分 7.0*0.6+5.3*0.2+10*0.2 -> 7.3", E.monthScore(s, "2026-08"));
+ok(near(E.monthScore(s, "2026-08"), 6.9), "月评分 7.0*0.6+5.3*0.2+8.1*0.2 -> 6.9", E.monthScore(s, "2026-08"));
 ok(E.weekAvgScore(s, Object.keys(weeks)[0]) === 7.0, "单周均值 7.0");
 ok(E.weekAvgScore({ weekScores: {} }, "2026-W01") === null, "无数据周 -> null");
 const wk0 = Object.keys(weeks)[0];
@@ -248,7 +252,8 @@ ok(Engine.habitsOn(RANGED, "2024-05-01").every((h) => h.id !== "arc"), "归档�
 const scoreApr = Engine.habitScore(RANGED, "2024-04");
 const scoreIfAllCounted = Engine.r1((2 / (30 * 3)) * 10);  /* 若历史+归档也占满 30 天 × 3 个名额 */
 ok(scoreApr > scoreIfAllCounted, "历史习惯不拖累其存在期之外的月份", { 实际: scoreApr, 若全计入: scoreIfAllCounted });
-ok(scoreApr === 6.7, "存在期内的完成率 = 2 完成 / 3 个名额", scoreApr);
+ok(scoreApr === 1.0, "存在期内 3 个应做日（2 完成 + 1 漏）→ 强度分×10 = 1.0", scoreApr);
+ok(near(Engine.monthHabitRate(RANGED, "2024-04"), 66.7), "同一个月打卡率仍是 2/3 = 66.7%", Engine.monthHabitRate(RANGED, "2024-04"));
 /* 启用中的习惯不会往前无限延伸：2024-04 只有历史习惯在场 */
 ok(Engine.habitsOn(RANGED, "2024-04-01").map((h) => h.id).join() === "old",
   "启用中的习惯不从过去算起（否则历史热力图会全是红叉）",
@@ -313,6 +318,94 @@ ok(lvOf(3, 2) === 2, "色阶：2/3 → 过半", lvOf(3, 2));
 ok(lvOf(3, 3) === 3, "色阶：3/3 → 全完成", lvOf(3, 3));
 ok(lvOf(9, 3) === 1, "色阶：9 个里做 3 个 → 部分（不是全完成）", lvOf(9, 3));
 ok(lvOf(9, 9) === 3, "色阶：9 个全做 → 全完成", lvOf(9, 9));
+
+/* ============ 弹性排程（每天 / 每 N 天一次 / 每周 N 次） ============ */
+ok(JSON.stringify(E.habitSchedule({})) === '{"type":"daily","n":1}', "旧数据没有排程字段 → 每天", E.habitSchedule({}));
+ok(E.habitSchedule({ schedType: "everyN", schedN: 2 }).n === 2, "隔天 = everyN 2");
+ok(E.habitSchedule({ schedType: "weekly", schedN: 3 }).n === 3, "每周 3 次");
+ok(E.habitSchedule({ schedType: "weekly", schedN: 99 }).n === 7, "每周次数封顶 7", E.habitSchedule({ schedType: "weekly", schedN: 99 }));
+ok(E.habitSchedule({ schedType: "everyN", schedN: 1 }).n === 2, "每 N 天最小 2（1 等于每天，没意义）");
+ok(E.habitSchedule({ schedType: "everyN", schedN: "abc" }).n === 2, "排程参数非法 → 用默认值");
+ok(E.habitSchedule({ schedType: "weird" }).type === "daily", "未知排程类型回退每天");
+ok(E.scheduleLabel({}) === "每天" && E.scheduleLabel({ schedType: "everyN", schedN: 2 }) === "隔天"
+   && E.scheduleLabel({ schedType: "everyN", schedN: 3 }) === "每 3 天" && E.scheduleLabel({ schedType: "weekly", schedN: 3 }) === "每周 3 次",
+   "排程标签文案");
+
+ok(E.isHabitDue({}, "2026-12-14", {}, "2026-12-01") === true, "每天：任何一天都应做");
+ok(E.isHabitDue({ schedType: "everyN", schedN: 2 }, "2026-12-01", {}, "2026-12-01") === true, "隔天：起点当天应做");
+ok(E.isHabitDue({ schedType: "everyN", schedN: 2 }, "2026-12-02", {}, "2026-12-01") === false, "隔天：次日不应做");
+ok(E.isHabitDue({ schedType: "everyN", schedN: 2 }, "2026-12-03", {}, "2026-12-01") === true, "隔天：第 3 天应做");
+ok(E.isHabitDue({ schedType: "everyN", schedN: 3 }, "2026-12-04", {}, "2026-12-01") === true, "每 3 天：第 4 天应做");
+ok(E.isHabitDue({ schedType: "everyN", schedN: 3 }, "2026-12-03", {}, "2026-12-01") === false, "每 3 天：第 3 天不应做");
+ok(E.isHabitDue({ schedType: "weekly", schedN: 3 }, "2026-11-30", {}, "2026-12-01") === false, "起点之前不应做");
+ok(E.weekStartOf("2026-12-14") === "2026-12-14", "周一当天 weekStartOf = 自己", E.weekStartOf("2026-12-14"));
+ok(E.weekStartOf("2026-12-13") === "2026-12-07", "周日归上一周（周一起算）", E.weekStartOf("2026-12-13"));
+/* 每周 N 次：本周名额没打满前每天都应做；打满后剩下的日子不再应做（也就不扣强度分） */
+const wk2 = { schedType: "weekly", schedN: 2 };
+ok(E.isHabitDue(wk2, "2026-12-09", { "2026-12-07": true }, "2026-12-07") === true, "每周 2 次：只打了 1 次 → 仍应做");
+ok(E.isHabitDue(wk2, "2026-12-09", { "2026-12-07": true, "2026-12-08": true }, "2026-12-07") === false, "每周 2 次：打满 2 次 → 不应做");
+ok(E.isHabitDue({ schedType: "weekly", schedN: 1 }, "2026-12-14", { "2026-12-07": true }, "2026-12-07") === true, "下周重新计名额");
+
+/* ============ 强度分（Loop 口径） ============ */
+const mkRun = (days, miss) => {
+  const logs = {};
+  for (let i = 0; i < days; i++) {
+    if (miss && miss.indexOf(i) >= 0) continue;
+    logs[E.shiftDateDays("2026-01-01", i)] = true;
+  }
+  return { habits: [{ id: "s1", name: "s", active: true, validFrom: "2026-01-01" }], habitLogs: { s1: logs } };
+};
+const run30 = E.habitStrengthRun(mkRun(30), "s1", "2026-01-30");
+ok(run30.due === 30 && run30.done === 30, "全勤 30 天：30 个应做日全完成", run30);
+ok(Math.abs(run30.value - (1 - Math.pow(18 / 19, 30))) < 1e-9, "全勤 30 天强度 = 1-(18/19)^30 ≈ 80%（Loop 口径）", run30.value);
+const runMiss1 = E.habitStrengthRun(mkRun(30, [29]), "s1", "2026-01-30");
+ok(runMiss1.value > 0.7 && runMiss1.value < run30.value, "漏一天只小幅下滑、绝不清零", runMiss1.value);
+const runMiss3 = E.habitStrengthRun(mkRun(30, [27, 28, 29]), "s1", "2026-01-30");
+ok(runMiss3.value > 0.6, "连漏 3 天仍保留大部分强度", runMiss3.value);
+
+/* 隔天：非应做日既不加分也不扣分 —— 30 天只有 15 个应做日 */
+const altStore = {
+  habits: [{ id: "a1", name: "隔天", active: true, validFrom: "2026-01-01", schedType: "everyN", schedN: 2 }],
+  habitLogs: { a1: {} }
+};
+for (let i = 0; i < 30; i += 2) altStore.habitLogs.a1[E.shiftDateDays("2026-01-01", i)] = true;
+const runAlt = E.habitStrengthRun(altStore, "a1", "2026-01-30");
+ok(runAlt.due === 15 && runAlt.done === 15, "隔天习惯 30 天只有 15 个应做日", runAlt);
+ok(Math.abs(runAlt.value - (1 - Math.pow(18 / 19, 15))) < 1e-9, "隔天全勤：非应做日不参与强度计算", runAlt.value);
+
+/* 每周 3 次：4 周打满 12 次，打满之后的日子不扣分 */
+const wkStore = {
+  habits: [{ id: "w1", name: "每周3次", active: true, validFrom: "2026-01-05", schedType: "weekly", schedN: 3 }],
+  habitLogs: { w1: {} }
+};
+ok(E.weekStartOf("2026-01-05") === "2026-01-05", "2026-01-05 是周一（每周排程的起点对齐）", E.weekStartOf("2026-01-05"));
+for (let wk = 0; wk < 4; wk++) for (let d = 0; d < 3; d++) wkStore.habitLogs.w1[E.shiftDateDays("2026-01-05", wk * 7 + d)] = true;
+const runWk = E.habitStrengthRun(wkStore, "w1", E.shiftDateDays("2026-01-05", 27));
+ok(runWk.due === 12 && runWk.done === 12, "每周 3 次 × 4 周 = 12 个应做日（打满后不再应做）", runWk);
+
+/* 打卡率与热力图：分母只算应做格；非应做日不标 × */
+ok(near(E.monthHabitRate(altStore, "2026-01"), 93.8), "隔天习惯 1 月：16 个应做格完成 15 个 → 93.8%", E.monthHabitRate(altStore, "2026-01"));
+const hmAlt = E.monthHeatmap(altStore, "2026-01");
+const offDay = hmAlt.find((c) => c.date === "2026-01-02");
+ok(offDay.total === 0 && offDay.marks[0].off === true && offDay.marks[0].miss === false, "非应做日：不进分母、不标 ×、标 off", offDay.marks[0]);
+const onDay = hmAlt.find((c) => c.date === "2026-01-03");
+ok(onDay.total === 1 && onDay.marks[0].due === true, "应做日：进分母", onDay.marks[0]);
+
+/* 月评分里的习惯分用强度分：1 月全勤 30 天 + 第 31 天漏做 → 强度 0.76 → 7.6 */
+ok(near(E.habitScore(mkRun(30), "2026-01"), 7.6), "月评分习惯分量 = 当月强度分×10", E.habitScore(mkRun(30), "2026-01"));
+ok(E.habitStrengthMonth(mkRun(30), "2026-01").habits.length === 1, "habitStrengthMonth 给出每个习惯的强度明细");
+
+/* 今天还没过完：没打卡不算漏做（否则每天早上一睁眼强度分就掉） */
+{
+  const today = E.today();
+  const from = E.shiftDateDays(today, -3);
+  const pending = { habits: [{ id: "p1", name: "今天还没打", active: true, validFrom: from }], habitLogs: { p1: {} } };
+  const run = E.habitStrengthRun(pending, "p1", today);
+  ok(run.due === 3 && run.done === 0, "今天未打卡不算漏做：只算前 3 天（昨天及更早的漏做照算）", run);
+  pending.habitLogs.p1[today] = true;
+  const run2 = E.habitStrengthRun(pending, "p1", today);
+  ok(run2.due === 4 && run2.done === 1 && run2.value > 0, "今天打卡后立即加分", run2);
+}
 
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);

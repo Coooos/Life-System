@@ -286,6 +286,7 @@ function fresh() { return new LifeDb(":memory:").open(); }
   const db = new LifeDb(f).open();
   ok(db.migrated.indexOf("habits.archived") >= 0, "旧库自动补上 habits.archived 列", db.migrated);
   ok(db.migrated.indexOf("habits.valid_from") >= 0 && db.migrated.indexOf("habits.valid_to") >= 0, "旧库自动补上习惯生效区间列", db.migrated);
+  ok(db.migrated.indexOf("habits.schedule_type") >= 0 && db.migrated.indexOf("habits.schedule_n") >= 0, "旧库自动补上习惯排程列", db.migrated);
   ok(db.migrated.indexOf("month_summaries.score") >= 0, "旧库自动补上月总结评分列", db.migrated);
   ok(db.migrated.indexOf("week_summaries.override") >= 0 && db.migrated.indexOf("week_summaries.total") >= 0, "旧库自动补上周总结手动分列", db.migrated);
 
@@ -293,6 +294,7 @@ function fresh() { return new LifeDb(":memory:").open(); }
   ok(before.length === 1 && before[0].name === "旧习惯", "老数据仍在", before.map((h) => h.name));
   ok(before[0].archived === false, "旧行的 archived 默认为 false");
   ok(typeof before[0].archived === "boolean", "archived 读回布尔而不是 0/1", typeof before[0].archived);
+  ok(before[0].schedType === "daily" && before[0].schedN === 1, "旧行没有排程 → 读回默认「每天」", before[0]);
 
   /* 补列之后必须能写入——这才是「迁移是否真的解决问题」的判定 */
   db.replace("habits", [
@@ -321,7 +323,7 @@ function fresh() { return new LifeDb(":memory:").open(); }
   const db = fresh();
   db.replace("habits", [
     { id: "h1", name: "启用", group: "健康", active: true, archived: false },
-    { id: "h2", name: "停用", group: "健康", active: false, archived: false },
+    { id: "h2", name: "停用", group: "健康", active: false, archived: false, schedType: "everyN", schedN: 2 },
     { id: "h3", name: "归档", group: "学习", active: false, archived: true }
   ]);
   const rows = db.read("habits");
@@ -329,6 +331,11 @@ function fresh() { return new LifeDb(":memory:").open(); }
   ok(rows.every((r) => typeof r.archived === "boolean"), "archived 全部是布尔类型", rows.map((r) => typeof r.archived));
   ok(rows.filter((r) => r.archived).length === 1, "归档状态被正确区分");
   ok(rows.filter((r) => r.active && !r.archived).length === 1, "启用态被正确区分");
+  ok(rows.find((r) => r.id === "h2").schedType === "everyN" && rows.find((r) => r.id === "h2").schedN === 2,
+    "排程字段往返保真（everyN / 2）", rows.find((r) => r.id === "h2"));
+  ok(typeof rows.find((r) => r.id === "h2").schedN === "number", "schedN 读回是数字不是字符串", typeof rows.find((r) => r.id === "h2").schedN);
+  ok(rows.find((r) => r.id === "h1").schedType === "daily" && rows.find((r) => r.id === "h1").schedN === 1,
+    "没带排程的习惯落到默认「每天」", rows.find((r) => r.id === "h1"));
   db.close();
 }
 
