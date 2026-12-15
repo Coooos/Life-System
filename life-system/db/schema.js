@@ -9,7 +9,7 @@
  */
 "use strict";
 
-const SCHEMA_VERSION = 14;
+const SCHEMA_VERSION = 15;
 
 /* 生命周期字段：所有实体表共用的列定义片段 */
 const LIFECYCLE = `
@@ -300,6 +300,24 @@ const TABLES = [
   )`,
   `CREATE INDEX IF NOT EXISTS idx_injuries_part ON injuries(part)`,
 
+  /* ---------- AI 评语（脚本独占，前端不读写） ----------
+   * 由 tools/weekly-brief.js 写入：一次「区间 + provider + 模型」的评语一条记录。
+   * id = rangeKey|provider|model，重跑同一组合是覆盖而不是堆叠，换模型则并存便于对比。 */
+  `CREATE TABLE IF NOT EXISTS ai_reviews (
+    id TEXT PRIMARY KEY,
+    range_key TEXT NOT NULL,
+    week_key TEXT NOT NULL DEFAULT '',
+    since TEXT NOT NULL,
+    until TEXT NOT NULL,
+    provider TEXT NOT NULL DEFAULT '',
+    model TEXT NOT NULL DEFAULT '',
+    prompt_version TEXT NOT NULL DEFAULT '',
+    review TEXT NOT NULL DEFAULT '',
+    created_at_user TEXT NOT NULL DEFAULT '',
+    ${LIFECYCLE}
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_ai_reviews_range ON ai_reviews(range_key)`,
+
   /* ---------- 设置（键值，不走生命周期） ---------- */
   `CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
@@ -460,6 +478,13 @@ const COLLECTIONS = {
     table: "injuries", kind: "rows",
     cols: ["id", "part", "startedDate", "endedDate", "cause", "severity", "note"],
     colMap: { startedDate: "started_date", endedDate: "ended_date" }, nums: ["severity"]
+  },
+  /* AI 评语：只由 tools/weekly-brief.js 写。**故意不进 `RULES.KEYS`**——
+   * 前端 store 只管 KEYS 里的集合，不注册就不会被整表替换误软删。 */
+  aiReviews: {
+    table: "ai_reviews", kind: "rows",
+    cols: ["id", "rangeKey", "weekKey", "since", "until", "provider", "model", "promptVersion", "review", "createdAt"],
+    colMap: { rangeKey: "range_key", weekKey: "week_key", promptVersion: "prompt_version", createdAt: "created_at_user" }
   },
   settings: { table: "settings", kind: "kv" }
 };

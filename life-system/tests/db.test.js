@@ -49,6 +49,33 @@ function fresh() { return new LifeDb(":memory:").open(); }
   db.close();
 }
 
+/* ---- 1d. aiReviews 往返（脚本独占集合） ---- */
+{
+  const db = fresh();
+  const row = (id, review, model) => ({
+    id, rangeKey: "2026-12-14~2026-12-20", weekKey: "2026-W51",
+    since: "2026-12-14", until: "2026-12-20", provider: "dry-run",
+    model, promptVersion: "weekly-brief/1", review, createdAt: "2026-12-20T21:00:00+08:00"
+  });
+  db.replace("aiReviews", [row("a|dry-run|m1", "第一次评语", "m1")]);
+  const one = db.all().aiReviews;
+  ok(one.length === 1 && one[0].review === "第一次评语", "aiReviews 主体字段往返", one);
+  ok(one[0].rangeKey === "2026-12-14~2026-12-20" && one[0].weekKey === "2026-W51", "aiReviews 区间字段往返", one[0]);
+  ok(one[0].promptVersion === "weekly-brief/1" && one[0].createdAt === "2026-12-20T21:00:00+08:00", "aiReviews 版本与时间往返", one[0]);
+
+  /* 同一 id 重跑 = 覆盖，不新增、不软删 */
+  db.replace("aiReviews", [row("a|dry-run|m1", "改过的评语", "m1")]);
+  const again = db.all().aiReviews;
+  ok(again.length === 1 && again[0].review === "改过的评语", "同 id 覆盖不新增", again);
+  const live = db.db.prepare("SELECT COUNT(*) c FROM ai_reviews WHERE deleted_at IS NULL").get().c;
+  ok(live === 1, "同 id 覆盖不软删旧行", live);
+
+  /* 换模型 = 并存一条 */
+  db.replace("aiReviews", [row("a|dry-run|m1", "改过的评语", "m1"), row("a|ollama|m2", "换模型的评语", "m2")]);
+  ok(db.all().aiReviews.length === 2, "换模型并存两条", db.all().aiReviews.length);
+  db.close();
+}
+
 /* ---- 2. 生命周期字段 ---- */
 {
   const db = fresh();
