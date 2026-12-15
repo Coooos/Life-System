@@ -22,6 +22,8 @@
         tasks: S.load("tasks"),
         /* 「今日行动」分段标签：任务 / 习惯。今天有任务就先停在任务，没有就先停在习惯，免得一进来是空列表 */
         centerTab: Tasks.todayTasks(S.load("tasks"), E.today()).length ? "task" : "habit",
+        /* 今日页同一套分段（与行动中心各记各的，互不影响） */
+        todayTab: Tasks.todayTasks(S.load("tasks"), E.today()).length ? "task" : "habit",
         taskLists: S.load("taskLists"),
         taskView: "default",
         taskMode: "list",
