@@ -180,21 +180,36 @@ git branch -d hotfix/login-500
 
 ---
 
-## 十、提交前自检 gate（每次 commit 前跑）
+## 十、提交与推送闸门（已装成 hook，2026-12-15）
+
+仓库根 `Tools/.githooks/` 里有两个钩子，通过 `git config core.hooksPath .githooks` 生效：
+
+| 钩子 | 干什么 | 失败时 |
+|---|---|---|
+| `commit-msg` | 转交 `tools/git-guard.ps1`：分支不在 `main`、暂存区无日志/截图/私有区/数据库、消息符合 `<type>(<scope>): <摘要>` | 拦住本次 commit |
+| `pre-push` | 在 `life-system/` 跑 `node tests/run-all.js` | 拦住本次 push |
+
+**换机器 / 新 clone 后**（`.githooks` 随仓库走，但 `core.hooksPath` 是本地配置）：
 
 ```powershell
 cd "D:/桌面/个人体系笔记/1-Life&Wealth/Tools"
+git config core.hooksPath .githooks
+```
+
+**手动单跑**（不提交时想先看一眼）：
+
+```powershell
 pwsh -File life-system/tools/git-guard.ps1 -Message "feat(wealth): 评分台账增加档位列"
 ```
 
-脚本只读、不改仓库，检查五项：分支不在 `main`、暂存区没有日志/截图/私有区/数据库、消息符合 `<type>(<scope>): <摘要>`、分支没落后 `origin/dev`、没有该删没删的任务分支。**`error=0` 才 commit，`WARN` 要人工判断。**
+**设计取舍**：
 
-想让它变成硬闸门，把 `.git/hooks/commit-msg` 指向它（可选，装之前跟用户确认）：
+- 规则正文只在 `git-guard.ps1` 一份，hook 只是转交，避免两处逻辑打架。
+- `commit-msg` 排在暂存之后，所以能同时检查暂存内容；它不做任何慢操作，毫秒级。
+- 全量测试放 `pre-push` 而不是 `pre-commit`——放提交前一定会被 `--no-verify` 绕过。
+- 合并 / 回滚消息（`Merge `、`merge:`、`Revert `、`fixup!`）由 git 自己生成，跳过格式校验。
 
-```bash
-printf '#!/bin/sh\npwsh -NoProfile -File "$(git rev-parse --show-toplevel)/life-system/tools/git-guard.ps1" -MessageFile "$1" || exit 1\n' > .git/hooks/commit-msg
-chmod +x .git/hooks/commit-msg
-```
+**绕过**：`git commit --no-verify` / `git push --no-verify`。用了要在 `status/<track>/STATUS.md` 或 PR 里写一句为什么，否则下次没人知道这段代码没经过闸门。
 
-> 这条 hook 只拦消息与分支，不跑测试——测试仍按 §二「合并前 `node tests/run-all.js` 全绿」执行，别以为装了钩子就免测。
+**本机特殊点**：这台机器没有装 PowerShell 7，`sh` 里找不到 `pwsh`，hook 会退到 `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`（5.1）。所以 `git-guard.ps1` 必须保持 **UTF-8 带 BOM** 保存，否则 5.1 会把中文按 GBK 解析、直接语法报错。
 

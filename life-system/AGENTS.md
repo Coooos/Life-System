@@ -102,6 +102,6 @@
 - **消息语法**：祈使句、一般现在时、不加 `我/我们` 主语、句尾无句号；不写 `update` / `wip` / `修改代码`。
 - **大改动分层提交**：接口、模块、构建、测试可以分成几条提交，每条自洽可回滚；不要为了「一任务一提交」把无法 review 的巨型改动硬塞进一条。
 - **`--force-with-lease` 只给任务分支**：`amend` / `rebase` 后推自己的 `feat/*` / `fix/*` 可以用；`main`、`dev` 永不强推，要撤就 `git revert`。
-- **出事照场景清单**：误 `reset`、冲突、`amend` 后推送、分支落后、误在 `main` 上改代码 → `.Agent/skills/git-flow/SKILL.md` §九；提交前先跑 `pwsh -File tools/git-guard.ps1 -Message "<消息>"`，`error=0` 才 commit。
+- **出事照场景清单**：误 `reset`、冲突、`amend` 后推送、分支落后、误在 `main` 上改代码 → `.Agent/skills/git-flow/SKILL.md` §九；提交与推送已有 hook 闸门（`.githooks/`，见 §七 末条与 `git-flow` §十），直接 commit 就会触发，`--no-verify` 绕过要在状态里写原因。
 
 > 完整命令、PR 流程、冲突与打错 tag 的处理：`.Agent/skills/git-flow/SKILL.md`。

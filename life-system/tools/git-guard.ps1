@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     life-system 提交前自检（只读，不改任何东西）。
 
@@ -26,10 +26,13 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# 让 Windows PowerShell 5.1 与 pwsh 7 输出一致（hook 里可能只有 5.1）
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
 if (-not $RepoRoot) { $RepoRoot = Split-Path -Parent $PSScriptRoot }
 
 # 用绝对路径调 git.exe，避免 profile 里的同名别名/函数把调用绕成递归
-$gitExe = (Get-Command -Name git -CommandType Application -ErrorAction SilentlyContinue).Source
+$gitExe = Get-Command -Name git -CommandType Application -ErrorAction SilentlyContinue |
+    Select-Object -First 1 -ExpandProperty Source
 if (-not $gitExe) {
     foreach ($cand in @('E:\Git\cmd\git.exe', 'C:\Program Files\Git\cmd\git.exe')) {
         if (Test-Path -LiteralPath $cand) { $gitExe = $cand; break }
@@ -83,12 +86,17 @@ if (-not $Message -and $MessageFile) {
 }
 if ($Message) {
     $first = ($Message -split "`r?`n")[0].Trim()
-    $typeOk = '^(feat|fix|refactor|style|docs|chore|test|perf|revert|build)(\([a-z0-9._-]+\))?: \S'
-    if ($first -notmatch $typeOk) { Add-Err "消息标题不符合 <type>(<scope>): <摘要>：$first" }
-    if ($first -match '^(update|wip|temp|fix bug|修改代码|提交|test)$') { Add-Err "消息太糊，看不出改了什么：$first" }
-    if ($first -match '[。.]$') { Add-Warn "标题句尾不要加句号：$first" }
-    if ($first.Length -gt 72) { Add-Warn "标题 $($first.Length) 字符，超过 72，建议缩短" }
-    if ($first -match ': (修复了|添加了|更新了|Fixed |Added |Updated )') { Add-Warn "subject 用祈使句/一般现在时，别写“修复了 / Fixed”这类过去式：$first" }
+    # 合并 / 回滚 / 压缩提交由 git 自己生成标题，不按业务消息校验
+    if ($first -match '^(Merge |merge\(|merge:|Revert |revert:|fixup!|squash!|amend!|#)') {
+        $notes.Add("系统生成的消息，跳过格式检查：$first")
+    } else {
+        $typeOk = '^(feat|fix|refactor|style|docs|chore|test|perf|revert|build)(\([a-z0-9._-]+\))?: \S'
+        if ($first -notmatch $typeOk) { Add-Err "消息标题不符合 <type>(<scope>): <摘要>：$first" }
+        if ($first -match '^(update|wip|temp|fix bug|修改代码|提交|test)$') { Add-Err "消息太糊，看不出改了什么：$first" }
+        if ($first -match '[。.]$') { Add-Warn "标题句尾不要加句号：$first" }
+        if ($first.Length -gt 72) { Add-Warn "标题 $($first.Length) 字符，超过 72，建议缩短" }
+        if ($first -match ': (修复了|添加了|更新了|Fixed |Added |Updated )') { Add-Warn "subject 用祈使句/一般现在时，别写“修复了 / Fixed”这类过去式：$first" }
+    }
 } else {
     $notes.Add('未提供消息（-Message / -MessageFile），跳过消息检查')
 }

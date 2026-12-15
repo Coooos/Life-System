@@ -14,6 +14,7 @@
 | L-013 Agent 架构 + 简版 Git Flow | P1 | **已完成** | — | 新增 `.Agent/README.md`（四层总览）与 `skills/git-flow/SKILL.md`（`main` / `dev` / `feature` / `fix` / `hotfix`，无 `release/*`）；`AGENTS.md` §7、SOP-6/7/11、`07-地基.md` §1.3 同步；仓库级提交身份改为 `Coooos`（2026-12-07） |
 | L-014 吸收实习期 Git 规约 | P1 | **已完成** | — | 把子虔实习《Git 开发规约与场景手册》+《git 开发流程学习》里对单人仓库有效的部分落进 `AGENTS.md` §2/§6/§7、SOP-6、`skills/git-flow/SKILL.md` §九（场景处置）/§十（自检 gate）；新增 `tools/git-guard.ps1`；`qa` 分支、多远端、cherry-pick 回灌等不适用项写明「不搬」的理由（2026-12-14） |
 | L-015 分支前缀改 `feat/` + PR 模板 | P2 | **已完成** | — | 按实习团队 `<type>/<name>` 统一：`feature/` 废弃，`feat/ fix/ refactor/ docs/ chore/ test/ perf/` 从 `dev` 出、`hotfix/` 从 `main` 出；`AGENTS.md` §6/§7、SOP-6/11、`git-flow` §一、`07-地基.md` §1.3、`CONTRIBUTING.md`、`git-guard.ps1` 七处同步；`CONTRIBUTING.md` 新增「PR 描述模板」（改了什么/测试/影响范围/风险与回滚）。`commit-msg` hook 按用户决定**不装**（2026-12-14） |
+| L-016 装 git hook 闸门 | P1 | **已完成** | — | 新增仓库根 `.githooks/`：`commit-msg` 转交 `git-guard.ps1`（分支/暂存黑名单/消息格式）、`pre-push` 跑 `node tests/run-all.js`；`git config core.hooksPath .githooks` 生效。为此改 `git-guard.ps1`：合并/回滚消息跳过格式校验、git 路径取第一个命中、输出改 UTF-8、文件存为 UTF-8 BOM（5.1 兼容）。同步 `AGENTS.md` §7、`git-flow` §十、`CONTRIBUTING.md`；新增仓库根 `.gitattributes` 把 `.githooks/*` 固定为 LF（否则 `core.autocrlf=true` 检出成 CRLF，sh 读 shebang 报 `$'\r'`）（2026-12-15） |
 | L-016 AI 周评闭环（可插拔） | P1 | **已完成** | — | `tools/weekly-brief.js`（默认上完整 ISO 周 / `--since --until` 任意区间）+ `tools/ai-providers.js`（dry-run / ollama / openai 兼容，命令行 > 环境变量 > `ai.config.json` > 兜底）+ `tools/prompts/weekly-brief.md` + `ai.config.example.json`；`ai_reviews` 表与 `aiReviews` 集合（脚本独占、不进 `RULES.KEYS`，SCHEMA_VERSION 14→15）；回写 Obsidian 访谈记录 `ai-review` 块（改前备份）；`weekly-brief.test.js` 79 条进 run-all（2026-12-15，合回 `dev`） |
 | L-002 拆 `knowledge.md` 为按页面分册 + 索引 | P1 | **已完成** | — | 首版按技术层拆 7 册 → 用户要求改口径 → **重排为「一页一册」**：6 页面册 + `07-地基.md` + `08–09` 日志，旧 5 册已删（2026-11-13） |
 | L-003 同步改 `sync-knowledge.mjs` 路径与 §7 锚点 | P1 | 等 L-002 | 与 L-002 同批 | `--apply` 能把日志写进 07-changelog，不报缺锚点 |
@@ -50,7 +51,8 @@ AI 周评（L-016）代码已合回 `dev`，还剩两件要你定：① 真跑�
 - **发版 / hotfix 合并 `main` 后必须回灌 `dev`**（`git switch dev && git merge --no-ff main`），否则 `dev` 缺 tag 提交，下轮发版会重复或冲突。
 - **本机原仓库身份是 `KJM <kjm@zixel.cn>`**，2026-12-07 已改为仓库级 `Coooos`；换机器后先 `git config user.email` 核一遍再提交。
 - **`git add -A -- life-system/` 会顺带 `tools/oneoff/` 的临时脚本**：暂存只点名文件；提交前跑 `tools/git-guard.ps1` 把黑名单和消息格式一次过。
-- **本机 `git.exe` 在 `E:\Git\cmd`，profile 里还可能有同名别名**：脚本里一律用 `(Get-Command git -CommandType Application).Source` 取绝对路径再调，别直接 `& git`（会绕成递归、报 call depth overflow）。
+- **本机 `git.exe` 在 `E:\Git\cmd`，profile 里还可能有同名别名**：脚本里一律用 `(Get-Command git -CommandType Application).Source` 取绝对路径再调，别直接 `& git`（会绕成递归、报 call depth overflow）。Windows 上 `where git` 会命中三个路径，必须取第一个。
+- **本机没有 PowerShell 7**：`sh` 里找不到 `pwsh`，hook 退到 `powershell.exe`（5.1）。5.1 按 ANSI/GBK 读脚本，所以 `git-guard.ps1` 必须存成 **UTF-8 带 BOM**，否则中文直接语法报错；用 `Edit`/`Write` 改完要重新补 BOM。
 - **`aiReviews` 是脚本独占集合，写它必须先读全量**：它不在 `RULES.KEYS` 里，前端不会替你合并；脚本只 `replace` 一条就会把别的区间评语全软删。正确做法：`all().aiReviews` 读回 → 换同 id → 整表 `replace`。
 - **提示词模板里别写裸占位符**：`tools/prompts/weekly-brief.md` 顶部说明块若出现 `RANGE`/`FACTS` 字面量，渲染时会被真数据替换两次（事实段重复出现）。说明块用 `<!-- -->` 包住，渲染时剥掉。
 - **主工作区长期有别人未提交的改动**：改 `db/schema.js` 这类共用文件前先看 `git status`，用独立 worktree 干活（`git worktree add -b <branch> <dir> dev`），干完再 `-C 主仓库 merge` 回来，别在脏工作区里切分支。
@@ -72,6 +74,10 @@ AI 周评（L-016）代码已合回 `dev`，还剩两件要你定：① 真跑�
 | `tools/git-guard.ps1` 自检 | `pwsh -File life-system/tools/git-guard.ps1 -Message "docs(git-flow): …"` 与 `-Message "update"`（反例） | 正例 `error=0 warn=1`（暂存为空）、反例 `error=2` 并拦下 `update`（2026-12-14） |
 | 文档体检 | `pwsh -File tools/agent-lint.ps1` | `error=0`（2026-12-14，本次改 AGENTS/skills/git-flow/status 之后） |
 | 分支前缀改 `feat/` 后 | 建临时 `feat/guard-test` → `git-guard.ps1` → 删分支；`node tests/run-all.js` | 闸门认 `feat/*`（无分支名 WARN），17/17 通过（2026-12-14） |
+| hook 拦截（反例） | `git commit --allow-empty -m "update"` | 被 `commit-msg` 拦下，报 2 条 ERROR，HEAD 未动（2026-12-15） |
+| hook 放行（正例） | `git commit -m "chore(hooks): …"`（本次提交本身） | 钩子打出 `error=0 warn=0`，提交落 `dev`（2026-12-15） |
+| pre-push 测试链路 | `sh .githooks/pre-push` | 全量 19 套件通过、退出码 0（2026-12-15） |
+| 5.1 兼容 | `powershell.exe -File tools/git-guard.ps1 -Message "docs(hooks): 测试"` | 加 BOM 后正常输出、`error=0`（2026-12-15） |
 | 桌面启动入口 | 读回桌面快捷方式属性 | Target=`启动生活系统.bat`、WorkDir=项目根、Icon=`assets\life-system.ico,0`、目标存在；ICO 7 帧（16/24/32/48/64/128/256）；`GET /assets/favicon.png` 200；17 套件全绿（2026-12-03） |
 | Agent 架构 + Git Flow 文档 | 文件清单 + 链接 + 分支表核对 | `.Agent/README.md`、`skills/git-flow/SKILL.md` 已建；AGENTS §7 / SOP-6/7/11 / 07 §1.3 已互链（2026-12-07） |
 | 只动文档后的全量回归 | `node tests/run-all.js` | **17/17 通过，退出码 0**（2026-12-07） |

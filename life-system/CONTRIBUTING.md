@@ -48,6 +48,14 @@ docs(knowledge): 同步本月变更日志
 pwsh -File life-system/tools/git-guard.ps1 -Message "feat(shop): 奖励支持自定义图标"
 ```
 
+仓库里带了 `.githooks/`（`commit-msg` 查消息与暂存、`pre-push` 跑全量测试）。clone 后启一次即可，之后不用再手动跑：
+
+```powershell
+git config core.hooksPath .githooks
+```
+
+`--no-verify` 能绕过，但请在 PR 描述里说明绕过原因。
+
 ## PR 描述模板
 
 开 PR 时把下面四段填上，比写「修了点东西」有用得多：
