@@ -4,14 +4,14 @@
 
 ## 正在做
 
-- 任务：新增「健康」页面（分支 `feat/health`）｜ 状态：功能完成、真实浏览器验收通过、已分四批提交；三围与月提醒已追加 ｜ 依赖：`dev`
-
-四件套范围（体重 / 训练 / 体检 / 伤病）、训练一句话摘要、健康积分独立来源——三条口径都是用户本轮拍板的；第二轮追加「三围（胸 / 腰 / 臀）+ 每月至少更新一次提醒」。`SCHEMA_VERSION` 已到 **14**（`body_metrics` 补 `chest` / `hip`）。
+- 状态：**已合并进 `dev`（merge `5d31b8b`），`feat/health` 已删除，无在办**
+- 范围：四件套（体重 / 训练 / 体检 / 伤病）、训练一句话摘要、健康积分独立来源、三围（胸 / 腰 / 臀）、每月至少更新一次提醒。`SCHEMA_VERSION` **14**。
 
 ## 下一步
 
-1. 合回 `dev`（`--no-ff`），然后处理周报分支的 stash：`git stash pop`（`stash@{0}`，基于 `feat/weekly-brief`），冲突集中在 `db/schema.js`（周报分支是 13、健康页已到 14，取 14 并保证 `aiReviews` 与四个健康表都在）、`rules-config.js`、`app.js`、`app-templates.js`、`style.css`、`tests/run-all.js`。
-2. 恢复 stash 后 `node tests/run-all.js` 复跑，确认 19 个套件全绿。
+只有一件：周报改动仍压在 `stash@{0}`（原分支 `feat/weekly-brief` 已删）。`git stash pop` 后冲突集中在 `db/schema.js`（stash 里写的是 13，现状 14，取 14 并保证 `aiReviews` 与四个健康表都在）、`rules-config.js`、`app.js`、`app-templates.js`、`style.css`、`tests/run-all.js`；恢复后 `node tests/run-all.js` 复跑。
+
+另：本地 `dev` 领先 `origin/dev` 12 个提交，GitHub 443 目前连不上，网络恢复后再 `git push`。
 
 ## 已排除
 
