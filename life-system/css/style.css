@@ -1382,6 +1382,10 @@ body {
 
 .action-card { border-color: #d8e8e5; background: linear-gradient(180deg, #ffffff, #fbfefd); }
 .action-card .card-title { align-items: center; }
+/* 今日行动：任务 / 习惯 分段标签（外观复用奖励页的 .seg-tabs，这里只收间距、给计数上色） */
+.action-tabs { margin: 2px 0 10px; }
+.action-tabs .seg-count { margin-left: 5px; font-size: 11.5px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.action-tabs .seg-tab.active .seg-count { color: var(--accent-deep); }
 /* 行动中心「生活趣事」：标题右侧的快速记录行 */
 .fun-card .card-title { flex-wrap: wrap; gap: 8px; }
 .fun-quick-form { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-left: auto; }

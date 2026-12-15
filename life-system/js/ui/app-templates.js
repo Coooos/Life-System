@@ -366,69 +366,81 @@
           <div class="card-title">
             <h3><span class="t-ico t-teal"><ui-icon name="list-todo" /></span>今日行动 <span class="muted small">{{ anchorDate === todayStr ? '今天' : anchorDate }}</span></h3>
             <div>
-              <button v-if="!actionFormOpen" class="btn btn-sm btn-ghost" @click="actionFormOpen=true"><ui-icon name="plus" /> 添加任务</button>
-              <button v-if="!habitFormOpen" class="btn btn-sm btn-ghost" @click="habitFormOpen=true"><ui-icon name="plus" /> 添加习惯</button>
+              <button v-if="centerTab==='task' && !actionFormOpen" class="btn btn-sm btn-ghost" @click="actionFormOpen=true"><ui-icon name="plus" /> 添加任务</button>
+              <button v-if="centerTab==='habit' && !habitFormOpen" class="btn btn-sm btn-ghost" @click="habitFormOpen=true"><ui-icon name="plus" /> 添加习惯</button>
             </div>
           </div>
-          <div v-if="actionFormOpen" class="action-form">
-            <input v-model="actionDraft.title" placeholder="写下要做的事" @keyup.enter="addAction">
-            <input v-model="actionDraft.dueDate" type="date" aria-label="截止日期">
-            <select v-model="actionDraft.status" aria-label="任务位置"><option value="next">待办</option><option value="inbox">收集箱</option></select>
-            <button class="btn btn-primary btn-sm" @click="addAction">保存</button>
-            <button class="btn btn-sm btn-ghost" @click="actionFormOpen=false">取消</button>
+          <!-- 分段标签：任务与习惯同一张卡，但视图分开，不再混在一个列表里 -->
+          <div class="seg-tabs action-tabs" role="tablist" aria-label="今日行动分类">
+            <button class="seg-tab" :class="{active:centerTab==='task'}" role="tab" :aria-selected="centerTab==='task'" @click="centerTab='task'">任务<span class="seg-count">{{ actionList.length }}</span></button>
+            <button class="seg-tab" :class="{active:centerTab==='habit'}" role="tab" :aria-selected="centerTab==='habit'" @click="centerTab='habit'">习惯<span class="seg-count">{{ centerHabits.length }}</span></button>
           </div>
-          <div v-if="habitFormOpen" class="habit-form">
-            <input v-model="hf.name" placeholder="习惯名称，如：每天阅读 20 分钟" style="flex:1;min-width:160px" @keyup.enter="addHabit">
-            <select v-model="hf.group" style="width:104px"><option v-for="g in groups" :key="g" :value="g">{{ g }}</option></select>
-            <select v-model="hf.schedType" style="width:104px" aria-label="排程" @change="onSchedTypeChange">
-              <option value="daily">每天</option>
-              <option value="everyN">每 N 天</option>
-              <option value="weekly">每周 N 次</option>
-            </select>
-            <input v-if="hf.schedType !== 'daily'" v-model.number="hf.schedN" type="number" min="1" max="30" style="width:72px" aria-label="排程次数" title="每 N 天：2 = 隔天；每周 N 次：1–7">
-            <button class="btn btn-primary btn-sm" @click="addHabit" :disabled="!canAddHabit">+ 添加习惯</button>
-            <button class="btn btn-sm btn-ghost" @click="habitFormOpen=false">取消</button>
-          </div>
-          <div v-if="todayActions.length || centerHabits.length || doneTodayActions.length" class="action-list">
-            <div v-for="a in todayActions" :key="a.id" class="action-row">
-              <button class="action-check" :aria-label="'完成：' + a.title" @click="completeAction(a)">○</button>
-              <span class="type-badge type-task">待办</span>
-              <div class="action-main"><b>{{ a.title }}</b><span>{{ actionSourceLabel(a) }}<template v-if="a.dueDate"> · <i :class="{overdue:a.dueDate < todayStr}">{{ a.dueDate < todayStr ? '已过期 ' : '截止 ' }}{{ a.dueDate }}</i></template></span></div>
-              <div class="action-tools">
-                <button class="action-tool" title="延期到明天" @click="postponeAction(a, 1)">明天</button>
-                <button class="action-tool" title="延期到下周" @click="postponeAction(a, 7)">下周</button>
-                <button v-if="a.dueDate" class="action-tool" title="清除截止日期" @click="clearActionDue(a)">清除</button>
-                <button class="action-archive" title="归档" @click="archiveAction(a)">收起</button>
-              </div>
+          <div v-if="centerTab==='task'" class="action-pane">
+            <div v-if="actionFormOpen" class="action-form">
+              <input v-model="actionDraft.title" placeholder="写下要做的事" @keyup.enter="addAction">
+              <input v-model="actionDraft.dueDate" type="date" aria-label="截止日期">
+              <select v-model="actionDraft.status" aria-label="任务位置"><option value="next">待办</option><option value="inbox">收集箱</option></select>
+              <button class="btn btn-primary btn-sm" @click="addAction">保存</button>
+              <button class="btn btn-sm btn-ghost" @click="actionFormOpen=false">取消</button>
             </div>
-            <div v-for="h in centerHabits" :key="h.id" class="action-row habit-row" :class="{rest: !habitDueOn(h.id)}">
-              <button class="action-check" :class="{on:isDone(h.id)}" :aria-label="isDone(h.id) ? '取消打卡' : '完成打卡'" @click="toggleHabit(h.id)"><span aria-hidden="true">{{ isDone(h.id) ? '✓' : '○' }}</span></button>
-              <span class="type-badge type-habit">习惯</span>
-              <div class="action-main"><b>{{ h.name }}</b><span>{{ h.group }} · 强度 {{ habitStrengthPct(h.id) }}% · {{ schedLabel(h) }}<template v-if="!habitDueOn(h.id)"> · 今日无需</template><template v-if="isMissHabit(h.id)"> · 已放弃</template></span></div>
-              <div class="action-tools">
-                <select class="hl-sched" :value="h.schedType || 'daily'" aria-label="排程" @change="setHabitSchedule(h.id, $event.target.value, h.schedN)">
-                  <option value="daily">每天</option>
-                  <option value="everyN">每 N 天</option>
-                  <option value="weekly">每周 N 次</option>
-                </select>
-                <input v-if="(h.schedType || 'daily') !== 'daily'" class="hl-sched-n" type="number" min="1" max="30" :value="h.schedN" aria-label="排程次数" @change="setHabitSchedule(h.id, h.schedType, +$event.target.value)">
-                <button class="action-tool habit-arch" title="归档习惯（保留打卡记录，可恢复）" @click="archiveHabit(h.id)">归档</button>
-              </div>
-            </div>
-            <template v-if="doneTodayActions.length">
-              <div class="action-done-divider">✓ 今日已完成 {{ doneTodayActions.length }}</div>
-              <div v-for="a in doneTodayActions" :key="'d' + a.id" class="action-row done">
-                <button class="action-check on" :aria-label="'恢复：' + a.title" @click="undoAction(a)"><span aria-hidden="true">✓</span></button>
+            <div v-if="todayActions.length || doneTodayActions.length" class="action-list">
+              <div v-for="a in todayActions" :key="a.id" class="action-row">
+                <button class="action-check" :aria-label="'完成：' + a.title" @click="completeAction(a)">○</button>
                 <span class="type-badge type-task">待办</span>
-                <div class="action-main"><b>{{ a.title }}</b><span>已完成 · {{ actionSourceLabel(a) }}</span></div>
+                <div class="action-main"><b>{{ a.title }}</b><span>{{ actionSourceLabel(a) }}<template v-if="a.dueDate"> · <i :class="{overdue:a.dueDate < todayStr}">{{ a.dueDate < todayStr ? '已过期 ' : '截止 ' }}{{ a.dueDate }}</i></template></span></div>
                 <div class="action-tools">
-                  <button class="action-tool" title="撤销完成，回到待办" @click="undoAction(a)">恢复</button>
+                  <button class="action-tool" title="延期到明天" @click="postponeAction(a, 1)">明天</button>
+                  <button class="action-tool" title="延期到下周" @click="postponeAction(a, 7)">下周</button>
+                  <button v-if="a.dueDate" class="action-tool" title="清除截止日期" @click="clearActionDue(a)">清除</button>
+                  <button class="action-archive" title="归档" @click="archiveAction(a)">收起</button>
                 </div>
               </div>
-            </template>
-            <div v-if="moreActionCount" class="action-more">还有 {{ moreActionCount }} 个待办 · <button class="btn btn-sm btn-ghost" @click="goPage('tasks')">打开任务</button></div>
+              <template v-if="doneTodayActions.length">
+                <div class="action-done-divider">✓ 今日已完成 {{ doneTodayActions.length }}</div>
+                <div v-for="a in doneTodayActions" :key="'d' + a.id" class="action-row done">
+                  <button class="action-check on" :aria-label="'恢复：' + a.title" @click="undoAction(a)"><span aria-hidden="true">✓</span></button>
+                  <span class="type-badge type-task">待办</span>
+                  <div class="action-main"><b>{{ a.title }}</b><span>已完成 · {{ actionSourceLabel(a) }}</span></div>
+                  <div class="action-tools">
+                    <button class="action-tool" title="撤销完成，回到待办" @click="undoAction(a)">恢复</button>
+                  </div>
+                </div>
+              </template>
+              <div v-if="moreActionCount" class="action-more">还有 {{ moreActionCount }} 个待办 · <button class="btn btn-sm btn-ghost" @click="goPage('tasks')">打开任务</button></div>
+            </div>
+            <div v-else class="action-empty">今天还没有任务。点右上角「添加任务」写下今天要做的事。</div>
           </div>
-          <div v-else class="action-empty">今天没有要做的。加一个任务或习惯，开始今天的行动。</div>
+            <div v-if="centerTab==='habit'" class="action-pane">
+            <div v-if="habitFormOpen" class="habit-form">
+              <input v-model="hf.name" placeholder="习惯名称，如：每天阅读 20 分钟" style="flex:1;min-width:160px" @keyup.enter="addHabit">
+              <select v-model="hf.group" style="width:104px"><option v-for="g in groups" :key="g" :value="g">{{ g }}</option></select>
+              <select v-model="hf.schedType" style="width:104px" aria-label="排程" @change="onSchedTypeChange">
+                <option value="daily">每天</option>
+                <option value="everyN">每 N 天</option>
+                <option value="weekly">每周 N 次</option>
+              </select>
+              <input v-if="hf.schedType !== 'daily'" v-model.number="hf.schedN" type="number" min="1" max="30" style="width:72px" aria-label="排程次数" title="每 N 天：2 = 隔天；每周 N 次：1–7">
+              <button class="btn btn-primary btn-sm" @click="addHabit" :disabled="!canAddHabit">+ 添加习惯</button>
+              <button class="btn btn-sm btn-ghost" @click="habitFormOpen=false">取消</button>
+            </div>
+            <div v-if="centerHabits.length" class="action-list">
+              <div v-for="h in centerHabits" :key="h.id" class="action-row habit-row" :class="{rest: !habitDueOn(h.id)}">
+                <button class="action-check" :class="{on:isDone(h.id)}" :aria-label="isDone(h.id) ? '取消打卡' : '完成打卡'" @click="toggleHabit(h.id)"><span aria-hidden="true">{{ isDone(h.id) ? '✓' : '○' }}</span></button>
+                <span class="type-badge type-habit">习惯</span>
+                <div class="action-main"><b>{{ h.name }}</b><span>{{ h.group }} · 强度 {{ habitStrengthPct(h.id) }}% · {{ schedLabel(h) }}<template v-if="!habitDueOn(h.id)"> · 今日无需</template><template v-if="isMissHabit(h.id)"> · 已放弃</template></span></div>
+                <div class="action-tools">
+                  <select class="hl-sched" :value="h.schedType || 'daily'" aria-label="排程" @change="setHabitSchedule(h.id, $event.target.value, h.schedN)">
+                    <option value="daily">每天</option>
+                    <option value="everyN">每 N 天</option>
+                    <option value="weekly">每周 N 次</option>
+                  </select>
+                  <input v-if="(h.schedType || 'daily') !== 'daily'" class="hl-sched-n" type="number" min="1" max="30" :value="h.schedN" aria-label="排程次数" @change="setHabitSchedule(h.id, h.schedType, +$event.target.value)">
+                  <button class="action-tool habit-arch" title="归档习惯（保留打卡记录，可恢复）" @click="archiveHabit(h.id)">归档</button>
+                </div>
+              </div>
+            </div>
+            <div v-else class="action-empty">还没有启用的习惯。点右上角「添加习惯」，每天打卡会自动累计连续天数。</div>
+          </div>
         </div>
 
         <div class="card action-card month-goal-card">
