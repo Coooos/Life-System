@@ -41,3 +41,7 @@ CodeSlice/
 
 # 私人备份区（真实持仓快照、个人导出、一次性脚本原件）
 _private/
+
+# 本机 AI 配置（含 apiKey）与脚本产物
+tools/ai.config.json
+tools/out/
