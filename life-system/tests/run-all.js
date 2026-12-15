@@ -28,6 +28,7 @@ const SUITES = [
   "migrate-handwritten.test.js",
   "handwritten-history.test.js",
   "server-http.test.js",
+  "weekly-brief.test.js",
   "template.test.js",
   "verify-split.mjs"
 ];
