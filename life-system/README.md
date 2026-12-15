@@ -103,6 +103,22 @@ node tests/dashboard.test.js # 单个套件
 
 改代码前的约定见 [AGENTS.md](AGENTS.md)：先读 `.Agent/status/README.md` 确认当前进度，改规则只改 `rules-config.js`，改表结构三处齐改并升 `SCHEMA_VERSION`。
 
+### AI 周评（命令行，可换模型）
+
+`tools/weekly-brief.js` 把「读库 → 拼事实 → 套模板 → 调模型 → 回写」串成一条命令，模型可换，不绑定任何一家。
+
+```bash
+node tools/weekly-brief.js --help                          # 看全部参数
+node tools/weekly-brief.js --no-llm                        # 只出数据包与提示词，不调模型
+node tools/weekly-brief.js --week 2026-W51                 # 指定 ISO 周
+node tools/weekly-brief.js --since 2026-12-01 --until 2026-12-14  # 指定任意区间
+node tools/weekly-brief.js --provider ollama --model qwen2.5:7b   # 换本地模型
+```
+
+- **先 dry-run**：默认 provider 是 `dry-run`，只校验配置、不真调；确认无误再切 `ollama` / `openai`（任何 OpenAI 兼容接口）。
+- **配置**：`tools/ai.config.example.json` 复制为 `tools/ai.config.json`（已在 `.gitignore`，可放 apiKey）；也可用 `AI_PROVIDER`、`OLLAMA_BASE_URL`、`OPENAI_BASE_URL`、`OPENAI_API_KEY` 等环境变量覆盖。
+- **回写两处**：数据库 `ai_reviews` 集合（一次区间 × provider × 模型一条，重跑覆盖、换模型并存）+ Obsidian 访谈记录里追加 `ai-review` 块（没有对应访谈就新建 `-AI周评.md`，改前自动备份）。
+
 ## 隐私
 
 - **不联网**：除理财行情抓取（`tools/fetch_wealth_market.py`，可关闭并手填）外，没有任何出站请求。
@@ -113,7 +129,7 @@ node tests/dashboard.test.js # 单个套件
 ## 路线图
 
 - [ ] 数据导入导出格式稳定化（v1 → v2 迁移器）
-- [ ] 周报/月报的 AI 评判闭环做成可插拔（不绑定具体模型）
+- [x] 周报/月报的 AI 评判闭环做成可插拔（不绑定具体模型）
 - [ ] 移动端只读视图
 - [ ] 更多规则模板（不同作息/预算体系）
 
