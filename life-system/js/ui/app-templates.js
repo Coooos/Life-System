@@ -163,26 +163,17 @@
 
       <div class="card action-card">
         <div class="card-title">
-          <h3><span class="t-ico t-teal"><ui-icon name="list-todo" /></span>今日行动 <span v-if="todayTab==='habit' && historyMonths.length" class="hm-history-badge">历史 {{ historyMonths.length }} 个月</span></h3>
-          <div v-if="todayTab==='task'">
-            <button class="btn btn-sm btn-ghost" @click="goPage('tasks')">查看全部</button>
-            <button v-if="!actionFormOpen" class="btn btn-primary btn-sm" @click="actionFormOpen=true"><ui-icon name="plus" /> 添加任务</button>
-          </div>
-          <div v-if="todayTab==='habit'" class="month-switch">
-            <button class="btn btn-sm" @click="shiftC(-1)">‹</button>
-            <span class="switch-label">{{ cYM }}</span>
-            <button class="btn btn-sm" @click="shiftC(1)">›</button>
-            <select v-if="historyMonths.length" v-model="cYM" class="hm-month-select" aria-label="跳转到有记录的月份">
-              <option v-for="ym in historyMonths" :key="ym" :value="ym">历史 {{ ym }}</option>
-            </select>
-          </div>
+          <h3><span class="t-ico t-teal"><ui-icon name="list-todo" /></span>今日行动 <span v-if="historyMonths.length" class="hm-history-badge">历史 {{ historyMonths.length }} 个月</span></h3>
         </div>
-        <!-- 分段标签：与行动中心同一套交互，任务 / 习惯同一张卡、两个面板 -->
-        <div class="seg-tabs action-tabs" role="tablist" aria-label="今日行动分类">
-          <button class="seg-tab" :class="{active:todayTab==='task'}" role="tab" :aria-selected="todayTab==='task'" @click="todayTab='task'">任务<span class="seg-count">{{ actionList.length }}</span></button>
-          <button class="seg-tab" :class="{active:todayTab==='habit'}" role="tab" :aria-selected="todayTab==='habit'" @click="todayTab='habit'">习惯<span class="seg-count">{{ activeHabits.length }}</span></button>
-        </div>
-        <div v-if="todayTab==='task'" class="action-pane">
+        <!-- 一张卡两段：任务在上、习惯在下，和行动中心同一套；不折叠、不分页 -->
+        <div class="action-section">
+          <div class="action-sec-head sec-task">
+            <span class="sec-dot task"></span><span class="sec-name">任务</span><span class="sec-count">{{ actionList.length }}</span>
+            <div class="sec-tools">
+              <button class="btn btn-sm btn-ghost" @click="goPage('tasks')">查看全部</button>
+              <button v-if="!actionFormOpen" class="btn btn-primary btn-sm" @click="actionFormOpen=true"><ui-icon name="plus" /> 添加任务</button>
+            </div>
+          </div>
           <div v-if="actionFormOpen" class="action-form">
             <input v-model="actionDraft.title" placeholder="写下要做的事" @keyup.enter="addAction">
             <input v-model="actionDraft.dueDate" type="date" aria-label="截止日期">
@@ -193,6 +184,7 @@
           <div v-if="todayActions.length" class="action-list">
             <div v-for="a in todayActions" :key="a.id" class="action-row">
               <button class="action-check" :aria-label="'完成：' + a.title" @click="completeAction(a)">○</button>
+              <span class="type-badge type-task">待办</span>
               <div class="action-main"><b>{{ a.title }}</b><span>{{ actionSourceLabel(a) }}<template v-if="a.dueDate"> · <i :class="{overdue:a.dueDate < todayStr}">{{ a.dueDate < todayStr ? '已过期 ' : '截止 ' }}{{ a.dueDate }}</i></template></span></div>
               <div class="action-tools">
                 <button class="action-tool" title="延期到明天" @click="postponeAction(a, 1)">明天</button>
@@ -204,9 +196,19 @@
             <div v-if="moreActionCount" class="action-more">还有 {{ moreActionCount }} 个待办 · <button class="btn btn-sm btn-ghost" @click="goPage('tasks')">打开任务</button></div>
           </div>
           <div v-else class="action-empty">把目标或复盘里的下一步写在这里，今天只看最重要的三件事。</div>
-          <button v-if="!todayActions.length" class="btn btn-sm btn-ghost" @click="goPage('tasks')">打开任务工作区</button>
         </div>
-        <div v-if="todayTab==='habit'" class="action-pane">
+        <div class="action-section">
+          <div class="action-sec-head sec-habit">
+            <span class="sec-dot habit"></span><span class="sec-name">习惯</span><span class="sec-count">{{ activeHabits.length }}</span>
+            <div class="sec-tools month-switch">
+              <button class="btn btn-sm" @click="shiftC(-1)">‹</button>
+              <span class="switch-label">{{ cYM }}</span>
+              <button class="btn btn-sm" @click="shiftC(1)">›</button>
+              <select v-if="historyMonths.length" v-model="cYM" class="hm-month-select" aria-label="跳转到有记录的月份">
+                <option v-for="ym in historyMonths" :key="ym" :value="ym">历史 {{ ym }}</option>
+              </select>
+            </div>
+          </div>
           <div v-if="activeHabits.length" class="habit-lines">
             <div v-for="h in activeHabits" :key="h.id" class="habit-line" :class="{off: !habitDueOn(h.id)}">
               <span class="hl-ico">{{ activeHabits.indexOf(h) + 1 }}</span>
@@ -370,17 +372,15 @@
         <div class="card action-card">
           <div class="card-title">
             <h3><span class="t-ico t-teal"><ui-icon name="list-todo" /></span>今日行动 <span class="muted small">{{ anchorDate === todayStr ? '今天' : anchorDate }}</span></h3>
-            <div>
-              <button v-if="centerTab==='task' && !actionFormOpen" class="btn btn-sm btn-ghost" @click="actionFormOpen=true"><ui-icon name="plus" /> 添加任务</button>
-              <button v-if="centerTab==='habit' && !habitFormOpen" class="btn btn-sm btn-ghost" @click="habitFormOpen=true"><ui-icon name="plus" /> 添加习惯</button>
+          </div>
+          <!-- 一张卡两段：任务在上、习惯在下。不折叠、不分页，靠分区标题 + 分隔线 + 行内徽标区分 -->
+          <div class="action-section">
+            <div class="action-sec-head sec-task">
+              <span class="sec-dot task"></span><span class="sec-name">任务</span><span class="sec-count">{{ actionList.length }}</span>
+              <div class="sec-tools">
+                <button v-if="!actionFormOpen" class="btn btn-sm btn-ghost" @click="actionFormOpen=true"><ui-icon name="plus" /> 添加任务</button>
+              </div>
             </div>
-          </div>
-          <!-- 分段标签：任务与习惯同一张卡，但视图分开，不再混在一个列表里 -->
-          <div class="seg-tabs action-tabs" role="tablist" aria-label="今日行动分类">
-            <button class="seg-tab" :class="{active:centerTab==='task'}" role="tab" :aria-selected="centerTab==='task'" @click="centerTab='task'">任务<span class="seg-count">{{ actionList.length }}</span></button>
-            <button class="seg-tab" :class="{active:centerTab==='habit'}" role="tab" :aria-selected="centerTab==='habit'" @click="centerTab='habit'">习惯<span class="seg-count">{{ centerHabits.length }}</span></button>
-          </div>
-          <div v-if="centerTab==='task'" class="action-pane">
             <div v-if="actionFormOpen" class="action-form">
               <input v-model="actionDraft.title" placeholder="写下要做的事" @keyup.enter="addAction">
               <input v-model="actionDraft.dueDate" type="date" aria-label="截止日期">
@@ -413,9 +413,15 @@
               </template>
               <div v-if="moreActionCount" class="action-more">还有 {{ moreActionCount }} 个待办 · <button class="btn btn-sm btn-ghost" @click="goPage('tasks')">打开任务</button></div>
             </div>
-            <div v-else class="action-empty">今天还没有任务。点右上角「添加任务」写下今天要做的事。</div>
+            <div v-else class="action-empty">今天还没有任务。写一件要做的事，今天就从它开始。</div>
           </div>
-            <div v-if="centerTab==='habit'" class="action-pane">
+          <div class="action-section">
+            <div class="action-sec-head sec-habit">
+              <span class="sec-dot habit"></span><span class="sec-name">习惯</span><span class="sec-count">{{ centerHabits.length }}</span>
+              <div class="sec-tools">
+                <button v-if="!habitFormOpen" class="btn btn-sm btn-ghost" @click="habitFormOpen=true"><ui-icon name="plus" /> 添加习惯</button>
+              </div>
+            </div>
             <div v-if="habitFormOpen" class="habit-form">
               <input v-model="hf.name" placeholder="习惯名称，如：每天阅读 20 分钟" style="flex:1;min-width:160px" @keyup.enter="addHabit">
               <select v-model="hf.group" style="width:104px"><option v-for="g in groups" :key="g" :value="g">{{ g }}</option></select>
@@ -444,7 +450,7 @@
                 </div>
               </div>
             </div>
-            <div v-else class="action-empty">还没有启用的习惯。点右上角「添加习惯」，每天打卡会自动累计连续天数。</div>
+            <div v-else class="action-empty">还没有启用的习惯。加第一个习惯，每天打卡会自动累计强度分。</div>
           </div>
         </div>
 
