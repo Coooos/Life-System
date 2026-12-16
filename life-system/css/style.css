@@ -2560,7 +2560,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .health-page { display: grid; gap: 0; }
 /* 四张概览卡：宽屏一行四列铺满（不留 3+1 的空格），中线以下改 2×2 */
 .health-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-@media (max-width: 1180px) { .health-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1280px) { .health-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .health-stats .ps-v { font-size: 32px; }
 .health-stats .h-v-text { font-size: 20px; letter-spacing: -.2px; }
 
