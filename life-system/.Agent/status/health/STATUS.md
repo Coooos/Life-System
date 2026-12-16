@@ -1,17 +1,18 @@
 # health · 当前状态
 
-> 上次更新：2026-12-14
+> 上次更新：2026-12-16
 
 ## 正在做
 
-- 状态：**已合并进 `dev`（merge `5d31b8b`），`feat/health` 已删除，无在办**
+- 状态：**已合并进 `dev`，`feat/health-points` 已删除，无在办**
 - 范围：四件套（体重 / 训练 / 体检 / 伤病）、训练一句话摘要、健康积分独立来源、三围（胸 / 腰 / 臀）、每月至少更新一次提醒。`SCHEMA_VERSION` **14**。
+- 2026-12-16 健康积分改版：训练 5→2、周达标 20→10，新增体检 +20（自然年最早一次，同日多指标算一次）与按时复检 +10（距上次体检 ≤ 365 天），伤病不发分；points 新增 `healthCheckupPlan / reconcileHealthCheckup`，`rebuild` 第 9 步含体检对账；`VERSION` 2.3.0。历史已发流水不追溯改分。
 
 ## 下一步
 
 只有一件：周报改动仍压在 `stash@{0}`（原分支 `feat/weekly-brief` 已删）。`git stash pop` 后冲突集中在 `db/schema.js`（stash 里写的是 13，现状 14，取 14 并保证 `aiReviews` 与四个健康表都在）、`rules-config.js`、`app.js`、`app-templates.js`、`style.css`、`tests/run-all.js`；恢复后 `node tests/run-all.js` 复跑。
 
-另：本地 `dev` 领先 `origin/dev` 12 个提交，GitHub 443 目前连不上，网络恢复后再 `git push`。
+另：本地 `dev` 继续领先 `origin/dev`（含本次提交），GitHub 443 目前连不上，网络恢复后再 `git push`。
 
 ## 已排除
 
@@ -35,11 +36,12 @@
 
 | 验什么 | 命令 / 操作 | 结果 |
 |---|---|---|
-| 单测 | `node tests/run-all.js` | 18 套件全过（health 63 条） |
+| 单测 | `node tests/run-all.js` | 19 套件全过（health 75 条） |
+| 健康积分改版 | `node tests/health.test.js` | 75 条通过：训练 2 / 周达标 10 / 称重 2 / 体检 20 / 按时复检 10；自然年上限、同日多指标、删除撤回与接棒、rebuild 体检对账 |
 | 记体重 | 页面记 77.6kg | toast「记下了 · +2 分」、状态「已保存」、`pointLogs` 落 `healthWeigh\|2\|weigh@日期` |
 | 三围 | 录 2026-12-13：体重 77.2 / 胸 101 / 腰 86.5 / 臀 97 | 表单 7 个输入按序为 日期/体重/体脂/胸/腰/臀/备注；**库里 `chest=101, waist=86.5, hip=97`**；页面出三围块「首次」；随后删除该行，`weigh@2026-12-13` 的 2 分同时撤回（测试完不留残留） |
-| 记训练 | 推 / 60 分钟 / RPE 7 | `+5`，本周 1/3、柱状 W51 +1、`healthWorkout\|5\|wo@<id>` |
-| 周达标 | 补到 3 次 | 追加 `healthWeek\|20`，不重复给 |
+| 记训练 | 推 / 60 分钟 / RPE 7 | `+2`，本周 1/3、柱状 W51 +1、`healthWorkout\|2\|wo@<id>` |
+| 周达标 | 补到 3 次 | 追加 `healthWeek\|10`，不重复给 |
 | 删除撤回 | 删训练 / 删体重 | 积分与达标奖一起撤回，`pointLogs` 回到原条数 |
 | 体检 | 录尿酸 468 μmol/L | chip 正常，「还有 365 天 / 下次复检 2027-12-14」 |
 | 伤病 | 录右踝 | 「恢复中 · 第 1 天」，可标记已恢复 / 删除 |
