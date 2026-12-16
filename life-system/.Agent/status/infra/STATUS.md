@@ -1,7 +1,7 @@
 # infra · 当前状态
 
 > 跨功能的地基：仓库归属、知识库与文档结构、测试框架、提交流程。
-> 上次更新：2026-12-15
+> 上次更新：2026-12-16
 
 ## 正在做
 
@@ -16,6 +16,7 @@
 | L-015 分支前缀改 `feat/` + PR 模板 | P2 | **已完成** | — | 按实习团队 `<type>/<name>` 统一：`feature/` 废弃，`feat/ fix/ refactor/ docs/ chore/ test/ perf/` 从 `dev` 出、`hotfix/` 从 `main` 出；`AGENTS.md` §6/§7、SOP-6/11、`git-flow` §一、`07-地基.md` §1.3、`CONTRIBUTING.md`、`git-guard.ps1` 七处同步；`CONTRIBUTING.md` 新增「PR 描述模板」（改了什么/测试/影响范围/风险与回滚）。`commit-msg` hook 按用户决定**不装**（2026-12-14） |
 | L-016 装 git hook 闸门 | P1 | **已完成** | — | 新增仓库根 `.githooks/`：`commit-msg` 转交 `git-guard.ps1`（分支/暂存黑名单/消息格式）、`pre-push` 跑 `node tests/run-all.js`；`git config core.hooksPath .githooks` 生效。为此改 `git-guard.ps1`：合并/回滚消息跳过格式校验、git 路径取第一个命中、输出改 UTF-8、文件存为 UTF-8 BOM（5.1 兼容）。同步 `AGENTS.md` §7、`git-flow` §十、`CONTRIBUTING.md`；新增仓库根 `.gitattributes` 把 `.githooks/*` 固定为 LF（否则 `core.autocrlf=true` 检出成 CRLF，sh 读 shebang 报 `$'\r'`）（2026-12-15） |
 | L-016 AI 周评闭环（可插拔） | P1 | **已完成** | — | `tools/weekly-brief.js`（默认上完整 ISO 周 / `--since --until` 任意区间）+ `tools/ai-providers.js`（dry-run / ollama / openai 兼容，命令行 > 环境变量 > `ai.config.json` > 兜底）+ `tools/prompts/weekly-brief.md` + `ai.config.example.json`；`ai_reviews` 表与 `aiReviews` 集合（脚本独占、不进 `RULES.KEYS`，SCHEMA_VERSION 14→15）；回写 Obsidian 访谈记录 `ai-review` 块（改前备份）；`weekly-brief.test.js` 79 条进 run-all（2026-12-15，合回 `dev`） |
+| L-017 图集补 Git 开发流程 | P2 | **已完成** | — | `docs/diagrams/09-Git开发流程.html`（1000×940）：01 日常环（dev ↔ 任务分支 + commit-msg / pre-push 两道闸门）+ 02 发版与 hotfix（tag、回灌）+ 红线脚注；`diagrams/README.md` 登记 09、设计系统改「九张图共用」（2026-12-16） |
 | L-002 拆 `knowledge.md` 为按页面分册 + 索引 | P1 | **已完成** | — | 首版按技术层拆 7 册 → 用户要求改口径 → **重排为「一页一册」**：6 页面册 + `07-地基.md` + `08–09` 日志，旧 5 册已删（2026-11-13） |
 | L-003 同步改 `sync-knowledge.mjs` 路径与 §7 锚点 | P1 | 等 L-002 | 与 L-002 同批 | `--apply` 能把日志写进 07-changelog，不报缺锚点 |
 | L-004 `experience.md` 建症状索引 | P1 | 待开始 | 无 | 按"现象"能查到条目；旧文件留作归档 |

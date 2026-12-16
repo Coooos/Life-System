@@ -7,7 +7,7 @@
 
 | track | 在做什么 | 状态 | 最近更新 |
 |---|---|---|---|
-| `infra` | 开源改造 + Agent 架构：简版 Git Flow 已落地；2026-12-14 两条任务分支合回 `dev`、发 `v1.0.0` 到 `main` 并推送远端；同日吸收实习期 Git 规约（§九 场景处置 + `tools/git-guard.ps1` 提交自检），分支前缀统一为 `feat/`、`CONTRIBUTING.md` 补 PR 模板；同日修 `store.writeKey` 的 keepalive 64KB 静默失败；2026-12-15 AI 周评闭环（`tools/weekly-brief.js` + `ai_reviews`，SCHEMA_VERSION 15）已合回 `dev`；同日装 `.githooks/`（`commit-msg` 走闸门、`pre-push` 跑全量测试）；`stash@{0}` 只剩习惯强度的旧改动待清；本地 `dev` 领先 `origin/dev`，因 GitHub 443 连不上还没推；剩仓库转 public、历史邮箱、目录层级 3 个决定 | 进行中 · 等 3 个决定 | 2026-12-15 |
+| `infra` | 开源改造 + Agent 架构：简版 Git Flow 已落地；2026-12-14 两条任务分支合回 `dev`、发 `v1.0.0` 到 `main` 并推送远端；同日吸收实习期 Git 规约（§九 场景处置 + `tools/git-guard.ps1` 提交自检），分支前缀统一为 `feat/`、`CONTRIBUTING.md` 补 PR 模板；同日修 `store.writeKey` 的 keepalive 64KB 静默失败；2026-12-15 AI 周评闭环（`tools/weekly-brief.js` + `ai_reviews`，SCHEMA_VERSION 15）已合回 `dev`；同日装 `.githooks/`（`commit-msg` 走闸门、`pre-push` 跑全量测试）；2026-12-16 图集新增 `09-Git开发流程.html`；`stash@{0}` 只剩习惯强度的旧改动待清；本地 `dev` 领先 `origin/dev`，因 GitHub 443 连不上还没推；剩仓库转 public、历史邮箱、目录层级 3 个决定 | 进行中 · 等 3 个决定 | 2026-12-16 |
 | `health` | 健康页四件套 + 三围 + 月提醒；2026-12-16 健康积分改版（训练 2 / 周达标 10 / 体检 20 / 按时复检 10）已合入 `dev` | 已完成 · 无在办 | 2026-12-16 |
 | `shell` | 前端商业化改造（线性图标 / 圆角阴影 token / 列表改分隔线）已完成，无在办 | 已完成 · 无在办 | 2026-12-14 |
 | `life` | 习惯强度分（Loop 指数衰减）+ 弹性排程（每天 / 每 N 天 / 每周 N 次）已合入 `dev`（aad07d6），待推送 | 已合入 dev · 待推送 | 2026-12-14 |

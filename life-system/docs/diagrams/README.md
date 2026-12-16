@@ -18,6 +18,7 @@
 | 06 | `06-打卡数据流.html` | 数据流（fan-out） | 一次打卡为什么能改五个数？ |
 | 07 | `07-Store双写与降级.html` | 流程图（flowchart） | 内存改了，多久进库？服务挂了会怎样？ |
 | 08 | `08-积分发放判定.html` | 流程图（flowchart，双道） | 为什么重复打卡不重复发分？兑换凭什么拒绝？ |
+| 09 | `09-Git开发流程.html` | 分支泳道图（git graph + gate） | 分支从哪来、闸门在哪拦、版本怎么发？ |
 
 ## 绘制顺序（这次实际执行的 plan）
 
@@ -194,7 +195,25 @@
 
 ---
 
-## 设计系统（八张图共用）
+## 09 Git 开发流程
+
+**图型选择**：分支泳道图（git graph）+ 闸门注记。分支怎么流、闸门在哪拦、版本怎么打，一张图讲完。
+
+**数据来源**：`AGENTS.md` §7、`.Agent/skills/git-flow/SKILL.md`（§一 分支模型、§三/§四 发版与 hotfix、§十 闸门）与仓库根 `.githooks/`：
+
+- 两条长期分支 `main` / `dev`；任务分支 `feat/ fix/ refactor/ docs/ chore/ test/ perf/` 从 `dev` 出、合回 `dev`；`hotfix/` 从 `main` 出，合回 `main` 再回灌 `dev`
+- 两道闸门：`commit-msg` → `git-guard.ps1`（分支不是 `main`、暂存区黑名单、消息格式）；`pre-push` → `node tests/run-all.js`（19 套件）
+- 发版 = `dev` 合并到 `main`（PR 或 `merge --no-ff`）+ `vX.Y.Z` tag，之后回灌 `dev`
+
+**取舍**：
+
+- 不画 `qa` 分支、`upstream` 第二远端、`release/*`、`cherry-pick` 回灌——这些本仓库没有，画了反而误导。
+- hotfix 走底部四格，不塞进上面的泳道图：它只在稳定版出事时走，挤进主时间线会让「日常环」看不清。
+- `--no-verify` 绕过写进 pre-push 框和脚注，不藏：图描述现状，不是理想设计。
+
+---
+
+## 设计系统（九张图共用）
 
 | 角色 | 值 |
 |---|---|
@@ -231,4 +250,4 @@ chrome --headless=new --disable-gpu --hide-scrollbars \
 
 - 这些图是**解释图**，不是运行产物：它们不会随代码自动更新，改了 `store.js` / `server.js` / `points.js` / `engine.js` 要回来手动改 02/04/06/07/08。
 - 不做的图：部署图（两个框）、甘特图（没有排期对象）、热力图（数据由页面自己出）、组织图（单人项目）。
-- 飞轮的径向辐条是唯一「违反直角连线」的地方，属 loop 类型豁免；其余七张全是直角、圆弧或扇形导轨。
+- 飞轮的径向辐条是唯一「违反直角连线」的地方，属 loop 类型豁免；其余八张全是直角、圆弧或扇形导轨。
