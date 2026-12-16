@@ -126,14 +126,29 @@
       todayStr() { return E.today(); },
       selectedTask() { return this.tasks.find(t => t.id === this.selectedTaskId) || null; },
       taskListRows() { return this.taskLists.filter(l => !l.archived).slice().sort((a,b) => a.sortOrder-b.sortOrder); },
+      /* 看板里的习惯卡片：已打卡进「已完成」，其余进「待办」（今日无需的淡显）；颜色按启用顺序固定，避免打卡后跳色 */
+      boardHabitsCols() {
+        const cols = { todo: [], doing: [], done: [] };
+        this.centerHabits.forEach((h) => {
+          const idx = Math.max(0, this.activeHabits.findIndex((x) => x.id === h.id));
+          const done = this.isDone(h.id);
+          const item = Object.assign({}, h, {
+            done, due: this.habitDueOn(h.id), tone: (idx % 5) + 1
+          });
+          (done ? cols.done : cols.todo).push(item);
+        });
+        return cols;
+      },
       /* 看板三列：待办 / 进行中 / 已完成，行动中心看板固定看「全部未归档任务」（收集箱并入待办列）；
-       * 已完成列默认只露最近 5 条，可展开 */
+       * 每列混入习惯卡片（待办 / 已完成），已完成任务默认只露最近 5 条，可展开 */
       boardCols() {
+        const habitCols = this.boardHabitsCols;
         const cols = Tasks.boardColumns(this.tasks, "all", E.today());
         return cols.map((c) => {
-          const total = c.tasks.length;
+          const taskTotal = c.tasks.length;
           const tasks = c.key === "done" && !this.boardDoneOpen ? c.tasks.slice(0, 5) : c.tasks;
-          return { key: c.key, name: c.name, total, tasks };
+          const habits = habitCols[c.key] || [];
+          return { key: c.key, name: c.name, total: taskTotal + habits.length, taskTotal, tasks, habits };
         });
       },
       /* 月历（行动中心日历视图）：周一为首列，固定 6 行 × 7 天（42 格），跨月格子淡显。
