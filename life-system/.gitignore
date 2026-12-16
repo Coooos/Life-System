@@ -22,6 +22,9 @@ db/backups/
 node_modules/
 _shot_*.png
 
+# MCP Server 本机环境变量（复制自 mcp/.env.example，不提交）
+mcp/.env
+
 # AI 助手工作目录（会话记忆，非项目内容）
 .workbuddy/
 

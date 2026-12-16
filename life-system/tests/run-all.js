@@ -30,6 +30,7 @@ const SUITES = [
   "server-http.test.js",
   "weekly-brief.test.js",
   "template.test.js",
+  "mcp.test.js",
   "verify-split.mjs"
 ];
 
