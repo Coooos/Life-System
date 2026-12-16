@@ -3,35 +3,36 @@
 > 上次更新：2026-12-16
 
 ## 正在做
-- 任务：任务工作台新增看板第三视图（三列「待办 / 进行中 / 已完成」：列内添加、拖拽跨列改状态与列内排序、`⋯` 菜单、详情变右侧抽屉 + 状态下拉；新增任务状态 `doing`）｜ 状态：已合入 `dev`，等用户看实机 ｜ 依赖：无
+- 任务：行动中心统一工作台（三视图 列表 / 看板 / 日历 + 共享详情抽屉；今日任务、今日习惯、本月目标、年度目标收进同一页；原独立任务工作台 `tasks` 删除并重定向）｜ 状态：已通过全量测试与实机只读验收，待合入 `dev` ｜ 依赖：无
 
 ## 下一步
-- 等用户实机验收看板：重点看拖拽手感（跨列 / 卡片排序 / 触屏暂不支持）、已完成列 5 条折叠是否合适、看板里 `inbox` 任务并入待办列带「收集箱」徽标是否顺眼。
-- 若要扩展：列可配置 / WIP 上限 / 标签 / 子任务（`checklist` 需走 SOP-8 加字段）都先问用户，不要自己加。
+- 等用户实机验收三视图：重点看列表四张纸卡的节奏、看板三列 + 下方习惯胶囊 / 目标摘要、月历格内信息密度、三视图共用详情抽屉。
+- 若要扩展：日历显示年度目标 / 清单重命名与归档入口 / 月历高度压缩，都先问用户，不要自己加。
 
 ## 已排除
 | 方向 | 为什么 |
 |---|---|
-| 分段标签 / tab 切换（曾实现一版） | 用户明确要「不要分成两页，得放一起」，tab 会把一支藏起来；已回退，别再提 |
-| 在侧栏新增独立「任务」入口 | 任务工作区已是二级页（行动中心「打开任务」进入），再开一个侧栏项会和行动中心重复 |
-| 两个分段各占一张卡 | 用户要的是「放在一起但区分开」，拆两张卡等于又回到今日页那种并列布局 |
-| 看板独立成新页面 / 新 collection | 用户选了「任务工作台第三视图」，与列表/日历共用 `tasks`；不另建 board/card |
+| 行动中心另开独立「看板」或保留独立「任务」页 | 用户明确要「行动中心就是一套系统，直接切 列表/看板/日历」，旧 `tasks` 页已删除，别再建回来 |
+| 分段标签 / tab 切换任务与习惯（曾实现一版） | 用户要的是列表视图里四块直接同屏，不折叠不分页 |
+| 日历保留 1/2/4 周 / 周日开头多日视图 | 统一成周一为首列的 42 格月历，不再做多日范围切换 |
 | 看板四列 + 「等待」状态 | 用户明确要「精简成三列」，不做 waiting |
-| 卡片子任务进度（checklist） | 用户明确一期不要；要加先走 SOP-8 给 `tasks` 加字段 |
+| 收集箱单独成列 | 收集箱并入待办列，卡片带「收集箱」徽标 |
+| 卡片子任务进度（checklist）/ 标签 / 评论 / 附件 | 用户明确一期不要；要加先走 SOP-8 给 `tasks` 加字段 |
 
 ## 坑
-- 分区标题的底色是区分的另一半：`.action-sec-head` 灰底=任务、`.sec-habit` 青底=习惯；只留色点或只用分隔线都会糊。
-- 今日页习惯段的 `.sec-tools` 同时挂了 `.month-switch`，改段标题布局时两页要一起看，别只改一处。
-- 看板的「待办」列 = `todo` + `inbox`（收集箱任务不隐藏，卡片带「收集箱」徽标）；`archived` 不上板。别再改回「inbox 独立成列」或把它藏掉。
-- 今日任务口径已含 `doing`：`Tasks.todayTasks`、`taskRows` 的 today/upcoming、`tools/weekly-brief.js` 的 openDue 统一用 `Tasks.isOpenStatus`（todo + doing），别再写死 `status === 'todo'`。
-- 看板拖拽排序重写的是全库同列任务的 `sortOrder`（跨清单共用列，冲突无害，因为列表/看板都先按当前视图过滤）。
-- 在浏览器里做看板交互回归时记得把 `vm.saveTasks` 置空（内存操作），别让测试卡片落到真库；`.shots/kanban-design/interact.mjs` 是现成脚本。
-- **行动中心任务段的「打开任务」按钮必须常显**（`@click="goPage('tasks')"`）。以前只有 `moreActionCount > 0` 才出入口，今日待办少/为空时用户根本进不了任务工作台、自然也看不到看板（2026-12-16 补的 `fix/task-entry`）。验证入口要用真实点击路径：`node .shots/kanban-design/verify-ui.mjs`。
+- 行动中心看板固定「全部未归档任务」口径：`boardCols = Tasks.boardColumns(tasks, "all", today)`，依赖 `js/domain/tasks.js` 的 `boardSource` 里 `view === "all"` 分支；`inbox` 并入待办列，别再改回按 `taskView` 过滤。
+- 三视图共用 `selectedTaskId` 打开同一个 `.ac-drawer.task-detail`；`setTaskMode` 切视图会清空选中。抽屉 CSS 必须保留 `left:auto`，否则会被旧 `.task-detail` 的媒体规则拉回静态流。
+- 旧 `.task-workspace` / `.kb-mode` 样式仍留在 `css/style.css`（模板已不引用，`template.test.js` 断言无 `task-workspace`）；新行动中心样式全部 `.ac-*` 前缀追加在文件末尾，暗色用 `[data-theme="dark"]` 覆盖 `--ac-*`。
+- 看板拖拽 `moveTaskToStatus` 会重写同列全部任务 `sortOrder`；列表 / 看板都以 `sortOrder` 为准，排序测试要按实际 `sortOrder` 断言。
+- 今日任务口径含 `doing`：`Tasks.todayTasks`、`tools/weekly-brief.js` 的 openDue 统一用 `Tasks.isOpenStatus`（todo + doing），别再写死 `status === 'todo'`。
+- 今日页 `T.today` 仍是 `.action-section` 任务 / 习惯两段同屏结构（行动中心已改为四张 `.ac-block`），改段标题布局时别把两页混在一起改。
+- 浏览器交互回归不落真库：参考 `.shots/ac-workspace/verify.mjs`（只读点击 + 截图，三视图 / 抽屉 / 切月 / 暗色 / 窄屏），需要写操作时先 `vm.saveTasks = () => {}` 再测。
+- 行动中心四块列表的 `.ac-row-tools` 桌面 hover / focus-within 才显形，触屏用 `@media (hover:none)` 常显；别给桌面默认 opacity 1，会把行挤乱。
 
 ## 验证
 | 验什么 | 命令 | 结果 |
 |---|---|---|
-| 全部套件 | `node tests/run-all.js` | 19 个套件全绿（template 77 / tasks 含看板断言） |
-| 看板交互（内存，不落库） | `node .shots/kanban-design/interact.mjs` | 9 通过 / 0 失败：列内添加、拖拽跨列、拖到已完成写 completedAt、⋯ 菜单、详情抽屉、状态下拉；无 console 报错 |
-| 看板真机截图（亮 / 抽屉 / 暗） | `node .shots/kanban-design/live.mjs` | 12 条真实任务：待办 9 / 进行中 0 / 已完成 0；抽屉与暗色可读，无报错 |
-| 两段同屏 / 热力图 / 深色 | `node .shots/today-sections.mjs` | 两页都是 `bothVisible: true`；今日页习惯段带热力图与月切换；深色可读；无 console 报错 |
+| 全部套件 | `node tests/run-all.js` | 20 个套件全绿（template 88 / tasks 含 `all` 看板断言） |
+| 只读实机验收（三视图 / 抽屉 / 切月 / 暗色 / 窄屏） | `node .shots/ac-workspace/verify.mjs` | 通过：列表 4 块 + 3 习惯、看板三列 待办 1 / 进行中 0 / 已完成 8、日历 42 格 + 周一开头 + 切月可回、列表/看板/日历点开抽屉正常、1024/820 无横向溢出、console 无报错；截图 `.shots/ac-workspace/*.png` |
+| 两段同屏 / 热力图 / 深色（今日页回归） | `node .shots/today-sections.mjs` | 历史通过：两页都是 `bothVisible: true`；今日页习惯段带热力图与月切换 |
+| 看板交互（内存，不落库，旧任务页脚本） | `node .shots/kanban-design/interact.mjs` | 旧任务页已删，仅供旧逻辑参考；新页面用 `verify.mjs` |
