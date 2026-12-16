@@ -1661,7 +1661,7 @@
         <div class="card-title">
           <h3><span class="t-ico t-green"><ui-icon name="flame" /></span>训练</h3>
           <div class="shop-tools">
-            <span class="small">周目标 {{ hTarget }} 次 · 达标 +{{ hWeekPts }} 分</span>
+            <span class="small">周目标 {{ hTarget }} 次 · 每次 +{{ hWorkoutPts }} 分 · 达标 +{{ hWeekPts }} 分</span>
             <button class="btn btn-sm btn-primary" @click="toggleHForm('wo')"><ui-icon name="plus" /> 记一次训练</button>
           </div>
         </div>
@@ -1730,7 +1730,7 @@
             <button class="btn btn-primary btn-sm" @click="addBodyCheck"><ui-icon name="save" /> 添加</button>
             <button class="btn btn-sm btn-ghost" @click="hForm=''">完成</button>
           </div>
-          <div class="h-hint">一次体检的多个指标用同一个日期连着加，会归成同一次体检。</div>
+          <div class="h-hint">一次体检的多个指标用同一个日期连着加，会归成同一次体检；每次体检 +{{ hCheckupPts }} 分（每年最早一次有效），按时复检再 +{{ hCheckupOnTimePts }} 分。</div>
         </div>
 
         <div v-if="!hCheck.items.length" class="empty-state">

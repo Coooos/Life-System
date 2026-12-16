@@ -86,10 +86,12 @@
       financeExpenseReview: 2,          // 评价 1 笔大额支出
       financeMonthReview: 20,            // 完成财务月度复盘
       yearGoal: 100,                    // 勾选年度目标·个
-      /* 健康页（独立来源，与习惯打卡互不替代） */
-      healthWorkout: 5,                 // 记一次训练
-      healthWeek: 20,                   // 一周训练次数达标（≥ HEALTH.WEEKLY_WORKOUTS）
-      healthWeigh: 2                    // 记一次体重（同一日期只发一次）
+      /* 健康页（独立来源，与习惯打卡互不替代）；伤病记录不发分，避免为分受伤 */
+      healthWorkout: 2,                 // 记一次训练
+      healthWeek: 10,                   // 一周训练次数达标（≥ HEALTH.WEEKLY_WORKOUTS）
+      healthWeigh: 2,                   // 记一次体重（同一日期只发一次）
+      healthCheckup: 20,                // 录一次体检（同一日期多条指标算一次；每个自然年只发最早一次）
+      healthCheckupOnTime: 10           // 按时复检（距上一次体检 ≤ CHECKUP.cycleDays；首次体检无参照不算）
     },
 
     /* 健康页（体重 / 训练 / 体检 / 伤病）。记录成本优先：一次训练只要求一句话摘要，
@@ -109,7 +111,7 @@
     // 旧网页版 localStorage key（迁移用）
     LEGACY_KEY: "lifeSystem_v1",
 
-    VERSION: "2.2.0"
+    VERSION: "2.3.0"
   };
 
   global.RULES = RULES;

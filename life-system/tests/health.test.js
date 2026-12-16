@@ -141,9 +141,12 @@ const ankleHistory = inj.recovered.find((x) => x.part === "右踝");
 ok(ankleHistory && ankleHistory.days === 19, "上次右踝 19 天恢复", ankleHistory && ankleHistory.days);
 
 /* ---------- 健康积分 ---------- */
+ok(R.POINTS.healthWorkout === 2 && R.POINTS.healthWeek === 10 && R.POINTS.healthWeigh === 2, "健康分值：训练 2 / 周达标 10 / 称重 2");
+ok(R.POINTS.healthCheckup === 20 && R.POINTS.healthCheckupOnTime === 10, "健康分值：体检 20 / 按时复检 10");
+
 const wo = { id: "w1", date: "2026-12-08", type: "推" };
 let r = P.earnHealthWorkout([], wo);
-ok(r.added && r.added.points === R.POINTS.healthWorkout, "训练 +5 分", r.added && r.added.points);
+ok(r.added && r.added.points === 2 && r.added.points === R.POINTS.healthWorkout, "训练 +2 分", r.added && r.added.points);
 ok(r.logs.length === 1 && r.logs[0].source === "healthWorkout" && r.logs[0].ref === "wo@w1", "流水来源与幂等键正确", r.logs[0]);
 const again = P.earnHealthWorkout(r.logs, wo);
 ok(again.added === null && again.logs.length === 1, "同一次训练不重复加分", again.logs.length);
@@ -151,16 +154,47 @@ ok(again.added === null && again.logs.length === 1, "同一次训练不重复加
 let hw = P.earnHealthWeek([], "2026-W50", 2, "2026-12-10");
 ok(hw.added === null, "本周 2 次未达标不发分");
 hw = P.earnHealthWeek([], "2026-W50", 3, "2026-12-14");
-ok(hw.added && hw.added.points === R.POINTS.healthWeek, "第 3 次达标 +20", hw.added && hw.added.points);
+ok(hw.added && hw.added.points === 10 && hw.added.points === R.POINTS.healthWeek, "第 3 次达标 +10", hw.added && hw.added.points);
 ok(P.earnHealthWeek(hw.logs, "2026-W50", 4, "2026-12-15").added === null, "同周达标奖只发一次");
 
 let wg = P.earnHealthWeigh([], "2026-12-14");
-ok(wg.added && wg.added.points === R.POINTS.healthWeigh, "称重 +2", wg.added && wg.added.points);
+ok(wg.added && wg.added.points === 2 && wg.added.points === R.POINTS.healthWeigh, "称重 +2", wg.added && wg.added.points);
 ok(P.earnHealthWeigh(wg.logs, "2026-12-14").added === null, "同一天称重只发一次");
 ok(P.earnHealthWeigh(wg.logs, "2026-12-15").added !== null, "换一天可以再得");
 
 const rv = P.revokeHealth(wg.logs, "healthWeigh", "weigh@2026-12-14");
 ok(rv.logs.length === 0 && rv.reversed === R.POINTS.healthWeigh, "撤回称重分", rv.reversed);
+
+/* ---------- 体检积分（自然年一次 + 按时复检） ---------- */
+const ck1 = [
+  { id: "b1", date: "2026-03-01", label: "尿酸" },
+  { id: "b2", date: "2026-03-01", label: "血脂" }
+];
+let cka = P.reconcileHealthCheckup([], ck1);
+ok(cka.added.length === 1 && cka.added[0].source === "healthCheckup" && cka.added[0].points === 20 && cka.added[0].ref === "checkup@2026-03-01", "首次体检 +20（同日多指标算一次）", cka.added.map((x) => x.source + ":" + x.points));
+ok(!cka.logs.some((l) => l.source === "healthCheckupOnTime"), "首次体检没有参照，不算按时复检");
+const cka2 = P.reconcileHealthCheckup(cka.logs, ck1.concat([{ id: "b3", date: "2026-03-01", label: "肝功" }]));
+ok(cka2.added.length === 0 && cka2.removed.length === 0 && cka2.logs.length === 1, "同一天再加指标不重复给分");
+const cka3 = P.reconcileHealthCheckup(cka.logs, ck1.concat([{ id: "b4", date: "2026-09-01", label: "尿酸" }]));
+ok(cka3.added.length === 0 && cka3.removed.length === 0 && cka3.logs.length === 1, "同一自然年第二次体检不再发体检分");
+
+const ckNext = ck1.concat([{ id: "b5", date: "2027-02-01", label: "尿酸" }]);   /* 337 天 ≤ 365 */
+const cka4 = P.reconcileHealthCheckup(cka.logs, ckNext);
+ok(cka4.added.length === 2 && cka4.added.some((x) => x.source === "healthCheckupOnTime" && x.points === 10 && x.ref === "checkupOnTime@2027-02-01"), "次年 337 天内复检：体检 +20 与按时 +10", cka4.added.map((x) => x.source + ":" + x.points));
+const ckLate = ck1.concat([{ id: "b6", date: "2027-04-01", label: "尿酸" }]);  /* 396 天 > 365 */
+const cka5 = P.reconcileHealthCheckup(cka.logs, ckLate);
+ok(cka5.added.length === 1 && cka5.added[0].source === "healthCheckup", "超过 365 天才复检：只发体检分，无按时奖", cka5.added.map((x) => x.source));
+
+/* 删掉某天体检 / 删掉上一年记录：多出来的分撤回，同年下一次体检接棒 */
+const sameYear = [{ id: "s1", date: "2026-03-01", label: "尿酸" }, { id: "s2", date: "2026-09-01", label: "尿酸" }];
+const sy1 = P.reconcileHealthCheckup([], sameYear);
+const sy2 = P.reconcileHealthCheckup(sy1.logs, [sameYear[1]]);
+ok(sy2.removed.length === 1 && sy2.added.length === 1 && sy2.added[0].ref === "checkup@2026-09-01", "删掉年中最早那次，同年下一次体检接棒发分", sy2.added.map((x) => x.ref));
+const pair = [{ id: "p1", date: "2025-12-01", label: "尿酸" }, { id: "p2", date: "2026-01-10", label: "尿酸" }];
+const cp = P.reconcileHealthCheckup([], pair);
+ok(cp.logs.length === 3, "两年各一次体检：体检 ×2 + 按时 ×1", cp.logs.length);
+const cp2 = P.reconcileHealthCheckup(cp.logs, [{ id: "p2", date: "2026-01-10", label: "尿酸" }]);
+ok(cp2.removed.length === 2 && cp2.logs.length === 1 && cp2.logs[0].ref === "checkup@2026-01-10", "删掉上一年体检：其体检分与次年的按时奖一起撤回", cp2.logs.map((x) => x.source + "@" + x.ref));
 
 /* ---------- rebuild 补算 ---------- */
 const store = {
@@ -171,14 +205,16 @@ const store = {
     { id: "w2", date: "2026-12-15", type: "拉", minutes: 60 },
     { id: "w3", date: "2026-12-16", type: "蹲", minutes: 50 }
   ],
-  bodyMetrics: [{ id: "m1", date: "2026-12-14", weight: 78 }]
+  bodyMetrics: [{ id: "m1", date: "2026-12-14", weight: 78 }],
+  bodyChecks: [{ id: "c1", date: "2026-12-01", label: "尿酸" }]
 };
 const rb = P.rebuild(store, "2026-12-14");
 const bySource = (s) => rb.logs.filter((l) => l.source === s).length;
 ok(bySource("healthWorkout") === 3, "补算 3 条训练分", bySource("healthWorkout"));
 ok(bySource("healthWeek") === 1, "补算 1 条周达标（3 次在同一周）", bySource("healthWeek"));
 ok(bySource("healthWeigh") === 1, "补算 1 条称重分", bySource("healthWeigh"));
-ok(rb.points === 3 * R.POINTS.healthWorkout + R.POINTS.healthWeek + R.POINTS.healthWeigh, "补算总分对得上", rb.points);
+ok(bySource("healthCheckup") === 1, "补算 1 条体检分", bySource("healthCheckup"));
+ok(rb.points === 3 * R.POINTS.healthWorkout + R.POINTS.healthWeek + R.POINTS.healthWeigh + R.POINTS.healthCheckup, "补算总分对得上", rb.points);
 const rb2 = P.rebuild(Object.assign({}, store, { pointLogs: rb.logs }), "2026-12-14");
 ok(rb2.logs.length === rb.logs.length, "重复补算是幂等的", rb2.logs.length);
 
