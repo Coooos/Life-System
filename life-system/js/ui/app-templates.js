@@ -563,16 +563,30 @@ T.actionCenter = `
         </section>
       </div>
 
-      <!-- ============ 看板视图：三列 + 今日习惯条 + 目标进度 ============ -->
+      <!-- ============ 看板视图：三列（任务 + 习惯卡片）+ 目标进度 ============ -->
       <div v-else-if="taskMode==='board'" class="ac-view ac-board-view">
         <div class="kb-board">
           <section v-for="col in boardCols" :key="col.key" class="kb-col" :class="['kb-col-' + col.key, {over: boardOverCol===col.key}]" @dragover.prevent="onBoardDragOver(col.key, $event)" @drop.prevent="onBoardDrop(col.key, $event)">
             <header class="kb-col-head">
               <i class="kb-col-dot" :class="col.key"></i>
               <span class="kb-col-name">{{ col.name }}</span>
-              <span class="kb-col-count">{{ col.total }}</span>
+              <span class="kb-col-count" :title="'任务 ' + col.taskTotal + ' · 习惯 ' + col.habits.length">{{ col.total }}</span>
             </header>
             <div class="kb-cards">
+              <article v-for="h in col.habits" :key="'habit-' + h.id" class="kb-card kb-habit-card" :class="['hb-tone-' + h.tone, {done: h.done, rest: !h.due}]" :title="h.done ? '点击取消打卡' : '点击打卡'" @click="toggleHabit(h.id)">
+                <div class="kb-card-top">
+                  <button type="button" class="kb-habit-check" :class="{on: h.done}" :aria-label="h.done ? '取消今日打卡' : '完成今日打卡'" @click.stop="toggleHabit(h.id)"><ui-icon v-if="h.done" name="check" /></button>
+                  <span class="kb-title">{{ h.name }}</span>
+                  <span class="kb-habit-tag">{{ h.group || '习惯' }}</span>
+                </div>
+                <div class="kb-meta">
+                  <span class="kb-chip">习惯</span>
+                  <span class="kb-chip">{{ schedLabel(h) }}</span>
+                  <span class="kb-chip">强度 {{ habitStrengthPct(h.id) }}%</span>
+                  <span v-if="!h.due" class="kb-chip habit-rest">今日无需</span>
+                  <span v-if="h.done" class="kb-chip habit-done">已打卡</span>
+                </div>
+              </article>
               <article v-for="task in col.tasks" :key="task.id" class="kb-card" :class="{selected:selectedTaskId===task.id, dragging:boardDragId===task.id, 'is-done':task.status==='done'}" draggable="true" @dragstart="onBoardDragStart(task, $event)" @dragend="onBoardDragEnd" @click="selectedTaskId=task.id" @drop.stop.prevent="onBoardDropOnCard(col.key, task, $event)">
                 <div class="kb-card-top">
                   <span v-if="task.status==='done'" class="kb-checkmark"><ui-icon name="check" /></span>
@@ -595,9 +609,9 @@ T.actionCenter = `
                   <span class="kb-chip list">{{ taskListName(task) }}</span>
                 </div>
               </article>
-              <div v-if="!col.tasks.length" class="kb-empty">暂无任务，拖到这里</div>
+              <div v-if="!col.tasks.length && !col.habits.length" class="kb-empty">暂无任务，拖到这里</div>
             </div>
-            <button v-if="col.key==='done'&&col.total>col.tasks.length" class="kb-more-link" @click="boardDoneOpen=true">查看全部 {{ col.total }} 条 ›</button>
+            <button v-if="col.key==='done'&&col.taskTotal>col.tasks.length" class="kb-more-link" @click="boardDoneOpen=true">查看全部 {{ col.taskTotal }} 条 ›</button>
             <div v-if="boardAdding===col.key" class="kb-composer">
               <input class="kb-add-input" v-model="boardDraftTitle" placeholder="输入标题，回车添加" @keyup.enter="addBoardTask(col.key)" @keyup.esc="boardDraftTitle='';boardAdding=''" @blur="addBoardTask(col.key)">
             </div>
@@ -606,24 +620,6 @@ T.actionCenter = `
         </div>
 
         <div class="ac-board-extras">
-          <section class="ac-block ac-habit-strip">
-            <header class="ac-block-head">
-              <span class="ac-block-ico habit"><ui-icon name="circle-check" /></span>
-              <h3 class="ac-block-title">今日习惯</h3>
-              <span class="ac-block-sub">待打卡 {{ actionCenterSummary.habits }} · 已打卡 {{ habitDoneCount }}</span>
-              <div class="ac-block-tools">
-                <button class="ac-text-link" @click="setTaskMode('list')">管理习惯 <ui-icon name="arrow-right" /></button>
-              </div>
-            </header>
-            <div class="ac-habit-pills">
-              <button v-for="h in centerHabits" :key="h.id" class="ac-habit-pill" :class="{on: isDone(h.id), rest: !habitDueOn(h.id)}" :title="h.name + ' · 强度 ' + habitStrengthPct(h.id) + '%'" @click="toggleHabit(h.id)">
-                <span class="ac-habit-pill-check"><ui-icon v-if="isDone(h.id)" name="check" /></span>
-                <span class="ac-habit-pill-name">{{ h.name }}</span>
-                <span class="ac-habit-pill-meta">{{ schedLabel(h) }}</span>
-              </button>
-              <span v-if="!centerHabits.length" class="ac-empty-inline">还没有启用的习惯，切到列表视图添加</span>
-            </div>
-          </section>
           <section class="ac-block ac-goal-mini">
             <div class="ac-goal-mini-row">
               <span class="ac-block-ico month"><ui-icon name="target" /></span>

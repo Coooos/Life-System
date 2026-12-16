@@ -2558,6 +2558,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 
 /* ==================== 健康页 ==================== */
 .health-page { display: grid; gap: 0; }
+/* 四张概览卡：宽屏一行四列铺满（不留 3+1 的空格），中线以下改 2×2 */
+.health-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1180px) { .health-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .health-stats .ps-v { font-size: 32px; }
 .health-stats .h-v-text { font-size: 20px; letter-spacing: -.2px; }
 
@@ -2693,7 +2696,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 /* ==================== 行动中心 · 统一工作台（2026-12-16 三视图改版） ====================
  * 结构：页头（标题/摘要 + 视图切换 列表｜看板｜日历）
  *      列表 → 今日任务 / 今日习惯 / 本月目标 / 年度目标 四块同构「纸卡」
- *      看板 → 三列（全部未归档任务）+ 今日习惯条 + 目标进度
+ *      看板 → 三列（全部未归档任务 + 今日习惯卡片，习惯带彩色分组标签）+ 目标进度
  *      日历 → 月历（到期任务 / 习惯打卡 / 到期目标 / 倒数日 / 节假日与休息日）+ 顶部快捷添加
  *      详情 → 右侧滑出抽屉（列表/看板/日历共用）
  * 风格参考 Edi Life OS：暖纸底、白卡、细边、软标签（彩色胶囊），少用重底色与嵌套边框。 */
@@ -2713,6 +2716,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   --ac-amber-ink: #93611b;
   --ac-green-soft: #e4f1e8;
   --ac-green-ink: #2c7a4f;
+  /* 看板习惯卡片配色：按启用顺序轮换，同一习惯打卡前后颜色不变 */
+  --hb-1-soft: #e2f1ee; --hb-1-ink: #1f6b62; --hb-1-line: #2f8f83;
+  --hb-2-soft: #e8f0fb; --hb-2-ink: #2b5f9e; --hb-2-line: #4a8bcb;
+  --hb-3-soft: #f7eedd; --hb-3-ink: #93611b; --hb-3-line: #c98a2e;
+  --hb-4-soft: #fbeceb; --hb-4-ink: #b24a43; --hb-4-line: #d25b54;
+  --hb-5-soft: #f0eafa; --hb-5-ink: #6b4ca6; --hb-5-line: #8b6cc7;
 }
 [data-theme="dark"] {
   --ac-paper: #1c2735;
@@ -2730,6 +2739,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   --ac-amber-ink: #e5ad56;
   --ac-green-soft: #233d30;
   --ac-green-ink: #86d3a6;
+  --hb-1-soft: #213f3a; --hb-1-ink: #8ad9cc; --hb-1-line: #5fc4b4;
+  --hb-2-soft: #20344c; --hb-2-ink: #a9c9ef; --hb-2-line: #6ea6dd;
+  --hb-3-soft: #3d3220; --hb-3-ink: #e5ad56; --hb-3-line: #d6a04a;
+  --hb-4-soft: #412629; --hb-4-ink: #f2a49e; --hb-4-line: #e07972;
+  --hb-5-soft: #332a4a; --hb-5-ink: #cbb4f2; --hb-5-line: #a88fe0;
 }
 
 /* ---- 页头 + 三视图切换 ---- */
@@ -2821,7 +2835,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .action-center-page .goal-check-row .action-check { width: 22px; height: 22px; border: 1.6px solid color-mix(in srgb, var(--teal) 55%, transparent); background: transparent; font-size: 14px; }
 .action-center-page .goal-check-row .action-check.on { background: var(--teal); border-color: var(--teal); color: #fff; }
 
-/* ---- 看板视图（三列 + 习惯条 + 目标摘要） ---- */
+/* ---- 看板视图（三列：任务 + 习惯卡片；下方目标摘要） ---- */
 .ac-board-view .kb-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; overflow: visible; padding-bottom: 0; }
 .ac-board-view .kb-col { min-width: 0; padding: 12px 10px 10px; border: 1px solid var(--ac-line); border-radius: 16px; background: var(--ac-paper-2); }
 .ac-board-view .kb-col.over { border-color: var(--ac-teal); background: var(--ac-teal-soft); }
@@ -2847,17 +2861,26 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .ac-board-view .kb-add:hover { background: var(--ac-paper); color: var(--ac-teal-deep); }
 .ac-board-view .kb-add-input { padding: 8px 10px; border: 1px solid var(--ac-teal); border-radius: 9px; background: var(--card); }
 .ac-board-view .kb-more-link { color: var(--ac-teal-deep); }
-.ac-board-extras { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr); gap: 14px; }
-.ac-habit-strip, .ac-goal-mini { padding: 14px 18px 16px; }
-.ac-habit-pills { display: flex; flex-wrap: wrap; gap: 8px; }
-.ac-habit-pill { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 4px 12px 4px 8px; border: 1px solid var(--ac-line); border-radius: 999px; background: var(--card); color: var(--ac-ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: border-color .15s, background .15s; }
-.ac-habit-pill:hover { border-color: var(--ac-teal); }
-.ac-habit-pill-check { flex: none; width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; border: 1.5px solid color-mix(in srgb, var(--ac-teal) 55%, transparent); border-radius: 50%; color: #fff; }
-.ac-habit-pill-check .ui-icon { width: 10px; height: 10px; }
-.ac-habit-pill.on { background: var(--ac-teal-soft); border-color: color-mix(in srgb, var(--ac-teal) 35%, transparent); color: var(--ac-teal-deep); }
-.ac-habit-pill.on .ac-habit-pill-check { background: var(--ac-teal); border-color: var(--ac-teal); }
-.ac-habit-pill.rest { opacity: .55; }
-.ac-habit-pill-meta { font-size: 11px; font-weight: 500; color: var(--ac-muted); }
+.ac-board-extras { display: grid; grid-template-columns: 1fr; gap: 14px; }
+/* 看板里的习惯卡片：左侧色条 + 彩色标签，颜色按启用顺序轮换 */
+.ac-board-view .kb-card.kb-habit-card { padding-left: 10px; border-left: 3px solid var(--hb-line); background: color-mix(in srgb, var(--hb-soft) 38%, var(--card)); transition: border-color .15s, box-shadow .15s, opacity .15s, background .15s; }
+.ac-board-view .kb-habit-card.hb-tone-1 { --hb-soft: var(--hb-1-soft); --hb-ink: var(--hb-1-ink); --hb-line: var(--hb-1-line); }
+.ac-board-view .kb-habit-card.hb-tone-2 { --hb-soft: var(--hb-2-soft); --hb-ink: var(--hb-2-ink); --hb-line: var(--hb-2-line); }
+.ac-board-view .kb-habit-card.hb-tone-3 { --hb-soft: var(--hb-3-soft); --hb-ink: var(--hb-3-ink); --hb-line: var(--hb-3-line); }
+.ac-board-view .kb-habit-card.hb-tone-4 { --hb-soft: var(--hb-4-soft); --hb-ink: var(--hb-4-ink); --hb-line: var(--hb-4-line); }
+.ac-board-view .kb-habit-card.hb-tone-5 { --hb-soft: var(--hb-5-soft); --hb-ink: var(--hb-5-ink); --hb-line: var(--hb-5-line); }
+.ac-board-view .kb-habit-card:hover { border-color: var(--hb-line); box-shadow: 0 4px 12px rgba(35,45,60,.08); }
+.ac-board-view .kb-habit-card.rest { opacity: .6; }
+.ac-board-view .kb-habit-card.done .kb-title { color: var(--ac-muted); font-weight: 500; text-decoration: none; }
+.ac-board-view .kb-habit-check { flex: none; width: 16px; height: 16px; margin-top: 3px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1.6px solid var(--hb-line); border-radius: 50%; background: var(--card); color: #fff; cursor: pointer; transition: background .15s, border-color .15s; }
+.ac-board-view .kb-habit-check:hover { background: var(--hb-soft); }
+.ac-board-view .kb-habit-check.on { background: var(--hb-line); border-color: var(--hb-line); }
+.ac-board-view .kb-habit-check .ui-icon { width: 10px; height: 10px; stroke-width: 3; }
+.ac-board-view .kb-habit-tag { flex: none; display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; background: var(--hb-soft); color: var(--hb-ink); font-size: 11px; font-weight: 700; line-height: 1; white-space: nowrap; }
+.ac-board-view .kb-habit-card .kb-meta { margin-left: 23px; }
+.ac-board-view .kb-chip.habit-rest { background: var(--ac-paper-2); color: var(--ac-muted); }
+.ac-board-view .kb-chip.habit-done { background: var(--ac-green-soft); color: var(--ac-green-ink); }
+.ac-board-extras .ac-goal-mini { padding: 14px 18px 16px; }
 .ac-error-pill { color: var(--rose); }
 .ac-empty-inline { color: var(--ac-muted); font-size: 12.5px; }
 .ac-goal-mini { display: flex; flex-direction: column; justify-content: center; gap: 4px; }

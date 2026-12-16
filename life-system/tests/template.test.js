@@ -49,7 +49,7 @@ ok(count(src, /pageMeta/g) === 0, "模板不再引用 pageMeta 标语");
 });
 [["视图切换（列表/看板/日历）", "ac-view-switch"], ["列表视图", "ac-list-view"], ["看板视图", "ac-board-view"], ["日历视图", "ac-cal-view"], ["任务详情抽屉", "ac-drawer"], ["月历网格", "ac-cal-grid"], ["月历快捷添加", "task-add-input"]].forEach(([name, needle]) => { ok(src.includes(needle), "行动中心包含：" + name); });
 [["节假日名标签", "ac-cal-holiday"], ["休息/调休徽标", "ac-cal-badge rest"], ["调休上班徽标", "ac-cal-badge work"], ["倒数日胶囊", "ac-cal-anni"], ["倒数日图例", "lg anni"], ["日历休息日字段", "day.isRestDay"], ["日历倒数字段", "day.annis"]].forEach(([name, needle]) => { ok(src.includes(needle), "日历包含：" + name); });
-[["看板三列", "kb-col"], ["看板卡片拖拽", "onBoardDragStart"], ["看板列内添加", "addBoardTask"], ["详情状态含进行中", 'value="doing"'], ["看板下习惯条", "ac-habit-pills"], ["看板下目标摘要", "ac-goal-mini"]].forEach(([name, needle]) => { ok(src.includes(needle), "看板包含：" + name); });
+[["看板三列", "kb-col"], ["看板卡片拖拽", "onBoardDragStart"], ["看板列内添加", "addBoardTask"], ["详情状态含进行中", 'value="doing"'], ["看板习惯卡片", "kb-habit-card"], ["看板习惯彩色标签", "kb-habit-tag"], ["看板习惯打卡按钮", "kb-habit-check"], ["看板下目标摘要", "ac-goal-mini"]].forEach(([name, needle]) => { ok(src.includes(needle), "看板包含：" + name); });
 [["行动中心", "action-center"], ["今日任务", "今日任务"], ["今日习惯", "今日习惯"], ["本月目标", "本月目标"], ["年度目标", "年度目标"], ["习惯徽标", "type-habit"], ["倒数日入口", "countdown"], ["新建清单", "newTaskList"], ["三视图共用详情抽屉", "selectedTaskId=t.id"]].forEach(([name, needle]) => { ok(src.includes(needle), "行动中心包含：" + name); });
 ok(TPL.review.includes("fun-card") && TPL.review.includes("centerFunList"), "生活趣事卡在复盘页");
 ok(!TPL.actionCenter.includes("fun-card"), "行动中心不再包含生活趣事卡");
