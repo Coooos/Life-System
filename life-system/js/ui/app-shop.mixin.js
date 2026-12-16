@@ -67,7 +67,12 @@
           { ico: "💳", name: "评价大额支出", desc: "每笔支出一次", pts: "+" + P.financeExpenseReview },
           { ico: "📊", name: "完成财务月度复盘", desc: "每月", pts: "+" + P.financeMonthReview },
           { ico: "🌟", name: "月评分 ≥ 8", desc: "月度评分达标，月结一次", pts: "+" + P.monthScore[8] },
-          { ico: "🌟", name: "月评分 ≥ 9", desc: "取较高档，月结一次", pts: "+" + P.monthScore[9] }
+          { ico: "🌟", name: "月评分 ≥ 9", desc: "取较高档，月结一次", pts: "+" + P.monthScore[9] },
+          { ico: "⚖️", name: "记录体重", desc: "每天一次（含体脂与三围）", pts: "+" + P.healthWeigh },
+          { ico: "💪", name: "记一次训练", desc: "每次训练", pts: "+" + P.healthWorkout },
+          { ico: "💪", name: "周训练达标", desc: "每周 " + R.HEALTH.WEEKLY_WORKOUTS + " 次", pts: "+" + P.healthWeek },
+          { ico: "🩺", name: "记录体检", desc: "每年最早一次体检，同日多指标算一次", pts: "+" + P.healthCheckup },
+          { ico: "📅", name: "按时复检", desc: "距上次体检 ≤ " + R.HEALTH.CHECKUP.cycleDays + " 天", pts: "+" + P.healthCheckupOnTime }
         ];
       }
     },

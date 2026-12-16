@@ -165,7 +165,7 @@
       return Points.award(logs, { source: "checkin", points: P.checkin, ref: habitId + "@" + date, date, note: "每日打卡" });
     },
 
-    /* 健康：记一次训练 +5（ref 用训练 id，改几次都只发一次） */
+    /* 健康：记一次训练 +2（ref 用训练 id，改几次都只发一次） */
     earnHealthWorkout(logs, wo) {
       if (!wo || !wo.id) return { logs: logs || [], added: null };
       return Points.award(logs, {
@@ -188,6 +188,55 @@
     earnHealthWeigh(logs, date) {
       if (!date) return { logs: logs || [], added: null };
       return Points.award(logs, { source: "healthWeigh", points: P.healthWeigh, ref: "weigh@" + date, date, note: "记录体重" });
+    },
+
+    /* 体检积分计划：按自然年只认最早的一次体检（同一天多条指标算一次），
+     * 并标出是否「按时复检」（距上一次体检 ≤ cycleDays；第一次体检没有参照，不算按时）。
+     * 入参是 bodyChecks 全量（一条指标一行）。返回 [{ date, onTime }]，按日期升序 */
+    healthCheckupPlan(checks) {
+      const cycle = (R.HEALTH && R.HEALTH.CHECKUP && R.HEALTH.CHECKUP.cycleDays) || 365;
+      const dates = Array.from(new Set((checks || []).filter((c) => c && c.date).map((c) => c.date))).sort();
+      const seenYear = {};
+      const out = [];
+      dates.forEach((d, i) => {
+        const y = String(d).slice(0, 4);
+        if (seenYear[y]) return;
+        seenYear[y] = true;
+        const prev = i > 0 ? dates[i - 1] : null;
+        const gap = prev ? E.daysBetween(prev, d) : null;
+        out.push({ date: d, onTime: gap !== null && gap >= 0 && gap <= cycle });
+      });
+      return out;
+    },
+
+    /* 体检积分对账（纯函数）：按当前体检记录算应得的「记录体检 +20」与「按时复检 +10」。
+     * 补发缺的、移除多出来的（删掉某天体检或删掉上一年记录后复检不再按时时都会用到）。
+     * 返回 { logs, added, removed } */
+    reconcileHealthCheckup(logs, checks) {
+      const plan = Points.healthCheckupPlan(checks);
+      const want = {};
+      plan.forEach((p) => {
+        want["checkup@" + p.date] = { source: "healthCheckup", points: P.healthCheckup, date: p.date, note: "记录体检" };
+        if (p.onTime) want["checkupOnTime@" + p.date] = { source: "healthCheckupOnTime", points: P.healthCheckupOnTime, date: p.date, note: "按时复检" };
+      });
+      const srcs = ["healthCheckup", "healthCheckupOnTime"];
+      const removed = [];
+      let list = (logs || []).slice();
+      list = list.filter((l) => {
+        if (srcs.indexOf(l.source) < 0) return true;
+        const w = want[l.ref];
+        if (w && w.source === l.source) return true;
+        removed.push(l);
+        return false;
+      });
+      const added = [];
+      Object.keys(want).forEach((ref) => {
+        const w = want[ref];
+        const r = Points.award(list, { source: w.source, points: w.points, ref, date: w.date, note: w.note });
+        list = r.logs;
+        if (r.added) added.push(r.added);
+      });
+      return { logs: list, added, removed };
     },
 
     /* 撤回健康奖励（删训练 / 删体重时用）：按 source + ref 精确移除，返回回退掉的分值 */
@@ -400,7 +449,7 @@
         r.added.forEach((x) => added.push(x));
       });
 
-      /* 9) 健康：每次训练 / 每周训练达标 / 每次称重（都靠 source+ref 幂等，重复执行不重发） */
+      /* 9) 健康：每次训练 / 每周训练达标 / 每次称重 / 每年体检（都靠 source+ref 幂等，重复执行不重发） */
       const healthWorkouts = store.workouts || [];
       healthWorkouts.forEach((w) => {
         if (!w || !w.date) return;
@@ -419,6 +468,9 @@
         list = rw.logs;
         if (rw.added) added.push(rw.added);
       });
+      const rck = Points.reconcileHealthCheckup(list, store.bodyChecks || []);
+      list = rck.logs;
+      rck.added.forEach((x) => added.push(x));
 
       return { logs: list, added, points: added.reduce((a, b) => a + b.points, 0) };
     }

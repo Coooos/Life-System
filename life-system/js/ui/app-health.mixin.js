@@ -44,6 +44,9 @@
       hGoalKg() { return +this.hGoal || 0; },
       hTarget() { return HD.WEEKLY_TARGET; },
       hWeekPts() { return R.POINTS.healthWeek; },
+      hWorkoutPts() { return R.POINTS.healthWorkout; },
+      hCheckupPts() { return R.POINTS.healthCheckup; },
+      hCheckupOnTimePts() { return R.POINTS.healthCheckupOnTime; },
 
       hLatest() { return HD.latestWeight(this.bodyMetrics); },
       hBmi() { return HD.bmi(this.hLatest && this.hLatest.weight, this.hHeightCm); },
@@ -220,7 +223,7 @@
         this.workouts = [wo, ...this.workouts];
         S.save("workouts", this.workouts);
 
-        /* 单次 +5；本周首次达标再 +20（都靠 source+ref 幂等） */
+        /* 单次 +healthWorkout；本周首次达标再 +healthWeek（都靠 source+ref 幂等） */
         let logs = this.pointLogs;
         const r1 = P.earnHealthWorkout(logs, wo);
         logs = r1.logs;
@@ -261,13 +264,24 @@
         };
         this.bodyChecks = [row, ...this.bodyChecks];
         S.save("bodyChecks", this.bodyChecks);
+        /* 体检积分：按自然年只认最早一次体检，按时复检再加分；同一天多指标不重复给 */
+        const r = P.reconcileHealthCheckup(this.pointLogs, this.bodyChecks);
+        const gained = r.added.reduce((a, x) => a + (+x.points || 0), 0);
+        if (r.added.length || r.removed.length) { this.pointLogs = r.logs; this.savePointLogs(); }
         this.bcDraft = { date: d.date, label: "", value: "", unit: d.unit, ref: "" };
-        this.flash("已记下 " + row.label);
+        this.flash(gained ? "已记下 " + row.label + " · +" + gained + " 分" : "已记下 " + row.label);
       },
       async removeBodyCheck(row) {
-        if (!(await this.askConfirm("删除指标 " + row.label + "？", "", { confirmText: "删除", danger: true }))) return;
-        this.bodyChecks = this.bodyChecks.filter((c) => c.id !== row.id);
+        const rest = (this.bodyChecks || []).filter((c) => c.id !== row.id);
+        const dateGone = !rest.some((c) => c.date === row.date);
+        const hasAward = dateGone && this.pointLogs.some((l) =>
+          (l.source === "healthCheckup" || l.source === "healthCheckupOnTime") &&
+          (l.ref === "checkup@" + row.date || l.ref === "checkupOnTime@" + row.date));
+        if (!(await this.askConfirm("删除指标 " + row.label + "？", hasAward ? "这一天体检的积分会一起撤回。" : "", { confirmText: "删除", danger: true }))) return;
+        this.bodyChecks = rest;
         S.save("bodyChecks", this.bodyChecks);
+        const r = P.reconcileHealthCheckup(this.pointLogs, this.bodyChecks);
+        if (r.added.length || r.removed.length) { this.pointLogs = r.logs; this.savePointLogs(); }
         this.flash("已删除");
       },
 
