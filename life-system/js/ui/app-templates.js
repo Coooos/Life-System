@@ -378,6 +378,7 @@
             <div class="action-sec-head sec-task">
               <span class="sec-dot task"></span><span class="sec-name">任务</span><span class="sec-count">{{ actionList.length }}</span>
               <div class="sec-tools">
+                <button class="btn btn-sm btn-ghost" @click="goPage('tasks')">打开任务</button>
                 <button v-if="!actionFormOpen" class="btn btn-sm btn-ghost" @click="actionFormOpen=true"><ui-icon name="plus" /> 添加任务</button>
               </div>
             </div>
@@ -1976,79 +1977,113 @@
         <span class="settings-hero-ico"><ui-icon name="settings" /></span>
         <div>
           <h1>设置</h1>
-          <p>外观、评分规则、分类与数据管理都在这里</p>
+          <p>外观、评分规则、收支分类与数据管理</p>
         </div>
       </header>
-      <div class="settings-grid">
-        <div class="setting-block">
-          <h4>外观主题</h4>
+
+      <section class="settings-sec">
+        <div class="settings-sec-head">
+          <h2>外观</h2>
+          <p>亮色或暗色主题，切换后立即生效</p>
+        </div>
+        <div class="settings-sec-body">
           <div class="theme-choices" role="group" aria-label="选择外观主题">
             <button type="button" class="theme-choice" :class="{active: settings.theme === 'light'}" @click="setTheme('light')" :aria-pressed="settings.theme === 'light'">☀️ 浅色</button>
             <button type="button" class="theme-choice" :class="{active: settings.theme === 'dark'}" @click="setTheme('dark')" :aria-pressed="settings.theme === 'dark'">🌙 深色</button>
           </div>
         </div>
+      </section>
 
-        <div class="setting-block">
-          <h4>周评分维度</h4>
-          <div class="chip-list">
-            <span v-for="(d,i) in settings.weekDims" :key="d" class="chip">{{ d }}<button class="x" @click="removeDim(i)">✕</button></span>
-            <button class="btn btn-sm btn-ghost" @click="addDim">+ 添加</button>
+      <section class="settings-sec">
+        <div class="settings-sec-head">
+          <h2>复盘评分</h2>
+          <p>周评分维度与月评分权重</p>
+        </div>
+        <div class="settings-sec-body settings-cols">
+          <div class="settings-field">
+            <h3>周评分维度</h3>
+            <div class="chip-list">
+              <span v-for="(d,i) in settings.weekDims" :key="d" class="chip">{{ d }}<button class="x" @click="removeDim(i)">✕</button></span>
+              <button class="btn btn-sm btn-ghost" @click="addDim">+ 添加</button>
+            </div>
+          </div>
+          <div class="settings-field">
+            <h3>月评分权重 <em>三项之和须为 100</em></h3>
+            <div class="weight-grid">
+              <label class="weight-item"><span>周评分平均</span><span class="weight-input"><input type="number" v-model.number="settings.weights.week"><i>%</i></span></label>
+              <label class="weight-item"><span>目标完成度</span><span class="weight-input"><input type="number" v-model.number="settings.weights.goal"><i>%</i></span></label>
+              <label class="weight-item"><span>习惯强度</span><span class="weight-input"><input type="number" v-model.number="settings.weights.habit"><i>%</i></span></label>
+            </div>
+            <button class="btn btn-primary btn-sm" @click="saveWeights">保存权重</button>
           </div>
         </div>
+      </section>
 
-        <div class="setting-block">
-          <h4>支出分类</h4>
-          <div class="chip-list">
-            <span v-for="(c,i) in settings.outCats" :key="c" class="chip">{{ c }}<button class="x" @click="removeCat(i)">✕</button></span>
-            <button class="btn btn-sm btn-ghost" @click="addCat">+ 添加</button>
+      <section class="settings-sec">
+        <div class="settings-sec-head">
+          <h2>收支分类</h2>
+          <p>记账可用的支出与收入分类</p>
+        </div>
+        <div class="settings-sec-body settings-cols">
+          <div class="settings-field">
+            <h3>支出分类</h3>
+            <div class="chip-list">
+              <span v-for="(c,i) in settings.outCats" :key="c" class="chip">{{ c }}<button class="x" @click="removeCat(i)">✕</button></span>
+              <button class="btn btn-sm btn-ghost" @click="addCat">+ 添加</button>
+            </div>
+          </div>
+          <div class="settings-field">
+            <h3>收入分类</h3>
+            <div class="chip-list">
+              <span v-for="(c,i) in settings.inCats" :key="'in'+c" class="chip">{{ c }}<button class="x" @click="removeInCat(i)">✕</button></span>
+              <button class="btn btn-sm btn-ghost" @click="addInCat">+ 添加</button>
+            </div>
           </div>
         </div>
+      </section>
 
-        <div class="setting-block">
-          <h4>收入分类</h4>
-          <div class="chip-list">
-            <span v-for="(c,i) in settings.inCats" :key="'in'+c" class="chip">{{ c }}<button class="x" @click="removeInCat(i)">✕</button></span>
-            <button class="btn btn-sm btn-ghost" @click="addInCat">+ 添加</button>
-          </div>
+      <section class="settings-sec">
+        <div class="settings-sec-head">
+          <h2>Obsidian 同步</h2>
+          <p>月度收支与复盘报告的导出目录</p>
         </div>
-
-        <div class="setting-block">
-          <h4>月评分权重（和须为 100）</h4>
-          <div class="form-row"><label>周评分平均 %</label><input type="number" v-model.number="settings.weights.week" style="width:80px"></div>
-          <div class="form-row"><label>目标完成度 %</label><input type="number" v-model.number="settings.weights.goal" style="width:80px"></div>
-          <div class="form-row"><label>习惯强度 %</label><input type="number" v-model.number="settings.weights.habit" style="width:80px"></div>
-          <button class="btn btn-primary btn-sm" @click="saveWeights">保存权重</button>
-        </div>
-
-        <div class="setting-block">
-          <h4>Obsidian 财务目录</h4>
-          <div class="form-row">
-            <input v-model="obsDir" placeholder="例如 D:\Obsidian\月度收支" style="flex:1;min-width:200px;font-family:var(--mono);font-size:12px">
+        <div class="settings-sec-body">
+          <div class="settings-inline">
+            <input class="settings-path-input" v-model="obsDir" placeholder="例如 D:\Obsidian\月度收支" aria-label="Obsidian 财务目录">
             <button class="btn btn-primary btn-sm" @click="saveObsDir">保存</button>
           </div>
-          <div class="small">存放「YYYY-MM月度收支.md / 月度复盘报告.md」的文件夹，填你自己的 Obsidian 库路径；留空则不同步。</div>
+          <p class="settings-note">存放「YYYY-MM月度收支.md / 月度复盘报告.md」的文件夹；填你自己的 Obsidian 库路径，留空则不同步。</p>
         </div>
+      </section>
 
-        <div class="setting-block">
-          <h4>数据备份</h4>
-          <div class="form-row">
+      <section class="settings-sec">
+        <div class="settings-sec-head">
+          <h2>备份与迁移</h2>
+          <p>导出备份，或导入旧数据</p>
+        </div>
+        <div class="settings-sec-body">
+          <div class="settings-actions">
             <button class="btn btn-primary btn-sm" @click="doExport">导出备份 JSON</button>
             <label class="btn btn-sm" style="cursor:pointer">导入备份 <input type="file" accept=".json" style="display:none" @change="onImportFile"></label>
-          </div>
-          <div class="form-row">
+            <span class="settings-divider" aria-hidden="true"></span>
             <button class="btn btn-sm" @click="doMigrate">从旧网页版迁移</button>
-            <span class="small">读取旧版 localStorage（lifeSystem_v1）</span>
+            <span class="settings-hint">读取旧版 localStorage（lifeSystem_v1）</span>
           </div>
-          <div class="small">{{ dbMode === 'db' ? 'SQLite 是主存储，仍建议定期导出 JSON 备份。' : '数据保存在当前浏览器，换浏览器或清缓存前先导出备份。' }}</div>
+          <p class="settings-note">{{ dbMode === 'db' ? 'SQLite 是主存储，仍建议定期导出 JSON 备份。' : '数据保存在当前浏览器，换浏览器或清缓存前先导出备份。' }}</p>
         </div>
+      </section>
 
-        <div class="setting-block setting-block-wide">
-          <h4>数据库（对象生命周期）</h4>
-          <div class="form-row">
-            <span class="small">存储模式：<b>{{ dbMode === 'db' ? 'SQLite 数据库' : 'localStorage（降级）' }}</b></span>
+      <section class="settings-sec">
+        <div class="settings-sec-head">
+          <h2>数据库</h2>
+          <p>存储状态、数据量与回收站</p>
+        </div>
+        <div class="settings-sec-body">
+          <div class="settings-status">
+            <span class="settings-pill" :class="{ok: dbMode === 'db'}">{{ dbMode === 'db' ? 'SQLite 数据库' : 'localStorage（降级）' }}</span>
             <button v-if="dbMode === 'db'" class="btn btn-sm" @click="loadDbStats">刷新状态</button>
           </div>
-          <div class="small">{{ storageHint }}</div>
+          <p class="settings-note settings-path">{{ storageHint }}</p>
           <div v-if="dbMode === 'db'" class="db-stats">
             <div v-for="(s,k) in dbStats" :key="k" class="db-row">
               <span class="db-k">{{ k }}</span>
@@ -2056,17 +2091,17 @@
               <span class="db-d" v-if="s.deleted">已删 {{ s.deleted }}</span>
             </div>
           </div>
-          <div v-if="dbMode === 'db'" class="form-row">
+          <div v-if="dbMode === 'db'" class="settings-actions">
             <button class="btn btn-sm" @click="runDbDiagnosis">运行数据诊断</button>
             <button class="btn btn-sm" @click="backupDbNow">备份 SQLite</button>
             <button class="btn btn-sm" @click="purgeDb">清理 30 天前已删记录</button>
-            <span class="small">删除走软删，可恢复；这里只清理长期躺在回收站里的旧数据。</span>
+            <span class="settings-hint">删除走软删，可恢复；这里只清理长期躺在回收站里的旧数据。</span>
           </div>
-          <div v-if="dbMode === 'db' && dbDiagnosis" class="small">诊断：错误 {{ dbDiagnosis.errors.length }} 项，提醒 {{ dbDiagnosis.warnings.length }} 项</div>
-          <div v-if="dbMode === 'db' && lastDbBackup" class="small">最近 SQLite 备份：{{ lastDbBackup }}</div>
-          <div v-else class="small">用 启动生活系统.bat 启动本地服务即自动切到 SQLite 数据库模式。</div>
+          <p v-if="dbMode === 'db' && dbDiagnosis" class="settings-note">诊断：错误 {{ dbDiagnosis.errors.length }} 项，提醒 {{ dbDiagnosis.warnings.length }} 项</p>
+          <p v-if="dbMode === 'db' && lastDbBackup" class="settings-note">最近 SQLite 备份：{{ lastDbBackup }}</p>
+          <p v-if="dbMode !== 'db'" class="settings-note">用 启动生活系统.bat 启动本地服务即自动切到 SQLite 数据库模式。</p>
         </div>
-      </div>
+      </section>
     </section>
 
     <div v-if="confirmDialog" class="overlay confirm-overlay" @click.self="resolveConfirm(false)">
