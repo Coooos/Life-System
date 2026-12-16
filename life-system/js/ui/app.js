@@ -28,6 +28,12 @@
         selectedTaskId: "",
         taskDraftTitle: "",
         taskCreateDate: "",
+        /* 看板（taskMode='board'）：列内快捷添加、拖拽态、已完成列是否展开 */
+        boardAdding: "",
+        boardDraftTitle: "",
+        boardDragId: "",
+        boardOverCol: "",
+        boardDoneOpen: false,
         taskListDraft: "",
         /* icon 填线性图标名（见 js/ui/icons.js），模板里渲染成 <ui-icon>，颜色跟随文字色 */
         navGroups: [
@@ -127,11 +133,22 @@
           if (this.taskView === "done") return t.status === "done";
           if (t.status === "done" || t.status === "archived") return false;
           if (this.taskView === "inbox") return t.status === "inbox";
-          if (this.taskView === "today") return t.status === "todo" && (t.dueDate === E.today() || (t.dueDate && t.dueDate < E.today()));
-          if (this.taskView === "upcoming") return t.status === "todo" && !!t.dueDate && t.dueDate >= E.today();
+          if (this.taskView === "today") return Tasks.isOpenStatus(t.status) && !!t.dueDate && t.dueDate <= E.today();
+          if (this.taskView === "upcoming") return Tasks.isOpenStatus(t.status) && !!t.dueDate && t.dueDate >= E.today();
           return t.listId === this.taskView;
         });
         return rows.slice().sort((a,b) => (a.dueDate || "9999-99-99").localeCompare(b.dueDate || "9999-99-99") || ({high:0,medium:1,low:2,none:3}[a.priority] - ({high:0,medium:1,low:2,none:3}[b.priority])) || a.sortOrder-b.sortOrder);
+      },
+      /* 当前 taskView 是否是某个清单（看板卡片在跨清单视图里才显示清单徽标） */
+      isListView() { return this.taskListRows.some((l) => l.id === this.taskView); },
+      /* 看板三列：待办 / 进行中 / 已完成；已完成列默认只露最近 5 条，可展开 */
+      boardCols() {
+        const cols = Tasks.boardColumns(this.tasks, this.taskView, E.today());
+        return cols.map((c) => {
+          const total = c.tasks.length;
+          const tasks = c.key === "done" && !this.boardDoneOpen ? c.tasks.slice(0, 5) : c.tasks;
+          return { key: c.key, name: c.name, total, tasks };
+        });
       },
       calendarDays() {
         const start = new Date(Tasks.weekStart(this.taskAnchor) + "T00:00:00");
@@ -248,7 +265,14 @@
       },
       saveActions() { S.save("tasks", this.tasks); },
       saveTasks() { S.save("tasks", this.tasks); },
-      setTaskView(view) { this.taskView = view; this.selectedTaskId = ""; },
+      setTaskView(view) { this.taskView = view; this.selectedTaskId = ""; this.boardAdding = ""; this.boardDraftTitle = ""; this.boardDoneOpen = false; },
+      setTaskMode(mode) {
+        if (mode !== "list" && mode !== "board" && mode !== "calendar") return;
+        this.taskMode = mode;
+        this.boardAdding = ""; this.boardDraftTitle = "";
+        this.boardDragId = ""; this.boardOverCol = "";
+        if (mode !== "board") this.selectedTaskId = "";
+      },
       createTask(title, options) {
         title = String(title || "").trim(); if (!title) { this.flashErr("任务内容不能为空"); return null; }
         options = options || {};
@@ -258,6 +282,76 @@
       addTask() { const inList=this.taskListRows.some(l=>l.id===this.taskView);const listId=inList?this.taskView:"default";const t=this.createTask(this.taskDraftTitle,{listId,dueDate:this.taskCreateDate || "",status:inList?"todo":"inbox"}); if(t){this.taskDraftTitle="";this.taskCreateDate="";this.flash("已添加任务");} },
       toggleTask(task) { if(!task)return; task.status=task.status==="done"?"todo":"done";task.completedAt=task.status==="done"?E.today():"";this.saveTasks(); },
       archiveTask(task) { if(!task)return;task.status="archived";this.saveTasks();this.selectedTaskId=""; },
+      /* ---- 看板交互：列内快捷添加、卡片拖拽改状态/排序 ---- */
+      startBoardAdd(colKey) {
+        this.boardAdding = colKey; this.boardDraftTitle = "";
+        this.$nextTick(() => { const el = document.querySelector(".kb-add-input"); if (el) el.focus(); });
+      },
+      addBoardTask(colKey) {
+        const col = colKey || this.boardAdding;
+        const title = String(this.boardDraftTitle || "").trim();
+        if (!title) { this.boardAdding = ""; this.boardDraftTitle = ""; return; }
+        const listId = this.isListView ? this.taskView : "default";
+        const status = col === "doing" ? "doing" : col === "done" ? "done" : "todo";
+        const t = this.createTask(title, { listId, status });
+        if (t) {
+          if (status === "done") { t.completedAt = E.today(); this.saveTasks(); }
+          this.flash("已添加任务");
+        }
+        this.boardAdding = ""; this.boardDraftTitle = "";
+      },
+      moveTaskToStatus(task, colKey, beforeTaskId) {
+        if (!task || ["todo", "doing", "done"].indexOf(colKey) < 0) return;
+        task.status = colKey;
+        task.completedAt = colKey === "done" ? (task.completedAt || E.today()) : "";
+        /* 同列其它任务重排：插到 beforeTaskId 前面（空则排到列尾），并重写 sortOrder */
+        const members = this.tasks.filter((t) => t && t.status !== "archived" && Tasks.boardColumnOf(t) === colKey && t.id !== task.id);
+        const ordered = Tasks.sortBoardColumn(members, colKey);
+        let idx = beforeTaskId ? ordered.findIndex((t) => t.id === beforeTaskId) : -1;
+        if (idx < 0) idx = ordered.length;
+        ordered.splice(idx, 0, task);
+        ordered.forEach((t, i) => { t.sortOrder = i; });
+        this.saveTasks();
+      },
+      onTaskStatusChange(task) {
+        if (!task) return;
+        task.completedAt = task.status === "done" ? (task.completedAt || E.today()) : "";
+        this.saveTasks();
+      },
+      onBoardDragStart(task, e) {
+        if (!task || !e || !e.dataTransfer) return;
+        this.boardDragId = task.id;
+        e.dataTransfer.effectAllowed = "move";
+        try { e.dataTransfer.setData("text/plain", task.id); } catch (err) { /* 个别浏览器限制写入，退回 boardDragId */ }
+      },
+      onBoardDragEnd() { this.boardDragId = ""; this.boardOverCol = ""; },
+      onBoardDragOver(colKey, e) { if (e && e.dataTransfer) e.dataTransfer.dropEffect = "move"; this.boardOverCol = colKey; },
+      onBoardDrop(colKey, e) {
+        const id = (e && e.dataTransfer && (e.dataTransfer.getData("text/plain") || e.dataTransfer.getData("Text"))) || this.boardDragId;
+        const task = this.tasks.find((t) => t.id === id);
+        if (task) this.moveTaskToStatus(task, colKey, "");
+        this.boardDragId = ""; this.boardOverCol = "";
+      },
+      onBoardDropOnCard(colKey, targetTask, e) {
+        const id = (e && e.dataTransfer && (e.dataTransfer.getData("text/plain") || e.dataTransfer.getData("Text"))) || this.boardDragId;
+        const task = this.tasks.find((t) => t.id === id);
+        if (task && targetTask && task.id !== targetTask.id) this.moveTaskToStatus(task, colKey, targetTask.id);
+        this.boardDragId = ""; this.boardOverCol = "";
+      },
+      kbDueLabel(task) {
+        const due = task && task.dueDate;
+        if (!due) return "";
+        if (task.status !== "done" && due < E.today()) return "逾期 " + due.slice(5);
+        if (due === E.today() && task.status !== "done") return "今天";
+        return due.slice(5);
+      },
+      kbDueClass(task) {
+        const due = task && task.dueDate;
+        if (!due || task.status === "done") return "";
+        if (due < E.today()) return "overdue";
+        if (due === E.today()) return "due-today";
+        return "";
+      },
       saveTaskLists() { S.save("taskLists",this.taskLists); },
       addTaskList() { const name=String(this.taskListDraft||"").trim();if(!name)return;this.taskLists.push({id:S.uid(),name,sortOrder:this.taskLists.length,archived:false});this.saveTaskLists();this.taskView=this.taskLists[this.taskLists.length-1].id;this.taskListDraft=""; },
       renameTaskList(list) { const name=window.prompt("清单名称",list.name);if(name&&name.trim()){list.name=name.trim();this.saveTaskLists();} },
