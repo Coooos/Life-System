@@ -53,5 +53,12 @@ assert.deepEqual(Tasks.boardColumns(sample, "done", "2026-10-27")[2].tasks.map(t
 assert.deepEqual(Tasks.boardColumns(sample, "inbox", "2026-10-27")[0].tasks.map(t => t.id), ["b"]);
 assert.deepEqual(Tasks.boardColumns(sample, "today", "2026-10-27").map(c => c.tasks.length), [0, 0, 0]);
 assert.deepEqual(Tasks.boardColumns(sample, "other", "2026-10-27")[0].tasks.map(t => t.id), ["g"]);
+/* 行动中心看板：all = 全部未归档任务（跨清单，inbox 并入待办列，已完成列同规则） */
+const allCols = Tasks.boardColumns(sample, "all", "2026-10-27");
+assert.deepEqual(allCols.map(c => c.key), ["todo", "doing", "done"]);
+assert.deepEqual(allCols[0].tasks.map(t => t.id), ["g", "b", "a"]);
+assert.deepEqual(allCols[1].tasks.map(t => t.id), ["c"]);
+assert.deepEqual(allCols[2].tasks.map(t => t.id), ["e", "d"]);
+assert.ok(!allCols.flatMap(c => c.tasks).some(t => t.id === "f"), "归档任务不上看板");
 assert.deepEqual(Tasks.sortBoardColumn([{ id: "1", sortOrder: 2 }, { id: "2", sortOrder: 0 }], "todo").map(t => t.id), ["2", "1"]);
 console.log("tasks tests passed");

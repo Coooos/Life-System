@@ -43,10 +43,13 @@
     if (st === "doing") return "doing";
     return "todo"; // todo / inbox → 待办列
   }
-  /* 当前 taskView（收集箱/今天/近期/已完成/某个清单）下，进入看板的全部任务（除已归档） */
+  /* 当前任务视图下进入看板的全部任务（除已归档）：
+   *   all        全部未归档任务（行动中心看板默认：跨清单看全部，inbox 并入待办列）
+   *   done / inbox / today / upcoming / 某个 listId 沿用任务页旧口径 */
   function boardSource(tasks, view, today) {
     return (Array.isArray(tasks) ? tasks : []).filter(t => {
       if (!t || t.status === "archived") return false;
+      if (view === "all") return true;
       if (view === "done") return t.status === "done";
       if (view === "inbox") return t.status === "inbox";
       if (view === "today") return isOpenStatus(t.status) && !!t.dueDate && t.dueDate <= today;
