@@ -2089,7 +2089,7 @@
 `;
 
   T.tasks = `
-    <section v-if="page==='tasks'" class="task-workspace">
+    <section v-if="page==='tasks'" class="task-workspace" :class="{'kb-mode': taskMode==='board'}">
       <aside class="task-nav">
         <h1>任务</h1>
         <button :class="{on:taskView==='inbox'}" @click="setTaskView('inbox')">收集箱 <small>{{ tasks.filter(t=>t.status==='inbox').length }}</small></button>
@@ -2097,21 +2097,60 @@
         <button :class="{on:taskView==='upcoming'}" @click="setTaskView('upcoming')">近期</button>
         <button :class="{on:taskView==='done'}" @click="setTaskView('done')">已完成</button>
         <div class="task-nav-heading">清单 <button aria-label="添加清单" @click="taskListDraft=window.prompt('新清单名称')||'';addTaskList()"><ui-icon name="plus" /></button></div>
-        <button v-for="list in taskListRows" :key="list.id" :class="{on:taskView===list.id}" @click="setTaskView(list.id)">{{ list.name }} <small>{{ tasks.filter(t=>t.listId===list.id&&t.status==='todo').length }}</small><span class="task-list-tools"><i @click.stop="renameTaskList(list)">···</i><i v-if="list.id!=='default'" @click.stop="archiveTaskList(list)">收起</i></span></button>
+        <button v-for="list in taskListRows" :key="list.id" :class="{on:taskView===list.id}" @click="setTaskView(list.id)">{{ list.name }} <small>{{ tasks.filter(t=>t.listId===list.id&&(t.status==='todo'||t.status==='doing')).length }}</small><span class="task-list-tools"><i @click.stop="renameTaskList(list)">···</i><i v-if="list.id!=='default'" @click.stop="archiveTaskList(list)">收起</i></span></button>
       </aside>
       <div class="task-main">
         <header class="task-toolbar">
           <div><h2>{{ taskMode==='calendar' ? '日历' : taskView==='inbox'?'收集箱':taskView==='today'?'今天':taskView==='upcoming'?'近期':taskView==='done'?'已完成':(taskListRows.find(l=>l.id===taskView)||{}).name||'任务' }}</h2><span v-if="taskMode==='calendar'">{{ taskCalendarTitle }}</span></div>
-          <div class="task-toolbar-actions"><button class="task-mode-btn" :class="{on:taskMode==='list'}" @click="taskMode='list'">列表</button><button class="task-mode-btn" :class="{on:taskMode==='calendar'}" @click="taskMode='calendar'">日历</button><button v-if="taskMode==='calendar'" @click="shiftTaskCalendar(-1)" aria-label="上一段">‹</button><button v-if="taskMode==='calendar'" @click="resetTaskCalendar">今天</button><button v-if="taskMode==='calendar'" @click="shiftTaskCalendar(1)" aria-label="下一段">›</button><select v-if="taskMode==='calendar'" v-model.number="taskRange" aria-label="显示周数"><option :value="1">1 周</option><option :value="2">2 周</option><option :value="4">4 周</option></select><button class="btn btn-primary btn-sm" @click="taskCreateDate='';taskDraftTitle='';$nextTick(()=>document.querySelector('.task-add-input').focus())"><ui-icon name="plus" /> 新建任务</button></div>
+          <div class="task-toolbar-actions"><button class="task-mode-btn" :class="{on:taskMode==='list'}" @click="setTaskMode('list')"><ui-icon name="list-todo" />列表</button><button class="task-mode-btn" :class="{on:taskMode==='board'}" @click="setTaskMode('board')"><ui-icon name="columns-3" />看板</button><button class="task-mode-btn" :class="{on:taskMode==='calendar'}" @click="setTaskMode('calendar')"><ui-icon name="calendar-days" />日历</button><button v-if="taskMode==='calendar'" @click="shiftTaskCalendar(-1)" aria-label="上一段">‹</button><button v-if="taskMode==='calendar'" @click="resetTaskCalendar">今天</button><button v-if="taskMode==='calendar'" @click="shiftTaskCalendar(1)" aria-label="下一段">›</button><select v-if="taskMode==='calendar'" v-model.number="taskRange" aria-label="显示周数"><option :value="1">1 周</option><option :value="2">2 周</option><option :value="4">4 周</option></select><button class="btn btn-primary btn-sm" @click="taskCreateDate='';taskDraftTitle='';if(taskMode==='board'){startBoardAdd('todo')}else{$nextTick(()=>document.querySelector('.task-add-input').focus())}"><ui-icon name="plus" /> 新建任务</button></div>
         </header>
-        <div class="task-add-row"><input class="task-add-input" v-model="taskDraftTitle" :placeholder="taskCreateDate?'添加到 '+taskCreateDate:'添加任务，回车保存'" @keyup.enter="addTask"><input v-if="taskCreateDate" type="date" v-model="taskCreateDate" aria-label="任务日期"><button @click="addTask">添加</button></div>
+        <div v-if="taskMode!=='board'" class="task-add-row"><input class="task-add-input" v-model="taskDraftTitle" :placeholder="taskCreateDate?'添加到 '+taskCreateDate:'添加任务，回车保存'" @keyup.enter="addTask"><input v-if="taskCreateDate" type="date" v-model="taskCreateDate" aria-label="任务日期"><button @click="addTask">添加</button></div>
         <div v-if="taskMode==='list'" class="task-list">
           <button v-for="task in taskRows" :key="task.id" class="task-row" :class="{selected:selectedTaskId===task.id,done:task.status==='done'}" @click="selectedTaskId=task.id"><span class="task-check" role="checkbox" :aria-checked="task.status==='done'" tabindex="0" @click.stop="toggleTask(task)" @keyup.enter.stop="toggleTask(task)">{{ task.status==='done'?'✓':'' }}</span><span class="task-row-title">{{ task.title }}</span><span class="task-row-meta"><b v-if="task.priority!=='none'">{{ task.priority==='high'?'高':task.priority==='medium'?'中':'低' }}</b>{{ task.dueDate }} · {{ (taskListRows.find(l=>l.id===task.listId)||{}).name||'我的任务' }}</span></button>
           <div v-if="!taskRows.length" class="task-empty"><b>这里暂时没有任务</b><span>添加一项要做的事，或从收集箱整理任务。</span></div>
         </div>
-        <div v-else class="task-calendar-scroll"><div class="task-calendar"><div v-for="(day,i) in calendarDays" :key="day.date" class="task-day" :class="{today:day.date===todayStr,weekend:i%7===0||i%7===6}"><button class="task-day-head" @click="createTaskOnDate(day.date)"><span>{{ ['日','一','二','三','四','五','六'][i%7] }}</span><b>{{ day.day }}</b></button><button v-for="task in day.tasks" :key="task.id" class="task-calendar-item" :class="{done:task.status==='done'}" @click="selectedTaskId=task.id">{{ task.title }}</button><button class="task-day-add" :aria-label="'在 '+day.date+' 添加任务'" @click="createTaskOnDate(day.date)"><ui-icon name="plus" /></button></div></div></div>
+        <div v-else-if="taskMode==='calendar'" class="task-calendar-scroll"><div class="task-calendar"><div v-for="(day,i) in calendarDays" :key="day.date" class="task-day" :class="{today:day.date===todayStr,weekend:i%7===0||i%7===6}"><button class="task-day-head" @click="createTaskOnDate(day.date)"><span>{{ ['日','一','二','三','四','五','六'][i%7] }}</span><b>{{ day.day }}</b></button><button v-for="task in day.tasks" :key="task.id" class="task-calendar-item" :class="{done:task.status==='done'}" @click="selectedTaskId=task.id">{{ task.title }}</button><button class="task-day-add" :aria-label="'在 '+day.date+' 添加任务'" @click="createTaskOnDate(day.date)"><ui-icon name="plus" /></button></div></div></div>
+        <div v-else class="kb-board">
+          <section v-for="col in boardCols" :key="col.key" class="kb-col" :class="['kb-col-' + col.key, {over: boardOverCol===col.key}]" @dragover.prevent="onBoardDragOver(col.key, $event)" @drop.prevent="onBoardDrop(col.key, $event)">
+            <header class="kb-col-head">
+              <i class="kb-col-dot" :class="col.key"></i>
+              <span class="kb-col-name">{{ col.name }}</span>
+              <span class="kb-col-count">{{ col.total }}</span>
+            </header>
+            <div class="kb-cards">
+              <article v-for="task in col.tasks" :key="task.id" class="kb-card" :class="{selected:selectedTaskId===task.id, dragging:boardDragId===task.id, 'is-done':task.status==='done'}" draggable="true" @dragstart="onBoardDragStart(task, $event)" @dragend="onBoardDragEnd" @click="selectedTaskId=task.id" @drop.stop.prevent="onBoardDropOnCard(col.key, task, $event)">
+                <div class="kb-card-top">
+                  <span v-if="task.status==='done'" class="kb-checkmark"><ui-icon name="check" /></span>
+                  <i v-else class="kb-prio" :class="task.priority!=='none' ? task.priority : ''"></i>
+                  <span class="kb-title">{{ task.title }}</span>
+                  <details class="kb-menu" @click.stop>
+                    <summary aria-label="更多操作"><ui-icon name="ellipsis" /></summary>
+                    <div class="kb-menu-pop">
+                      <button v-if="task.status!=='todo'&&task.status!=='inbox'" @click.stop="moveTaskToStatus(task,'todo')">移到待办</button>
+                      <button v-if="task.status!=='doing'" @click.stop="moveTaskToStatus(task,'doing')">移到进行中</button>
+                      <button v-if="task.status!=='done'" @click.stop="moveTaskToStatus(task,'done')">标记完成</button>
+                      <button @click.stop="archiveTask(task)">归档</button>
+                    </div>
+                  </details>
+                </div>
+                <p v-if="task.note" class="kb-note">{{ task.note }}</p>
+                <div v-if="task.dueDate || task.status==='inbox' || !isListView" class="kb-meta">
+                  <span v-if="task.dueDate" class="kb-chip" :class="kbDueClass(task)"><ui-icon name="calendar-days" />{{ kbDueLabel(task) }}</span>
+                  <span v-if="task.status==='inbox'" class="kb-chip">收集箱</span>
+                  <span v-if="!isListView" class="kb-chip plain">{{ (taskListRows.find(l=>l.id===task.listId)||{}).name||'我的任务' }}</span>
+                </div>
+              </article>
+              <div v-if="!col.tasks.length" class="kb-empty">暂无任务，拖到这里</div>
+            </div>
+            <button v-if="col.key==='done'&&col.total>col.tasks.length" class="kb-more-link" @click="boardDoneOpen=true">查看全部 {{ col.total }} 条 ›</button>
+            <div v-if="boardAdding===col.key" class="kb-composer">
+              <input class="kb-add-input" v-model="boardDraftTitle" placeholder="输入标题，回车添加" @keyup.enter="addBoardTask(col.key)" @keyup.esc="boardDraftTitle='';boardAdding=''" @blur="addBoardTask(col.key)">
+            </div>
+            <button v-else class="kb-add" @click="startBoardAdd(col.key)"><ui-icon name="plus" />添加卡片</button>
+          </section>
+        </div>
       </div>
-      <aside class="task-detail" :class="{open:!!selectedTask}"><template v-if="selectedTask"><button class="task-detail-close" @click="selectedTaskId=''">‹ 返回</button><label>任务名称<input v-model="selectedTask.title" @change="saveTasks"></label><label>清单<select v-model="selectedTask.listId" @change="saveTasks"><option v-for="list in taskListRows" :value="list.id">{{ list.name }}</option></select></label><label>日期<input type="date" v-model="selectedTask.dueDate" @change="saveTasks"></label><label>优先级<select v-model="selectedTask.priority" @change="saveTasks"><option value="none">无</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option></select></label><label>备注<textarea v-model="selectedTask.note" rows="5" @change="saveTasks"></textarea></label><button class="btn btn-sm" @click="toggleTask(selectedTask)">{{ selectedTask.status==='done'?'恢复待办':'标记完成' }}</button><button class="btn btn-sm btn-ghost" @click="archiveTask(selectedTask)">归档任务</button><small>来源：{{ actionSourceLabel(selectedTask) }}</small></template><div v-else class="task-detail-empty">选择一项任务查看详情</div></aside>
+      <aside class="task-detail" :class="{open:!!selectedTask}"><template v-if="selectedTask"><button class="task-detail-close" @click="selectedTaskId=''">‹ 返回</button><label>任务名称<input v-model="selectedTask.title" @change="saveTasks"></label><label>状态<select v-model="selectedTask.status" @change="onTaskStatusChange(selectedTask)"><option value="inbox">收集箱</option><option value="todo">待办</option><option value="doing">进行中</option><option value="done">已完成</option></select></label><label>清单<select v-model="selectedTask.listId" @change="saveTasks"><option v-for="list in taskListRows" :value="list.id">{{ list.name }}</option></select></label><label>日期<input type="date" v-model="selectedTask.dueDate" @change="saveTasks"></label><label>优先级<select v-model="selectedTask.priority" @change="saveTasks"><option value="none">无</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option></select></label><label>备注<textarea v-model="selectedTask.note" rows="5" @change="saveTasks"></textarea></label><button class="btn btn-sm" @click="toggleTask(selectedTask)">{{ selectedTask.status==='done'?'恢复待办':'标记完成' }}</button><button class="btn btn-sm btn-ghost" @click="archiveTask(selectedTask)">归档任务</button><small>来源：{{ actionSourceLabel(selectedTask) }}</small></template><div v-else class="task-detail-empty">选择一项任务查看详情</div></aside>
     </section>
 `;
 
