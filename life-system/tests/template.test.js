@@ -43,7 +43,7 @@ for (const tag of PAIRS) {
 ok(count(src, /pageMeta/g) === 0, "模板不再引用 pageMeta 标语");
 
 /* ---- 4. 关键区块仍在 ---- */
-[["侧边栏", 'class="sidebar"'], ["设置弹层", 'class="modal"'], ["今日分区", "page==='today'"], ["理财挂载点", "<wealth-panel />"]].forEach(([name, needle]) => {
+[["侧边栏", 'class="sidebar"'], ["设置嵌入页", "page==='mine'"], ["确认弹窗", 'class="modal confirm-modal"'], ["今日分区", "page==='today'"], ["理财挂载点", "<wealth-panel />"]].forEach(([name, needle]) => {
   ok(src.includes(needle), "仍包含：" + name);
 });
 [["任务工作区", "task-workspace"], ["日历视图", "task-calendar"], ["1/2/4 周切换", "taskRange"], ["任务详情", "task-detail"], ["清单新增", "addTaskList()"]].forEach(([name, needle]) => { ok(src.includes(needle), "任务包含：" + name); });
@@ -78,6 +78,15 @@ ok(bareRules === 0, "理财样式中没有裸 body/#app/:root/* 规则", bareRul
 const unscoped = (wealthCss.match(/\n\s*\.(card|btn|badge|tbl|topbar|stat|muted|pos|neg)\s*\{/g) || []).length;
 ok(unscoped === 0, "理财样式通用类已全部作用域到 .wd-page", unscoped);
 ok(wealthCss.includes('html[data-theme="dark"] .wd-page'), "理财暗色主题跟随主壳 html[data-theme]");
+
+/* ---- 9. 侧栏顺序 + 设置嵌入页（不再走弹层） ---- */
+const appSrc = fs.readFileSync(require("path").join(__dirname, "../js/ui/app.js"), "utf8");
+const navBlock = (appSrc.match(/navGroups:\s*\[([\s\S]*?)\n\s*\]/) || [])[1] || "";
+const navKeys = [...navBlock.matchAll(/key:\s*"([a-z-]+)"/g)].map((m) => m[1]);
+ok(JSON.stringify(navKeys) === JSON.stringify(["action-center", "review", "health", "wealth", "dashboard", "shop", "mine"]),
+  "侧栏顺序：行动中心→复盘→健康→理财→数据分析→奖励→设置", navKeys);
+ok(src.includes("settings-page") && !src.includes("showSettings"), "设置是嵌入页且模板里不再出现 showSettings 弹层");
+ok(appSrc.includes("this.goPage(\"mine\")"), "openSettings 走页面切换而不是打开弹层");
 
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);
