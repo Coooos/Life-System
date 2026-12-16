@@ -157,7 +157,7 @@
 ## 8. 非功能要求
 
 - 全离线、无云端、仅电脑端浏览器。
-- 零构建、零 npm 依赖；Vue3 走本地 `lib/`，改完刷新即生效。
+- 零构建、零 npm 依赖；Vue3 走本地 `lib/`，改完刷新即生效（`mcp/` 为可选组件，自带 `package.json`，主应用不依赖它）。
 - 数据以 SQLite（`db/life-system.db`）为准，对象建模为表 + 外键关系，删除走软删并级联子对象，可恢复、可定期物理清理；`file://` 打开时降级到 localStorage（`ls_*` 生活财务 / `wd_*` 理财）。
 - 内置分级日志（`Logger.setLevel('debug')` 开全量），关键路径可调试。
 - 引擎与数据库纯逻辑可单测：`node tests/run-all.js`。
@@ -180,6 +180,16 @@
 - 任务读取 `tasks`，习惯读取 `habits`/`habitLogs`；任务完成不计入习惯、评分或积分。
 - 目标/复盘管理入口在复盘页（目标明细、周/月复盘摘要卡，打开填写跳 `review` 页）；倒数日在顶部快速捕捉右侧与 `countdown` 页。
 - 旧页面方法保留用于兼容，但不再作为一级导航入口。
+
+### MCP Server（2026-12-16）✅
+
+- **要什么**：让 Claude Desktop / Cursor / Codex 等支持 MCP 的 AI 客户端直接读写生活系统。`mcp/` 是一个 stdio MCP Server，由客户端拉起；主应用保持零 npm 依赖。
+- **怎么读写**：只走本机 HTTP API（默认 `http://127.0.0.1:8848`，可用 `LIFE_SYSTEM_BASE_URL` 改），不直接碰数据库文件。只接受本机回环 `http://` 地址（`127.0.0.1` / `localhost` / `[::1]`）；接口白名单仅 `/api/health` 与 `/api/db/*`；`redirect: 'error'` 不跟重定向。
+- **读**：一个 `life_query` 工具 + `type`：`overview` / `tasks` / `task` / `task_lists` / `habits` / `habit_logs` / `goals` / `transactions` / `body_metrics` / `workouts` / `points` / `anniversaries`；与 `type` 不匹配的参数直接拒绝（`validation_error`）。
+- **写**：每个动作单独一个工具、带 annotations —— `life_create_task` / `life_update_task` / `life_complete_task` / `life_delete_task` / `life_checkin_habit` / `life_uncheckin_habit` / `life_log_transaction` / `life_delete_transaction` / `life_log_body_metric` / `life_log_workout`。写操作沿用整表保存语义（GET 整集合 → 只改一条 → POST 整表）；`status=done` 补 `completedAt`、取消只删打卡记录等行为与界面一致。
+- **规则不重复**：排程、任务口径、积分（打卡 / 称重 / 训练 / 周达标）直接复用 `js/domain/`（`Engine` / `Tasks` / `Points` / `Health`），不在 MCP 里另抄规则数字；积分按「来源 + 引用」幂等。
+- **测试**：`mcp/test/` 用 `node --test` 跑 28 条（CLI、客户端、工具逻辑、真实 SDK stdio + 真 `server.js` + 真 SQLite 端到端）；`tests/mcp.test.js` 桥接进 `node tests/run-all.js`，未装 `mcp/node_modules` 时打印跳过。
+- **不做**：不做远程 SSE / HTTP 传输、不做鉴权（服务本身就只绑本机）、不暴露任意 SQL / 文件读写、不给工作流式的多步批量写入。
 
 ### AI 周评闭环（2026-12-14）✅
 
