@@ -14,6 +14,8 @@
 
 | S-005 侧栏重排 + 设置改嵌入页 | P1 | **已完成** | — | 侧栏顺序改为 行动中心→复盘→健康→理财→数据分析→奖励→设置；设置不再走 `showSettings` 弹层，改为 `<section v-if="page==='mine'" class="settings-page">` 嵌入主区（`openSettings()` = `goPage('mine')`）；`verify-split` KNOWN_REMOVED 收 `showSettings`；template 套件补侧栏顺序断言；截图 `.shots/settings-page/设置.png` 正常；19/19 绿（2026-12-16，commit f8fbd24 已合入 dev） |
 
+| S-006 设置页布局重排 | P1 | **已完成** | — | 三列 auto-fit 砖墙改成一列横向分组卡（左标题说明 + 右控件区，页宽上限 1080px），六组：外观 / 复盘评分 / 收支分类 / Obsidian 同步 / 备份与迁移 / 数据库；≤1000px 单列；亮/暗色实机截图 `.shots/settings-layout/设置.png`、`.shots/settings-layout-dark/设置.png` 复核对齐无溢出；19/19 绿（2026-12-16，fix/settings-layout 已合入 dev） |
+
 ## 下一步
 
 无在办项。后续若再加暗色下新组件，先对照 `07-地基.md` §6「暗色主题口径」补变量与表面覆盖。
