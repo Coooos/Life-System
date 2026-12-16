@@ -14,6 +14,7 @@ const ROOT = path.join(HERE, "..");
 const SUITES = [
   "deps.test.js",
   "tasks.test.js",
+  "holiday.test.js",
   "engine.test.js",
   "store.test.js",
   "store-save.test.js",
