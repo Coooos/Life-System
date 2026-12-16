@@ -3,11 +3,11 @@
 > 上次更新：2026-12-16
 
 ## 正在做
-- 任务：行动中心统一工作台（三视图 列表 / 看板 / 日历 + 共享详情抽屉；今日任务、今日习惯、本月目标、年度目标收进同一页；原独立任务工作台 `tasks` 删除并重定向）｜ 状态：已通过全量测试与实机只读验收，已合入 `dev` 并推送 `origin/dev`，等用户实机验收 ｜ 依赖：无
+- 任务：行动中心统一工作台 + 日历增强（休息日 / 法定节假日 / 调休上班 / 倒数日，内置 2026、2027 官方节假日数据）｜ 状态：已通过 21 套件全量测试与实机只读验收，在 `feat/calendar-holidays` 提交并合回 `dev` ｜ 依赖：无
 
 ## 下一步
-- 等用户实机验收三视图：重点看列表四张纸卡的节奏、看板三列 + 下方习惯胶囊 / 目标摘要、月历格内信息密度、三视图共用详情抽屉。
-- 若要扩展：日历显示年度目标 / 清单重命名与归档入口 / 月历高度压缩，都先问用户，不要自己加。
+- 等用户实机验收：切到 2027-01 看元旦 + 1/31 调休班，切到 2027-02 看春节 2/5-2/13 + 2/14 班 + 2/24 姐姐农历生日；2026-12 看周末休与 12/21 妈妈、12/29 爸爸生日。
+- 若要扩展：日历显示年度目标 / 清单重命名与归档入口 / 月历高度压缩 / 2028 年节假日（等国务院公布后补 `SCHEDULES`），都先问用户，不要自己加。
 
 ## 已排除
 | 方向 | 为什么 |
@@ -28,11 +28,14 @@
 - 今日页 `T.today` 仍是 `.action-section` 任务 / 习惯两段同屏结构（行动中心已改为四张 `.ac-block`），改段标题布局时别把两页混在一起改。
 - 浏览器交互回归不落真库：参考 `.shots/ac-workspace/verify.mjs`（只读点击 + 截图，三视图 / 抽屉 / 切月 / 暗色 / 窄屏），需要写操作时先 `vm.saveTasks = () => {}` 再测。
 - 行动中心四块列表的 `.ac-row-tools` 桌面 hover / focus-within 才显形，触屏用 `@media (hover:none)` 常显；别给桌面默认 opacity 1，会把行挤乱。
+- 日历节假日数据在 `js/domain/holiday.js` 的 `SCHEDULES`（2026 / 2027 官方通知，`tests/holiday.test.js` 守护）；其它年份 `isHoliday/isMakeupWorkday` 恒 false，只判周末、不猜排期。新增年份只补 `SCHEDULES` 与测试，别改模板。`index.html` 必须在 `app.js` 前加载 `holiday.js`，`app.js` 的 `LS.register` 已声明 `domain.holiday` 依赖。
+- `calendarDays` 的 `annis` 用 `Anni.occurrenceInYear(a, yy)` 按 42 格覆盖年份换算（农历依赖 `Lunar`，`once` 只落其年份）；`holidayFirst` 只在假期首日显示节假日名，其余假期日只显示「休」；调休上班的周末 `isRestDay=false` 且显示「班」。
 
 ## 验证
 | 验什么 | 命令 | 结果 |
 |---|---|---|
-| 全部套件 | `node tests/run-all.js` | 20 个套件全绿（template 88 / tasks 含 `all` 看板断言） |
+| 全部套件 | `node tests/run-all.js` | 21 个套件全绿（template 95 / tasks 含 `all` 看板断言 / holiday 含 2026、2027 官方排期断言） |
+| 日历节假日 / 倒数日实机验收 | `node .shots/calendar-holiday/verify.mjs` | 通过：2026-12 周末 8 个休 + 12/21 妈妈、12/29 爸爸倒数日；2027-01 元旦 1/1-1/3 休 + 1/31 班 + 1/2 恋爱纪念日；2027-02 春节 2/5-2/13 休 + 2/14 班 + 2/24 姐姐（农历换算）；暗色可读、1024/820 无横向溢出、console 无报错 |
 | 只读实机验收（三视图 / 抽屉 / 切月 / 暗色 / 窄屏） | `node .shots/ac-workspace/verify.mjs` | 通过：列表 4 块 + 3 习惯、看板三列 待办 1 / 进行中 0 / 已完成 8、日历 42 格 + 周一开头 + 切月可回、列表/看板/日历点开抽屉正常、1024/820 无横向溢出、console 无报错；截图 `.shots/ac-workspace/*.png` |
 | 两段同屏 / 热力图 / 深色（今日页回归） | `node .shots/today-sections.mjs` | 历史通过：两页都是 `bothVisible: true`；今日页习惯段带热力图与月切换 |
 | 看板交互（内存，不落库，旧任务页脚本） | `node .shots/kanban-design/interact.mjs` | 旧任务页已删，仅供旧逻辑参考；新页面用 `verify.mjs` |

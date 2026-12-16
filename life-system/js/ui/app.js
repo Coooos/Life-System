@@ -137,7 +137,8 @@
         });
       },
       /* 月历（行动中心日历视图）：周一为首列，固定 6 行 × 7 天（42 格），跨月格子淡显。
-       * 每格汇总：当天到期任务 / 当天打卡习惯（应做 vs 已打卡）/ 当天到期的月度目标 */
+       * 每格汇总：当天到期任务 / 当天打卡习惯（应做 vs 已打卡）/ 当天到期的月度目标 /
+       *          倒数日（anniversaries 按年换算，含农历）/ 法定节假日 + 调休上班 + 周末休息日 */
       calendarDays() {
         const [y, m] = String(this.calMonth || E.today().slice(0, 7)).split("-").map(Number);
         const first = new Date(y, m - 1, 1);
@@ -145,10 +146,35 @@
         const today = E.today();
         const store = { habits: this.habits, habitLogs: this.habitLogs };
         const ctx = this.habitCtxNow;
+        const startDate = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+        const endDate = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 41);
+        const startStr = E.ymd(startDate), endStr = E.ymd(endDate);
+        /* 倒数日：把 42 格覆盖年份里的发生日一次算好，按公历日期挂到格子上（农历由 Anni.occurrenceInYear 换算） */
+        const anniByDate = {};
+        const Anni = window.Anni;
+        if (Anni && Array.isArray(this.anniversaries)) {
+          this.anniversaries.forEach((a) => {
+            if (!a) return;
+            for (let yy = startDate.getFullYear(); yy <= endDate.getFullYear(); yy++) {
+              let o = null;
+              try { o = Anni.occurrenceInYear(a, yy); } catch (e) { o = null; }
+              if (!o) continue;
+              const ds = Anni.ymdStr(o.y, o.m, o.d);
+              if (ds < startStr || ds > endStr) continue;
+              const meta = Anni.TYPE_META[a.type] || Anni.TYPE_META.once;
+              (anniByDate[ds] = anniByDate[ds] || []).push({
+                id: a.id, name: a.name || "未命名", type: a.type || "once",
+                typeLabel: meta.label, lunar: !!a.lunar,
+                icon: a.type === "birthday" ? "cake" : a.type === "anniversary" ? "heart" : "star"
+              });
+            }
+          });
+        }
         return Array.from({ length: 42 }, (_, i) => {
           const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
           const date = E.ymd(d);
           const ym = date.slice(0, 7);
+          const hol = (window.CnHoliday && window.CnHoliday.dayInfo) ? window.CnHoliday.dayInfo(date) : null;
           const tasks = this.tasks
             .filter(t => t && t.status !== "archived" && t.dueDate === date)
             .slice()
@@ -159,7 +185,15 @@
           dueHabits.forEach(h => { if (E.isDoneVal(this.habitLogs[h.id] && this.habitLogs[h.id][date])) habitDone++; });
           return {
             date, day: d.getDate(), inMonth: ym === this.calMonth,
-            isToday: date === today, weekend: d.getDay() === 0 || d.getDay() === 6,
+            isToday: date === today,
+            weekend: hol ? hol.isWeekend : (d.getDay() === 0 || d.getDay() === 6),
+            isRestDay: !!(hol && hol.isRestDay),
+            isHoliday: !!(hol && hol.isHoliday),
+            isMakeupWorkday: !!(hol && hol.isMakeupWorkday),
+            holiday: hol ? hol.holiday : "",
+            holidayFirst: !!(hol && hol.holidayFirst),
+            restTip: hol ? hol.restTip : "",
+            annis: anniByDate[date] || [],
             tasks, goals, habitDue: dueHabits.length, habitDone
           };
         });
@@ -899,5 +933,5 @@
         '<div style="padding:40px;font:14px/1.8 system-ui">启动失败：' +
         (e && e.message ? e.message : e) + '</div>';
     });
-  if (typeof LS !== "undefined" && LS.register) LS.register("ui.app", ["core.rules", "domain.engine", "data.store", "domain.report", "ui.templates", "ui.icons", "ui.wealth", "ui.mixin.life", "ui.mixin.finance", "ui.mixin.shop", "ui.mixin.anniversary", "ui.mixin.dashboard", "ui.mixin.health"], App);
+  if (typeof LS !== "undefined" && LS.register) LS.register("ui.app", ["core.rules", "domain.engine", "data.store", "domain.report", "domain.holiday", "ui.templates", "ui.icons", "ui.wealth", "ui.mixin.life", "ui.mixin.finance", "ui.mixin.shop", "ui.mixin.anniversary", "ui.mixin.dashboard", "ui.mixin.health"], App);
 })();

@@ -653,6 +653,9 @@ T.actionCenter = `
               <span><i class="lg task"></i>任务</span>
               <span><i class="lg habit"></i>习惯</span>
               <span><i class="lg goal"></i>目标</span>
+              <span><i class="lg anni"></i>倒数日</span>
+              <span><b class="lg-badge rest">休</b>休息</span>
+              <span><b class="lg-badge work">班</b>调休</span>
             </div>
           </header>
           <div class="ac-cal-addbar">
@@ -665,12 +668,23 @@ T.actionCenter = `
             <span v-for="w in ['一','二','三','四','五','六','日']" :key="w">{{ w }}</span>
           </div>
           <div class="ac-cal-grid">
-            <div v-for="day in calendarDays" :key="day.date" class="ac-cal-day" :class="{out: !day.inMonth, today: day.isToday, weekend: day.weekend}">
+            <div v-for="day in calendarDays" :key="day.date" class="ac-cal-day" :class="{out: !day.inMonth, today: day.isToday, weekend: day.weekend, rest: day.isRestDay, holiday: day.isHoliday, workday: day.isMakeupWorkday}" :title="day.restTip">
               <div class="ac-cal-dayhead">
                 <span class="ac-cal-daynum">{{ day.day }}</span>
-                <button class="ac-cal-add" :aria-label="'在 ' + day.date + ' 添加任务'" @click="createTaskOnDate(day.date)"><ui-icon name="plus" /></button>
+                <span class="ac-cal-daystate">
+                  <span v-if="day.inMonth && day.isRestDay" class="ac-cal-badge rest">休</span>
+                  <span v-else-if="day.inMonth && day.isMakeupWorkday" class="ac-cal-badge work">班</span>
+                  <button class="ac-cal-add" :aria-label="'在 ' + day.date + ' 添加任务'" @click="createTaskOnDate(day.date)"><ui-icon name="plus" /></button>
+                </span>
               </div>
+              <div v-if="day.inMonth && day.holidayFirst" class="ac-cal-holiday">{{ day.holiday }}</div>
               <div v-if="day.inMonth" class="ac-cal-items">
+                <template v-if="day.annis.length">
+                  <div v-for="a in day.annis.slice(0, 2)" :key="'a' + a.id" class="ac-cal-anni" :title="a.typeLabel + (a.lunar ? '（农历）' : '') + ' · ' + a.name">
+                    <ui-icon :name="a.icon" /><span>{{ a.name }}</span>
+                  </div>
+                  <span v-if="day.annis.length > 2" class="ac-cal-more">+{{ day.annis.length - 2 }} 个倒数日</span>
+                </template>
                 <button v-for="t in day.tasks.slice(0, 3)" :key="t.id" class="ac-cal-task" :class="{done: t.status==='done', doing: t.status==='doing'}" :title="t.title" @click="selectedTaskId=t.id">{{ t.title }}</button>
                 <span v-if="day.tasks.length > 3" class="ac-cal-more">+{{ day.tasks.length - 3 }} 项任务</span>
                 <div v-for="g in day.goals.slice(0, 1)" :key="g.id" class="ac-cal-goal" :title="g.text"><i></i>{{ g.text }}</div>
