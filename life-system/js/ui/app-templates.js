@@ -378,6 +378,7 @@
             <div class="action-sec-head sec-task">
               <span class="sec-dot task"></span><span class="sec-name">任务</span><span class="sec-count">{{ actionList.length }}</span>
               <div class="sec-tools">
+                <button class="btn btn-sm btn-ghost" @click="goPage('tasks')">打开任务</button>
                 <button v-if="!actionFormOpen" class="btn btn-sm btn-ghost" @click="actionFormOpen=true"><ui-icon name="plus" /> 添加任务</button>
               </div>
             </div>

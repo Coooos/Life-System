@@ -26,6 +26,7 @@
 - 今日任务口径已含 `doing`：`Tasks.todayTasks`、`taskRows` 的 today/upcoming、`tools/weekly-brief.js` 的 openDue 统一用 `Tasks.isOpenStatus`（todo + doing），别再写死 `status === 'todo'`。
 - 看板拖拽排序重写的是全库同列任务的 `sortOrder`（跨清单共用列，冲突无害，因为列表/看板都先按当前视图过滤）。
 - 在浏览器里做看板交互回归时记得把 `vm.saveTasks` 置空（内存操作），别让测试卡片落到真库；`.shots/kanban-design/interact.mjs` 是现成脚本。
+- **行动中心任务段的「打开任务」按钮必须常显**（`@click="goPage('tasks')"`）。以前只有 `moreActionCount > 0` 才出入口，今日待办少/为空时用户根本进不了任务工作台、自然也看不到看板（2026-12-16 补的 `fix/task-entry`）。验证入口要用真实点击路径：`node .shots/kanban-design/verify-ui.mjs`。
 
 ## 验证
 | 验什么 | 命令 | 结果 |
