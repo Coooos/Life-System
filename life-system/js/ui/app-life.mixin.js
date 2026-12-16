@@ -130,7 +130,7 @@
         yArchOpen: false,       // 年度目标“已归档”折叠区展开态
         ff: { date: today, content: "", tags: "" },
         funFilter: "",
-        funScope: "month",     // 行动中心趣事卡：month=跟随锚点月份 | all=全部历史
+        funScope: "month",     // 复盘页趣事卡：month=跟随锚点月份 | all=全部历史
         editingId: null,       // 正在编辑的趣事 id
         ed: { date: "", content: "", tags: "" },
         weekDraft: null,
@@ -244,19 +244,20 @@
         const m = /^(\d{4})-W(\d{2})$/.exec(this.wKey);
         return m ? E.mondayOfWeek(+m[1], +m[2]) : "";
       },
+      /* 周评分统一按 10 分制展示（每颗星 2 分）。存储本来就是 0–10，界面不再 ÷2。 */
       weekAuto() {
         if (!this.weekDraft) return null;
         const dims = this.weekDims.map((d) => +this.weekDraft.dims[d] || 0).filter((v) => v > 0);
         if (!dims.length) return null;
-        return E.r1(dims.reduce((a, b) => a + b, 0) / dims.length);
+        return E.r1((dims.reduce((a, b) => a + b, 0) / dims.length) * 2);
       },
       weekSavedScore() {
         const v = E.weekTotalScore({ weekScores: this.weekScores, weekSummaries: this.weekSummaries, settings: this.settings }, this.wKey);
-        return v === null ? null : E.r1(v / 2);
+        return v === null ? null : E.r1(v);
       },
       previousWeekScore() {
         const v = E.weekTotalScore({ weekScores: this.weekScores, weekSummaries: this.weekSummaries, settings: this.settings }, E.shiftWeek(this.wKey, -1));
-        return v === null ? null : E.r1(v / 2);
+        return v === null ? null : E.r1(v);
       },
       reviewScoreDelta() {
         if (this.weekSavedScore === null || this.previousWeekScore === null) return null;
@@ -644,7 +645,7 @@
       loadWeekDraft() {
         const ws = this.weekScores[this.wKey] || {};
         const sm = this.weekSummaries[this.wKey] || {};
-        // 存储为 0-10 分，界面按 5 星显示（÷2）
+        // 五维按 5 星编辑（每星 2 分）；存储与手动总结分都是 0–10 分制
         const dims = {};
         this.weekDims.forEach((d) => { dims[d] = ws[d] ? E.r1(ws[d] / 2) : 0; });
         this.weekDraft = {
@@ -653,7 +654,7 @@
           shortcomings: sm.shortcomings || "",
           nextPlan: sm.nextPlan || "",
           override: !!sm.override,
-          total: sm.override ? E.r1(sm.total / 2) : null
+          total: sm.override ? E.r1(sm.total) : null
         };
       },
       setDim(d, n) {
@@ -663,6 +664,13 @@
       },
       saveWeek() {
         if (!this.weekDraft) return;
+        let overrideTotal = 0;
+        if (this.weekDraft.override) {
+          overrideTotal = Number(this.weekDraft.total);
+          if (this.weekDraft.total === null || this.weekDraft.total === "" || !Number.isFinite(overrideTotal) || overrideTotal < 0 || overrideTotal > 10) {
+            this.flashErr("总结分请输入 0–10 的数字"); return;
+          }
+        }
         const dims = {};
         this.weekDims.forEach((d) => { dims[d] = Math.round((+this.weekDraft.dims[d] || 0) * 2); });
         this.weekScores[this.wKey] = dims;
@@ -671,7 +679,7 @@
           shortcomings: this.weekDraft.shortcomings,
           nextPlan: this.weekDraft.nextPlan,
           override: this.weekDraft.override,
-          total: this.weekDraft.override ? Math.round((+this.weekDraft.total || 0) * 2) : 0
+          total: this.weekDraft.override ? Math.round(overrideTotal * 10) / 10 : 0
         };
         this.saveWeeks();
         this.awardWeek(this.wKey);

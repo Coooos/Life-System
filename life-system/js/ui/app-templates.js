@@ -155,7 +155,7 @@
       </div>
 
       <div class="today-week-brief">
-        <div><span>本周进展</span><b>{{ weekSavedScore === null ? '待填写' : weekSavedScore.toFixed(1) + ' / 5' }}</b></div>
+        <div><span>本周进展</span><b>{{ weekSavedScore === null ? '待填写' : weekSavedScore.toFixed(1) + ' / 10' }}</b></div>
         <div><span>待填写维度</span><b>{{ reviewMissingDims }}</b></div>
         <div><span>习惯强度</span><b>{{ strengthPct }}%</b></div>
         <button class="btn btn-sm btn-ghost" @click="goPage('review')">去复盘 →</button>
@@ -526,50 +526,6 @@
           </div>
         </div>
 
-        <div class="card action-card fun-card">
-          <div class="card-title">
-            <h3><span class="t-ico t-rose"><ui-icon name="heart" /></span>生活趣事 <span class="muted small">{{ centerFunLabel }} · {{ centerFunTotal }} 条</span></h3>
-            <div class="fun-quick-form">
-              <button class="btn btn-sm btn-ghost" @click="toggleFunScope">{{ funScope==='all' ? '‹ 回到本月' : '查看全部' }}</button>
-              <input v-model="ff.content" class="fun-input" placeholder="记一件今天值得记住的事…" @keyup.enter="addFun">
-              <input v-model="ff.tags" class="fun-tags" placeholder="标签">
-              <button class="btn btn-primary btn-sm" @click="addFun">记下</button>
-            </div>
-          </div>
-          <div v-if="centerFunList.length" class="tl">
-            <div v-for="e in centerFunList" :key="e.id" class="tl-node">
-              <span class="tl-dot"></span>
-              <div class="tl-body">
-                <div class="tl-head">
-                  <span class="tl-date-pill">{{ e.date }}</span>
-                  <div class="tl-tools">
-                    <button class="tl-del" title="编辑时间与内容" @click="startEditFun(e)">✎</button>
-                    <button class="tl-del" title="删除" @click="removeFun(e.id)">✕</button>
-                  </div>
-                </div>
-                <div v-if="editingId===e.id" class="fun-edit-form">
-                  <input v-model="ed.date" type="date" class="fun-edit-date" aria-label="日期">
-                  <textarea v-model="ed.content" rows="2" class="fun-edit-content" placeholder="内容"></textarea>
-                  <input v-model="ed.tags" class="fun-edit-tags" placeholder="标签">
-                  <div class="fun-edit-actions">
-                    <button class="btn btn-primary btn-sm" @click="saveEditFun">保存</button>
-                    <button class="btn btn-sm btn-ghost" @click="cancelEditFun">取消</button>
-                  </div>
-                </div>
-                <div v-else class="tl-text">{{ e.content }}<template v-for="t in e.tags.split(',')" :key="t"><span v-if="t.trim()" class="tag">{{ t.trim() }}</span></template></div>
-              </div>
-            </div>
-          </div>
-          <div v-else class="empty-state">
-            <span class="es-emoji es-rose"><ui-icon name="heart" /></span>
-            <span class="es-title">{{ funScope==='all' ? '还没有趣事' : '这个月还没有趣事' }}</span>
-            <span class="es-text">{{ funScope==='all' ? '遇到开心、值得回味的小事，随手记下来' : '上面记一条，或点「查看全部」回看以前' }}</span>
-          </div>
-          <div v-if="centerFunTotal > centerFunList.length" class="action-more">
-            <template v-if="funScope==='all'">共 {{ centerFunTotal }} 条，这里显示最近 {{ centerFunList.length }} 条</template>
-            <template v-else>本月共 {{ centerFunTotal }} 条，显示最近 5 条 · <button class="btn btn-sm btn-ghost" @click="toggleFunScope">查看全部</button></template>
-          </div>
-        </div>
     </section>
   `;
 
@@ -964,7 +920,7 @@
       <div class="card review-summary-card">
         <div class="review-summary-grid">
           <div class="rs-item">
-            <b>{{ reviewSummary.score || '—' }}</b>
+            <b>{{ reviewSummary.score || '—' }}<small class="rs-max"> / 10</small></b>
             <span>本周评分 · {{ wKey }}</span>
             <span class="rs-sub">{{ reviewMissingDims ? '还有 ' + reviewMissingDims + ' 个维度待填' : '已填写' }}</span>
           </div>
@@ -978,7 +934,7 @@
       <div v-if="weekDraft" class="review-brief">
         <div class="review-brief-main">
           <span class="review-kicker">{{ wKey }} · {{ weekRange }} 起</span>
-          <b>{{ weekSavedScore === null ? '还没有保存本周评分' : '本周已记录 ' + weekSavedScore.toFixed(1) + ' / 5' }}</b>
+          <b>{{ weekSavedScore === null ? '还没有保存本周评分' : '本周已记录 ' + weekSavedScore.toFixed(1) + ' / 10' }}</b>
           <span v-if="reviewScoreDelta !== null" class="review-delta" :class="{'is-up': reviewScoreDelta > 0, 'is-down': reviewScoreDelta < 0}">
             较上周 {{ reviewScoreDelta > 0 ? '上升' : reviewScoreDelta < 0 ? '下降' : '持平' }} {{ Math.abs(reviewScoreDelta).toFixed(1) }} 分
           </span>
@@ -1000,13 +956,13 @@
             <button class="btn btn-sm" @click="shiftW(1)">›</button>
           </div>
         </div>
-        <div class="small" style="margin-bottom:8px">{{ weekRange }} 起 · 自动得分 <b style="color:var(--accent-deep)">{{ weekAuto === null ? '—' : '★ ' + weekAuto + ' / 5' }}</b></div>
+        <div class="small" style="margin-bottom:8px">{{ weekRange }} 起 · 自动得分 <b style="color:var(--accent-deep)">{{ weekAuto === null ? '—' : '★ ' + weekAuto + ' / 10' }}</b> <span class="muted">（每颗星 2 分）</span></div>
         <div v-for="d in weekDims" :key="d" class="form-row" style="margin-bottom:8px">
           <label style="width:84px">{{ d }}</label>
           <div class="stars">
-            <span v-for="n in 5" :key="n" class="star" :class="{on: (+weekDraft.dims[d]||0) >= n}" @click="setDim(d, n)">★</span>
+            <span v-for="n in 5" :key="n" class="star" :class="{on: (+weekDraft.dims[d]||0) >= n}" :title="'每颗星 2 分：' + n + ' 星 = ' + (n * 2) + ' 分'" @click="setDim(d, n)">★</span>
           </div>
-          <span class="small" style="width:26px;text-align:right;color:var(--muted)">{{ +weekDraft.dims[d] || '—' }}</span>
+          <span class="small" style="width:26px;text-align:right;color:var(--muted)" :title="'折合 10 分制'">{{ (+weekDraft.dims[d] || 0) * 2 || '—' }}</span>
         </div>
         <div class="form-row"><label>亮点</label><textarea v-model="weekDraft.highlights" placeholder="本周亮点" style="min-height:38px"></textarea></div>
         <div class="form-row"><label>不足</label><textarea v-model="weekDraft.shortcomings" placeholder="本周不足" style="min-height:38px"></textarea></div>
@@ -1015,7 +971,7 @@
           <label>总结分</label>
           <input type="checkbox" v-model="weekDraft.override" style="width:auto">
           <span class="small">手动覆盖</span>
-          <input v-if="weekDraft.override" type="number" min="0" max="5" step="0.1" v-model.number="weekDraft.total" style="width:70px">
+          <input v-if="weekDraft.override" type="number" min="0" max="10" step="0.1" v-model.number="weekDraft.total" style="width:74px" aria-label="总结分（0–10）"><span v-if="weekDraft.override" class="small">/ 10</span>
           <button v-if="weekDraft.override" class="btn btn-sm btn-ghost" @click="clearOverride">清除</button>
           <button class="btn btn-sm btn-ghost" @click="addReviewActions">下周计划转任务</button>
           <button class="btn btn-primary btn-sm" style="margin-left:auto" @click="saveWeek">保存</button>
@@ -1156,6 +1112,51 @@
             <button class="btn btn-primary" @click="saveFinanceReview">保存财务复盘</button>
             <span class="sum-hint">复盘评分会记入积分；大额明细可点 ✕ 删除</span>
           </div>
+        </div>
+      </div>
+
+      <div class="card fun-card">
+        <div class="card-title">
+          <h3><span class="t-ico t-rose"><ui-icon name="heart" /></span>生活趣事 <span class="muted small">{{ centerFunLabel }} · {{ centerFunTotal }} 条</span></h3>
+          <div class="fun-quick-form">
+            <button class="btn btn-sm btn-ghost" @click="toggleFunScope">{{ funScope==='all' ? '‹ 回到本月' : '查看全部' }}</button>
+            <input v-model="ff.content" class="fun-input" placeholder="记一件今天值得记住的事…" @keyup.enter="addFun">
+            <input v-model="ff.tags" class="fun-tags" placeholder="标签">
+            <button class="btn btn-primary btn-sm" @click="addFun">记下</button>
+          </div>
+        </div>
+        <div v-if="centerFunList.length" class="tl">
+          <div v-for="e in centerFunList" :key="e.id" class="tl-node">
+            <span class="tl-dot"></span>
+            <div class="tl-body">
+              <div class="tl-head">
+                <span class="tl-date-pill">{{ e.date }}</span>
+                <div class="tl-tools">
+                  <button class="tl-del" title="编辑时间与内容" @click="startEditFun(e)">✎</button>
+                  <button class="tl-del" title="删除" @click="removeFun(e.id)">✕</button>
+                </div>
+              </div>
+              <div v-if="editingId===e.id" class="fun-edit-form">
+                <input v-model="ed.date" type="date" class="fun-edit-date" aria-label="日期">
+                <textarea v-model="ed.content" rows="2" class="fun-edit-content" placeholder="内容"></textarea>
+                <input v-model="ed.tags" class="fun-edit-tags" placeholder="标签">
+                <div class="fun-edit-actions">
+                  <button class="btn btn-primary btn-sm" @click="saveEditFun">保存</button>
+                  <button class="btn btn-sm btn-ghost" @click="cancelEditFun">取消</button>
+                </div>
+              </div>
+              <div v-else class="tl-text">{{ e.content }}<template v-for="t in e.tags.split(',')" :key="t"><span v-if="t.trim()" class="tag">{{ t.trim() }}</span></template></div>
+            </div>
+          </div>
+        </div>
+        <div v-else class="empty-state">
+          <span class="es-emoji es-rose"><ui-icon name="heart" /></span>
+          <span class="es-title">{{ funScope==='all' ? '还没有趣事' : '这个月还没有趣事' }}</span>
+          <span class="es-text">{{ funScope==='all' ? '遇到开心、值得回味的小事，随手记下来' : '上面记一条，或点「查看全部」回看以前' }}</span>
+        </div>
+        <div v-if="centerFunTotal > centerFunList.length" class="action-more">
+          <template v-if="funScope==='all'">共 {{ centerFunTotal }} 条，这里显示最近 {{ centerFunList.length }} 条</template>
+          <template v-else>本月共 {{ centerFunTotal }} 条，显示最近 5 条 · <button class="btn btn-sm btn-ghost" @click="toggleFunScope">查看全部</button></template>
         </div>
       </div>
     </section>
