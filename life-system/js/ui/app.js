@@ -33,10 +33,10 @@
         navGroups: [
           { label: "nav", items: [
             { key: "action-center", name: "行动中心", icon: "zap" },
-            { key: "dashboard", name: "数据分析", icon: "chart-column" },
             { key: "review", name: "复盘", icon: "clipboard-list" },
-            { key: "wealth", name: "理财", icon: "trending-up" },
             { key: "health", name: "健康", icon: "heart" },
+            { key: "wealth", name: "理财", icon: "trending-up" },
+            { key: "dashboard", name: "数据分析", icon: "chart-column" },
             { key: "shop", name: "奖励", icon: "gift" },
             { key: "mine", name: "设置", icon: "settings" }
           ] }
@@ -48,7 +48,6 @@
         dbDiagnosis: null,
         lastDbBackup: null,
 
-        showSettings: false,
         archiveOpen: false,     // 今日页「已归档习惯」折叠区
         idleOpen: false,        // 今日页「已停用习惯」折叠区（导入历史数据后可能有几十条）
         MAX_HABITS: R.MAX_HABITS,
@@ -468,11 +467,12 @@
         this.page = key;
         this.navOpen = false;
         if (key === "tasks") { this.taskMode = "list"; }
+        if (key === "mine" && S.mode() === "db") this.loadDbStats();
       },
       openTaskCalendar() { this.page = "tasks"; this.taskMode = "calendar"; this.taskAnchor = E.today(); },
       openSettings() {
-        this.showSettings = true;
-        if (S.mode() === "db") this.loadDbStats();
+        /* 设置是嵌入主区的普通页面（page='mine'），不再是弹层；统计刷新在 goPage 里做 */
+        this.goPage("mine");
       },
 
       /* 数据库状态：各集合存活 / 软删条数 */

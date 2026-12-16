@@ -20,7 +20,7 @@
       <div v-for="g in navGroups" :key="g.label" class="sb-group">
       <button v-for="it in g.items" :key="it.key"
                 :class="['sb-item', {active: page===it.key}]"
-                @click="it.key==='mine' ? openSettings() : goPage(it.key)">
+                @click="goPage(it.key)">
           <span class="sb-ico"><ui-icon :name="it.icon" /></span>
           <span class="sb-text">{{ it.name }}</span>
         </button>
@@ -1971,13 +1971,15 @@
       </div>
     </div>
 
-    <div v-if="showSettings" class="overlay" @click.self="showSettings=false">
-      <div class="modal">
-        <div class="modal-head">
-          <h3><ui-icon name="settings" /> 设置</h3>
-          <button class="close-x" @click="showSettings=false">✕</button>
+    <section v-if="page==='mine'" class="settings-page">
+      <header class="settings-hero">
+        <span class="settings-hero-ico"><ui-icon name="settings" /></span>
+        <div>
+          <h1>设置</h1>
+          <p>外观、评分规则、分类与数据管理都在这里</p>
         </div>
-
+      </header>
+      <div class="settings-grid">
         <div class="setting-block">
           <h4>外观主题</h4>
           <div class="theme-choices" role="group" aria-label="选择外观主题">
@@ -2040,7 +2042,7 @@
           <div class="small">{{ dbMode === 'db' ? 'SQLite 是主存储，仍建议定期导出 JSON 备份。' : '数据保存在当前浏览器，换浏览器或清缓存前先导出备份。' }}</div>
         </div>
 
-        <div class="setting-block">
+        <div class="setting-block setting-block-wide">
           <h4>数据库（对象生命周期）</h4>
           <div class="form-row">
             <span class="small">存储模式：<b>{{ dbMode === 'db' ? 'SQLite 数据库' : 'localStorage（降级）' }}</b></span>
@@ -2065,7 +2067,7 @@
           <div v-else class="small">用 启动生活系统.bat 启动本地服务即自动切到 SQLite 数据库模式。</div>
         </div>
       </div>
-    </div>
+    </section>
 
     <div v-if="confirmDialog" class="overlay confirm-overlay" @click.self="resolveConfirm(false)">
       <div class="modal confirm-modal" role="dialog" aria-modal="true" :aria-label="confirmDialog.title">
