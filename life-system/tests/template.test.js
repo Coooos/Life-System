@@ -49,6 +49,10 @@ ok(count(src, /pageMeta/g) === 0, "模板不再引用 pageMeta 标语");
 [["任务工作区", "task-workspace"], ["日历视图", "task-calendar"], ["1/2/4 周切换", "taskRange"], ["任务详情", "task-detail"], ["清单新增", "addTaskList()"]].forEach(([name, needle]) => { ok(src.includes(needle), "任务包含：" + name); });
 [["看板第三视图", "kb-board"], ["看板列", "kb-col"], ["看板卡片拖拽", "onBoardDragStart"], ["看板列内添加", "addBoardTask"], ["看板详情抽屉模式", "kb-mode"], ["详情状态含进行中", 'value="doing"']].forEach(([name, needle]) => { ok(src.includes(needle), "看板包含：" + name); });
 [["行动中心", "action-center"], ["今日行动混合卡", "今日行动"], ["习惯徽标", "type-habit"], ["倒数日入口", "countdown"], ["任务工作台固定入口", '@click="goPage(\'tasks\')">打开任务']].forEach(([name, needle]) => { ok(src.includes(needle), "行动中心包含：" + name); });
+ok(TPL.review.includes("fun-card") && TPL.review.includes("centerFunList"), "生活趣事卡在复盘页");
+ok(!TPL.actionCenter.includes("fun-card"), "行动中心不再包含生活趣事卡");
+ok(TPL.review.includes("每颗星 2 分") && TPL.review.includes("' / 10'") && !TPL.review.includes("/ 5") && !TPL.review.includes('max="5"'), "复盘周评分按 10 分制（×2）展示与录入");
+ok(TPL.today.includes("weekSavedScore.toFixed(1) + ' / 10'"), "今日页本周进展同步 10 分制");
 
 /* ---- 5. 行动层入口不回归 ---- */
 [["快速捕捉入口", "quick-capture"], ["快速捕捉弹层", "quick-modal"], ["目标打卡档位", "gc-rat"], ["复盘转行动", "addReviewActions"]].forEach(([name, needle]) => {
