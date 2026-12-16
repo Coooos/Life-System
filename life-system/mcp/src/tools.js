@@ -1,0 +1,521 @@
+/* tools.js — MCP 工具定义。
+ * 读只有一个 life_query（type 选读什么）；写拆成独立工具，每个都带 annotations。
+ * 写操作沿用主应用的整表保存语义：先 GET 整表 → 本地只改目标那一条 → POST 整表写回
+ * （db.replace 会把「少了的那行」软删）。规则数字与积分一律复用 js/domain 的纯函数，不在 MCP 里另抄一份。 */
+import { z } from 'zod';
+import { LifeSystemError } from './client.js';
+import { Engine, Tasks, Points, Health } from './domain.js';
+
+const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD.').refine((v) => Engine.isValidDate(v), 'Use a real date (YYYY-MM-DD).');
+const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use YYYY-MM.');
+const idSchema = z.string().min(1).max(128);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const round2 = (n) => Math.round(n * 100) / 100;
+const PRIORITY_ORDER = { high: 0, medium: 1, low: 2, none: 3 };
+
+function arrayOf(value, key) {
+  if (!Array.isArray(value)) throw new LifeSystemError('malformed_response', `集合 ${key} 的返回格式不对（不是数组）。`);
+  return value;
+}
+
+const TASK_PATCH_FIELDS = ['title', 'due_date', 'priority', 'note', 'list_id', 'status'];
+
+export function toolDefinitions(client) {
+  const today = () => Engine.today();
+  const definitions = [];
+  const add = (name, description, schema, execute, annotations = {}) => {
+    definitions.push({
+      name, description, schema, execute,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false, ...annotations }
+    });
+  };
+
+  /* ======================= 只读：life_query ======================= */
+
+  const queries = {
+    async overview() {
+      const all = await client.getAll();
+      const day = today();
+      const ym = day.slice(0, 7);
+      const tasks = Array.isArray(all.tasks) ? all.tasks.filter(Boolean) : [];
+      const habits = Array.isArray(all.habits) ? all.habits.filter(Boolean) : [];
+      const habitLogs = all.habitLogs && typeof all.habitLogs === 'object' ? all.habitLogs : {};
+
+      const todayHabits = Engine.dueHabitsOn({ habits, habitLogs }, day).map((h) => ({
+        id: h.id, name: h.name, done: Engine.isDoneVal((habitLogs[h.id] || {})[day])
+      }));
+      const openTasks = Tasks.todayTasks(tasks, day).map((t) => ({
+        id: t.id, title: t.title, status: t.status, dueDate: t.dueDate || '', priority: t.priority || 'none'
+      }));
+      const goals = (all.goals && all.goals[ym]) || [];
+
+      const txs = (Array.isArray(all.transactions) ? all.transactions : []).filter((t) => t && String(t.date || '').slice(0, 7) === ym);
+      let income = 0;
+      let expense = 0;
+      for (const t of txs) {
+        const value = Number(t.amount) || 0;
+        if (t.type === 'in') income += value;
+        else if (t.type === 'out') expense += value;
+      }
+
+      const metrics = (Array.isArray(all.bodyMetrics) ? all.bodyMetrics : []).filter(Boolean)
+        .slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+      const latest = metrics[0] || null;
+
+      const week = Engine.weekKeyOf(day);
+      const workoutStats = Health.weekStats(Array.isArray(all.workouts) ? all.workouts : [], week);
+      const pointTotals = Points.totals(Array.isArray(all.pointLogs) ? all.pointLogs : [], day);
+
+      return {
+        today: day,
+        month: ym,
+        today_tasks: openTasks.slice(0, 20),
+        today_tasks_total: openTasks.length,
+        today_habits: todayHabits,
+        today_habits_done: todayHabits.filter((h) => h.done).length,
+        month_goals: goals.map((g) => ({ id: g.id, text: g.text, prio: g.prio || '', status: g.status || '', rating: g.rating || '', dueDate: g.dueDate || '' })),
+        month_finance: {
+          income: round2(income), expense: round2(expense), net: round2(income - expense),
+          budget: all.budgets && all.budgets[ym] !== undefined ? all.budgets[ym] : null
+        },
+        latest_weight: latest ? { date: latest.date, weight: latest.weight } : null,
+        workouts_this_week: { week, count: workoutStats.count, target: Health.WEEKLY_TARGET, minutes: workoutStats.minutes },
+        points_balance: pointTotals.balance
+      };
+    },
+
+    async tasks(a) {
+      const all = arrayOf(await client.getCollection('tasks'), 'tasks').filter(Boolean);
+      let list = all;
+      const status = a.status || 'open';
+      if (status === 'open') list = list.filter((t) => t.status === 'todo' || t.status === 'doing');
+      else if (status !== 'all') list = list.filter((t) => t.status === status);
+      if (a.list_id !== undefined) list = list.filter((t) => t.listId === a.list_id);
+      if (a.q) {
+        const needle = a.q.toLowerCase();
+        list = list.filter((t) => `${t.title || ''}\n${t.note || ''}`.toLowerCase().includes(needle));
+      }
+      list = list.slice().sort((x, y) =>
+        String(x.dueDate || '9999-99-99').localeCompare(String(y.dueDate || '9999-99-99'))
+        || ((PRIORITY_ORDER[x.priority] ?? 3) - (PRIORITY_ORDER[y.priority] ?? 3))
+        || ((Number(x.sortOrder) || 0) - (Number(y.sortOrder) || 0)));
+      return { total: list.length, items: list.slice(0, a.limit ?? 50) };
+    },
+
+    async task(a) {
+      const all = arrayOf(await client.getCollection('tasks'), 'tasks').filter(Boolean);
+      const hit = all.find((t) => t.id === a.id);
+      if (!hit) throw new LifeSystemError('not_found', `找不到 id 为 ${a.id} 的任务。`);
+      return hit;
+    },
+
+    async task_lists() {
+      const lists = arrayOf(await client.getCollection('taskLists'), 'taskLists').filter(Boolean);
+      return { items: lists.filter((l) => !l.archived).map((l) => ({ id: l.id, name: l.name, sortOrder: l.sortOrder ?? 0 })) };
+    },
+
+    async habits(a) {
+      const [habitsRaw, habitLogsRaw] = await Promise.all([client.getCollection('habits'), client.getCollection('habitLogs')]);
+      const habits = arrayOf(habitsRaw, 'habits').filter(Boolean);
+      const habitLogs = habitLogsRaw && typeof habitLogsRaw === 'object' ? habitLogsRaw : {};
+      const day = today();
+      const due = new Set(Engine.dueHabitsOn({ habits, habitLogs }, day).map((h) => h.id));
+      const rows = a.include_archived ? habits : habits.filter((h) => !h.archived);
+      return {
+        today: day,
+        items: rows.map((h) => ({
+          id: h.id, name: h.name, group: h.group || '', active: !!h.active, archived: !!h.archived,
+          schedule: Engine.scheduleLabel(h), due_today: due.has(h.id),
+          done_today: Engine.isDoneVal((habitLogs[h.id] || {})[day])
+        }))
+      };
+    },
+
+    async habit_logs(a) {
+      const [habitsRaw, habitLogsRaw] = await Promise.all([client.getCollection('habits'), client.getCollection('habitLogs')]);
+      const habits = arrayOf(habitsRaw, 'habits').filter(Boolean);
+      const habit = habits.find((h) => h.id === a.habit_id);
+      if (!habit) throw new LifeSystemError('not_found', `找不到习惯 ${a.habit_id}。`);
+      const month = a.month || today().slice(0, 7);
+      const logs = (habitLogsRaw && habitLogsRaw[a.habit_id]) || {};
+      const done = [];
+      const missed = [];
+      Object.keys(logs).filter((d) => d.startsWith(month)).sort().forEach((d) => {
+        if (Engine.isDoneVal(logs[d])) done.push(d);
+        else if (Engine.isMissVal(logs[d])) missed.push(d);
+      });
+      return { habit_id: habit.id, name: habit.name, month, done, missed };
+    },
+
+    async goals(a) {
+      const raw = await client.getCollection('goals');
+      const month = a.month || today().slice(0, 7);
+      return { month, items: (raw && raw[month]) || [] };
+    },
+
+    async transactions(a) {
+      const [txRaw, budgetRaw] = await Promise.all([client.getCollection('transactions'), client.getCollection('budgets')]);
+      const all = arrayOf(txRaw, 'transactions').filter(Boolean);
+      const month = a.month || today().slice(0, 7);
+      const monthRows = all.filter((t) => String(t.date || '').slice(0, 7) === month);
+      let income = 0;
+      let expense = 0;
+      for (const t of monthRows) {
+        const value = Number(t.amount) || 0;
+        if (t.type === 'in') income += value;
+        else if (t.type === 'out') expense += value;
+      }
+      let items = monthRows.slice().sort((x, y) => String(y.date || '').localeCompare(String(x.date || '')));
+      if (a.flow) items = items.filter((t) => t.type === a.flow);
+      const budget = budgetRaw && typeof budgetRaw === 'object' && budgetRaw[month] !== undefined ? budgetRaw[month] : null;
+      return {
+        month,
+        summary: { income: round2(income), expense: round2(expense), net: round2(income - expense), budget },
+        total: items.length,
+        items: items.slice(0, a.limit ?? 50)
+      };
+    },
+
+    async body_metrics(a) {
+      const rows = arrayOf(await client.getCollection('bodyMetrics'), 'bodyMetrics').filter(Boolean)
+        .slice().sort((x, y) => String(y.date || '').localeCompare(String(x.date || '')));
+      return { items: rows.slice(0, a.limit ?? 10) };
+    },
+
+    async workouts(a) {
+      const all = arrayOf(await client.getCollection('workouts'), 'workouts').filter(Boolean);
+      const day = today();
+      const week = Engine.weekKeyOf(day);
+      const stat = Health.weekStats(all, week);
+      const items = all.slice().sort((x, y) => String(y.date || '').localeCompare(String(x.date || ''))).slice(0, a.limit ?? 10);
+      return { week: { key: week, count: stat.count, target: Health.WEEKLY_TARGET, minutes: stat.minutes, met: stat.met }, items };
+    },
+
+    async points(a) {
+      const logs = arrayOf(await client.getCollection('pointLogs'), 'pointLogs').filter(Boolean);
+      const totals = Points.totals(logs, today());
+      const recent = logs.slice()
+        .sort((x, y) => String(y.date || '').localeCompare(String(x.date || '')) || String(y.at || '').localeCompare(String(x.at || '')))
+        .slice(0, a.limit ?? 10);
+      return { balance: totals.balance, earned: totals.earned, spent: totals.spent, today_earned: totals.todayEarned, recent };
+    },
+
+    async anniversaries() {
+      return { items: arrayOf(await client.getCollection('anniversaries'), 'anniversaries').filter(Boolean) };
+    }
+  };
+
+  const querySpec = {
+    overview: { params: [] },
+    tasks: { params: ['status', 'list_id', 'q', 'limit'] },
+    task: { needsId: true, params: [] },
+    task_lists: { params: [] },
+    habits: { params: ['include_archived'] },
+    habit_logs: { needsHabit: true, params: ['month'] },
+    goals: { params: ['month'] },
+    transactions: { params: ['month', 'flow', 'limit'] },
+    body_metrics: { params: ['limit'] },
+    workouts: { params: ['limit'] },
+    points: { params: ['limit'] },
+    anniversaries: { params: [] }
+  };
+
+  const querySchema = z.object({
+    type: z.enum(Object.keys(querySpec)).describe('要读什么，见工具说明。'),
+    id: idSchema.optional().describe('任务 id（仅 type=task 用）。'),
+    status: z.enum(['open', 'todo', 'doing', 'done', 'inbox', 'archived', 'all']).optional().describe('任务状态筛选，默认 open（todo+doing）。'),
+    list_id: idSchema.optional().describe('任务清单 id（仅 type=tasks 用）。'),
+    q: z.string().max(200).optional().describe('按标题/备注搜索任务（仅 type=tasks 用）。'),
+    include_archived: z.boolean().optional().describe('habits 是否包含已归档习惯。'),
+    habit_id: idSchema.optional().describe('习惯 id（仅 type=habit_logs 用）。'),
+    month: monthSchema.optional().describe('YYYY-MM；goals/transactions/habit_logs 默认本月。'),
+    flow: z.enum(['in', 'out']).optional().describe('收支方向筛选（仅 type=transactions 用）。'),
+    limit: z.number().int().min(1).max(200).optional().describe('最多返回多少条（默认：tasks/transactions 50，其余 10）。')
+  }).strict().superRefine((a, ctx) => {
+    const spec = querySpec[a.type];
+    if (spec.needsId && a.id === undefined) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['id'], message: `type "${a.type}" 需要 id。` });
+    }
+    if (spec.needsHabit && a.habit_id === undefined) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['habit_id'], message: `type "${a.type}" 需要 habit_id。` });
+    }
+    const extra = Object.keys(a).filter((key) => {
+      if (key === 'type' || a[key] === undefined) return false;
+      if (key === 'id' && spec.needsId) return false;
+      if (key === 'habit_id' && spec.needsHabit) return false;
+      return !spec.params.includes(key);
+    });
+    if (extra.length) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: `type "${a.type}" 不接受这些参数：${extra.join(', ')}。` });
+    }
+  });
+
+  add('life_query',
+    '只读查询生活系统（Life System）的数据。用 type 选读什么：\n'
+    + '- overview：今日概览（今日待办、今日应打卡习惯及完成状态、本月目标、本月收支/预算、最新体重、本周训练、积分余额）\n'
+    + '- tasks：任务列表；status 可选 open(默认) / todo / doing / done / inbox / archived / all，可配 list_id、q、limit\n'
+    + '- task：单条任务，需要 id\n'
+    + '- task_lists：未归档的任务清单（id/name）\n'
+    + '- habits：习惯列表 + 今日是否应做/已打卡；include_archived 可含归档\n'
+    + '- habit_logs：某习惯某月已打卡/漏打卡日期，需要 habit_id，可选 month\n'
+    + '- goals：某月目标（默认本月），可选 month\n'
+    + '- transactions：某月收支汇总 + 明细，可选 month / flow(in|out) / limit\n'
+    + '- body_metrics：最近身体数据（体重/体脂/围度），可选 limit\n'
+    + '- workouts：最近训练 + 本周达标进度，可选 limit\n'
+    + '- points：积分汇总 + 最近流水，可选 limit\n'
+    + '- anniversaries：倒数日列表\n'
+    + '与 type 不匹配的参数会被拒绝，不需要的别传。返回 data 字段。',
+    querySchema,
+    (a) => queries[a.type](a),
+    { readOnlyHint: true, idempotentHint: true });
+
+  /* ======================= 写：任务 ======================= */
+
+  const createTaskSchema = z.object({
+    title: z.string().trim().min(1).max(200).describe('任务标题。'),
+    due_date: dateSchema.optional().describe('截止日期 YYYY-MM-DD；不传 = 无日期。'),
+    priority: z.enum(['none', 'low', 'medium', 'high']).optional().describe('优先级，默认 none。'),
+    note: z.string().max(2000).optional().describe('备注。'),
+    list_id: idSchema.optional().describe('所属清单 id，默认 default；其他清单 id 用 life_query type=task_lists 查。'),
+    status: z.enum(['inbox', 'todo', 'doing']).optional().describe('初始状态，默认 todo。')
+  }).strict();
+
+  add('life_create_task', '新建一条任务（写入 tasks；source 记为 mcp）。', createTaskSchema, async (a) => {
+    const list = arrayOf(await client.getCollection('tasks'), 'tasks').filter(Boolean);
+    let listId = 'default';
+    if (a.list_id !== undefined) {
+      const lists = arrayOf(await client.getCollection('taskLists'), 'taskLists').filter(Boolean);
+      if (!lists.some((l) => l.id === a.list_id && !l.archived)) {
+        throw new LifeSystemError('not_found', `找不到清单 ${a.list_id}（用 life_query type=task_lists 看可用清单）。`);
+      }
+      listId = a.list_id;
+    }
+    const item = {
+      id: uid(), title: a.title, listId, status: a.status || 'todo', dueDate: a.due_date || '',
+      priority: a.priority || 'none', note: (a.note || '').trim(), source: 'mcp', sourceId: '',
+      createdAt: today(), completedAt: '', sortOrder: list.length
+    };
+    await client.saveCollection('tasks', [...list, item]);
+    return item;
+  });
+
+  const updateTaskSchema = z.object({
+    id: idSchema.describe('要改的任务 id。'),
+    patch: z.object({
+      title: z.string().trim().min(1).max(200).optional(),
+      due_date: z.union([dateSchema, z.literal('')]).optional().describe('YYYY-MM-DD；传空串清空日期。'),
+      priority: z.enum(['none', 'low', 'medium', 'high']).optional(),
+      note: z.string().max(2000).optional(),
+      list_id: idSchema.optional(),
+      status: z.enum(['inbox', 'todo', 'doing', 'done', 'archived']).optional()
+    }).strict().describe(`只填要改的字段（${TASK_PATCH_FIELDS.join(', ')}）。`)
+  }).strict();
+
+  add('life_update_task', '修改任务的部分字段（只改 patch 里传入的；没传的保持原样）。status 改成 done 会补 completedAt=今天，改成非 done 会清空 completedAt。',
+    updateTaskSchema, async (a) => {
+      const list = arrayOf(await client.getCollection('tasks'), 'tasks').filter(Boolean);
+      const idx = list.findIndex((t) => t.id === a.id);
+      if (idx < 0) throw new LifeSystemError('not_found', `找不到 id 为 ${a.id} 的任务。`);
+      const p = a.patch;
+      if (Object.keys(p).length === 0) throw new LifeSystemError('validation_error', 'patch 至少要有一个字段。');
+      if (p.list_id !== undefined) {
+        const lists = arrayOf(await client.getCollection('taskLists'), 'taskLists').filter(Boolean);
+        if (!lists.some((l) => l.id === p.list_id && !l.archived)) {
+          throw new LifeSystemError('not_found', `找不到清单 ${p.list_id}（用 life_query type=task_lists 看可用清单）。`);
+        }
+      }
+      const cur = list[idx];
+      const next = { ...cur };
+      if (p.title !== undefined) next.title = p.title;
+      if (p.due_date !== undefined) next.dueDate = p.due_date || '';
+      if (p.priority !== undefined) next.priority = p.priority;
+      if (p.note !== undefined) next.note = String(p.note || '').trim();
+      if (p.list_id !== undefined) next.listId = p.list_id;
+      if (p.status !== undefined) {
+        next.status = p.status;
+        next.completedAt = p.status === 'done' ? (cur.completedAt || today()) : '';
+      }
+      list[idx] = next;
+      await client.saveCollection('tasks', list);
+      return next;
+    }, { idempotentHint: true });
+
+  add('life_complete_task', '把任务标记为已完成（status=done，completedAt=今天）；已完成的任务重复调用无副作用。',
+    z.object({ id: idSchema.describe('要完成的任务 id。') }).strict(),
+    async (a) => {
+      const list = arrayOf(await client.getCollection('tasks'), 'tasks').filter(Boolean);
+      const idx = list.findIndex((t) => t.id === a.id);
+      if (idx < 0) throw new LifeSystemError('not_found', `找不到 id 为 ${a.id} 的任务。`);
+      if (list[idx].status === 'done') return list[idx];
+      const next = { ...list[idx], status: 'done', completedAt: list[idx].completedAt || today() };
+      list[idx] = next;
+      await client.saveCollection('tasks', list);
+      return next;
+    }, { idempotentHint: true });
+
+  add('life_delete_task', '永久删除一条任务（整表移除 → 数据库软删，与界面删除同语义）。删之前请确认 id。',
+    z.object({ id: idSchema.describe('要删除的任务 id。') }).strict(),
+    async (a) => {
+      const list = arrayOf(await client.getCollection('tasks'), 'tasks').filter(Boolean);
+      if (!list.some((t) => t.id === a.id)) throw new LifeSystemError('not_found', `找不到 id 为 ${a.id} 的任务。`);
+      await client.saveCollection('tasks', list.filter((t) => t.id !== a.id));
+      return { deleted: a.id };
+    }, { destructiveHint: true, idempotentHint: true });
+
+  /* ======================= 写：习惯打卡 ======================= */
+
+  const habitDateSchema = z.object({
+    habit_id: idSchema.describe('习惯 id（用 life_query type=habits 查）。'),
+    date: dateSchema.optional().describe('打卡日期 YYYY-MM-DD，默认今天。')
+  }).strict();
+
+  add('life_checkin_habit', '给某个习惯在某天打卡（done）。默认今天，不能打未来日期；幂等（已完成再调不重复发积分）。按应用内同一套 Points 规则补「每日打卡」积分。',
+    habitDateSchema, async (a) => {
+      const day = a.date || today();
+      if (day > today()) throw new LifeSystemError('validation_error', '不能给未来的日期打卡。');
+      const [habitsRaw, habitLogsRaw, pointLogsRaw] = await Promise.all([
+        client.getCollection('habits'), client.getCollection('habitLogs'), client.getCollection('pointLogs')
+      ]);
+      const habits = arrayOf(habitsRaw, 'habits').filter(Boolean);
+      const habit = habits.find((h) => h.id === a.habit_id);
+      if (!habit) throw new LifeSystemError('not_found', `找不到习惯 ${a.habit_id}（用 life_query type=habits 看可用习惯）。`);
+      if (habit.archived) throw new LifeSystemError('habit_archived', `习惯「${habit.name}」已归档，不能打卡。`);
+      if (!habit.active) throw new LifeSystemError('habit_inactive', `习惯「${habit.name}」未启用，不能打卡。`);
+
+      const logs = habitLogsRaw && typeof habitLogsRaw === 'object' ? habitLogsRaw : {};
+      const bucket = logs[habit.id] && typeof logs[habit.id] === 'object' ? logs[habit.id] : {};
+      const pointLogs = Array.isArray(pointLogsRaw) ? pointLogsRaw.filter(Boolean) : [];
+      if (Engine.isDoneVal(bucket[day])) {
+        return { habit_id: habit.id, name: habit.name, date: day, done: true, changed: false, point_awarded: false };
+      }
+
+      logs[habit.id] = { ...bucket, [day]: true };
+      await client.saveCollection('habitLogs', logs);
+      const result = Points.earnCheckin(pointLogs, habit.id, day);
+      if (result.added) await client.saveCollection('pointLogs', result.logs);
+      return { habit_id: habit.id, name: habit.name, date: day, done: true, changed: true, point_awarded: !!result.added };
+    }, { idempotentHint: true });
+
+  add('life_uncheckin_habit', '取消某个习惯某天的打卡（只删打卡记录；与界面一致，不回收已发积分，重新打卡也不会重复发）。幂等。',
+    habitDateSchema, async (a) => {
+      const day = a.date || today();
+      const logsRaw = await client.getCollection('habitLogs');
+      const logs = logsRaw && typeof logsRaw === 'object' ? logsRaw : {};
+      const bucket = logs[a.habit_id];
+      if (!bucket || !Engine.isDoneVal(bucket[day])) {
+        return { habit_id: a.habit_id, date: day, done: false, changed: false };
+      }
+      delete bucket[day];
+      await client.saveCollection('habitLogs', logs);
+      return { habit_id: a.habit_id, date: day, done: false, changed: true };
+    }, { idempotentHint: true });
+
+  /* ======================= 写：记账 ======================= */
+
+  const transactionSchema = z.object({
+    type: z.enum(['in', 'out']).describe('in=收入，out=支出。'),
+    amount: z.number().finite().positive().max(1e9).describe('金额（元），必须大于 0。'),
+    category: z.string().trim().min(1).max(30).optional().describe('分类；不传默认「其他」。'),
+    date: dateSchema.optional().describe('日期 YYYY-MM-DD，默认今天。'),
+    note: z.string().max(500).optional().describe('备注。')
+  }).strict();
+
+  add('life_log_transaction', '记一笔收入或支出（写入 transactions）。记错可用 life_delete_transaction 删。',
+    transactionSchema, async (a) => {
+      const list = arrayOf(await client.getCollection('transactions'), 'transactions').filter(Boolean);
+      const item = {
+        id: uid(), date: a.date || today(), type: a.type, category: a.category || '其他', amount: a.amount,
+        note: (a.note || '').trim(), review_verdict: '', review_score: null, review_note: '', reviewed_at: ''
+      };
+      await client.saveCollection('transactions', [...list, item]);
+      return item;
+    });
+
+  add('life_delete_transaction', '删除一笔记错的收支记录（软删）。删之前请确认 id。',
+    z.object({ id: idSchema.describe('要删除的收支记录 id。') }).strict(),
+    async (a) => {
+      const list = arrayOf(await client.getCollection('transactions'), 'transactions').filter(Boolean);
+      if (!list.some((t) => t.id === a.id)) throw new LifeSystemError('not_found', `找不到 id 为 ${a.id} 的收支记录。`);
+      await client.saveCollection('transactions', list.filter((t) => t.id !== a.id));
+      return { deleted: a.id };
+    }, { destructiveHint: true, idempotentHint: true });
+
+  /* ======================= 写：健康 ======================= */
+
+  const bodyMetricSchema = z.object({
+    weight: z.number().finite().min(1).max(400).describe('体重 kg（1–400）。'),
+    date: dateSchema.optional().describe('日期 YYYY-MM-DD，默认今天；同一天重复记会覆盖原记录。'),
+    body_fat: z.number().finite().min(1).max(100).optional().describe('体脂率 %。'),
+    chest: z.number().finite().min(1).max(500).optional().describe('胸围 cm。'),
+    waist: z.number().finite().min(1).max(500).optional().describe('腰围 cm。'),
+    hip: z.number().finite().min(1).max(500).optional().describe('臀围 cm。'),
+    note: z.string().max(500).optional()
+  }).strict();
+
+  add('life_log_body_metric', '记录一次身体数据（体重必填，体脂/胸围/腰围/臀围可选）；同一天只留一条（覆盖更新）。按应用内规则补称重积分（同一天只发一次）。',
+    bodyMetricSchema, async (a) => {
+      const day = a.date || today();
+      const [metricsRaw, pointLogsRaw] = await Promise.all([client.getCollection('bodyMetrics'), client.getCollection('pointLogs')]);
+      const list = arrayOf(metricsRaw, 'bodyMetrics').filter(Boolean);
+      const prev = list.find((m) => m.date === day);
+      const record = {
+        id: prev ? prev.id : uid(), date: day, weight: a.weight, bodyFat: a.body_fat ?? null,
+        chest: a.chest ?? null, waist: a.waist ?? null, hip: a.hip ?? null, note: (a.note || '').trim()
+      };
+      const next = [record, ...list.filter((m) => m.date !== day)];
+      await client.saveCollection('bodyMetrics', next);
+      const pointLogs = Array.isArray(pointLogsRaw) ? pointLogsRaw.filter(Boolean) : [];
+      const result = Points.earnHealthWeigh(pointLogs, day);
+      if (result.added) await client.saveCollection('pointLogs', result.logs);
+      return { record, replaced: !!prev, point_awarded: !!result.added };
+    }, { idempotentHint: true });
+
+  const workoutSchema = z.object({
+    minutes: z.number().finite().min(1).max(600).describe('训练时长（分钟，1–600）。'),
+    date: dateSchema.optional().describe('日期 YYYY-MM-DD，默认今天。'),
+    type: z.string().trim().min(1).max(20).optional().describe('训练类型，如 推 / 拉 / 蹲 / 有氧 / 球类 / 其他；默认「训练」。'),
+    rpe: z.number().int().min(0).max(10).optional().describe('主观强度 RPE 0–10（0=不填）。'),
+    note: z.string().max(500).optional().describe('一句话备注。')
+  }).strict();
+
+  add('life_log_workout', '记录一次训练（一句话摘要）；按应用内规则补训练积分，本周次数达标时还会补周达标积分。',
+    workoutSchema, async (a) => {
+      const day = a.date || today();
+      const [workoutsRaw, pointLogsRaw] = await Promise.all([client.getCollection('workouts'), client.getCollection('pointLogs')]);
+      const list = arrayOf(workoutsRaw, 'workouts').filter(Boolean);
+      const record = { id: uid(), date: day, type: a.type || '训练', minutes: a.minutes, rpe: a.rpe ?? 0, note: (a.note || '').trim() };
+      const next = [record, ...list];
+      await client.saveCollection('workouts', next);
+      let logs = Array.isArray(pointLogsRaw) ? pointLogsRaw.filter(Boolean) : [];
+      let awarded = 0;
+      const first = Points.earnHealthWorkout(logs, record);
+      logs = first.logs;
+      if (first.added) awarded += first.added.points;
+      const week = Engine.weekKeyOf(day);
+      const stats = Health.weekStats(next, week);
+      const second = Points.earnHealthWeek(logs, week, stats.count, day);
+      logs = second.logs;
+      if (second.added) awarded += second.added.points;
+      if (awarded > 0) await client.saveCollection('pointLogs', logs);
+      return { record, points_awarded: awarded, week_count: stats.count };
+    });
+
+  return definitions;
+}
+
+export async function executeTool(definition, args) {
+  const parsed = definition.schema.safeParse(args);
+  if (!parsed.success) {
+    const message = parsed.error.issues.map((issue) => `${issue.path.join('.') || 'arguments'}: ${issue.message}`).join('; ');
+    return { isError: true, content: [{ type: 'text', text: JSON.stringify({ error: { code: 'validation_error', message } }) }] };
+  }
+  try {
+    const data = await definition.execute(parsed.data);
+    return { content: [{ type: 'text', text: JSON.stringify({ data }) }], structuredContent: { data } };
+  } catch (error) {
+    const safe = error instanceof LifeSystemError
+      ? { code: error.code, message: error.message, ...(error.status ? { status: error.status } : {}) }
+      : { code: 'internal_error', message: '执行生活系统工具时出错。' };
+    return { isError: true, content: [{ type: 'text', text: JSON.stringify({ error: safe }) }] };
+  }
+}
