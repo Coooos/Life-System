@@ -363,10 +363,7 @@ T.actionCenter = `
     <section v-if="page==='action-center'" class="action-center-page">
       <header class="ac-head">
         <div class="ac-head-main">
-          <div class="hero-title-row">
-            <h1>行动中心</h1>
-            <span class="hero-date">{{ anchorDate }} · {{ anchorWeekday }} · {{ anchorWKey }}</span>
-          </div>
+          <span class="hero-date">{{ anchorDate }} · {{ anchorWeekday }} · {{ anchorWKey }}</span>
           <p v-if="anchorDate === todayStr">今天（{{ anchorWeekday }}）先完成最重要的一步：还有 <b>{{ actionCenterSummary.tasks }}</b> 项待办、<b>{{ actionCenterSummary.habits }}</b> 个习惯待打卡。</p>
           <p v-else>查看 {{ anchorDate }}（{{ anchorWeekday }}）的安排：还有 <b>{{ actionCenterSummary.tasks }}</b> 项待办、<b>{{ actionCenterSummary.habits }}</b> 个习惯待打卡。</p>
         </div>
