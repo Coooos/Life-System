@@ -1,7 +1,7 @@
 # shell · 当前状态
 
 > 主壳、页面路由、渲染模板、样式。
-> 上次更新：2026-12-16
+> 上次更新：2026-12-17
 
 ## 正在做
 
@@ -15,6 +15,8 @@
 | S-005 侧栏重排 + 设置改嵌入页 | P1 | **已完成** | — | 侧栏顺序改为 行动中心→复盘→健康→理财→数据分析→奖励→设置；设置不再走 `showSettings` 弹层，改为 `<section v-if="page==='mine'" class="settings-page">` 嵌入主区（`openSettings()` = `goPage('mine')`）；`verify-split` KNOWN_REMOVED 收 `showSettings`；template 套件补侧栏顺序断言；截图 `.shots/settings-page/设置.png` 正常；19/19 绿（2026-12-16，commit f8fbd24 已合入 dev） |
 
 | S-006 设置页布局重排 | P1 | **已完成** | — | 三列 auto-fit 砖墙改成一列横向分组卡（左标题说明 + 右控件区，页宽上限 1080px），六组：外观 / 复盘评分 / 收支分类 / Obsidian 同步 / 备份与迁移 / 数据库；≤1000px 单列；亮/暗色实机截图 `.shots/settings-layout/设置.png`、`.shots/settings-layout-dark/设置.png` 复核对齐无溢出；19/19 绿（2026-12-16，fix/settings-layout 已合入 dev） |
+
+| S-007 LifeOS 暖纸换肤（只换皮肤不动布局） | P1 | **已交付 · 待验收** | — | `feat/ui-lifeos-skin`：`style.css` 末尾 v6 段（+v6.1 补丁）与 `wealth.css` 末尾 v6 段重定义亮/暗 token（暖纸 `#f1eee6` / 奶白卡 `#fcfaf4` / 发丝边 `#ded8c8` / 祖母绿 `#0f9068`；暗色 `#05070a` / `#111825` / `#39e6ad`）、侧栏改暖纸、标题换 `--serif`、`--radius-lg` 18，旧蓝字面量批量重着色为 token；无模板 / JS / DOM 改动，侧栏与各页布局保持原样；`node tests/run-all.js` 21 套件全绿；亮暗 7 页 + countdown / today 截图复核（`.shots/restyle/after1` / `after2`），390px 无溢出（2026-12-17） |
 
 ## 下一步
 
