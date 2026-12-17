@@ -2765,6 +2765,15 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .ac-view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .ac-block { position: relative; padding: 16px 20px; border: 1px solid var(--ac-line); border-radius: 16px; background: var(--ac-paper); box-shadow: 0 1px 2px rgba(31,41,55,.04); }
 .ac-block-head { display: flex; align-items: center; gap: 9px; min-height: 30px; margin-bottom: 10px; }
+.ac-block-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ac-block-toggle:hover .ac-block-title { color: var(--ac-teal-deep); }
+.ac-block-toggle:focus-visible { outline: 2px solid var(--ac-teal); outline-offset: 3px; border-radius: 8px; }
+.ac-block-caret { flex: none; margin-left: auto; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border-radius: 7px; color: var(--ac-muted); transition: transform .15s, background .15s, color .15s; }
+.ac-block-toggle:hover .ac-block-caret { background: var(--ac-paper-2); color: var(--ac-ink); }
+.ac-block-caret.open { transform: rotate(90deg); }
+.ac-block-caret .ui-icon { width: 14px; height: 14px; }
+.ac-block.collapsed { padding-top: 12px; padding-bottom: 12px; }
+.ac-block.collapsed .ac-block-head { margin-bottom: 0; }
 .ac-block-ico { flex: none; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border-radius: 9px; }
 .ac-block-ico .ui-icon { width: 16px; height: 16px; }
 .ac-block-ico.task { background: var(--ac-task-soft); color: var(--ac-task-ink); }
