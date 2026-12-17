@@ -55,16 +55,18 @@ const acTpl = TPL.actionCenter;
 ["ac-block-toggle", "ac-block-caret", "acGoalOpen", "acYearOpen", "acTaskOpen", "acHabitOpen"].forEach((needle) => { ok(acTpl.includes(needle), "列表板块可折叠：" + needle); });
 const iGoal = acTpl.indexOf("本月目标"), iYear = acTpl.indexOf("年度目标"), iTask = acTpl.indexOf("今日任务"), iHabit = acTpl.indexOf("今日习惯");
 ok(iGoal > 0 && iGoal < iYear && iYear < iTask && iTask < iHabit, "列表板块顺序：本月目标 → 年度目标 → 今日任务 → 今日习惯", { iGoal, iYear, iTask, iHabit });
-ok(!acTpl.includes("<h1>行动中心</h1>") && acTpl.includes('class="hero-date"'), "行动中心页头无「行动中心」大标题，只留日期与摘要（切换按钮顶到右上）");
+ok(!acTpl.includes("<h1>行动中心</h1>") && !acTpl.includes('class="hero-date"'), "行动中心页头无大标题、无重复日期行（日期只留在顶部时间卡）");
 ok(TPL.review.includes("fun-card") && TPL.review.includes("centerFunList"), "生活趣事卡在复盘页");
 ok(!TPL.actionCenter.includes("fun-card"), "行动中心不再包含生活趣事卡");
 ok(TPL.review.includes("每颗星 2 分") && TPL.review.includes("' / 10'") && !TPL.review.includes("/ 5") && !TPL.review.includes('max="5"'), "复盘周评分按 10 分制（×2）展示与录入");
 ok(TPL.today.includes("weekSavedScore.toFixed(1) + ' / 10'"), "今日页本周进展同步 10 分制");
 
 /* ---- 5. 行动层入口不回归 ---- */
-[["快速捕捉入口", "quick-capture"], ["快速捕捉弹层", "quick-modal"], ["目标打卡档位", "gc-rat"], ["复盘转行动", "addReviewActions"]].forEach(([name, needle]) => {
+[["快速捕捉弹层", "quick-modal"], ["目标打卡档位", "gc-rat"], ["复盘转行动", "addReviewActions"]].forEach(([name, needle]) => {
   ok(src.includes(needle), "仍包含：" + name);
 });
+ok(!src.includes('class="quick-capture"'), "行动中心顶部不再有快速捕捉条（quick-capture）");
+ok(src.includes('class="global-timebar"') && src.includes('class="countdown-panel"'), "顶部保留日期时间卡与倒数日卡");
 
 /* ---- 6. 全局保存状态反馈 ---- */
 ok(src.includes("save-state"), "显示全局保存状态");
