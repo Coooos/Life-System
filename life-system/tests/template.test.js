@@ -54,14 +54,16 @@ ok(!src.includes("ac-goal-mini") && !src.includes("ac-board-extras"), "看板底
 [["行动中心", "action-center"], ["今日任务", "今日任务"], ["今日习惯", "今日习惯"], ["本月目标", "本月目标"], ["年度目标", "年度目标"], ["习惯徽标", "type-habit"], ["倒数日入口", "countdown"], ["新建清单", "newTaskList"], ["三视图共用详情抽屉", "selectedTaskId=t.id"]].forEach(([name, needle]) => { ok(src.includes(needle), "行动中心包含：" + name); });
 const acTpl = TPL.actionCenter;
 ["ac-block-toggle", "ac-block-caret", "acGoalOpen", "acYearOpen", "acTaskOpen"].forEach((needle) => { ok(acTpl.includes(needle), "列表板块可折叠：" + needle); });
-const iGoal = acTpl.indexOf("本月目标"), iYear = acTpl.indexOf("年度目标"), iTask = acTpl.indexOf("今日任务"), iHabit = acTpl.indexOf("今日习惯");
-ok(iGoal > 0 && iGoal < iYear && iYear < iTask && iTask < iHabit, "列表板块顺序：本月目标 → 年度目标 → 今日任务 → 今日习惯", { iGoal, iYear, iTask, iHabit });
+const iGoal = acTpl.indexOf('ac-block-title">本月目标'), iYear = acTpl.indexOf('年度目标</span>'), iTask = acTpl.indexOf('ac-dot task"></i>今日任务'), iHabit = acTpl.indexOf('ac-dot habit"></i>今日习惯');
+ok(iTask > 0 && iTask < iHabit && iHabit < iGoal && iGoal < iYear, "列表板块顺序：今日行动（今日任务 → 今日习惯）→ 本月目标 → 年度目标", { iGoal, iYear, iTask, iHabit });
 /* 任务与习惯合并成一张「今日行动」卡，用卡片颜色区分（ac-cards + ac-task-row / ac-habit-row） */
 ok(acTpl.includes('class="ac-block ac-block-today"') && !acTpl.includes("ac-block-habit") && !acTpl.includes("acHabitOpen"), "今日任务与今日习惯合并为一张「今日行动」卡（不再分成两块）");
 ok(acTpl.includes("ac-rows ac-cards") && acTpl.includes('class="ac-row ac-task-row"') && acTpl.includes('class="ac-row ac-habit-row"'), "同一张卡里同时渲染任务行与习惯行（靠卡片颜色区分）");
 ok(acTpl.includes('<i class="ac-dot task"></i>今日任务') && acTpl.includes('<i class="ac-dot habit"></i>今日习惯'), "卡头图例标出 任务 / 习惯 两种颜色");
-const iGoalStack = acTpl.indexOf('class="ac-goal-stack"'), iListView = acTpl.indexOf('class="ac-view ac-list-view"'), iBoardView = acTpl.indexOf('class="ac-view ac-board-view"');
-ok(iGoalStack > 0 && iGoalStack < iListView && iGoalStack < iBoardView && acTpl.includes("v-if=\"taskMode!=='calendar'\" class=\"ac-goal-stack\""), "目标折叠区前置并同时服务列表与看板视图", { iGoalStack, iListView, iBoardView });
+const iGoalStack = acTpl.indexOf('class="ac-goal-stack"'), iListView = acTpl.indexOf('class="ac-view ac-list-view"'), iBoardView = acTpl.indexOf('class="ac-view ac-board-view"'), iCalView = acTpl.indexOf('class="ac-view ac-cal-view"'), iTodayCard = acTpl.indexOf('class="ac-block ac-block-today"');
+ok(iListView > 0 && iGoalStack > iListView && iGoalStack < iBoardView && iGoalStack > iTodayCard, "目标折叠区只属于列表视图，且排在「今日行动」卡下方", { iListView, iTodayCard, iGoalStack, iBoardView });
+const boardTpl = acTpl.slice(iBoardView, iCalView > iBoardView ? iCalView : undefined);
+ok(boardTpl.length > 0 && !boardTpl.includes("ac-goal-stack") && !boardTpl.includes("本月目标") && !boardTpl.includes("年度目标") && !boardTpl.includes("acGoalOpen") && !boardTpl.includes("acYearOpen"), "看板视图不再显示本月 / 年度目标");
 ok(!acTpl.includes("<h1>行动中心</h1>") && !acTpl.includes('class="hero-date"') && !acTpl.includes('class="ac-head"') && !acTpl.includes("actionCenterSummary"), "行动中心页头整体移除：无大标题、无重复日期行、无摘要文字（日期与视图切换都在顶部卡片里）");
 const headTpl = TPL.head;
 ok(headTpl.includes('class="at-right"') && headTpl.includes('class="ac-view-switch"'), "视图切换大卡移到顶部右列（与倒数日卡同列对齐）");
