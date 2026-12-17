@@ -23,6 +23,11 @@
         taskLists: S.load("taskLists"),
         /* 行动中心三视图：list 列表 / board 看板 / calendar 月历（原任务工作台已并入行动中心） */
         taskMode: "list",
+        /* 列表视图四块折叠状态：本月/年度目标置顶默认折叠，今日任务/今日习惯默认展开 */
+        acTaskOpen: true,
+        acHabitOpen: true,
+        acGoalOpen: false,
+        acYearOpen: false,
         calMonth: E.today().slice(0, 7),
         selectedTaskId: "",
         taskDraftTitle: "",
