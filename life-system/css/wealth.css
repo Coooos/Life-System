@@ -201,29 +201,30 @@ html[data-theme="dark"] .wd-page .btn:not(.btn-ghost):not(.btn-danger):not(.btn-
   --shadow-soft: 0 1px 2px rgba(60, 48, 30, .05);
 }
 html[data-theme="dark"] .wd-page {
-  --bg: #05070a;
-  --bg-1: #0a0f15;
-  --card: #111825;
-  --border: #222d3d;
-  --border-strong: #37475c;
-  --text: #e9eff6;
-  --muted: #98a7b9;
+  --bg: #131210;
+  --bg-1: #191713;
+  --card: #1d1b17;
+  --border: #2f2b24;
+  --border-strong: #48433a;
+  --text: #ece7db;
+  --muted: #a69f90;
   --accent: #39e6ad;
   --accent-deep: #7df0c9;
-  --accent-soft: #10332a;
-  --danger-bg: #40242a;
-  --ok-bg: #153326;
-  --warn-bg: #332917;
-  --ink-950: #e9eff6;
-  --ink-800: #cdd9e7;
+  --accent-soft: #16322a;
+  --danger-bg: #3c2523;
+  --ok-bg: #163226;
+  --warn-bg: #33291a;
+  --ink-950: #ece7db;
+  --ink-800: #d0cab9;
   --teal: #39e6ad;
-  --teal-soft: #10332a;
-  --shadow-soft: 0 1px 2px rgba(0, 0, 0, .28);
+  --teal-soft: #16322a;
+  --mist: #24211b;
+  --shadow-soft: 0 1px 2px rgba(0, 0, 0, .32);
 }
 .wd-page .card-head h3, .wd-page .logo, .wd-page .confirm-head h3 { font-family: var(--serif); font-weight: 600; }
 .wd-page .tabs { background: var(--mist, #efeade); border-color: var(--border); }
 .wd-page .tab-btn.active { background: var(--card); color: var(--accent-deep); box-shadow: var(--shadow); }
-html[data-theme="dark"] .wd-page .tabs { background: #0d1420; }
+html[data-theme="dark"] .wd-page .tabs { background: #17150f; }
 html[data-theme="dark"] .wd-page .tab-btn.active { background: var(--card); color: var(--text); }
 .wd-page .btn:not(.btn-ghost):not(.btn-danger):not(.btn-del) {
   background: var(--accent); color: var(--on-accent, #f4fbf8);
@@ -233,8 +234,8 @@ html[data-theme="dark"] .wd-page .btn:not(.btn-ghost):not(.btn-danger):not(.btn-
 html[data-theme="dark"] .wd-page .stat, html[data-theme="dark"] .wd-page .confirm-modal,
 html[data-theme="dark"] .wd-page .settings section, html[data-theme="dark"] .wd-page .position-card,
 html[data-theme="dark"] .wd-page .trade-card, html[data-theme="dark"] .wd-page .score-card,
-html[data-theme="dark"] .wd-page .ratio-bar, html[data-theme="dark"] .wd-page code { background: #172130; color: var(--text); }
-html[data-theme="dark"] .wd-page .badge-wait { background: #18222f; color: var(--muted); }
+html[data-theme="dark"] .wd-page .ratio-bar, html[data-theme="dark"] .wd-page code { background: #25221b; color: var(--text); }
+html[data-theme="dark"] .wd-page .badge-wait { background: #24211b; color: var(--muted); }
 .wd-page .wd-msg-ok { border-color: #c6e0d2; }
 .wd-page .need-data { border-color: #e3c58f; }
 .wd-page .card-green .gl-dot { background: var(--card); }
