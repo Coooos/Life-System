@@ -2768,6 +2768,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 /* ---- 视图容器 & 纸卡 ---- */
 .action-center-page { gap: 16px; }
 .ac-view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.ac-goal-stack { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .ac-block { position: relative; padding: 16px 20px; border: 1px solid var(--ac-line); border-radius: 16px; background: var(--ac-paper); box-shadow: 0 1px 2px rgba(31,41,55,.04); }
 .ac-block-head { display: flex; align-items: center; gap: 9px; min-height: 30px; margin-bottom: 10px; }
 .ac-block-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -2849,7 +2850,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .action-center-page .goal-check-row .action-check { width: 22px; height: 22px; border: 1.6px solid color-mix(in srgb, var(--teal) 55%, transparent); background: transparent; font-size: 14px; }
 .action-center-page .goal-check-row .action-check.on { background: var(--teal); border-color: var(--teal); color: #fff; }
 
-/* ---- 看板视图（三列：任务 + 习惯卡片；下方目标摘要） ---- */
+/* ---- 看板视图（三列：任务 + 习惯卡片；目标前置折叠区在视图上方） ---- */
 .ac-board-view .kb-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; overflow: visible; padding-bottom: 0; }
 .ac-board-view .kb-col { min-width: 0; padding: 12px 10px 10px; border: 1px solid var(--ac-line); border-radius: 16px; background: var(--ac-paper-2); }
 .ac-board-view .kb-col.over { border-color: var(--ac-teal); background: var(--ac-teal-soft); }
@@ -2875,7 +2876,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .ac-board-view .kb-add:hover { background: var(--ac-paper); color: var(--ac-teal-deep); }
 .ac-board-view .kb-add-input { padding: 8px 10px; border: 1px solid var(--ac-teal); border-radius: 9px; background: var(--card); }
 .ac-board-view .kb-more-link { color: var(--ac-teal-deep); }
-.ac-board-extras { display: grid; grid-template-columns: 1fr; gap: 14px; }
 /* 看板里的习惯卡片：左侧色条 + 彩色标签，颜色按启用顺序轮换 */
 .ac-board-view .kb-card.kb-habit-card { padding-left: 10px; border-left: 3px solid var(--hb-line); background: color-mix(in srgb, var(--hb-soft) 38%, var(--card)); transition: border-color .15s, box-shadow .15s, opacity .15s, background .15s; }
 .ac-board-view .kb-habit-card.hb-tone-1 { --hb-soft: var(--hb-1-soft); --hb-ink: var(--hb-1-ink); --hb-line: var(--hb-1-line); }
@@ -2894,14 +2894,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .ac-board-view .kb-habit-card .kb-meta { margin-left: 23px; }
 .ac-board-view .kb-chip.habit-rest { background: var(--ac-paper-2); color: var(--ac-muted); }
 .ac-board-view .kb-chip.habit-done { background: var(--ac-green-soft); color: var(--ac-green-ink); }
-.ac-board-extras .ac-goal-mini { padding: 14px 18px 16px; }
 .ac-error-pill { color: var(--rose); }
 .ac-empty-inline { color: var(--ac-muted); font-size: 12.5px; }
-.ac-goal-mini { display: flex; flex-direction: column; justify-content: center; gap: 4px; }
-.ac-goal-mini-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
-.ac-goal-mini-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.ac-goal-mini-main b { font-size: 13.5px; font-weight: 600; color: var(--ink-950); }
-.ac-goal-mini-main span { font-size: 12px; color: var(--ac-muted); }
 
 /* ---- 日历视图（月历） ---- */
 .ac-cal-card { padding: 16px 18px 18px; }
@@ -2983,9 +2977,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .ac-drawer.task-detail > small { display: block; margin-top: 14px; color: var(--ac-muted); font-size: 12px; }
 [data-theme="dark"] .ac-drawer-mask { background: rgba(2,7,14,.58); }
 
-@media (max-width: 1100px) {
-  .ac-board-extras { grid-template-columns: 1fr; }
-}
 @media (max-width: 900px), (hover: none) {
   .ac-row-tools { opacity: 1; }
   .ac-cal-add { opacity: 1; }

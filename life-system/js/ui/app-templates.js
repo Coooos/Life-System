@@ -365,8 +365,8 @@ T.actionCenter = `
         </div>
       </header>
 
-      <!-- ============ 列表视图：本月目标 / 年度目标（前置、可折叠） + 今日任务 / 今日习惯 ============ -->
-      <div v-if="taskMode==='list'" class="ac-view ac-list-view">
+      <!-- ============ 目标前置区：本月目标 / 年度目标（列表与看板共用，可折叠） ============ -->
+      <div v-if="taskMode!=='calendar'" class="ac-goal-stack">
         <section class="ac-block ac-block-goal month-goal-card" :class="{collapsed: !acGoalOpen}">
           <header class="ac-block-head">
             <button type="button" class="ac-block-toggle" :aria-expanded="acGoalOpen" @click="acGoalOpen = !acGoalOpen">
@@ -454,7 +454,10 @@ T.actionCenter = `
             </div>
           </template>
         </section>
+      </div>
 
+      <!-- ============ 列表视图：今日任务 / 今日习惯 ============ -->
+      <div v-if="taskMode==='list'" class="ac-view ac-list-view">
         <section class="ac-block ac-block-task" :class="{collapsed: !acTaskOpen}">
           <header class="ac-block-head">
             <button type="button" class="ac-block-toggle" :aria-expanded="acTaskOpen" @click="acTaskOpen = !acTaskOpen">
@@ -624,21 +627,6 @@ T.actionCenter = `
               <input class="kb-add-input" v-model="boardDraftTitle" placeholder="输入标题，回车添加" @keyup.enter="addBoardTask(col.key)" @keyup.esc="boardDraftTitle='';boardAdding=''" @blur="addBoardTask(col.key)">
             </div>
             <button v-else class="kb-add" @click="startBoardAdd(col.key)"><ui-icon name="plus" />添加卡片</button>
-          </section>
-        </div>
-
-        <div class="ac-board-extras">
-          <section class="ac-block ac-goal-mini">
-            <div class="ac-goal-mini-row">
-              <span class="ac-block-ico month"><ui-icon name="target" /></span>
-              <div class="ac-goal-mini-main"><b>本月目标</b><span>{{ goalSummary.done }}/{{ goalSummary.total }} 完成 · 平均 {{ goalSummary.avg }} 分</span></div>
-              <button class="ac-text-link" @click="setTaskMode('list')">查看</button>
-            </div>
-            <div class="ac-goal-mini-row">
-              <span class="ac-block-ico year"><ui-icon name="sprout" /></span>
-              <div class="ac-goal-mini-main"><b>{{ yYM }} 年度目标</b><span>{{ yearGoalStats.done }}/{{ yearGoalStats.total }} 完成 · 平均 {{ yearGoalStats.avg }} 分</span></div>
-              <button class="ac-text-link" @click="setTaskMode('list')">查看</button>
-            </div>
           </section>
         </div>
       </div>
