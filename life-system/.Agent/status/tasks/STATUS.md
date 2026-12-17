@@ -3,10 +3,10 @@
 > 上次更新：2026-12-17
 
 ## 正在做
-- 任务：行动中心统一工作台（三视图 + 日历节假日/倒数日 + 看板习惯彩色卡片 + 目标前置折叠区列表/看板共用 + 页头改版：去大标题/去日期行/去快速捕捉，日期卡与倒数日卡同款等高，列表/看板/日历改成 280 宽三格大卡与倒数日卡对齐）｜ 状态：已通过 21 套件全量测试（template 107）与实机验收（列表 + 看板目标前置折叠）；本地 `dev` 已合并，待推送 `origin/dev` ｜ 依赖：无
+- 任务：行动中心统一工作台（三视图 + 日历节假日/倒数日 + 看板习惯彩色卡片 + 目标前置折叠区列表/看板共用 + 顶部改版：页头 `.ac-head` 整块删除，日期卡内嵌小月历可点选，日期卡与右列「倒数日卡 + 视图切换卡」两列等高对齐 + 列表视图任务与习惯合并成一张「今日行动」卡，用蓝 / 青绿卡片颜色区分，顶部日期缩到 13px）｜ 状态：已通过 21 套件全量测试（template 117）与实机验收（列表 + 看板目标前置折叠、顶部两列对齐 + 小月历点选、合并卡颜色区分）；本地 `dev` 已合并，待推送 `origin/dev` ｜ 依赖：无
 
 ## 下一步
-- 等用户实机验收列表与看板：本月目标 / 年度目标 统一在视图上方折叠（默认折叠，点标题栏展开），列表今日任务 / 今日习惯默认展开，看板底部不再重复目标摘要。
+- 等用户实机验收：本月目标 / 年度目标 在视图上方折叠（默认折叠，点标题栏展开）；列表只剩一张「今日行动」卡，任务蓝卡、习惯青绿卡，同卡内可分别添加任务 / 习惯；顶部日期小字 + 右侧小月历点选。
 - 若要扩展：清单重命名与归档入口 / 月历高度压缩 / 2028 年节假日（等国务院公布后补 `SCHEDULES`）/ 任务卡片标签，都先问用户，不要自己加。
 
 ## 已排除
@@ -31,15 +31,17 @@
 - 日历节假日数据在 `js/domain/holiday.js` 的 `SCHEDULES`（2026 / 2027 官方通知，`tests/holiday.test.js` 守护）；其它年份 `isHoliday/isMakeupWorkday` 恒 false，只判周末、不猜排期。新增年份只补 `SCHEDULES` 与测试，别改模板。`index.html` 必须在 `app.js` 前加载 `holiday.js`，`app.js` 的 `LS.register` 已声明 `domain.holiday` 依赖。
 - `calendarDays` 的 `annis` 用 `Anni.occurrenceInYear(a, yy)` 按 42 格覆盖年份换算（农历依赖 `Lunar`，`once` 只落其年份）；`holidayFirst` 只在假期首日显示节假日名，其余假期日只显示「休」；调休上班的周末 `isRestDay=false` 且显示「班」。
 - 看板习惯卡片在 `boardHabitsCols`：已打卡进 `done` 列，其余（含今日无需）进 `todo` 列；`tone` 必须按 `activeHabits` 下标算，不能用 `centerHabits` 排序后的下标（否则打卡后卡片颜色会跳）。`boardCols.total` 含习惯用于列头计数，`taskTotal` 才是任务数（「查看全部 N 条」用它）。旧 `.ac-habit-pill` 已删，别再恢复看板底部今日习惯胶囊条。
-- 行动中心顶部 `.action-topbar` 左列 `.at-main` 只剩 `.global-timebar` 一张卡：必须保留 `.action-topbar .global-timebar { flex: 1 }`，否则它按内容高 91px、比倒数日卡（98px）矮 7px，底边对不齐；`.ac-head` 的 `margin-top: 12px` 别删，删了切换卡会贴住倒数日卡。`.ac-view-switch` 固定 `width: 280px` 与 `.countdown-panel` 同宽（右缘对齐），三格 `repeat(3, minmax(0,1fr))`。
-- 列表折叠状态是 `app.js` 的 `acTaskOpen / acHabitOpen / acGoalOpen / acYearOpen`（目标默认 false、任务习惯默认 true，不持久化），目标前置区 `.ac-goal-stack` 由列表和看板共用（`v-if="taskMode!=='calendar'"`），目标两块在 `.ac-list-view` 之外；四块标题栏必须是 `.ac-block-toggle` 按钮且带 `aria-expanded`；折叠时正文用 `template v-if` 整块卸掉、工具 `.ac-block-tools` 用 `v-show` 隐藏，标题摘要/计数留在 header。模板断言会校验目标区在列表/看板视图之前、看板旧底部摘要不回归。
+- 行动中心顶部 `.action-topbar` 是两列等高 grid：左 `.at-main > .global-timebar`（`.gt-main` 日期行 + 右侧 272 宽 `.mini-cal` 小月历内嵌卡），右 `.at-right`（`.countdown-panel` + `.ac-view-switch`）。对齐靠三处：`align-items: stretch`、`.action-topbar .global-timebar { flex: 1 }`、`.at-right .countdown-panel { flex: 1 }`——少任何一处左卡或右列就会按内容高、底边对不齐。`.ac-view-switch` 固定 `width: 280px` 与倒数日卡同宽同列，≤640px 才 `width: 100%`；小月历 ≤1240px 收窄到 232，别再让它铺满整张卡（铺满会变成又宽又扁的大表格）。小月历 `miniCalendarDays` 跟 `anchorYM` 走，点格子 / 切月都直接改全局锚点（`setAnchorDate` / `shiftAnchorMonth`），不要再加第二份月份状态；`.ac-head` 已整块删除，别把摘要文字加回来。
+- 列表折叠状态是 `app.js` 的 `acTaskOpen / acGoalOpen / acYearOpen`（目标默认 false、今日行动默认 true，不持久化；`acHabitOpen` 已随任务/习惯合并删除），目标前置区 `.ac-goal-stack` 由列表和看板共用（`v-if="taskMode!=='calendar'"`），目标两块在 `.ac-list-view` 之外；各块标题栏必须是 `.ac-block-toggle` 按钮且带 `aria-expanded`；折叠时正文用 `template v-if` 整块卸掉、工具 `.ac-block-tools` 用 `v-show` 隐藏，标题摘要/计数留在 header。模板断言会校验目标区在列表/看板视图之前、看板旧底部摘要不回归。
+- 列表视图只有一张「今日行动」卡 `.ac-block-today`：任务行与习惯行同在 `.ac-rows.ac-cards` 里，靠卡片颜色区分（蓝 = 任务 `--ac-task-ink/--ac-task-soft`，青绿 = 习惯 `--ac-teal/--ac-teal-soft`），别再拆回 `.ac-block-task` / `.ac-block-habit` 两块；卡头用 `.ac-dot` 小圆点做图例，模板断言会挡 `ac-block-habit` / `acHabitOpen` 回归。卡片行样式放在 `.ac-habit-row.rest` 之后（要晚于 `.ac-row` / `.ac-rows > .ac-row:last-child` 才能覆盖掉原来的分隔线列表样式）。
 
 ## 验证
 | 验什么 | 命令 | 结果 |
 |---|---|---|
-| 全部套件 | `node tests/run-all.js` | 21 个套件全绿（template 106 / tasks 含 `all` 看板断言 / holiday 含 2026、2027 官方排期断言） |
-| 行动中心页头改版验收 | `node .shots/ac-head/verify.mjs` | 通过（1516）：无 h1 / 无 `quick-capture` / 无 `hero-date`；日期卡 924×98 与倒数日卡 280×98 同底 197；切换卡 280×83 顶 209（与倒数日卡间隔 12）右缘 1482 与倒数日卡对齐；`gt-date` 22px；1100 日期卡换行与倒数日卡等高 129；640 竖排；亮/暗可读、无横向溢出、console 无报错；截图 `.shots/ac-head/ac-head-*.png` |
-| 列表折叠实机验收 | `node .shots/list-collapsible/verify.mjs` | 通过：默认顺序 本月目标/2026 年度目标（collapsed=true）/ 今日任务 / 今日习惯（展开）；四块点击标题栏切换折叠/展开、全部折叠后仅剩 4 行摘要；暗色可读，1024/820 无横向溢出，console 无报错；截图 `.shots/list-collapsible/*.png` |
+| 全部套件 | `node tests/run-all.js` | 21 个套件全绿（template 117 / tasks 含 `all` 看板断言 / holiday 含 2026、2027 官方排期断言） |
+| 今日行动合并卡验收 | `node .shots/ac-head/verify-list.mjs` | 通过（1516）：`.ac-block-today` 存在、`.ac-block-habit` 已无；同卡 3 任务行 + 3 习惯行；任务卡底色 `rgb(233,238,245)` + 蓝色左边条 `rgb(61,90,128)`，习惯卡底色 `rgb(226,241,238)` + 青绿左边条 `rgb(47,143,131)`，圆角 12px；卡头图例两个圆点；`gt-date` 13px；亮 / 暗可读、无横向溢出、console 无报错；截图 `.shots/ac-head/ac-list-1516*.png` |
+| 行动中心顶部改版验收 | `node .shots/ac-head/verify.mjs` | 通过（1516 / 1100）：无 `.ac-head` / 无摘要文字 / 无 `quick-capture` / 无 `hero-date`；左日期卡与右列同为 266 高（顶 99 底 365），切换卡 280×83 与倒数日卡同宽同右缘；小月历 272×232、42 格、标题「2026年12月」，当前锚点高亮、休息日绿 / 节假日琥珀，点 12-31 日期变 2026/12/31 且「回到今天」可复位；`gt-date` 13px；640 竖排；亮/暗可读、无横向溢出、console 无报错；截图 `.shots/ac-head/ac-head-*.png` |
+| 列表折叠实机验收 | `node .shots/list-collapsible/verify.mjs` | 历史通过（合并卡之前）：默认顺序 本月目标/2026 年度目标（collapsed=true）/ 今日任务 / 今日习惯（展开）；四块点击标题栏切换折叠/展开、全部折叠后仅剩 4 行摘要；暗色可读，1024/820 无横向溢出，console 无报错；截图 `.shots/list-collapsible/*.png`。任务与习惯合并后由 `verify-list.mjs` 接手 |
 | 看板目标前置折叠验收 | `node .shots/board-goals-top/verify.mjs` | 通过：看板默认 本月目标 / 2026 年度目标在 `.kb-board` 上方折叠（rows=0, aria-expanded=false），展开本月 2 行 / 年度 7 行，旧 `.ac-board-extras` / `.ac-goal-mini` 为 0，三列待办/进行中/已完成正常，亮暗与 1024 无横向溢出，console 无报错；截图 `.shots/board-goals-top/*.png` |
 | 看板习惯卡片实机验收 | `node .shots/board-habits/verify.mjs` | 通过：3 张习惯卡各有不同色条与彩色标签（青/蓝/琥珀），已完成列 11 = 5 任务 + 3 习惯，旧胶囊条为 0，目标摘要 2 行，亮暗可读，1024/820 无横向溢出，console 无报错；截图 `.shots/board-habits/*.png` |
 | 日历节假日 / 倒数日实机验收 | `node .shots/calendar-holiday/verify.mjs` | 通过：2026-12 周末 8 个休 + 12/21 妈妈、12/29 爸爸倒数日；2027-01 元旦 1/1-1/3 休 + 1/31 班 + 1/2 恋爱纪念日；2027-02 春节 2/5-2/13 休 + 2/14 班 + 2/24 姐姐（农历换算）；暗色可读、1024/820 无横向溢出、console 无报错 |
