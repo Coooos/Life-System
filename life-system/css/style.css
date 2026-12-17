@@ -1467,20 +1467,59 @@ body {
 .gt-date:focus { outline: 2px solid rgba(0,120,110,.35); border-color: #9ccfc6; }
 .gt-info { color: var(--ink-600); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .gt-today { margin-left: auto; }
-/* ---------- 行动中心顶部：左列日期大卡片（与右列倒数日同一套样式），右列倒数日大卡片 ---------- */
+/* ---------- 行动中心顶部：左列日期大卡（日期 + 小月历），右列倒数日卡 + 视图切换卡，两列等高对齐 ---------- */
 .action-topbar {
   display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 12px;
   align-items: stretch;
 }
 .at-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.at-right { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.at-right .countdown-panel { flex: 1; }
 .action-topbar .global-timebar {
-  flex: 1; margin-bottom: 0; padding: 18px 20px; gap: 12px;
+  flex: 1; flex-direction: row; align-items: center; justify-content: space-between; gap: 20px;
+  margin-bottom: 0; padding: 16px 20px;
   border: 1px solid #dfe8ee; border-radius: 14px;
   background: linear-gradient(135deg, #f7fafc, #eef4f7);
 }
-.action-topbar .gt-date { padding: 6px 14px; border-radius: 10px; font-size: 22px; font-weight: 800; letter-spacing: -.3px; }
-.action-topbar .gt-info { font-size: 15px; }
-.action-topbar .global-timebar .btn-sm { padding: 10px 14px; font-size: 15px; }
+.gt-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.gt-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.action-topbar .gt-date { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 8px; font-size: 13px; font-weight: 700; letter-spacing: 0; }
+.action-topbar .gt-info { font-size: 13px; }
+.action-topbar .global-timebar .btn-sm { padding: 6px 10px; font-size: 13px; }
+/* 小月历：紧凑内嵌卡（288 宽），周一首列固定 42 格，跟锚点月份走，点格子直接改锚点日期 */
+.mini-cal {
+  flex: none; width: 272px; display: flex; flex-direction: column; gap: 4px;
+  padding: 10px 12px 12px; border: 1px solid #e6eef3; border-radius: 12px;
+  background: rgba(255,255,255,.72);
+}
+.mc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
+.mc-title { font-size: 13px; font-weight: 700; color: var(--ink-900); }
+.mc-arrow { width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid #e3eaf0; border-radius: 7px; background: #fff; color: var(--ink-700); cursor: pointer; }
+.mc-arrow:hover { border-color: #9ccfc6; background: var(--teal-soft); color: var(--ink-950); }
+.mc-arrow .ui-icon { width: 13px; height: 13px; }
+.mc-weekdays, .mc-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+.mc-weekdays span { padding: 0; text-align: center; font-size: 11.5px; font-weight: 600; color: var(--ink-600); }
+.mc-day { height: 24px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--ink-800); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; transition: background .12s, color .12s; }
+.mc-day:hover { background: rgba(47,143,131,.12); color: var(--ink-950); }
+.mc-day.rest { color: var(--ac-green-ink); }
+.mc-day.holiday { color: var(--ac-amber-ink); }
+.mc-day.out { color: var(--muted); opacity: .55; }
+.mc-day.today { box-shadow: inset 0 0 0 1px rgba(47,143,131,.5); color: var(--ac-teal-deep); }
+.mc-day.on, .mc-day.on:hover { background: var(--teal); color: #fff; box-shadow: none; }
+[data-theme="dark"] .mini-cal { background: rgba(255,255,255,.04); border-color: var(--line); }
+[data-theme="dark"] .mc-title { color: var(--text); }
+[data-theme="dark"] .mc-arrow { background: var(--bg-1); border-color: var(--line-strong); color: var(--text); }
+[data-theme="dark"] .mc-day { color: var(--text); }
+[data-theme="dark"] .mc-day.rest { color: var(--ac-green-ink); }
+[data-theme="dark"] .mc-day.holiday { color: var(--ac-amber-ink); }
+[data-theme="dark"] .mc-day.out { color: var(--muted); }
+[data-theme="dark"] .mc-day:hover { background: rgba(255,255,255,.08); color: var(--text); }
+[data-theme="dark"] .mc-day.today { color: var(--teal); box-shadow: inset 0 0 0 1px rgba(94,196,180,.55); }
+[data-theme="dark"] .mc-day.on, [data-theme="dark"] .mc-day.on:hover { background: var(--teal); color: #04120f; }
+/* 窄屏：小月历收窄，日期行允许换行，保持左右排布不叠高 */
+@media (max-width: 1240px) {
+  .mini-cal { width: 232px; }
+}
 .countdown-panel {
   display: flex; align-items: center; gap: 12px;
   padding: 18px 20px;
@@ -2752,12 +2791,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   --hb-5-soft: #332a4a; --hb-5-ink: #cbb4f2; --hb-5-line: #a88fe0;
 }
 
-/* ---- 页头 + 三视图切换 ---- */
-/* 页头：摘要靠左，三视图切换做成和倒数日同款的大卡片（280 列宽，右缘与倒数日卡对齐） */
-.ac-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-top: 12px; padding: 0; }
-.ac-head-main { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.ac-head p { margin: 0; font-size: 13px; color: var(--ac-muted); }
-.ac-head p b { color: var(--ac-teal-deep); font-weight: 700; }
+/* ---- 三视图切换（顶部右列，和倒数日卡同款大卡片，280 列宽） ---- */
 .ac-view-switch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; width: 280px; flex: none; padding: 6px; border: 1px solid #dfe8ee; border-radius: 14px; background: linear-gradient(135deg, #f7fafc, #eef4f7); }
 .ac-view-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-height: 68px; padding: 8px 4px; border: 0; border-radius: 10px; background: transparent; color: var(--ink-600); font: inherit; font-size: 15.5px; font-weight: 700; cursor: pointer; transition: background .15s, color .15s; }
 .ac-view-btn .ui-icon { width: 22px; height: 22px; }
@@ -2843,6 +2877,25 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .ac-habit-row .hl-sched, .ac-habit-row .hl-sched-n { height: 26px; min-height: 26px; padding: 0 6px; border: 1px solid var(--ac-line); border-radius: 7px; background: var(--card); color: var(--ac-muted); font: inherit; font-size: 11.5px; }
 .ac-habit-row .hl-sched-n { width: 48px; }
 .ac-habit-row.rest { opacity: .62; }
+
+/* ---- 列表视图「今日行动」：任务 + 习惯同一张卡，用卡片颜色区分（蓝 = 任务 / 青绿 = 习惯） ---- */
+.ac-cards { gap: 8px; }
+.ac-cards .ac-row { min-height: 52px; padding: 10px 12px; border: 1px solid var(--ac-line-soft); border-left: 3px solid var(--ac-line); border-radius: 12px; background: var(--card); }
+.ac-cards > .ac-row:last-child { border-bottom-color: var(--ac-line-soft); }
+.ac-cards .ac-task-row { border-left-color: var(--ac-task-ink); background: var(--ac-task-soft); }
+.ac-cards .ac-task-row:hover { background: color-mix(in srgb, var(--ac-task-ink) 9%, var(--ac-task-soft)); }
+.ac-cards .ac-habit-row { border-left-color: var(--ac-teal); background: var(--ac-teal-soft); }
+.ac-cards .ac-habit-row:hover { background: color-mix(in srgb, var(--ac-teal) 10%, var(--ac-teal-soft)); }
+.ac-cards .ac-row.selected { box-shadow: 0 0 0 2px color-mix(in srgb, var(--ac-teal) 32%, transparent); }
+.ac-cards .ac-row.done { border-left-color: var(--ac-line); background: var(--ac-paper-2); }
+.ac-cards .ac-task-row .ac-check { border-color: color-mix(in srgb, var(--ac-task-ink) 55%, transparent); }
+.ac-cards .ac-task-row .ac-check:hover { border-color: var(--ac-task-ink); background: var(--ac-task-soft); }
+.ac-cards .ac-task-row .ac-check.on { background: var(--ac-task-ink); border-color: var(--ac-task-ink); }
+.ac-cards .ac-habit-row.rest { opacity: .62; }
+/* 标题右侧图例小圆点：蓝 = 今日任务，青绿 = 今日习惯 */
+.ac-dot { display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: 50%; vertical-align: 1px; }
+.ac-dot.task { background: var(--ac-task-ink); }
+.ac-dot.habit { margin-left: 10px; background: var(--ac-teal); }
 
 /* 目标卡：沿用 goal-check-row 结构，换成纸卡描边 */
 .action-center-page .goal-check-row { padding: 10px 4px; border-bottom-color: var(--ac-line-soft); }
@@ -2987,8 +3040,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .ac-cal-day { min-height: 88px; }
 }
 @media (max-width: 640px) {
-  .ac-head { flex-direction: column; align-items: stretch; }
-  .ac-view-switch { align-self: flex-start; }
+  .at-right .ac-view-switch { width: 100%; }
   .ac-block { padding: 14px; }
   .ac-row { flex-wrap: wrap; }
   .ac-row-tools { width: 100%; padding-left: 33px; }

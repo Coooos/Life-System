@@ -23,9 +23,8 @@
         taskLists: S.load("taskLists"),
         /* 行动中心三视图：list 列表 / board 看板 / calendar 月历（原任务工作台已并入行动中心） */
         taskMode: "list",
-        /* 列表视图四块折叠状态：本月/年度目标置顶默认折叠，今日任务/今日习惯默认展开 */
+        /* 列表视图折叠状态：本月/年度目标默认折叠，「今日行动」（任务 + 习惯同一张卡）默认展开 */
         acTaskOpen: true,
-        acHabitOpen: true,
         acGoalOpen: false,
         acYearOpen: false,
         calMonth: E.today().slice(0, 7),
@@ -301,7 +300,36 @@
       /* 锚点派生：年月 / ISO 周 / 星期 */
       anchorYM() { return this.anchorDate.slice(0, 7); },
       anchorWKey() { return E.weekKeyOf(this.anchorDate); },
-      anchorWeekday() { return E.weekdayLabel(this.anchorDate); }
+      anchorWeekday() { return E.weekdayLabel(this.anchorDate); },
+      /* 顶部日期卡显示用：2026-12-17 → 2026/12/17 */
+      anchorDateText() { return String(this.anchorDate || "").replace(/-/g, "/"); },
+      miniCalendarTitle() {
+        const [y, m] = String(this.anchorYM || "").split("-");
+        return y && m ? y + "年" + (+m) + "月" : "";
+      },
+      /* 顶部小月历：跟锚点月份走（周一首列、固定 42 格），点格子直接改锚点日期 */
+      miniCalendarDays() {
+        const ym = this.anchorYM;
+        const [y, m] = String(ym || "").split("-").map(Number);
+        if (!y || !m) return [];
+        const first = new Date(y, m - 1, 1);
+        const start = new Date(y, m - 1, 1 - ((first.getDay() + 6) % 7)); // 回退到周一
+        const today = E.today();
+        return Array.from({ length: 42 }, (_, i) => {
+          const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+          const date = E.ymd(d);
+          const hol = (window.CnHoliday && window.CnHoliday.dayInfo) ? window.CnHoliday.dayInfo(date) : null;
+          return {
+            date, day: d.getDate(),
+            inMonth: date.slice(0, 7) === ym,
+            isToday: date === today,
+            isAnchor: date === this.anchorDate,
+            isRestDay: !!(hol && hol.isRestDay),
+            isHoliday: !!(hol && hol.isHoliday),
+            title: hol ? hol.restTip : ""
+          };
+        });
+      }
     },
 
     methods: {
