@@ -1467,14 +1467,20 @@ body {
 .gt-date:focus { outline: 2px solid rgba(0,120,110,.35); border-color: #9ccfc6; }
 .gt-info { color: var(--ink-600); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .gt-today { margin-left: auto; }
-/* ---------- 行动中心顶部：左列快速捕捉+时间锚点，右列倒数日大卡片 ---------- */
+/* ---------- 行动中心顶部：左列日期大卡片（与右列倒数日同一套样式），右列倒数日大卡片 ---------- */
 .action-topbar {
   display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 12px;
   align-items: stretch;
 }
 .at-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.action-topbar .quick-capture { margin-bottom: 0; }
-.action-topbar .global-timebar { margin-bottom: 0; }
+.action-topbar .global-timebar {
+  flex: 1; margin-bottom: 0; padding: 18px 20px; gap: 12px;
+  border: 1px solid #dfe8ee; border-radius: 14px;
+  background: linear-gradient(135deg, #f7fafc, #eef4f7);
+}
+.action-topbar .gt-date { padding: 6px 14px; border-radius: 10px; font-size: 22px; font-weight: 800; letter-spacing: -.3px; }
+.action-topbar .gt-info { font-size: 15px; }
+.action-topbar .global-timebar .btn-sm { padding: 10px 14px; font-size: 15px; }
 .countdown-panel {
   display: flex; align-items: center; gap: 12px;
   padding: 18px 20px;
@@ -2303,7 +2309,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 [data-theme="dark"] .rs-item,
 [data-theme="dark"] .anni-row, [data-theme="dark"] .anni-next, [data-theme="dark"] .anni-form, [data-theme="dark"] .anni-all-row,
 [data-theme="dark"] .dk-card, [data-theme="dark"] .ps-card,
-[data-theme="dark"] .quick-capture, [data-theme="dark"] .global-timebar, [data-theme="dark"] .countdown-panel,
+[data-theme="dark"] .quick-capture, [data-theme="dark"] .global-timebar, [data-theme="dark"] .countdown-panel, [data-theme="dark"] .ac-view-switch,
 [data-theme="dark"] .action-mini-row, [data-theme="dark"] .action-card,
 [data-theme="dark"] .seg-tabs, [data-theme="dark"] .chip,
 [data-theme="dark"] .hm-history-note, [data-theme="dark"] .sync-box,
@@ -2747,17 +2753,17 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 
 /* ---- 页头 + 三视图切换 ---- */
-/* 页头：无「行动中心」大标题，日期+摘要靠左，三视图切换顶到右上 */
-.ac-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 2px 2px 0; }
+/* 页头：摘要靠左，三视图切换做成和倒数日同款的大卡片（280 列宽，右缘与倒数日卡对齐） */
+.ac-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-top: 12px; padding: 0; }
 .ac-head-main { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.ac-head .hero-date { line-height: 34px; font-size: 12.5px; font-weight: 600; color: var(--ac-muted); }
 .ac-head p { margin: 0; font-size: 13px; color: var(--ac-muted); }
 .ac-head p b { color: var(--ac-teal-deep); font-weight: 700; }
-.ac-view-switch { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--ac-line); border-radius: 12px; background: var(--ac-paper-2); flex: none; }
-.ac-view-btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 15px; border: 0; border-radius: 9px; background: transparent; color: var(--ac-muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: background .15s, color .15s; }
-.ac-view-btn .ui-icon { width: 15px; height: 15px; }
-.ac-view-btn:hover { color: var(--ac-ink); }
+.ac-view-switch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; width: 280px; flex: none; padding: 6px; border: 1px solid #dfe8ee; border-radius: 14px; background: linear-gradient(135deg, #f7fafc, #eef4f7); }
+.ac-view-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-height: 68px; padding: 8px 4px; border: 0; border-radius: 10px; background: transparent; color: var(--ink-600); font: inherit; font-size: 15.5px; font-weight: 700; cursor: pointer; transition: background .15s, color .15s; }
+.ac-view-btn .ui-icon { width: 22px; height: 22px; }
+.ac-view-btn:hover { color: var(--ink-950); background: rgba(255,255,255,.55); }
 .ac-view-btn.on { background: var(--ac-teal-soft); color: var(--ac-teal-deep); box-shadow: inset 0 0 0 1px rgba(47,143,131,.16); }
+[data-theme="dark"] .ac-view-btn:hover { background: rgba(255,255,255,.06); color: var(--text); }
 
 /* ---- 视图容器 & 纸卡 ---- */
 .action-center-page { gap: 16px; }

@@ -67,14 +67,6 @@
 
     <div class="action-topbar" v-if="page==='action-center'">
       <div class="at-main">
-        <div class="quick-capture" aria-label="快速捕捉">
-          <span class="quick-label">快速捕捉</span>
-          <button class="quick-btn" @click="openQuick('action')"><ui-icon name="plus" />任务</button>
-          <button class="quick-btn" @click="openQuick('goal')"><ui-icon name="target" />目标</button>
-          <button class="quick-btn" @click="openQuick('fun')"><ui-icon name="heart" />趣事</button>
-          <button class="quick-btn" @click="openQuick('tx')"><ui-icon name="wallet" />大笔收支</button>
-        </div>
-
         <!-- 全局时间锚点：最左为可编辑日期，左右箭头逐日切换；月/周切换移到具体日历内 -->
         <div class="global-timebar" aria-label="全局时间">
           <input class="gt-date" type="date" :value="anchorDate" @change="setAnchorDate($event.target.value)" aria-label="日期">
@@ -363,7 +355,6 @@ T.actionCenter = `
     <section v-if="page==='action-center'" class="action-center-page">
       <header class="ac-head">
         <div class="ac-head-main">
-          <span class="hero-date">{{ anchorDate }} · {{ anchorWeekday }} · {{ anchorWKey }}</span>
           <p v-if="anchorDate === todayStr">今天（{{ anchorWeekday }}）先完成最重要的一步：还有 <b>{{ actionCenterSummary.tasks }}</b> 项待办、<b>{{ actionCenterSummary.habits }}</b> 个习惯待打卡。</p>
           <p v-else>查看 {{ anchorDate }}（{{ anchorWeekday }}）的安排：还有 <b>{{ actionCenterSummary.tasks }}</b> 项待办、<b>{{ actionCenterSummary.habits }}</b> 个习惯待打卡。</p>
         </div>
