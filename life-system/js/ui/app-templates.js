@@ -378,98 +378,7 @@
 T.actionCenter = `
     <section v-if="page==='action-center'" class="action-center-page">
 
-      <!-- ============ 目标前置区：本月目标 / 年度目标（列表与看板共用，可折叠） ============ -->
-      <div v-if="taskMode!=='calendar'" class="ac-goal-stack">
-        <section class="ac-block ac-block-goal month-goal-card" :class="{collapsed: !acGoalOpen}">
-          <header class="ac-block-head">
-            <button type="button" class="ac-block-toggle" :aria-expanded="acGoalOpen" @click="acGoalOpen = !acGoalOpen">
-              <span class="ac-block-ico month"><ui-icon name="target" /></span>
-              <span class="ac-block-title">本月目标</span>
-              <span class="ac-block-sub">{{ goalSummary.done }}/{{ goalSummary.total }} 完成 · 平均 {{ goalSummary.avg }} 分</span>
-              <span class="ac-block-caret" :class="{open: acGoalOpen}"><ui-icon name="chevron-right" /></span>
-            </button>
-            <div v-show="acGoalOpen" class="ac-block-tools">
-              <button v-if="!goalAdding && canAddGoal" class="btn btn-sm btn-ghost ac-add-btn" @click="openGoalAdd"><ui-icon name="plus" /> 添加目标</button>
-            </div>
-          </header>
-          <template v-if="acGoalOpen">
-            <div v-if="goalSummary.items.length" class="goal-check-list">
-              <div v-for="g in goalSummary.items" :key="g.id" class="goal-check-row" :class="{done: goalProgressPct(g)>=100}">
-                <button class="action-check" :class="{on: goalProgressPct(g)>=100}"
-                        :title="goalProgressPct(g)>=100 ? '标记为未完成' : '标记完成'" @click="toggleGoal(g)">
-                  <span v-if="goalProgressPct(g)>=100">✓</span>
-                </button>
-                <span class="gc-text" :class="{done: goalProgressPct(g)>=100}">{{ g.text }}</span>
-                <div class="gc-rating">
-                  <button v-for="r in goalRatingOptions" :key="r.key" type="button"
-                          class="gc-rat" :class="{on: g.rating===r.key && goalProgressPct(g)>=100, off: goalProgressPct(g)<100}"
-                          @click="setGoalRating(g, r.key)">{{ r.label }}</button>
-                </div>
-                <button class="goal-del-x sm" title="删除目标" @click="removeGoal(g.id)">✕</button>
-              </div>
-            </div>
-            <div v-else class="ac-empty">本月还没有目标，去立一个？</div>
-            <div v-if="goalAdding" class="goal-add-form">
-              <input v-model="gf.text" placeholder="想在本月完成什么？" style="flex:1;min-width:160px" @keyup.enter="addGoal">
-              <select v-model="gf.prio" style="width:84px"><option value="高">高</option><option value="中">中</option><option value="低">低</option></select>
-              <label class="goal-add-date">截止 <input v-model="gf.dueDate" type="date"></label>
-              <button class="btn btn-primary btn-sm" @click="addGoal">添加</button>
-              <button class="btn btn-sm btn-ghost" @click="cancelGoalAdd">取消</button>
-            </div>
-          </template>
-        </section>
-
-        <section class="ac-block ac-block-goal month-goal-card" :class="{collapsed: !acYearOpen}">
-          <header class="ac-block-head">
-            <button type="button" class="ac-block-toggle" :aria-expanded="acYearOpen" @click="acYearOpen = !acYearOpen">
-              <span class="ac-block-ico year"><ui-icon name="sprout" /></span>
-              <span class="ac-block-title">{{ yYM }} 年度目标</span>
-              <span class="ac-block-sub">{{ yearGoalStats.done }}/{{ yearGoalStats.total }} 完成 · 平均 {{ yearGoalStats.avg }} 分</span>
-              <span class="ac-block-caret" :class="{open: acYearOpen}"><ui-icon name="chevron-right" /></span>
-            </button>
-            <div v-show="acYearOpen" class="ac-block-tools">
-              <button v-if="!yearAdding && canAddYear" class="btn btn-sm btn-ghost ac-add-btn" @click="openYearAdd"><ui-icon name="plus" /> 添加年度目标</button>
-            </div>
-          </header>
-          <template v-if="acYearOpen">
-            <div v-if="yearGoalsOfYear.length" class="goal-check-list">
-              <div v-for="g in yearGoalsOfYear" :key="g.id" class="goal-check-row">
-                <span class="gc-text">{{ g.text }}</span>
-                <div class="gc-rating">
-                  <button v-for="r in goalRatingOptions" :key="r.key" type="button"
-                          class="gc-rat" :class="['r-' + r.key, { on: g.rating===r.key }]"
-                          :title="r.label + ' · 记 ' + r.score + ' 分（再点一次取消评价）'"
-                          @click="setYearGoalRating(g, r.key)">{{ r.label }}</button>
-                </div>
-                <button class="goal-arch" title="归档（保留记录，可恢复）" @click="archiveYearGoal(g.id)">归档</button>
-                <button class="goal-del-x sm" title="删除目标" @click="removeYearGoal(g.id)">✕</button>
-              </div>
-            </div>
-            <div v-else class="ac-empty">还没有年度目标，添加今年想完成的大事</div>
-            <div v-if="yearAdding" class="goal-add-form">
-              <input v-model="ygf.text" placeholder="今年想完成的大事…" style="flex:1;min-width:160px" @keyup.enter="addYearGoal">
-              <button class="btn btn-primary btn-sm" @click="addYearGoal">添加</button>
-              <button class="btn btn-sm btn-ghost" @click="cancelYearAdd">取消</button>
-            </div>
-            <div v-if="yearGoalArchived.length" class="habit-pool archived">
-              <button class="pool-head pool-toggle" @click="yArchOpen = !yArchOpen">
-                <span>已归档 ({{ yearGoalArchived.length }})</span>
-                <span class="pool-note">往年自动归档 · 记录保留 · 点击{{ yArchOpen ? '收起' : '展开' }}</span>
-                <span class="pool-caret" :class="{open: yArchOpen}">⌄</span>
-              </button>
-              <template v-if="yArchOpen">
-                <div v-for="g in yearGoalArchived" :key="g.id" class="pool-item dim">
-                  <span class="pool-name">{{ g.yr }} · {{ g.text }}</span>
-                  <span class="pool-sub">{{ g.done ? '已完成' : '未完成' }}</span>
-                  <button v-if="g.archived" class="btn btn-sm" @click="restoreYearGoal(g.id)">恢复</button>
-                </div>
-              </template>
-            </div>
-          </template>
-        </section>
-      </div>
-
-      <!-- ============ 列表视图：今日行动（任务 + 习惯同一张卡，用卡片颜色区分） ============ -->
+      <!-- ============ 列表视图：今日行动（任务 + 习惯同一张卡，用卡片颜色区分）→ 本月目标 → 年度目标 ============ -->
       <div v-if="taskMode==='list'" class="ac-view ac-list-view">
         <section class="ac-block ac-block-today" :class="{collapsed: !acTaskOpen}">
           <header class="ac-block-head">
@@ -567,9 +476,100 @@ T.actionCenter = `
             <div v-else class="ac-empty">今天还没有任务和习惯。写一件要做的事，或加第一个习惯，每天打卡会自动累计强度分。</div>
           </template>
         </section>
+        <!-- ============ 列表视图目标区（今日行动下方）：本月目标 / 年度目标，可折叠 ============ -->
+        <div class="ac-goal-stack">
+          <section class="ac-block ac-block-goal month-goal-card" :class="{collapsed: !acGoalOpen}">
+            <header class="ac-block-head">
+              <button type="button" class="ac-block-toggle" :aria-expanded="acGoalOpen" @click="acGoalOpen = !acGoalOpen">
+                <span class="ac-block-ico month"><ui-icon name="target" /></span>
+                <span class="ac-block-title">本月目标</span>
+                <span class="ac-block-sub">{{ goalSummary.done }}/{{ goalSummary.total }} 完成 · 平均 {{ goalSummary.avg }} 分</span>
+                <span class="ac-block-caret" :class="{open: acGoalOpen}"><ui-icon name="chevron-right" /></span>
+              </button>
+              <div v-show="acGoalOpen" class="ac-block-tools">
+                <button v-if="!goalAdding && canAddGoal" class="btn btn-sm btn-ghost ac-add-btn" @click="openGoalAdd"><ui-icon name="plus" /> 添加目标</button>
+              </div>
+            </header>
+            <template v-if="acGoalOpen">
+              <div v-if="goalSummary.items.length" class="goal-check-list">
+                <div v-for="g in goalSummary.items" :key="g.id" class="goal-check-row" :class="{done: goalProgressPct(g)>=100}">
+                  <button class="action-check" :class="{on: goalProgressPct(g)>=100}"
+                          :title="goalProgressPct(g)>=100 ? '标记为未完成' : '标记完成'" @click="toggleGoal(g)">
+                    <span v-if="goalProgressPct(g)>=100">✓</span>
+                  </button>
+                  <span class="gc-text" :class="{done: goalProgressPct(g)>=100}">{{ g.text }}</span>
+                  <div class="gc-rating">
+                    <button v-for="r in goalRatingOptions" :key="r.key" type="button"
+                            class="gc-rat" :class="{on: g.rating===r.key && goalProgressPct(g)>=100, off: goalProgressPct(g)<100}"
+                            @click="setGoalRating(g, r.key)">{{ r.label }}</button>
+                  </div>
+                  <button class="goal-del-x sm" title="删除目标" @click="removeGoal(g.id)">✕</button>
+                </div>
+              </div>
+              <div v-else class="ac-empty">本月还没有目标，去立一个？</div>
+              <div v-if="goalAdding" class="goal-add-form">
+                <input v-model="gf.text" placeholder="想在本月完成什么？" style="flex:1;min-width:160px" @keyup.enter="addGoal">
+                <select v-model="gf.prio" style="width:84px"><option value="高">高</option><option value="中">中</option><option value="低">低</option></select>
+                <label class="goal-add-date">截止 <input v-model="gf.dueDate" type="date"></label>
+                <button class="btn btn-primary btn-sm" @click="addGoal">添加</button>
+                <button class="btn btn-sm btn-ghost" @click="cancelGoalAdd">取消</button>
+              </div>
+            </template>
+          </section>
+
+          <section class="ac-block ac-block-goal month-goal-card" :class="{collapsed: !acYearOpen}">
+            <header class="ac-block-head">
+              <button type="button" class="ac-block-toggle" :aria-expanded="acYearOpen" @click="acYearOpen = !acYearOpen">
+                <span class="ac-block-ico year"><ui-icon name="sprout" /></span>
+                <span class="ac-block-title">{{ yYM }} 年度目标</span>
+                <span class="ac-block-sub">{{ yearGoalStats.done }}/{{ yearGoalStats.total }} 完成 · 平均 {{ yearGoalStats.avg }} 分</span>
+                <span class="ac-block-caret" :class="{open: acYearOpen}"><ui-icon name="chevron-right" /></span>
+              </button>
+              <div v-show="acYearOpen" class="ac-block-tools">
+                <button v-if="!yearAdding && canAddYear" class="btn btn-sm btn-ghost ac-add-btn" @click="openYearAdd"><ui-icon name="plus" /> 添加年度目标</button>
+              </div>
+            </header>
+            <template v-if="acYearOpen">
+              <div v-if="yearGoalsOfYear.length" class="goal-check-list">
+                <div v-for="g in yearGoalsOfYear" :key="g.id" class="goal-check-row">
+                  <span class="gc-text">{{ g.text }}</span>
+                  <div class="gc-rating">
+                    <button v-for="r in goalRatingOptions" :key="r.key" type="button"
+                            class="gc-rat" :class="['r-' + r.key, { on: g.rating===r.key }]"
+                            :title="r.label + ' · 记 ' + r.score + ' 分（再点一次取消评价）'"
+                            @click="setYearGoalRating(g, r.key)">{{ r.label }}</button>
+                  </div>
+                  <button class="goal-arch" title="归档（保留记录，可恢复）" @click="archiveYearGoal(g.id)">归档</button>
+                  <button class="goal-del-x sm" title="删除目标" @click="removeYearGoal(g.id)">✕</button>
+                </div>
+              </div>
+              <div v-else class="ac-empty">还没有年度目标，添加今年想完成的大事</div>
+              <div v-if="yearAdding" class="goal-add-form">
+                <input v-model="ygf.text" placeholder="今年想完成的大事…" style="flex:1;min-width:160px" @keyup.enter="addYearGoal">
+                <button class="btn btn-primary btn-sm" @click="addYearGoal">添加</button>
+                <button class="btn btn-sm btn-ghost" @click="cancelYearAdd">取消</button>
+              </div>
+              <div v-if="yearGoalArchived.length" class="habit-pool archived">
+                <button class="pool-head pool-toggle" @click="yArchOpen = !yArchOpen">
+                  <span>已归档 ({{ yearGoalArchived.length }})</span>
+                  <span class="pool-note">往年自动归档 · 记录保留 · 点击{{ yArchOpen ? '收起' : '展开' }}</span>
+                  <span class="pool-caret" :class="{open: yArchOpen}">⌄</span>
+                </button>
+                <template v-if="yArchOpen">
+                  <div v-for="g in yearGoalArchived" :key="g.id" class="pool-item dim">
+                    <span class="pool-name">{{ g.yr }} · {{ g.text }}</span>
+                    <span class="pool-sub">{{ g.done ? '已完成' : '未完成' }}</span>
+                    <button v-if="g.archived" class="btn btn-sm" @click="restoreYearGoal(g.id)">恢复</button>
+                  </div>
+                </template>
+              </div>
+            </template>
+          </section>
+        </div>
+
       </div>
 
-      <!-- ============ 看板视图：三列（任务 + 习惯卡片）+ 目标进度 ============ -->
+      <!-- ============ 看板视图：三列（任务 + 习惯卡片），不显示目标 ============ -->
       <div v-else-if="taskMode==='board'" class="ac-view ac-board-view">
         <div class="kb-board">
           <section v-for="col in boardCols" :key="col.key" class="kb-col" :class="['kb-col-' + col.key, {over: boardOverCol===col.key}]" @dragover.prevent="onBoardDragOver(col.key, $event)" @drop.prevent="onBoardDrop(col.key, $event)">
@@ -1863,13 +1863,32 @@ T.actionCenter = `
           <div class="h-hint">类型与时长默认沿用上一次，改一个数字就能存；动作明细写进「一句话」就够了。</div>
         </div>
 
-        <div v-if="hWorkouts.length" class="h-bars" role="img" aria-label="近八周训练次数">
-          <div v-for="b in hBars" :key="b.key" class="h-bar-col" :title="b.key + ' · ' + b.count + ' 次 · ' + b.minutes + ' 分钟'">
-            <div class="h-bar-track">
-              <div class="h-bar" :class="{met: b.met}" :style="{height: Math.max(b.h, b.count ? 6 : 2) + '%'}"></div>
+        <div v-if="hWorkouts.length" class="h-heat">
+          <div class="h-heat-head">
+            <span class="h-heat-sum">近一年 <b>{{ hHeat.total }}</b> 次训练 · <b>{{ hHeat.activeDays }}</b> 天</span>
+            <span class="h-heat-legend">少
+              <i class="h-heat-cell lv0"></i><i class="h-heat-cell lv1"></i><i class="h-heat-cell lv2"></i><i class="h-heat-cell lv3"></i> 多
+            </span>
+          </div>
+          <div class="h-heat-scroll">
+            <div class="h-heat-inner" role="img" aria-label="近一年训练热力图">
+              <div class="h-heat-row">
+                <span class="h-heat-daylab"></span>
+                <div class="h-heat-months">
+                  <span v-for="m in hHeat.months" :key="m.col" :style="{ gridColumnStart: m.col + 1 }">{{ m.label }}</span>
+                </div>
+              </div>
+              <div class="h-heat-row">
+                <div class="h-heat-days"><span>一</span><span></span><span>三</span><span></span><span>五</span><span></span><span>日</span></div>
+                <div class="h-heat-grid">
+                  <template v-for="col in hHeat.cols" :key="col[0].date">
+                    <i v-for="d in col" :key="d.date" class="h-heat-cell"
+                       :class="['lv' + d.level, { future: d.future, today: d.date === hToday }]"
+                       :title="d.date + (d.count ? ' · ' + d.count + ' 次 · ' + d.minutes + ' 分钟' : ' · 没有训练')"></i>
+                  </template>
+                </div>
+              </div>
             </div>
-            <span class="h-bar-n">{{ b.count || '' }}</span>
-            <span class="h-bar-x">{{ b.label }}</span>
           </div>
         </div>
 
