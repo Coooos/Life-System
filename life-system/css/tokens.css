@@ -1,0 +1,217 @@
+/* tokens.css — Life System 设计 token 唯一来源（v6 · LifeOS 暖纸换肤）
+ *
+ * 约定：本文件只放设计变量，不放组件规则。
+ *   :root                 亮色（默认，<html> 上）
+ *   [data-theme="dark"]   暗色（挂在 <html data-theme="dark"> 上；只写与亮色不同的值）
+ *   .wd-page              理财面板的专属语义与别名 → 见 css/wealth.css 顶部（不能写裸 :root）
+ * index.html 里本文件排在 style.css / wealth.css 之前；其余 CSS 只消费 var(--x)，不再定义同名 token。
+ *
+ * 规范（改样式先改这里，别再写魔法数字）：
+ *   圆角四级   --radius-lg 卡片·弹层·大容器 / --radius-md 按钮·输入 / --radius-sm 小元素 / --radius-pill 胶囊
+ *   间距八度   4 / 8 / 12 / 16 / 20 / 24 / 32 / 48  → --sp-1..8
+ *   字号阶梯   --fs-hero 主数字 / --fs-num 次级 / --fs-num3 三级 / --fs-title 卡片标题 /
+ *              --fs-body 正文 / --fs-note 辅助
+ * 旧名 --radius / --radius-old-sm 保留为别名，避免一次性改不完造成断裂。
+ */
+:root {
+  color-scheme: light;
+
+  /* ---- 画布 / 表面 / 描边 ---- */
+  --bg-0: #f1eee6;
+  --bg-1: #eae5d8;
+  --card: #fcfaf4;
+  --paper: #fcfaf4;
+  --mist: #efeade;
+  --line: #ded8c8;
+  --line-strong: #bdb5a0;
+
+  /* ---- 文字梯度 ---- */
+  --text: #1f2723;
+  --muted: #667065;
+  --ink-950: #1c2620;
+  --ink-900: #243029;
+  --ink-800: #31403a;
+  --ink-700: #45554c;
+  --ink-600: #5d6c63;
+  --ink-500: #7c8a81;
+
+  /* ---- 主色（祖母绿）与同色族 ---- */
+  --accent: #0f9068;
+  --accent-deep: #0b7a58;
+  --accent-soft: #e2f0e9;
+  --on-accent: #f4fbf8;
+  --green: #0f9068;
+  --green-soft: #e2f0e9;
+  --teal: #0f9068;
+  --teal-soft: #e2f0e9;
+
+  /* ---- 语义辅助色 ---- */
+  --amber: #a2791c;
+  --amber-soft: #f5ecd7;
+  --rose: #c2553a;
+  --rose-soft: #f8e6df;
+  --sky: #3f76a8;
+  --sky-soft: #e6eef5;
+
+  /* ---- 侧栏 ---- */
+  --sidebar: #f7f3e8;
+  --sidebar-soft: #ede8db;
+
+  /* ---- 单色梯度：单色系靠「明度」分层级，不靠色相（目标页专用） ---- */
+  --blue-1: #0b5c43;
+  --blue-2: #0b7a58;
+  --blue-3: #0f9068;
+  --blue-4: #e2f0e9;
+  --blue-5: #eff5f0;
+
+  /* ---- 年度目标档位色：白字对比度 4.8–6.6:1，亮暗共用（不跟主题变量走，避免暗色被提亮后糊掉） ---- */
+  --rate-excellent: #2b8276;
+  --rate-good: #345f9c;
+  --rate-qualified: #9a5c12;
+  --rate-fail: #ad4a45;
+
+  /* ---- 行动中心 · 统一工作台：纸卡面与语义色 ---- */
+  --ac-paper: #fcfaf4;
+  --ac-paper-2: #f3efe4;
+  --ac-line: #ded8c8;
+  --ac-line-soft: #ece6d9;
+  --ac-ink: #1f2723;
+  --ac-muted: #69726a;
+  --ac-teal: #0f9068;
+  --ac-teal-deep: #0b7a58;
+  --ac-teal-soft: #e2f0e9;
+  --ac-task-soft: #e9eef2;
+  --ac-task-ink: #3a5f86;
+  --ac-amber-soft: #f6ecd8;
+  --ac-amber-ink: #93611b;
+  --ac-green-soft: #e3f1e6;
+  --ac-green-ink: #2c7a4f;
+
+  /* ---- 看板习惯卡片配色：按启用顺序轮换，同一习惯打卡前后颜色不变 ---- */
+  --hb-1-soft: #e2f0e9; --hb-1-ink: #0b6b50; --hb-1-line: #0f9068;
+  --hb-2-soft: #e6edf6; --hb-2-ink: #2b5f9e; --hb-2-line: #4a8bcb;
+  --hb-3-soft: #f6ecd8; --hb-3-ink: #93611b; --hb-3-line: #c98a2e;
+  --hb-4-soft: #f9e7e1; --hb-4-ink: #b24a43; --hb-4-line: #d25b54;
+  --hb-5-soft: #efe9f7; --hb-5-ink: #6b4ca6; --hb-5-line: #8b6cc7;
+
+  /* ---- 圆角四级 ---- */
+  --radius-lg: 18px;   /* 卡片 / hero / 弹层 / 大容器 */
+  --radius-md: 10px;   /* 按钮 / 输入框 / 中等容器 */
+  --radius-sm: 8px;    /* 小按钮 / 标签 / 徽章 / 小图标底 */
+  --radius-pill: 999px;
+  --radius: var(--radius-lg);        /* 旧别名，逐步替换后移除 */
+  --radius-old-sm: var(--radius-md); /* 旧别名，逐步替换后移除 */
+
+  /* ---- 间距八度 ---- */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-7: 32px;
+  --sp-8: 48px;
+
+  /* ---- 字号阶梯（主数字与辅助数字拉开 2 倍以上，一眼看清） ---- */
+  --fs-hero: clamp(48px, 6vw, 72px);   /* 月评分 / 总积分 */
+  --fs-num: 40px;                      /* 统计卡数值 */
+  --fs-num3: 28px;                     /* 习惯培养度一类 */
+  --fs-title: 17px;                    /* 卡片标题 */
+  --fs-body: 15.5px;
+  --fs-note: 13.5px;
+  --fs-mono-num: tabular-nums;
+
+  /* ---- 阴影 / 焦点环 ---- */
+  --shadow: 0 1px 2px rgba(60, 48, 30, .05), 0 6px 18px rgba(60, 48, 30, .04);
+  --shadow-lift: 0 2px 4px rgba(60, 48, 30, .05), 0 18px 44px rgba(60, 48, 30, .12);
+  --shadow-soft: 0 1px 2px rgba(60, 48, 30, .05);
+  --focus-ring: 0 0 0 3px rgba(15, 144, 104, .24);
+
+  /* ---- 字体 ---- */
+  --font: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+  --mono: "SF Mono", "JetBrains Mono", Consolas, monospace;
+  --serif: Georgia, "Noto Serif SC", "Songti SC", "STSong", "SimSun", serif;
+}
+
+/* 暗色：暖炭黑画布（#131210 / #1d1b17），文字暖灰；未在此重写的 token（字体 / 圆角 / 间距 / 字号 / 档位色）沿用 :root */
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* ---- 画布 / 表面 / 描边 ---- */
+  --bg-0: #131210;
+  --bg-1: #191713;
+  --card: #1d1b17;
+  --paper: #1d1b17;
+  --mist: #24211b;
+  --line: #2f2b24;
+  --line-strong: #48433a;
+
+  /* ---- 文字梯度 ---- */
+  --text: #ece7db;
+  --muted: #a69f90;
+  --ink-950: #ece7db;
+  --ink-900: #e4dfd2;
+  --ink-800: #d0cab9;
+  --ink-700: #b7b0a0;
+  --ink-600: #a69f90;
+  --ink-500: #8b8577;
+
+  /* ---- 主色（提亮）与同色族 ---- */
+  --accent: #39e6ad;
+  --accent-deep: #7df0c9;
+  --accent-soft: #16322a;
+  --on-accent: #06231a;
+  --green: #5fd39b;
+  --green-soft: #163226;
+  --teal: #39e6ad;
+  --teal-soft: #16322a;
+
+  /* ---- 语义辅助色 ---- */
+  --amber: #e5ad56;
+  --amber-soft: #33291a;
+  --rose: #f18a84;
+  --rose-soft: #3c2523;
+  --sky: #7db3e8;
+  --sky-soft: #1d2b3a;
+
+  /* ---- 侧栏 ---- */
+  --sidebar: #0f0e0c;
+  --sidebar-soft: #17150f;
+
+  /* ---- 单色梯度（提亮） ---- */
+  --blue-1: #c7f5e4;
+  --blue-2: #8cf0cd;
+  --blue-3: #39e6ad;
+  --blue-4: #16322a;
+  --blue-5: #122019;
+
+  /* ---- 行动中心 · 统一工作台 ---- */
+  --ac-paper: #1d1b17;
+  --ac-paper-2: #25221b;
+  --ac-line: #2f2b24;
+  --ac-line-soft: #27241d;
+  --ac-ink: #ece7db;
+  --ac-muted: #a69f90;
+  --ac-teal: #39e6ad;
+  --ac-teal-deep: #7df0c9;
+  --ac-teal-soft: #16322a;
+  --ac-task-soft: #1d2a36;
+  --ac-task-ink: #9cc5ef;
+  --ac-amber-soft: #33291a;
+  --ac-amber-ink: #e5ad56;
+  --ac-green-soft: #163226;
+  --ac-green-ink: #7ee0aa;
+
+  /* ---- 看板习惯卡片配色 ---- */
+  --hb-1-soft: #16322a; --hb-1-ink: #7df0c9; --hb-1-line: #39e6ad;
+  --hb-2-soft: #1d2a36; --hb-2-ink: #9cc5ef; --hb-2-line: #6ea6dd;
+  --hb-3-soft: #33291a; --hb-3-ink: #e5ad56; --hb-3-line: #d6a04a;
+  --hb-4-soft: #3c2523; --hb-4-ink: #f2a49e; --hb-4-line: #e07972;
+  --hb-5-soft: #2a2438; --hb-5-ink: #cbb4f2; --hb-5-line: #a88fe0;
+
+  /* ---- 阴影 / 焦点环 ---- */
+  --shadow: 0 1px 2px rgba(0, 0, 0, .32);
+  --shadow-lift: 0 2px 4px rgba(0, 0, 0, .32), 0 16px 40px rgba(0, 0, 0, .45);
+  --shadow-soft: 0 1px 2px rgba(0, 0, 0, .32);
+  --focus-ring: 0 0 0 3px rgba(57, 230, 173, .25);
+}

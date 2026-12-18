@@ -116,5 +116,21 @@ ok(JSON.stringify(navKeys) === JSON.stringify(["action-center", "review", "healt
 ok(src.includes("settings-page") && !src.includes("showSettings"), "设置是嵌入页且模板里不再出现 showSettings 弹层");
 ok(appSrc.includes("this.goPage(\"mine\")"), "openSettings 走页面切换而不是打开弹层");
 
+/* ---- 10. 设计 token 单一来源：css/tokens.css（亮 :root / 暗 [data-theme="dark"]） ---- */
+const styleCss = fs.readFileSync(require("path").join(__dirname, "../css/style.css"), "utf8");
+const tokensCss = fs.readFileSync(require("path").join(__dirname, "../css/tokens.css"), "utf8");
+const indexHtml = fs.readFileSync(require("path").join(__dirname, "../index.html"), "utf8");
+const iTok = indexHtml.indexOf('href="css/tokens.css"'), iSty = indexHtml.indexOf('href="css/style.css"'), iWea = indexHtml.indexOf('href="css/wealth.css"');
+ok(iTok > 0 && iTok < iSty && iSty < iWea, "index.html 样式加载顺序：tokens.css → style.css → wealth.css", { iTok, iSty, iWea });
+ok(/^:root\s*\{/m.test(tokensCss) && /^\[data-theme="dark"\]\s*\{/m.test(tokensCss), "tokens.css 含亮色 :root 与暗色 [data-theme=\"dark\"] 两块");
+const mustTokens = ["--bg-0", "--bg-1", "--card", "--line", "--line-strong", "--text", "--muted", "--accent", "--accent-deep", "--accent-soft", "--on-accent", "--amber", "--rose", "--sky", "--sidebar", "--radius-lg", "--radius-md", "--radius-sm", "--radius-pill", "--sp-1", "--sp-8", "--fs-hero", "--fs-num", "--fs-title", "--fs-body", "--fs-note", "--shadow", "--shadow-lift", "--shadow-soft", "--focus-ring", "--font", "--mono", "--serif", "--ink-950", "--rate-excellent", "--ac-paper", "--hb-1-soft"];
+const missingTokens = mustTokens.filter((t) => !new RegExp("^\\s*" + t + "\\s*:", "m").test(tokensCss));
+ok(missingTokens.length === 0, "tokens.css 覆盖核心 token（画布 / 文字 / 主色 / 圆角 / 间距 / 字号 / 阴影 / 字体 / 档位 / 行动中心 / 看板）", missingTokens);
+ok((styleCss.match(/^\s*:root\s*\{/gm) || []).length === 0, "style.css 不再定义 :root token 块（唯一来源 tokens.css）");
+ok((styleCss.match(/^\s*\[data-theme="dark"\]\s*\{/gm) || []).length === 0, "style.css 不再定义 [data-theme=\"dark\"] token 块");
+const wdTokDefs = [...wealthCss.matchAll(/^\s*(--[a-z0-9-]+)\s*:/gm)].map((m) => m[1]).sort();
+const wdTokAllowed = ["--bg", "--border", "--border-strong", "--danger-bg", "--down", "--font", "--ok-bg", "--radius-md", "--shadow", "--up", "--warn", "--warn-bg"];
+ok(JSON.stringify(wdTokDefs) === JSON.stringify(wdTokAllowed), "wealth.css 只在 .wd-page 里定义理财专属 / 别名 token（其余继承 tokens.css）", wdTokDefs);
+
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);
