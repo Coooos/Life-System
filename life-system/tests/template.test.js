@@ -22,10 +22,11 @@ const PAIRS = ["div", "section", "header", "aside", "main", "nav", "span", "butt
 
 function count(src, re) { return (src.match(re) || []).length; }
 
-/* ---- 1. 模板段落齐全（目标页已并入行动中心，goals/finance 段落移除） ---- */
-["head", "actionCenter", "tasks", "today", "review", "wealth", "shop", "tail", "full"].forEach((k) => {
+/* ---- 1. 模板段落齐全（目标页已并入行动中心，goals/finance 段落移除；任务工作台已并入行动中心，tasks 段落移除） ---- */
+["head", "actionCenter", "today", "review", "wealth", "shop", "tail", "full"].forEach((k) => {
   ok(typeof TPL[k] === "string" && TPL[k].length > 0, "模板段落存在：" + k);
 });
+ok(!TPL.tasks && !TPL.full.includes("page==='tasks'") && !TPL.full.includes("task-workspace"), "任务工作台已并入行动中心（无独立 tasks 页面）");
 
 /* ---- 2. 常见标签开闭配对 ---- */
 const src = TPL.full;
@@ -43,16 +44,42 @@ for (const tag of PAIRS) {
 ok(count(src, /pageMeta/g) === 0, "模板不再引用 pageMeta 标语");
 
 /* ---- 4. 关键区块仍在 ---- */
-[["侧边栏", 'class="sidebar"'], ["设置弹层", 'class="modal"'], ["今日分区", "page==='today'"], ["理财挂载点", "<wealth-panel />"]].forEach(([name, needle]) => {
+[["侧边栏", 'class="sidebar"'], ["设置嵌入页", "page==='mine'"], ["确认弹窗", 'class="modal confirm-modal"'], ["今日分区", "page==='today'"], ["理财挂载点", "<wealth-panel />"]].forEach(([name, needle]) => {
   ok(src.includes(needle), "仍包含：" + name);
 });
-[["任务工作区", "task-workspace"], ["日历视图", "task-calendar"], ["1/2/4 周切换", "taskRange"], ["任务详情", "task-detail"], ["清单新增", "addTaskList()"]].forEach(([name, needle]) => { ok(src.includes(needle), "任务包含：" + name); });
-[["行动中心", "action-center"], ["今日行动混合卡", "今日行动"], ["习惯徽标", "type-habit"], ["倒数日入口", "countdown"]].forEach(([name, needle]) => { ok(src.includes(needle), "行动中心包含：" + name); });
+[["视图切换（列表/看板/日历）", "ac-view-switch"], ["列表视图", "ac-list-view"], ["看板视图", "ac-board-view"], ["日历视图", "ac-cal-view"], ["任务详情抽屉", "ac-drawer"], ["月历网格", "ac-cal-grid"], ["月历快捷添加", "task-add-input"]].forEach(([name, needle]) => { ok(src.includes(needle), "行动中心包含：" + name); });
+[["节假日名标签", "ac-cal-holiday"], ["休息/调休徽标", "ac-cal-badge rest"], ["调休上班徽标", "ac-cal-badge work"], ["倒数日胶囊", "ac-cal-anni"], ["倒数日图例", "lg anni"], ["日历休息日字段", "day.isRestDay"], ["日历倒数字段", "day.annis"]].forEach(([name, needle]) => { ok(src.includes(needle), "日历包含：" + name); });
+[["看板三列", "kb-col"], ["看板卡片拖拽", "onBoardDragStart"], ["看板列内添加", "addBoardTask"], ["详情状态含进行中", 'value="doing"'], ["看板习惯卡片", "kb-habit-card"], ["看板习惯彩色标签", "kb-habit-tag"], ["看板习惯打卡按钮", "kb-habit-check"]].forEach(([name, needle]) => { ok(src.includes(needle), "看板包含：" + name); });
+ok(!src.includes("ac-goal-mini") && !src.includes("ac-board-extras"), "看板底部目标摘要已移除（改由前置折叠区共用）");
+[["行动中心", "action-center"], ["今日任务", "今日任务"], ["今日习惯", "今日习惯"], ["本月目标", "本月目标"], ["年度目标", "年度目标"], ["习惯徽标", "type-habit"], ["倒数日入口", "countdown"], ["新建清单", "newTaskList"], ["三视图共用详情抽屉", "selectedTaskId=t.id"]].forEach(([name, needle]) => { ok(src.includes(needle), "行动中心包含：" + name); });
+const acTpl = TPL.actionCenter;
+["ac-block-toggle", "ac-block-caret", "acGoalOpen", "acYearOpen", "acTaskOpen"].forEach((needle) => { ok(acTpl.includes(needle), "列表板块可折叠：" + needle); });
+const iGoal = acTpl.indexOf('ac-block-title">本月目标'), iYear = acTpl.indexOf('年度目标</span>'), iTask = acTpl.indexOf('ac-dot task"></i>今日任务'), iHabit = acTpl.indexOf('ac-dot habit"></i>今日习惯');
+ok(iTask > 0 && iTask < iHabit && iHabit < iGoal && iGoal < iYear, "列表板块顺序：今日行动（今日任务 → 今日习惯）→ 本月目标 → 年度目标", { iGoal, iYear, iTask, iHabit });
+/* 任务与习惯合并成一张「今日行动」卡，用卡片颜色区分（ac-cards + ac-task-row / ac-habit-row） */
+ok(acTpl.includes('class="ac-block ac-block-today"') && !acTpl.includes("ac-block-habit") && !acTpl.includes("acHabitOpen"), "今日任务与今日习惯合并为一张「今日行动」卡（不再分成两块）");
+ok(acTpl.includes("ac-rows ac-cards") && acTpl.includes('class="ac-row ac-task-row"') && acTpl.includes('class="ac-row ac-habit-row"'), "同一张卡里同时渲染任务行与习惯行（靠卡片颜色区分）");
+ok(acTpl.includes('<i class="ac-dot task"></i>今日任务') && acTpl.includes('<i class="ac-dot habit"></i>今日习惯'), "卡头图例标出 任务 / 习惯 两种颜色");
+const iGoalStack = acTpl.indexOf('class="ac-goal-stack"'), iListView = acTpl.indexOf('class="ac-view ac-list-view"'), iBoardView = acTpl.indexOf('class="ac-view ac-board-view"'), iCalView = acTpl.indexOf('class="ac-view ac-cal-view"'), iTodayCard = acTpl.indexOf('class="ac-block ac-block-today"');
+ok(iListView > 0 && iGoalStack > iListView && iGoalStack < iBoardView && iGoalStack > iTodayCard, "目标折叠区只属于列表视图，且排在「今日行动」卡下方", { iListView, iTodayCard, iGoalStack, iBoardView });
+const boardTpl = acTpl.slice(iBoardView, iCalView > iBoardView ? iCalView : undefined);
+ok(boardTpl.length > 0 && !boardTpl.includes("ac-goal-stack") && !boardTpl.includes("本月目标") && !boardTpl.includes("年度目标") && !boardTpl.includes("acGoalOpen") && !boardTpl.includes("acYearOpen"), "看板视图不再显示本月 / 年度目标");
+ok(!acTpl.includes("<h1>行动中心</h1>") && !acTpl.includes('class="hero-date"') && !acTpl.includes('class="ac-head"') && !acTpl.includes("actionCenterSummary"), "行动中心页头整体移除：无大标题、无重复日期行、无摘要文字（日期与视图切换都在顶部卡片里）");
+const headTpl = TPL.head;
+ok(headTpl.includes('class="at-right"') && headTpl.includes('class="ac-view-switch"'), "视图切换大卡移到顶部右列（与倒数日卡同列对齐）");
+[["小月历容器", 'class="mini-cal"'], ["小月历标题", "miniCalendarTitle"], ["小月历格子", "miniCalendarDays"], ["小月历点选改锚点", "setAnchorDate(d.date)"], ["小月历切月", "shiftAnchorMonth(-1)"], ["日期显示", "anchorDateText"]].forEach(([name, needle]) => { ok(headTpl.includes(needle), "顶部日期卡包含：" + name); });
+ok(headTpl.includes('<span class="gt-date"') && !headTpl.includes('class="gt-date" type="date"'), "日期不再用原生 date 输入框（改小月历点选）");
+ok(TPL.review.includes("fun-card") && TPL.review.includes("centerFunList"), "生活趣事卡在复盘页");
+ok(!TPL.actionCenter.includes("fun-card"), "行动中心不再包含生活趣事卡");
+ok(TPL.review.includes("每颗星 2 分") && TPL.review.includes("' / 10'") && !TPL.review.includes("/ 5") && !TPL.review.includes('max="5"'), "复盘周评分按 10 分制（×2）展示与录入");
+ok(TPL.today.includes("weekSavedScore.toFixed(1) + ' / 10'"), "今日页本周进展同步 10 分制");
 
 /* ---- 5. 行动层入口不回归 ---- */
-[["快速捕捉入口", "quick-capture"], ["快速捕捉弹层", "quick-modal"], ["目标打卡档位", "gc-rat"], ["复盘转行动", "addReviewActions"]].forEach(([name, needle]) => {
+[["快速捕捉弹层", "quick-modal"], ["目标打卡档位", "gc-rat"], ["复盘转行动", "addReviewActions"]].forEach(([name, needle]) => {
   ok(src.includes(needle), "仍包含：" + name);
 });
+ok(!src.includes('class="quick-capture"'), "行动中心顶部不再有快速捕捉条（quick-capture）");
+ok(src.includes('class="global-timebar"') && src.includes('class="countdown-panel"'), "顶部保留日期时间卡与倒数日卡");
 
 /* ---- 6. 全局保存状态反馈 ---- */
 ok(src.includes("save-state"), "显示全局保存状态");
@@ -78,6 +105,15 @@ ok(bareRules === 0, "理财样式中没有裸 body/#app/:root/* 规则", bareRul
 const unscoped = (wealthCss.match(/\n\s*\.(card|btn|badge|tbl|topbar|stat|muted|pos|neg)\s*\{/g) || []).length;
 ok(unscoped === 0, "理财样式通用类已全部作用域到 .wd-page", unscoped);
 ok(wealthCss.includes('html[data-theme="dark"] .wd-page'), "理财暗色主题跟随主壳 html[data-theme]");
+
+/* ---- 9. 侧栏顺序 + 设置嵌入页（不再走弹层） ---- */
+const appSrc = fs.readFileSync(require("path").join(__dirname, "../js/ui/app.js"), "utf8");
+const navBlock = (appSrc.match(/navGroups:\s*\[([\s\S]*?)\n\s*\]/) || [])[1] || "";
+const navKeys = [...navBlock.matchAll(/key:\s*"([a-z-]+)"/g)].map((m) => m[1]);
+ok(JSON.stringify(navKeys) === JSON.stringify(["action-center", "review", "health", "wealth", "dashboard", "shop", "mine"]),
+  "侧栏顺序：行动中心→复盘→健康→理财→数据分析→奖励→设置", navKeys);
+ok(src.includes("settings-page") && !src.includes("showSettings"), "设置是嵌入页且模板里不再出现 showSettings 弹层");
+ok(appSrc.includes("this.goPage(\"mine\")"), "openSettings 走页面切换而不是打开弹层");
 
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);

@@ -1,7 +1,7 @@
 # infra · 当前状态
 
 > 跨功能的地基：仓库归属、知识库与文档结构、测试框架、提交流程。
-> 上次更新：2026-12-15
+> 上次更新：2026-12-16
 
 ## 正在做
 
@@ -16,6 +16,8 @@
 | L-015 分支前缀改 `feat/` + PR 模板 | P2 | **已完成** | — | 按实习团队 `<type>/<name>` 统一：`feature/` 废弃，`feat/ fix/ refactor/ docs/ chore/ test/ perf/` 从 `dev` 出、`hotfix/` 从 `main` 出；`AGENTS.md` §6/§7、SOP-6/11、`git-flow` §一、`07-地基.md` §1.3、`CONTRIBUTING.md`、`git-guard.ps1` 七处同步；`CONTRIBUTING.md` 新增「PR 描述模板」（改了什么/测试/影响范围/风险与回滚）。`commit-msg` hook 按用户决定**不装**（2026-12-14） |
 | L-016 装 git hook 闸门 | P1 | **已完成** | — | 新增仓库根 `.githooks/`：`commit-msg` 转交 `git-guard.ps1`（分支/暂存黑名单/消息格式）、`pre-push` 跑 `node tests/run-all.js`；`git config core.hooksPath .githooks` 生效。为此改 `git-guard.ps1`：合并/回滚消息跳过格式校验、git 路径取第一个命中、输出改 UTF-8、文件存为 UTF-8 BOM（5.1 兼容）。同步 `AGENTS.md` §7、`git-flow` §十、`CONTRIBUTING.md`；新增仓库根 `.gitattributes` 把 `.githooks/*` 固定为 LF（否则 `core.autocrlf=true` 检出成 CRLF，sh 读 shebang 报 `$'\r'`）（2026-12-15） |
 | L-016 AI 周评闭环（可插拔） | P1 | **已完成** | — | `tools/weekly-brief.js`（默认上完整 ISO 周 / `--since --until` 任意区间）+ `tools/ai-providers.js`（dry-run / ollama / openai 兼容，命令行 > 环境变量 > `ai.config.json` > 兜底）+ `tools/prompts/weekly-brief.md` + `ai.config.example.json`；`ai_reviews` 表与 `aiReviews` 集合（脚本独占、不进 `RULES.KEYS`，SCHEMA_VERSION 14→15）；回写 Obsidian 访谈记录 `ai-review` 块（改前备份）；`weekly-brief.test.js` 79 条进 run-all（2026-12-15，合回 `dev`） |
+| L-017 图集补 Git 开发流程 | P2 | **已完成** | — | `docs/diagrams/09-Git开发流程.html`（1000×940）：01 日常环（dev ↔ 任务分支 + commit-msg / pre-push 两道闸门）+ 02 发版与 hotfix（tag、回灌）+ 红线脚注；`diagrams/README.md` 登记 09、设计系统改「九张图共用」（2026-12-16） |
+| L-018 MCP Server（`mcp/`） | P1 | **已完成** | — | 新增本地 stdio MCP Server（`@modelcontextprotocol/sdk` + `zod`，仅 `mcp/` 自己的依赖，主应用仍零依赖）：`src/index.js`（stdio 入口 / `--version` / `--help`）、`client.js`（只允许本机回环 + 超时 + 错误映射，接口白名单 `/api/health` 与 `/api/db/*`）、`tools.js`（1 个只读 `life_query` 12 种 type + 10 个写工具；写走整表保存语义）、`domain.js`（复用主应用 `rules-config / engine / tasks / points / health-engine`，规则与积分不另抄）；`mcp/test/` 28 条 `node --test`（含真 SDK stdio + 真 `createServer` + 临时 SQLite 端到端）；`tests/mcp.test.js` 桥接进 run-all（未装 mcp 依赖则跳过，19→20 套件）；README / REQUIREMENTS / `07-地基.md` §5.3 / `00-索引.md` 同步；`feat/mcp-server` 合回 `dev`（2026-12-16） |
 | L-002 拆 `knowledge.md` 为按页面分册 + 索引 | P1 | **已完成** | — | 首版按技术层拆 7 册 → 用户要求改口径 → **重排为「一页一册」**：6 页面册 + `07-地基.md` + `08–09` 日志，旧 5 册已删（2026-11-13） |
 | L-003 同步改 `sync-knowledge.mjs` 路径与 §7 锚点 | P1 | 等 L-002 | 与 L-002 同批 | `--apply` 能把日志写进 07-changelog，不报缺锚点 |
 | L-004 `experience.md` 建症状索引 | P1 | 待开始 | 无 | 按"现象"能查到条目；旧文件留作归档 |
@@ -29,6 +31,8 @@
 开源收尾三件事（都在等拍板，见"未决"1–3）：仓库转 public、历史邮箱重写、目录层级合并。2026-12-14 已把 `dev` 合到 `main` 并发 `v1.0.0` tag，同日推送 `origin dev` / `main` / tag 成功：`feature/ui-commercial-polish` 与 `fix/p0-hardening` 均已合回 `dev` 并删除，`backup/pre-rewrite` 已删。
 
 AI 周评（L-016）代码已合回 `dev`，还剩两件要你定：① 真跑一次评语——本机没装 Ollama，也没给 API key，现在只能 `--no-llm` 出数据包；② `dev` 领先 `origin/dev` 一批提交待推，推之前先确认 Clash 7897 在跑。
+
+MCP Server（L-018）已合回 `dev`，同样在等待推送的那批里。用户侧还要做两步才会真正用上：`cd mcp && npm install`，再把 `mcp/README.md` 里的 `mcpServers` 配置贴进 Claude Desktop / Cursor；使用时 `node server.js`（8848）要先起着。
 
 ## 已排除
 
@@ -87,6 +91,9 @@ AI 周评（L-016）代码已合回 `dev`，还剩两件要你定：① 真跑�
 | 合回 dev 前全量回归 | `node tests/run-all.js` | **19/19 通过，退出码 0**（2026-12-15，含 `weekly-brief` 与 `health`） |
 | 真实库副本 `--no-llm` 冒烟 | `node tools/weekly-brief.js --db <副本> --no-llm --out <临时>` | 产出 `2026-W50.packet.json` 5.9KB + `2026-W50.prompt.md` 5.4KB，事实与缺失项结构正确（2026-12-15） |
 | 文档体检 | `pwsh -File tools/agent-lint.ps1` | `error=0 warn=1`（warn 是历史遗留 `.Agent/tmp-server.log`；2026-12-15） |
+| MCP 套件 | `cd mcp && npm test` | **28 通过 / 0 失败**（cli 3 / client 7 / tools 15 / protocol 1 + 真 SDK stdio 端到端；2026-12-16） |
+| 合回 dev 前全量回归（含 mcp 桥接） | `node tests/run-all.js` | **20/20 通过，退出码 0**（2026-12-16） |
+| 文档体检 | `pwsh -File tools/agent-lint.ps1` | `error=0 warn=0`（2026-12-16，MCP 改动之后；worktree 内） |
 
 ## 交付物
 

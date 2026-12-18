@@ -79,8 +79,9 @@ life-system/
 ├── db/                 schema.js（表结构与列升级）+ index.js（生命周期、软删、审计）
 ├── server.js           静态服务 + 数据库 API + Obsidian 同步
 ├── server-sync.js      Obsidian 写入纯函数（可单测）
+├── mcp/                可选：本地 MCP Server（让 Claude / Cursor 等 AI 客户端读写生活系统）
 ├── tools/              备份 / 恢复 / 诊断 / 行情抓取
-├── tests/              17 个套件，node tests/run-all.js 一键跑
+├── tests/              20 个套件，node tests/run-all.js 一键跑
 └── docs/               需求、业务地图、架构图、学习路线
 ```
 
@@ -118,6 +119,31 @@ node tools/weekly-brief.js --provider ollama --model qwen2.5:7b   # 换本地模
 - **先 dry-run**：默认 provider 是 `dry-run`，只校验配置、不真调；确认无误再切 `ollama` / `openai`（任何 OpenAI 兼容接口）。
 - **配置**：`tools/ai.config.example.json` 复制为 `tools/ai.config.json`（已在 `.gitignore`，可放 apiKey）；也可用 `AI_PROVIDER`、`OLLAMA_BASE_URL`、`OPENAI_BASE_URL`、`OPENAI_API_KEY` 等环境变量覆盖。
 - **回写两处**：数据库 `ai_reviews` 集合（一次区间 × provider × 模型一条，重跑覆盖、换模型并存）+ Obsidian 访谈记录里追加 `ai-review` 块（没有对应访谈就新建 `-AI周评.md`，改前自动备份）。
+
+### MCP Server（让 AI 客户端直接读写生活系统）
+
+`mcp/` 是一个本地 stdio MCP Server（可选组件，主应用仍然零 npm 依赖）：Claude Desktop / Cursor 等客户端拉起它之后，可以查今日概览、任务、习惯、目标、收支、健康数据，也能建任务、打卡、记账、记体重/训练。它只通过本机 HTTP API（`http://127.0.0.1:8848`）读写，不直接碰数据库文件；规则与积分复用 `js/domain/` 的同一套纯函数。
+
+```powershell
+cd mcp
+npm install          # 只有这里要装依赖（@modelcontextprotocol/sdk + zod）
+```
+
+客户端 `mcpServers` 配置加一段（路径按你的机器改）：
+
+```json
+{
+  "mcpServers": {
+    "life-system": {
+      "command": "node",
+      "args": ["D:/桌面/个人体系笔记/1-Life&Wealth/Tools/life-system/mcp/src/index.js"],
+      "env": { "LIFE_SYSTEM_BASE_URL": "http://127.0.0.1:8848" }
+    }
+  }
+}
+```
+
+前置：先启动生活系统服务（`node server.js`）。工具清单、参数、行为注意与测试见 [`mcp/README.md`](mcp/README.md)。
 
 ## 隐私
 

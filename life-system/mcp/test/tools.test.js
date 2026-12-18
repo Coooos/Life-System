@@ -1,0 +1,371 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { stableToolNames } from './tool-contract.js';
+import { toolDefinitions, executeTool } from '../src/tools.js';
+import { Engine } from '../src/domain.js';
+
+function fakeClient(initial = {}) {
+  const state = structuredClone(initial);
+  const calls = [];
+  return {
+    state, calls, baseUrl: 'http://127.0.0.1:8848',
+    async getAll() { calls.push(['getAll']); return structuredClone(state); },
+    async getCollection(key) { calls.push(['get', key]); return key in state ? structuredClone(state[key]) : undefined; },
+    async saveCollection(key, value) { calls.push(['save', key]); state[key] = structuredClone(value); return { ok: true }; }
+  };
+}
+
+function harness(initial) {
+  const client = fakeClient(initial);
+  const tools = toolDefinitions(client);
+  const call = (name, args) => executeTool(tools.find((t) => t.name === name), args);
+  const dataOf = (result) => {
+    assert.ok(!result.isError, JSON.stringify(result.content));
+    return result.structuredContent.data;
+  };
+  const errorOf = (result) => {
+    assert.equal(result.isError, true);
+    return JSON.parse(result.content[0].text).error;
+  };
+  return { client, tools, call, dataOf, errorOf };
+}
+
+const today = Engine.today();
+const month = today.slice(0, 7);
+
+test('stable tool list, schemas and annotations', () => {
+  const { tools } = harness({});
+  assert.deepEqual(tools.map((t) => t.name).sort(), stableToolNames);
+  assert.deepEqual(tools.filter((t) => t.annotations.readOnlyHint).map((t) => t.name), ['life_query']);
+  for (const t of tools.filter((t) => t.name.startsWith('life_delete_'))) {
+    assert.equal(t.annotations.destructiveHint, true, t.name);
+    assert.match(t.description, /删除/);
+  }
+  for (const t of tools) assert.ok(t.schema && typeof t.execute === 'function', t.name);
+});
+
+test('life_query rejects mismatched parameters before touching the client', async () => {
+  const { call, errorOf, client } = harness({});
+  const bad = [
+    [{ type: 'overview', limit: 5 }, '不接受这些参数'],
+    [{ type: 'task' }, '需要 id'],
+    [{ type: 'habit_logs', habit_id: 'h1', status: 'done' }, '不接受这些参数'],
+    [{ type: 'transactions', month: '2026-13' }, 'YYYY-MM'],
+    [{ type: 'nope' }, 'Invalid enum value'],
+    [{ type: 'tasks', status: 'open', limit: 0 }, 'greater than or equal']
+  ];
+  for (const [args, hint] of bad) {
+    const error = errorOf(await call('life_query', args));
+    assert.equal(error.code, 'validation_error', JSON.stringify(args));
+    assert.match(error.message, new RegExp(hint), JSON.stringify(args));
+  }
+  assert.equal(client.calls.length, 0);
+});
+
+test('life_query overview summarises today, habits, goals, finance, weight, workouts and points', async () => {
+  const { call, dataOf } = harness({
+    habits: [{ id: 'h1', name: '早睡', active: true, archived: false, schedType: 'daily' }],
+    habitLogs: { h1: { [today]: 'done' } },
+    tasks: [
+      { id: 't1', title: '到期未做', status: 'todo', dueDate: today, priority: 'high', sortOrder: 0 },
+      { id: 't2', title: '未来任务', status: 'todo', dueDate: '2999-01-01', priority: 'none', sortOrder: 1 },
+      { id: 't3', title: '已完成', status: 'done', dueDate: today, priority: 'none', sortOrder: 2 },
+      { id: 't4', title: '无日期进行中', status: 'doing', dueDate: '', priority: 'low', sortOrder: 3 }
+    ],
+    goals: { [month]: [{ id: 'g1', text: '读一本书', prio: 'high', status: 'doing', rating: '', dueDate: '' }] },
+    transactions: [
+      { id: 'x1', date: today, type: 'out', category: '餐饮', amount: 25.5 },
+      { id: 'x2', date: today, type: 'in', category: '工资', amount: 1000 },
+      { id: 'x3', date: '2020-01-01', type: 'out', category: '其他', amount: 99 }
+    ],
+    budgets: { [month]: 3000 },
+    bodyMetrics: [{ id: 'm1', date: '2020-01-01', weight: 80 }, { id: 'm2', date: today, weight: 78.5 }],
+    workouts: [{ id: 'w1', date: today, minutes: 50 }, { id: 'w2', date: today, minutes: 30 }],
+    pointLogs: [
+      { id: 'p1', date: today, kind: 'earn', points: 10, source: 'checkin', ref: 'h1@' + today },
+      { id: 'p2', date: '2020-01-01', kind: 'spend', points: 5, source: 'redeem', ref: 'r1' }
+    ]
+  });
+  const data = dataOf(await call('life_query', { type: 'overview' }));
+  assert.equal(data.today, today);
+  assert.equal(data.month, month);
+  assert.equal(data.today_tasks_total, 2);
+  assert.deepEqual(data.today_tasks.map((t) => t.id).sort(), ['t1', 't4']);
+  assert.deepEqual(data.today_habits, [{ id: 'h1', name: '早睡', done: true }]);
+  assert.equal(data.today_habits_done, 1);
+  assert.equal(data.month_goals[0].text, '读一本书');
+  assert.deepEqual(data.month_finance, { income: 1000, expense: 25.5, net: 974.5, budget: 3000 });
+  assert.deepEqual(data.latest_weight, { date: today, weight: 78.5 });
+  assert.equal(data.workouts_this_week.count, 2);
+  assert.equal(data.workouts_this_week.target, 3);
+  assert.equal(data.points_balance, 5);
+});
+
+test('life_query overview works on a brand-new empty database', async () => {
+  const { call, dataOf } = harness({});
+  const data = dataOf(await call('life_query', { type: 'overview' }));
+  assert.deepEqual(data.today_tasks, []);
+  assert.deepEqual(data.today_habits, []);
+  assert.equal(data.points_balance, 0);
+});
+
+test('life_query tasks filters, searches, sorts and limits', async () => {
+  const tasks = [
+    { id: 'a', title: '写周报', status: 'todo', dueDate: '2026-01-02', priority: 'none', sortOrder: 2 },
+    { id: 'b', title: '买牛奶', status: 'doing', dueDate: '', priority: 'high', sortOrder: 1 },
+    { id: 'c', title: '已归档', status: 'archived', dueDate: '', priority: 'none', sortOrder: 0 },
+    { id: 'd', title: '周报终稿', status: 'done', dueDate: '2026-01-01', priority: 'none', sortOrder: 0, note: '周五前' }
+  ];
+  const { call, dataOf, errorOf } = harness({ tasks });
+  const open = dataOf(await call('life_query', { type: 'tasks' }));
+  assert.equal(open.total, 2);
+  assert.deepEqual(open.items.map((t) => t.id), ['a', 'b']);
+
+  const done = dataOf(await call('life_query', { type: 'tasks', status: 'done' }));
+  assert.deepEqual(done.items.map((t) => t.id), ['d']);
+
+  const searched = dataOf(await call('life_query', { type: 'tasks', status: 'all', q: '周报' }));
+  assert.deepEqual(searched.items.map((t) => t.id), ['d', 'a']);
+
+  const limited = dataOf(await call('life_query', { type: 'tasks', status: 'all', limit: 1 }));
+  assert.equal(limited.total, 4);
+  assert.equal(limited.items.length, 1);
+
+  const one = dataOf(await call('life_query', { type: 'task', id: 'd' }));
+  assert.equal(one.title, '周报终稿');
+
+  const missing = await call('life_query', { type: 'task', id: 'zzz' });
+  assert.equal(errorOf(missing).code, 'not_found');
+});
+
+test('life_query task_lists hides archived lists', async () => {
+  const { call, dataOf } = harness({ taskLists: [{ id: 'default', name: '我的任务' }, { id: 'l2', name: '旧清单', archived: true }] });
+  const data = dataOf(await call('life_query', { type: 'task_lists' }));
+  assert.deepEqual(data.items.map((l) => l.id), ['default']);
+});
+
+test('life_query habits and habit_logs use the same schedule logic as the app', async () => {
+  const { call, dataOf, errorOf } = harness({
+    habits: [
+      { id: 'h1', name: '跑步', active: true, archived: false, schedType: 'daily' },
+      { id: 'h2', name: '旧习惯', active: false, archived: true }
+    ],
+    habitLogs: { h1: { '2026-03-01': true, '2026-03-02': 'miss', '2026-03-03': 'done' } }
+  });
+  const habits = dataOf(await call('life_query', { type: 'habits' }));
+  assert.equal(habits.items.length, 1);
+  assert.equal(habits.items[0].id, 'h1');
+  assert.equal(habits.items[0].schedule, '每天');
+  assert.equal(habits.items[0].done_today, false);
+
+  const all = dataOf(await call('life_query', { type: 'habits', include_archived: true }));
+  assert.equal(all.items.length, 2);
+
+  const logs = dataOf(await call('life_query', { type: 'habit_logs', habit_id: 'h1', month: '2026-03' }));
+  assert.deepEqual(logs.done, ['2026-03-01', '2026-03-03']);
+  assert.deepEqual(logs.missed, ['2026-03-02']);
+
+  const missing = await call('life_query', { type: 'habit_logs', habit_id: 'zzz' });
+  assert.equal(errorOf(missing).code, 'not_found');
+});
+
+test('life_query transactions and goals summarise by month', async () => {
+  const { call, dataOf } = harness({
+    transactions: [
+      { id: 'x1', date: '2026-05-01', type: 'out', category: '餐饮', amount: 10.1 },
+      { id: 'x2', date: '2026-05-02', type: 'out', category: '交通', amount: 20.2 },
+      { id: 'x3', date: '2026-05-03', type: 'in', category: '工资', amount: 100 },
+      { id: 'x4', date: '2026-06-01', type: 'out', category: '其他', amount: 50 }
+    ],
+    budgets: { '2026-05': 500 },
+    goals: { '2026-05': [{ id: 'g1', text: '月目标' }] }
+  });
+  const tx = dataOf(await call('life_query', { type: 'transactions', month: '2026-05' }));
+  assert.deepEqual(tx.summary, { income: 100, expense: 30.3, net: 69.7, budget: 500 });
+  assert.equal(tx.total, 3);
+  assert.deepEqual(tx.items.map((t) => t.id), ['x3', 'x2', 'x1']);
+
+  const out = dataOf(await call('life_query', { type: 'transactions', month: '2026-05', flow: 'out', limit: 1 }));
+  assert.equal(out.total, 2);
+  assert.equal(out.items.length, 1);
+  assert.equal(out.items[0].id, 'x2');
+
+  const goals = dataOf(await call('life_query', { type: 'goals', month: '2026-05' }));
+  assert.equal(goals.items[0].text, '月目标');
+});
+
+test('life_query body_metrics / workouts / points / anniversaries read newest first', async () => {
+  const { call, dataOf } = harness({
+    bodyMetrics: [{ id: 'm1', date: '2026-01-01', weight: 80 }, { id: 'm2', date: '2026-02-01', weight: 79 }],
+    workouts: [{ id: 'w1', date: '2026-01-01', minutes: 30 }, { id: 'w2', date: '2026-02-01', minutes: 40 }],
+    pointLogs: [{ id: 'p1', date: '2026-01-01', kind: 'earn', points: 5 }, { id: 'p2', date: '2026-02-01', kind: 'earn', points: 6 }],
+    anniversaries: [{ id: 'a1', name: '纪念日' }]
+  });
+  assert.deepEqual(dataOf(await call('life_query', { type: 'body_metrics' })).items.map((m) => m.id), ['m2', 'm1']);
+  assert.equal(dataOf(await call('life_query', { type: 'workouts', limit: 1 })).items[0].id, 'w2');
+  assert.equal(dataOf(await call('life_query', { type: 'points' })).balance, 11);
+  assert.equal(dataOf(await call('life_query', { type: 'anniversaries' })).items[0].name, '纪念日');
+});
+
+test('life_create_task appends a task with app-compatible fields', async () => {
+  const { call, dataOf, client, errorOf } = harness({ tasks: [], taskLists: [{ id: 'default', name: '我的任务' }] });
+  const task = dataOf(await call('life_create_task', { title: '  写周报  ', priority: 'high', due_date: '2026-12-20', note: ' 周五前 ' }));
+  assert.equal(task.title, '写周报');
+  assert.equal(task.listId, 'default');
+  assert.equal(task.status, 'todo');
+  assert.equal(task.dueDate, '2026-12-20');
+  assert.equal(task.priority, 'high');
+  assert.equal(task.note, '周五前');
+  assert.equal(task.source, 'mcp');
+  assert.equal(task.createdAt, today);
+  assert.equal(task.completedAt, '');
+  assert.equal(client.state.tasks.length, 1);
+  assert.equal(client.state.tasks[0].id, task.id);
+
+  const unknownList = errorOf(await call('life_create_task', { title: 'x', list_id: 'nope' }));
+  assert.equal(unknownList.code, 'not_found');
+  assert.equal(client.state.tasks.length, 1);
+
+  const bad = errorOf(await call('life_create_task', { title: 'x', due_date: '2026-02-30' }));
+  assert.equal(bad.code, 'validation_error');
+});
+
+test('life_update_task patches only provided fields and keeps completedAt consistent', async () => {
+  const { call, dataOf, client, errorOf } = harness({
+    tasks: [{ id: 't1', title: '旧标题', listId: 'default', status: 'todo', dueDate: '2026-01-01', priority: 'none', note: '', source: 'manual', createdAt: '2026-01-01', completedAt: '', sortOrder: 0 }],
+    taskLists: [{ id: 'default', name: '我的任务' }]
+  });
+  const done = dataOf(await call('life_update_task', { id: 't1', patch: { status: 'done', title: '新标题' } }));
+  assert.equal(done.title, '新标题');
+  assert.equal(done.status, 'done');
+  assert.equal(done.completedAt, today);
+  assert.equal(done.dueDate, '2026-01-01');
+
+  const reopened = dataOf(await call('life_update_task', { id: 't1', patch: { status: 'todo', due_date: '' } }));
+  assert.equal(reopened.completedAt, '');
+  assert.equal(reopened.dueDate, '');
+
+  assert.equal(errorOf(await call('life_update_task', { id: 't1', patch: {} })).code, 'validation_error');
+  assert.equal(errorOf(await call('life_update_task', { id: 'zzz', patch: { title: 'x' } })).code, 'not_found');
+  assert.equal(errorOf(await call('life_update_task', { id: 't1', patch: { list_id: 'missing' } })).code, 'not_found');
+  assert.equal(client.state.tasks.length, 1);
+});
+
+test('life_complete_task is idempotent and life_delete_task removes the row', async () => {
+  const { call, dataOf, client, errorOf } = harness({
+    tasks: [{ id: 't1', title: '任务', status: 'todo', dueDate: '', priority: 'none', completedAt: '', sortOrder: 0 }]
+  });
+  const first = dataOf(await call('life_complete_task', { id: 't1' }));
+  assert.equal(first.status, 'done');
+  assert.equal(first.completedAt, today);
+  const savesAfterFirst = client.calls.filter((c) => c[0] === 'save').length;
+  const second = dataOf(await call('life_complete_task', { id: 't1' }));
+  assert.equal(second.completedAt, today);
+  assert.equal(client.calls.filter((c) => c[0] === 'save').length, savesAfterFirst);
+
+  const deleted = dataOf(await call('life_delete_task', { id: 't1' }));
+  assert.deepEqual(deleted, { deleted: 't1' });
+  assert.equal(client.state.tasks.length, 0);
+  assert.equal(errorOf(await call('life_delete_task', { id: 't1' })).code, 'not_found');
+});
+
+test('life_checkin_habit writes the log, awards the checkin point once, and uncheckin only removes the log', async () => {
+  const { call, dataOf, client, errorOf } = harness({
+    habits: [
+      { id: 'h1', name: '跑步', active: true, archived: false },
+      { id: 'h2', name: '归档了', active: false, archived: true },
+      { id: 'h3', name: '停用了', active: false, archived: false }
+    ],
+    habitLogs: {},
+    pointLogs: []
+  });
+
+  const first = dataOf(await call('life_checkin_habit', { habit_id: 'h1' }));
+  assert.equal(first.done, true);
+  assert.equal(first.changed, true);
+  assert.equal(first.point_awarded, true);
+  assert.equal(client.state.habitLogs.h1[today], true);
+  assert.equal(client.state.pointLogs.length, 1);
+  assert.equal(client.state.pointLogs[0].source, 'checkin');
+  assert.equal(client.state.pointLogs[0].ref, `h1@${today}`);
+
+  const again = dataOf(await call('life_checkin_habit', { habit_id: 'h1' }));
+  assert.equal(again.changed, false);
+  assert.equal(again.point_awarded, false);
+  assert.equal(client.state.pointLogs.length, 1);
+
+  assert.equal(errorOf(await call('life_checkin_habit', { habit_id: 'h2' })).code, 'habit_archived');
+  assert.equal(errorOf(await call('life_checkin_habit', { habit_id: 'h3' })).code, 'habit_inactive');
+  assert.equal(errorOf(await call('life_checkin_habit', { habit_id: 'nope' })).code, 'not_found');
+  assert.equal(errorOf(await call('life_checkin_habit', { habit_id: 'h1', date: '2999-01-01' })).code, 'validation_error');
+
+  const off = dataOf(await call('life_uncheckin_habit', { habit_id: 'h1' }));
+  assert.equal(off.changed, true);
+  assert.equal(off.done, false);
+  assert.equal(client.state.habitLogs.h1[today], undefined);
+  assert.equal(client.state.pointLogs.length, 1, '取消打卡不回收积分（与界面一致）');
+
+  const offAgain = dataOf(await call('life_uncheckin_habit', { habit_id: 'h1' }));
+  assert.equal(offAgain.changed, false);
+});
+
+test('life_log_transaction appends a transaction and life_delete_transaction removes it', async () => {
+  const { call, dataOf, client, errorOf } = harness({ transactions: [] });
+  const tx = dataOf(await call('life_log_transaction', { type: 'out', amount: 12.5, category: '餐饮', note: ' 午饭 ' }));
+  assert.equal(tx.type, 'out');
+  assert.equal(tx.amount, 12.5);
+  assert.equal(tx.category, '餐饮');
+  assert.equal(tx.date, today);
+  assert.equal(tx.note, '午饭');
+  assert.equal(tx.review_verdict, '');
+  assert.equal(tx.review_score, null);
+  assert.equal(client.state.transactions.length, 1);
+
+  const defaults = dataOf(await call('life_log_transaction', { type: 'in', amount: 1 }));
+  assert.equal(defaults.category, '其他');
+
+  assert.equal(errorOf(await call('life_log_transaction', { type: 'out', amount: -1 })).code, 'validation_error');
+  assert.equal(errorOf(await call('life_log_transaction', { type: 'out', amount: 1, date: '2026-02-30' })).code, 'validation_error');
+  assert.equal(client.state.transactions.length, 2);
+
+  dataOf(await call('life_delete_transaction', { id: tx.id }));
+  assert.equal(client.state.transactions.length, 1);
+  assert.equal(errorOf(await call('life_delete_transaction', { id: tx.id })).code, 'not_found');
+});
+
+test('life_log_body_metric upserts per date and awards the weigh point only once', async () => {
+  const { call, dataOf, client } = harness({ bodyMetrics: [], pointLogs: [] });
+  const first = dataOf(await call('life_log_body_metric', { weight: 78.2 }));
+  assert.equal(first.replaced, false);
+  assert.equal(first.point_awarded, true);
+  const id = first.record.id;
+  assert.equal(first.record.date, today);
+  assert.equal(first.record.bodyFat, null);
+  assert.equal(client.state.bodyMetrics.length, 1);
+
+  const second = dataOf(await call('life_log_body_metric', { weight: 77.9, body_fat: 18, waist: 82 }));
+  assert.equal(second.replaced, true);
+  assert.equal(second.point_awarded, false);
+  assert.equal(second.record.id, id);
+  assert.equal(client.state.bodyMetrics.length, 1);
+  assert.equal(client.state.bodyMetrics[0].weight, 77.9);
+  assert.equal(client.state.bodyMetrics[0].bodyFat, 18);
+  assert.equal(client.state.pointLogs.length, 1);
+  assert.equal(client.state.pointLogs[0].source, 'healthWeigh');
+});
+
+test('life_log_workout appends workouts and awards weekly-target points when the week is met', async () => {
+  const { call, dataOf, client } = harness({ workouts: [], pointLogs: [] });
+  const results = [];
+  for (let i = 0; i < 3; i++) results.push(dataOf(await call('life_log_workout', { minutes: 40, type: '推', rpe: 8 })));
+  assert.equal(client.state.workouts.length, 3);
+  assert.equal(results[0].week_count, 1);
+  assert.equal(results[1].week_count, 2);
+  assert.equal(results[2].week_count, 3);
+  assert.ok(results[2].points_awarded > results[1].points_awarded, '第三练触发周达标积分');
+  const sources = client.state.pointLogs.map((p) => p.source);
+  assert.ok(sources.includes('healthWorkout'));
+  assert.ok(sources.includes('healthWeek'));
+  assert.equal(client.state.workouts[0].type, '推');
+  assert.equal(client.state.workouts[0].rpe, 8);
+});

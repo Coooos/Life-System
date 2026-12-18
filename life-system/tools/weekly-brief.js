@@ -165,7 +165,7 @@ function tasksInRange(store, since, until) {
     .filter((t) => t.completedAt >= since && t.completedAt <= until)
     .sort((a, b) => (a.completedAt < b.completedAt ? -1 : 1));
   const openDue = tasks
-    .filter((t) => (t.status === "todo" || t.status === "inbox") && t.dueDate && t.dueDate <= until)
+    .filter((t) => (t.status === "todo" || t.status === "doing" || t.status === "inbox") && t.dueDate && t.dueDate <= until)
     .map((t) => ({ title: t.title, dueDate: t.dueDate, priority: t.priority || "none" }))
     .sort((a, b) => (a.dueDate > b.dueDate ? 1 : -1))
     .slice(0, 10);
