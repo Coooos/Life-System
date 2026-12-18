@@ -1507,13 +1507,13 @@ body {
 .mc-arrow .ui-icon { width: 9px; height: 9px; }
 .mc-weekdays, .mc-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; }
 .mc-weekdays span { padding: 0; text-align: center; font-size: 9.5px; line-height: 1.35; font-weight: 600; color: var(--ink-600); }
-.mc-day { height: 19px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--ink-800); font: inherit; font-size: 10px; font-weight: 600; line-height: 1; cursor: pointer; transition: background .12s, color .12s; }
+.mc-day { height: 18px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--ink-800); font: inherit; font-size: 10px; font-weight: 600; line-height: 1; cursor: pointer; transition: background .12s, color .12s; }
 /* 底部控制条：‹ 前一天 / 今天（非今天时显示「回到今天」）/ 后一天 › */
 .mc-foot { display: flex; align-items: center; gap: 4px; margin-top: 1px; }
-.mc-step { width: 20px; height: 16px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--mist); border-radius: 5px; background: #fff; color: var(--ink-700); cursor: pointer; }
+.mc-step { width: 26px; height: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--mist); border-radius: 6px; background: #fff; color: var(--ink-700); cursor: pointer; }
 .mc-step:hover { border-color: var(--line-strong); background: var(--teal-soft); color: var(--ink-950); }
-.mc-step .ui-icon { width: 9px; height: 9px; }
-.mc-today { flex: 1; min-width: 0; height: 16px; padding: 0 4px; border: 0; border-radius: 5px; background: transparent; color: var(--ac-teal-deep); font: inherit; font-size: 10px; font-weight: 700; line-height: 1; cursor: pointer; transition: background .12s, color .12s; }
+.mc-step .ui-icon { width: 11px; height: 11px; }
+.mc-today { flex: 1; min-width: 0; height: 22px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; color: var(--ac-teal-deep); font: inherit; font-size: 11.5px; font-weight: 700; line-height: 1; cursor: pointer; transition: background .12s, color .12s; }
 .mc-today:hover { background: var(--teal-soft); }
 .mc-today.off { color: var(--muted); cursor: default; }
 .mc-today.off:hover { background: transparent; }
