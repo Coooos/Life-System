@@ -1,34 +1,27 @@
 /* wealth.css — 理财面板样式
  * 作用域：全部规则限定在 .wd-page 内，避免与主应用同名类（card / btn / badge / tbl / topbar / stat 等）互相污染。
- * 主题：主壳切换 html[data-theme] 时，这里通过 html[data-theme="dark"] .wd-page 同步暗色变量。
+ * 主题：通用 token（颜色 / 圆角 / 阴影 / 字体）继承 css/tokens.css；顶部 .wd-page 块只放理财专属 token
+ *       （涨红跌绿 --up/--down、主壳没有的别名、理财自己的 --radius-md/--shadow/--font）。暗色自动跟 html[data-theme="dark"]。
  * 改动样式请直接改本文件（原独立理财页的样式已并入这里，不再有第二份）。
  */
 
-/* wealth-dashboard 样式 — 浅色主题，涨红跌绿；视觉对齐生活页（蓝白 + 粗边 + 大圆角） */
+/* wealth-dashboard 样式 — 涨红跌绿（中国股市约定）；其余色值全部来自 css/tokens.css 的主壳 token */
 .wd-page {
-  --bg: #f6f8fb;
-  --bg-1: #eceff4;
-  --card: #ffffff;
-  --border: #e4e9f1;
-  --border-strong: #c7d2e0;
-  --text: #1b2531;
-  --muted: #5c6b7e;
-  --up: #d9534f;        /* 涨/盈利 = 红（中国约定，语义不变） */
-  --down: #15803d;      /* 跌/亏损 = 绿 */
+  --up: #d9534f;        /* 涨 / 盈利 = 红（语义不跟主壳走） */
+  --down: #15803d;      /* 跌 / 亏损 = 绿 */
   --warn: #b45309;
-  --danger-bg: #fbeceb;
-  --ok-bg: #e7f4ec;
-  --warn-bg: #fbf2e2;
-  --accent: #3b6fb5;
-  --accent-deep: #2c548c;
-  --accent-soft: #eaf1f9;
-  --radius: 22px;
-  --radius-md: 14px;
-  --radius-sm: 10px;
-  --radius-pill: 999px;
-  --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px;
-  --fs-num: 40px; --fs-num3: 28px; --fs-title: 17px; --fs-body: 15.5px; --fs-note: 13.5px;
-  --shadow: 0 1px 2px rgba(60, 48, 30, .04), 0 10px 30px rgba(60, 48, 30, .07);
+
+  /* 别名 → 主壳 token（随主题自动切换） */
+  --bg: var(--bg-0);
+  --border: var(--line);
+  --border-strong: var(--line-strong);
+  --ok-bg: var(--green-soft);
+  --warn-bg: var(--amber-soft);
+  --danger-bg: var(--rose-soft);
+
+  /* 理财面板自己的尺度（与主壳略有差异，保持现状） */
+  --radius-md: 12px;
+  --shadow: 0 1px 2px rgba(60, 48, 30, .05), 0 10px 30px rgba(60, 48, 30, .06);
   --font: -apple-system, "Segoe UI", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
 }.wd-page * { box-sizing: border-box; margin: 0; padding: 0; }.wd-page {
   font: 15.5px/1.7 var(--font);
@@ -105,42 +98,16 @@
 @media (max-width: 640px) {.wd-page .tab-btn { padding: 7px 13px; }.wd-page .dash-grid { grid-template-columns: 1fr; }.wd-page .tbl { font-size: 13px; }.wd-page .tbl th, .wd-page .tbl td { padding: 6px 5px; }.wd-page .score-total { font-size: 32px; }
 
 }/* 与主壳共享 LifeOS 的视觉语义：数据先给结论，细节退到解释层。 */
-.wd-page {
-  --ink-950: #152235;
-  --ink-800: #263b56;
-  --teal: #2f8f83;
-  --teal-soft: #e5f3f0;
-  --shadow-soft: 0 1px 2px rgba(60, 48, 30,.03), 0 8px 22px rgba(60, 48, 30,.045);
-}.wd-page .topbar { padding: 4px 2px 15px; }.wd-page .logo { color: var(--ink-950); }.wd-page .logo-ico { background: var(--teal-soft); border-color: var(--line); box-shadow: none; }.wd-page .tabs { border: 1px solid var(--mist); box-shadow: 0 4px 14px rgba(60, 48, 30,.05); }.wd-page .tab-btn.active { background: var(--ink-950); box-shadow: 0 5px 12px rgba(60, 48, 30,.18); }.wd-page .card { border: 1px solid var(--mist); border-radius: 16px; box-shadow: var(--shadow-soft); }.wd-page .card-head h3 { color: var(--ink-950); }.wd-page .action-banner { border-color: var(--line); box-shadow: none; }.wd-page .btn { background: var(--ink-950); box-shadow: 0 6px 12px rgba(60, 48, 30,.16); }.wd-page .btn:hover { background: var(--ink-800); box-shadow: 0 8px 16px rgba(60, 48, 30,.2); }.wd-page input:focus, .wd-page select:focus { border-color: var(--teal); box-shadow: 0 0 0 3px rgba(15, 144, 104,.18); }.wd-page .advice-buy, .wd-page .badge-ok { background: var(--teal-soft); color: var(--mist); }.wd-page .score-result { border-top-color: var(--mist); }.wd-page button:focus-visible, .wd-page input:focus-visible, .wd-page select:focus-visible, .wd-page textarea:focus-visible, .wd-page a:focus-visible { outline: 3px solid rgba(15, 144, 104,.25); outline-offset: 2px; }
+.wd-page .topbar { padding: 4px 2px 15px; }.wd-page .logo { color: var(--ink-950); }.wd-page .logo-ico { background: var(--teal-soft); border-color: var(--line); box-shadow: none; }.wd-page .tabs { border: 1px solid var(--mist); box-shadow: 0 4px 14px rgba(60, 48, 30,.05); }.wd-page .tab-btn.active { background: var(--ink-950); box-shadow: 0 5px 12px rgba(60, 48, 30,.18); }.wd-page .card { border: 1px solid var(--mist); border-radius: 16px; box-shadow: var(--shadow-soft); }.wd-page .card-head h3 { color: var(--ink-950); }.wd-page .action-banner { border-color: var(--line); box-shadow: none; }.wd-page .btn { background: var(--ink-950); box-shadow: 0 6px 12px rgba(60, 48, 30,.16); }.wd-page .btn:hover { background: var(--ink-800); box-shadow: 0 8px 16px rgba(60, 48, 30,.2); }.wd-page input:focus, .wd-page select:focus { border-color: var(--teal); box-shadow: 0 0 0 3px rgba(15, 144, 104,.18); }.wd-page .advice-buy, .wd-page .badge-ok { background: var(--teal-soft); color: var(--mist); }.wd-page .score-result { border-top-color: var(--mist); }.wd-page button:focus-visible, .wd-page input:focus-visible, .wd-page select:focus-visible, .wd-page textarea:focus-visible, .wd-page a:focus-visible { outline: 3px solid rgba(15, 144, 104,.25); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {.wd-page *, .wd-page *::before, .wd-page *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; } 
 }/* ---------- 主题切换 ---------- */
-html[data-theme="dark"] .wd-page {
-  color-scheme: dark;
-  --bg: #101722;
-  --bg-1: #182230;
-  --card: #202c3b;
-  --border: #354457;
-  --border-strong: #50627a;
-  --text: #edf3fa;
-  --muted: #aab8c8;
-  --accent: #79a9e3;
-  --accent-deep: #a9c9ef;
-  --accent-soft: #263e5a;
-  --danger-bg: #4a292d;
-  --ok-bg: #234332;
-  --warn-bg: #4b3820;
-  --ink-950: #dce9f8;
-  --ink-800: #b9d2ed;
-  --teal: #72c9bb;
-  --teal-soft: #244640;
-  --shadow-soft: 0 1px 2px rgba(0,0,0,.18), 0 8px 22px rgba(0,0,0,.24);
-}html[data-theme="dark"] .wd-page .tabs { background: rgba(17, 24, 37,.86); border-color: var(--border); }html[data-theme="dark"] .wd-page .card { border-color: var(--border); }html[data-theme="dark"] .wd-page .action-banner { border-color: var(--border); }html[data-theme="dark"] .wd-page input, html[data-theme="dark"] .wd-page select, html[data-theme="dark"] .wd-page textarea { background: var(--card); color: var(--text); border-color: var(--border-strong); }html[data-theme="dark"] .wd-page .logo-ico { border-color: var(--border); }html[data-theme="dark"] .wd-page .advice-buy, html[data-theme="dark"] .wd-page .badge-ok { color: var(--accent); }html[data-theme="dark"] .wd-page .rowWarn td { background: var(--warn-bg); }html[data-theme="dark"] .wd-page .tbl td { border-bottom-color: var(--border); }html[data-theme="dark"] .wd-page .stat { background: var(--mist); border-color: var(--border); }html[data-theme="dark"] .wd-page .wd-msg-ok { color: #b5edc9; border-color: #35684a; }html[data-theme="dark"] .wd-page .wd-msg-error { color: #ffc0bc; border-color: #75434a; }html[data-theme="dark"] .wd-page .env-btn { background: var(--card); border-color: var(--border); }html[data-theme="dark"] .wd-page .settings label { color: var(--text); }html[data-theme="dark"] .wd-page .confirm-modal, html[data-theme="dark"] .wd-page .settings section, html[data-theme="dark"] .wd-page .position-card, html[data-theme="dark"] .wd-page .trade-card, html[data-theme="dark"] .wd-page .score-card, html[data-theme="dark"] .wd-page .ratio-bar, html[data-theme="dark"] .wd-page code { background: var(--mist); color: var(--text); }html[data-theme="dark"] .wd-page .badge-wait { background: var(--mist); color: var(--muted); }html[data-theme="dark"] .wd-page .advice-sell, html[data-theme="dark"] .wd-page .badge-danger { color: #ffaaa8; }html[data-theme="dark"] .wd-page .action-positive .action-mark { color: var(--accent); }html[data-theme="dark"] .wd-page .action-danger .action-mark { color: #ffaaa8; }html[data-theme="dark"] .wd-page .tbl tr.qdll td { color: var(--muted); }html[data-theme="dark"] .wd-page input::placeholder, html[data-theme="dark"] .wd-page textarea::placeholder { color: var(--muted); }
+html[data-theme="dark"] .wd-page .tabs { background: rgba(17, 24, 37,.86); border-color: var(--border); }html[data-theme="dark"] .wd-page .card { border-color: var(--border); }html[data-theme="dark"] .wd-page .action-banner { border-color: var(--border); }html[data-theme="dark"] .wd-page input, html[data-theme="dark"] .wd-page select, html[data-theme="dark"] .wd-page textarea { background: var(--card); color: var(--text); border-color: var(--border-strong); }html[data-theme="dark"] .wd-page .logo-ico { border-color: var(--border); }html[data-theme="dark"] .wd-page .advice-buy, html[data-theme="dark"] .wd-page .badge-ok { color: var(--accent); }html[data-theme="dark"] .wd-page .rowWarn td { background: var(--warn-bg); }html[data-theme="dark"] .wd-page .tbl td { border-bottom-color: var(--border); }html[data-theme="dark"] .wd-page .stat { background: var(--mist); border-color: var(--border); }html[data-theme="dark"] .wd-page .wd-msg-ok { color: #b5edc9; border-color: #35684a; }html[data-theme="dark"] .wd-page .wd-msg-error { color: #ffc0bc; border-color: #75434a; }html[data-theme="dark"] .wd-page .env-btn { background: var(--card); border-color: var(--border); }html[data-theme="dark"] .wd-page .settings label { color: var(--text); }html[data-theme="dark"] .wd-page .confirm-modal, html[data-theme="dark"] .wd-page .settings section, html[data-theme="dark"] .wd-page .position-card, html[data-theme="dark"] .wd-page .trade-card, html[data-theme="dark"] .wd-page .score-card, html[data-theme="dark"] .wd-page .ratio-bar, html[data-theme="dark"] .wd-page code { background: var(--mist); color: var(--text); }html[data-theme="dark"] .wd-page .badge-wait { background: var(--mist); color: var(--muted); }html[data-theme="dark"] .wd-page .advice-sell, html[data-theme="dark"] .wd-page .badge-danger { color: #ffaaa8; }html[data-theme="dark"] .wd-page .action-positive .action-mark { color: var(--accent); }html[data-theme="dark"] .wd-page .action-danger .action-mark { color: #ffaaa8; }html[data-theme="dark"] .wd-page .tbl tr.qdll td { color: var(--muted); }html[data-theme="dark"] .wd-page input::placeholder, html[data-theme="dark"] .wd-page textarea::placeholder { color: var(--muted); }
 
 /* ==========================================================================
    理财页视觉并入主壳设计系统（蓝白 / 22px 大圆角 / 分段胶囊 / 蓝色主按钮）
    —— 这一段是手工覆盖层；改动请直接在这里加，重新生成基础样式时需保留
    ========================================================================== */
-.wd-page { padding: 0; --radius: 16px; }
+.wd-page { padding: 0; }
 
 .wd-page .topbar { padding: 0 2px 14px; }
 .wd-page .total-assets { font-size: 19px; letter-spacing: -.3px; }
@@ -171,56 +138,11 @@ html[data-theme="dark"] .wd-page .btn:not(.btn-ghost):not(.btn-danger):not(.btn-
 /* 确认弹层压住主壳任何弹层（主壳 overlay 为 120） */
 .wd-page .confirm-overlay { z-index: 140; }
 
-
 /* ============================================================
    v6 · LifeOS 换肤（只换皮肤，不改布局）— 理财面板
    暖纸底 · 奶白卡 · 发丝边 · 祖母绿主色；结构/栅格保持原样
+   （token 已统一收在 css/tokens.css；本段只剩组件层覆盖）
    ============================================================ */
-.wd-page {
-  --bg: #f1eee6;
-  --bg-1: #eae5d8;
-  --card: #fcfaf4;
-  --border: #ded8c8;
-  --border-strong: #bdb5a0;
-  --text: #1f2723;
-  --muted: #667065;
-  --danger-bg: #f8e6df;
-  --ok-bg: #e2f0e9;
-  --warn-bg: #f5ecd7;
-  --accent: #0f9068;
-  --accent-deep: #0b7a58;
-  --accent-soft: #e2f0e9;
-  --radius: 18px;
-  --radius-md: 12px;
-  --radius-sm: 8px;
-  --ink-950: #1c2620;
-  --ink-800: #31403a;
-  --teal: #0f9068;
-  --teal-soft: #e2f0e9;
-  --shadow: 0 1px 2px rgba(60, 48, 30, .05), 0 10px 30px rgba(60, 48, 30, .06);
-  --shadow-soft: 0 1px 2px rgba(60, 48, 30, .05);
-}
-html[data-theme="dark"] .wd-page {
-  --bg: #131210;
-  --bg-1: #191713;
-  --card: #1d1b17;
-  --border: #2f2b24;
-  --border-strong: #48433a;
-  --text: #ece7db;
-  --muted: #a69f90;
-  --accent: #39e6ad;
-  --accent-deep: #7df0c9;
-  --accent-soft: #16322a;
-  --danger-bg: #3c2523;
-  --ok-bg: #163226;
-  --warn-bg: #33291a;
-  --ink-950: #ece7db;
-  --ink-800: #d0cab9;
-  --teal: #39e6ad;
-  --teal-soft: #16322a;
-  --mist: #24211b;
-  --shadow-soft: 0 1px 2px rgba(0, 0, 0, .32);
-}
 .wd-page .card-head h3, .wd-page .logo, .wd-page .confirm-head h3 { font-family: var(--serif); font-weight: 600; }
 .wd-page .tabs { background: var(--mist, #efeade); border-color: var(--border); }
 .wd-page .tab-btn.active { background: var(--card); color: var(--accent-deep); box-shadow: var(--shadow); }
