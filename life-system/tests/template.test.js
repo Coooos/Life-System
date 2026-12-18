@@ -68,8 +68,8 @@ ok(!acTpl.includes("<h1>行动中心</h1>") && !acTpl.includes('class="hero-date
 const headTpl = TPL.head;
 ok(headTpl.includes('class="at-right"') && headTpl.includes('class="ac-view-switch"'), "视图切换大卡移到顶部右列（与倒数日卡同列对齐）");
 [["小月历容器", 'class="mini-cal"'], ["小月历标题", "miniCalendarTitle"], ["小月历格子", "miniCalendarDays"], ["小月历点选改锚点", "setAnchorDate(d.date)"], ["小月历切月", "shiftAnchorMonth(-1)"]].forEach(([name, needle]) => { ok(headTpl.includes(needle), "顶部小月历包含：" + name); });
-ok(!headTpl.includes("gt-main") && !headTpl.includes("gt-date") && !headTpl.includes("gt-info") && !headTpl.includes("anchorDateText") && !headTpl.includes("shiftAnchorDays"), "顶部左侧日期文字块已移除（无日期字 / 前后箭头 / 周次信息）");
-[["本周训练卡", "本周训练"], ["训练数据", "hWeek.count"], ["月评分卡", "月评分 / 10"], ["月评分数据", "dash.score.total"], ["周评分胶囊", "scoreText(dash.score.week)"]].forEach(([name, needle]) => { ok(headTpl.includes(needle), "顶部左区包含：" + name); });
+ok(!headTpl.includes("gt-main") && !headTpl.includes("gt-date") && !headTpl.includes("gt-info") && !headTpl.includes("anchorDateText"), "顶部左侧日期文字块已移除（无日期字 / 周次信息）");
+[["本周训练卡", "本周训练"], ["训练数据", "hWeek.count"], ["月评分卡", "月评分 / 10"], ["月评分数据", "dash.score.total"], ["周评分胶囊", "scoreText(dash.score.week)"], ["小月历底部逐日条", 'class="mc-foot"'], ["前一天", "shiftAnchorDays(-1)"], ["后一天", "shiftAnchorDays(1)"], ["回到今天", "goTodayAnchor"]].forEach(([name, needle]) => { ok(headTpl.includes(needle), "顶部左区包含：" + name); });
 ok(TPL.review.includes("fun-card") && TPL.review.includes("centerFunList"), "生活趣事卡在复盘页");
 ok(!TPL.actionCenter.includes("fun-card"), "行动中心不再包含生活趣事卡");
 ok(TPL.review.includes("每颗星 2 分") && TPL.review.includes("' / 10'") && !TPL.review.includes("/ 5") && !TPL.review.includes('max="5"'), "复盘周评分按 10 分制（×2）展示与录入");

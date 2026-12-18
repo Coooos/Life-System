@@ -98,6 +98,11 @@
             <div class="mc-grid">
               <button v-for="d in miniCalendarDays" :key="d.date" class="mc-day" :class="{out: !d.inMonth, today: d.isToday, on: d.isAnchor, rest: d.isRestDay, holiday: d.isHoliday}" :title="d.title" :aria-label="d.date" @click="setAnchorDate(d.date)">{{ d.day }}</button>
             </div>
+            <div class="mc-foot" aria-label="逐日切换与回到今天">
+              <button class="mc-step" @click="shiftAnchorDays(-1)" aria-label="前一天" title="前一天"><ui-icon name="chevron-left" /></button>
+              <button class="mc-today" :class="{off: anchorDate === todayStr}" @click="goTodayAnchor">{{ anchorDate === todayStr ? '今天' : '回到今天' }}</button>
+              <button class="mc-step" @click="shiftAnchorDays(1)" aria-label="后一天" title="后一天"><ui-icon name="chevron-right" /></button>
+            </div>
           </div>
         </div>
       </div>

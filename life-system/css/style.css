@@ -1494,20 +1494,29 @@ body {
 .gt-score-r span { font-size: 10.5px; font-weight: 700; color: var(--accent-deep); background: rgba(255,255,255,.88); border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
 [data-theme="dark"] .gt-score { background: linear-gradient(135deg, #0b7a58, #0f9068); color: #f4fbf8; }
 [data-theme="dark"] .gt-score-r span { background: rgba(255,255,255,.14); color: #eafff7; }
-/* 小月历：紧凑内嵌卡（204 宽），周一首列固定 42 格，跟锚点月份走，点格子直接改锚点日期 */
+/* 小月历：紧凑内嵌卡（204 宽），周一首列固定 42 格，跟锚点月份走，点格子直接改锚点日期；底部一条逐日切换 + 回到今天 */
 .mini-cal {
   flex: none; width: 204px; display: flex; flex-direction: column; gap: 2px;
-  padding: 7px 8px 8px; border: 1px solid var(--mist); border-radius: 12px;
+  padding: 5px 8px 6px; border: 1px solid var(--mist); border-radius: 12px;
   background: rgba(255,255,255,.72);
 }
 .mc-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .mc-title { font-size: 11.5px; font-weight: 700; color: var(--ink-900); }
-.mc-arrow { width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--mist); border-radius: 6px; background: #fff; color: var(--ink-700); cursor: pointer; }
+.mc-arrow { width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--mist); border-radius: 5px; background: #fff; color: var(--ink-700); cursor: pointer; }
 .mc-arrow:hover { border-color: var(--line-strong); background: var(--teal-soft); color: var(--ink-950); }
-.mc-arrow .ui-icon { width: 10px; height: 10px; }
+.mc-arrow .ui-icon { width: 9px; height: 9px; }
 .mc-weekdays, .mc-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; }
-.mc-weekdays span { padding: 0; text-align: center; font-size: 9.5px; line-height: 1.5; font-weight: 600; color: var(--ink-600); }
-.mc-day { height: 21px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--ink-800); font: inherit; font-size: 10px; font-weight: 600; line-height: 1; cursor: pointer; transition: background .12s, color .12s; }
+.mc-weekdays span { padding: 0; text-align: center; font-size: 9.5px; line-height: 1.35; font-weight: 600; color: var(--ink-600); }
+.mc-day { height: 19px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--ink-800); font: inherit; font-size: 10px; font-weight: 600; line-height: 1; cursor: pointer; transition: background .12s, color .12s; }
+/* 底部控制条：‹ 前一天 / 今天（非今天时显示「回到今天」）/ 后一天 › */
+.mc-foot { display: flex; align-items: center; gap: 4px; margin-top: 1px; }
+.mc-step { width: 20px; height: 16px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--mist); border-radius: 5px; background: #fff; color: var(--ink-700); cursor: pointer; }
+.mc-step:hover { border-color: var(--line-strong); background: var(--teal-soft); color: var(--ink-950); }
+.mc-step .ui-icon { width: 9px; height: 9px; }
+.mc-today { flex: 1; min-width: 0; height: 16px; padding: 0 4px; border: 0; border-radius: 5px; background: transparent; color: var(--ac-teal-deep); font: inherit; font-size: 10px; font-weight: 700; line-height: 1; cursor: pointer; transition: background .12s, color .12s; }
+.mc-today:hover { background: var(--teal-soft); }
+.mc-today.off { color: var(--muted); cursor: default; }
+.mc-today.off:hover { background: transparent; }
 .mc-day:hover { background: rgba(15, 144, 104,.12); color: var(--ink-950); }
 .mc-day.rest { color: var(--ac-green-ink); }
 .mc-day.holiday { color: var(--ac-amber-ink); }
@@ -1517,6 +1526,12 @@ body {
 [data-theme="dark"] .mini-cal { background: rgba(255,255,255,.04); border-color: var(--line); }
 [data-theme="dark"] .mc-title { color: var(--text); }
 [data-theme="dark"] .mc-arrow { background: var(--bg-1); border-color: var(--line-strong); color: var(--text); }
+[data-theme="dark"] .mc-step { background: var(--bg-1); border-color: var(--line-strong); color: var(--text); }
+[data-theme="dark"] .mc-step:hover { border-color: var(--teal); color: var(--teal); }
+[data-theme="dark"] .mc-today { color: var(--teal); }
+[data-theme="dark"] .mc-today:hover { background: rgba(255,255,255,.08); }
+[data-theme="dark"] .mc-today.off { color: var(--muted); }
+[data-theme="dark"] .mc-today.off:hover { background: transparent; }
 [data-theme="dark"] .mc-day { color: var(--text); }
 [data-theme="dark"] .mc-day.rest { color: var(--ac-green-ink); }
 [data-theme="dark"] .mc-day.holiday { color: var(--ac-amber-ink); }
@@ -3391,6 +3406,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .mc-title { color: var(--ink-900); }
 .mc-arrow { background: var(--card); border-color: var(--line); color: var(--ink-700); }
 .mc-arrow:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-deep); }
+.mc-step { background: var(--card); border-color: var(--line); color: var(--ink-700); }
+.mc-step:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-deep); }
+.mc-today { color: var(--accent-deep); }
+.mc-today:hover { background: var(--accent-soft); }
 .mc-day:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--ink-950); }
 .mc-day.today { box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent-deep); }
 .mc-day.on, .mc-day.on:hover { background: var(--accent); color: var(--on-accent); box-shadow: none; }
