@@ -67,17 +67,25 @@
 
     <div class="action-topbar" v-if="page==='action-center'">
       <div class="at-main">
-        <!-- 全局时间锚点：日期 + 逐日切换 + 小月历（点格子直接选日期）；月/周切换移到具体日历内 -->
-        <div class="global-timebar" aria-label="全局时间">
-          <div class="gt-main">
-            <div class="gt-row">
-              <span class="gt-date" aria-label="日期">{{ anchorDateText }}</span>
-              <button class="btn btn-sm" @click="shiftAnchorDays(-1)" aria-label="前一天"><ui-icon name="chevron-left" /></button>
-              <button class="btn btn-sm" @click="shiftAnchorDays(1)" aria-label="后一天"><ui-icon name="chevron-right" /></button>
+        <!-- 顶部左区：本周训练 + 月评分 + 小月历（点格子直接选日期）；原日期文字块已移除 -->
+        <div class="global-timebar" aria-label="本周训练、月评分与小月历">
+          <div class="gt-cards">
+            <div class="gt-card gt-train">
+              <div class="gt-k"><span class="t-ico t-green"><ui-icon name="flame" /></span>本周训练</div>
+              <div class="gt-v">{{ hWeek.count }}<span class="gt-u"> / {{ hTarget }} 次</span></div>
+              <div class="gt-sub">{{ hWeek.minutes }} 分钟<template v-if="hWeek.rpeAvg"> · 平均 RPE {{ hWeek.rpeAvg }}</template></div>
+              <div class="gt-next" :class="{'gt-next-ok': hWeek.met}">{{ hWeek.met ? '本周已达标' : '还差 ' + (hTarget - hWeek.count) + ' 次达标' }}</div>
             </div>
-            <div class="gt-row gt-row-sub">
-              <span class="gt-info">{{ anchorWeekday }} · {{ anchorWKey }} · {{ anchorYM }}</span>
-              <button v-if="anchorDate !== todayStr" class="btn btn-sm btn-primary gt-today" @click="goTodayAnchor">回到今天</button>
+            <div class="gt-card gt-score">
+              <div class="gt-score-l">
+                <b>{{ dashEmpty ? '—' : dash.score.total.toFixed(1) }}</b>
+                <span>月评分 / 10</span>
+              </div>
+              <div class="gt-score-r">
+                <span>周评分 {{ scoreText(dash.score.week) }}</span>
+                <span>目标 {{ dash.score.goal.toFixed(1) }}</span>
+                <span>习惯 {{ dash.score.habit.toFixed(1) }}</span>
+              </div>
             </div>
           </div>
           <div class="mini-cal" aria-label="小月历，点日期直接切换">
