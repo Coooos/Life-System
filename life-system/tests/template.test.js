@@ -67,8 +67,9 @@ ok(boardTpl.length > 0 && !boardTpl.includes("ac-goal-stack") && !boardTpl.inclu
 ok(!acTpl.includes("<h1>行动中心</h1>") && !acTpl.includes('class="hero-date"') && !acTpl.includes('class="ac-head"') && !acTpl.includes("actionCenterSummary"), "行动中心页头整体移除：无大标题、无重复日期行、无摘要文字（日期与视图切换都在顶部卡片里）");
 const headTpl = TPL.head;
 ok(headTpl.includes('class="at-right"') && headTpl.includes('class="ac-view-switch"'), "视图切换大卡移到顶部右列（与倒数日卡同列对齐）");
-[["小月历容器", 'class="mini-cal"'], ["小月历标题", "miniCalendarTitle"], ["小月历格子", "miniCalendarDays"], ["小月历点选改锚点", "setAnchorDate(d.date)"], ["小月历切月", "shiftAnchorMonth(-1)"], ["日期显示", "anchorDateText"]].forEach(([name, needle]) => { ok(headTpl.includes(needle), "顶部日期卡包含：" + name); });
-ok(headTpl.includes('<span class="gt-date"') && !headTpl.includes('class="gt-date" type="date"'), "日期不再用原生 date 输入框（改小月历点选）");
+[["小月历容器", 'class="mini-cal"'], ["小月历标题", "miniCalendarTitle"], ["小月历格子", "miniCalendarDays"], ["小月历点选改锚点", "setAnchorDate(d.date)"], ["小月历切月", "shiftAnchorMonth(-1)"]].forEach(([name, needle]) => { ok(headTpl.includes(needle), "顶部小月历包含：" + name); });
+ok(!headTpl.includes("gt-main") && !headTpl.includes("gt-date") && !headTpl.includes("gt-info") && !headTpl.includes("anchorDateText") && !headTpl.includes("shiftAnchorDays"), "顶部左侧日期文字块已移除（无日期字 / 前后箭头 / 周次信息）");
+[["本周训练卡", "本周训练"], ["训练数据", "hWeek.count"], ["月评分卡", "月评分 / 10"], ["月评分数据", "dash.score.total"], ["周评分胶囊", "scoreText(dash.score.week)"]].forEach(([name, needle]) => { ok(headTpl.includes(needle), "顶部左区包含：" + name); });
 ok(TPL.review.includes("fun-card") && TPL.review.includes("centerFunList"), "生活趣事卡在复盘页");
 ok(!TPL.actionCenter.includes("fun-card"), "行动中心不再包含生活趣事卡");
 ok(TPL.review.includes("每颗星 2 分") && TPL.review.includes("' / 10'") && !TPL.review.includes("/ 5") && !TPL.review.includes('max="5"'), "复盘周评分按 10 分制（×2）展示与录入");
@@ -79,7 +80,7 @@ ok(TPL.today.includes("weekSavedScore.toFixed(1) + ' / 10'"), "今日页本周�
   ok(src.includes(needle), "仍包含：" + name);
 });
 ok(!src.includes('class="quick-capture"'), "行动中心顶部不再有快速捕捉条（quick-capture）");
-ok(src.includes('class="global-timebar"') && src.includes('class="countdown-panel"'), "顶部保留日期时间卡与倒数日卡");
+ok(src.includes('class="global-timebar"') && src.includes('class="countdown-panel"'), "顶部保留小月历与倒数日卡");
 
 /* ---- 6. 全局保存状态反馈 ---- */
 ok(src.includes("save-state"), "显示全局保存状态");

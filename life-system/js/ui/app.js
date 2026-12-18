@@ -297,12 +297,9 @@
       /* 月总结状态（复盘页「周/月复盘」卡） */
       monthSummaryDone() { const s = this.monthSummaries && this.monthSummaries[this.mYM]; return !!(s && (s.highlights || s.nextPlan || s.score !== undefined)); },
       monthSummaryScoreText() { const s = this.monthSummaries && this.monthSummaries[this.mYM]; return s && s.score !== undefined && s.score !== null ? Number(s.score).toFixed(1) : '—'; },
-      /* 锚点派生：年月 / ISO 周 / 星期 */
+      /* 锚点派生：年月 / ISO 周 */
       anchorYM() { return this.anchorDate.slice(0, 7); },
       anchorWKey() { return E.weekKeyOf(this.anchorDate); },
-      anchorWeekday() { return E.weekdayLabel(this.anchorDate); },
-      /* 顶部日期卡显示用：2026-12-17 → 2026/12/17 */
-      anchorDateText() { return String(this.anchorDate || "").replace(/-/g, "/"); },
       miniCalendarTitle() {
         const [y, m] = String(this.anchorYM || "").split("-");
         return y && m ? y + "年" + (+m) + "月" : "";
@@ -342,8 +339,6 @@
       },
       shiftAnchorMonth(delta) { this.setAnchorDate(E.shiftMonthDate(this.anchorDate, delta)); },
       shiftAnchorWeek(delta) { this.setAnchorDate(E.shiftDateDays(this.anchorDate, delta * 7)); },
-      shiftAnchorDays(n) { this.setAnchorDate(E.shiftDateDays(this.anchorDate, n)); },
-      goTodayAnchor() { this.setAnchorDate(E.today()); },
       /* 把各模块的时间状态一次性对齐到锚点，并重载依赖月份/周的编辑草稿 */
       syncFromAnchor() {
         this.cYM = this.anchorYM;
