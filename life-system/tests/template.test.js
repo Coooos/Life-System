@@ -68,8 +68,8 @@ ok(!acTpl.includes("<h1>行动中心</h1>") && !acTpl.includes('class="hero-date
 const headTpl = TPL.head;
 ok(headTpl.includes('class="at-right"') && headTpl.includes('class="ac-view-switch"'), "视图切换大卡移到顶部右列（与倒数日卡同列对齐）");
 [["小月历容器", 'class="mini-cal"'], ["小月历标题", "miniCalendarTitle"], ["小月历格子", "miniCalendarDays"], ["小月历点选改锚点", "setAnchorDate(d.date)"], ["小月历切月", "shiftAnchorMonth(-1)"]].forEach(([name, needle]) => { ok(headTpl.includes(needle), "顶部小月历包含：" + name); });
-ok(!headTpl.includes("gt-main") && !headTpl.includes("gt-date") && !headTpl.includes("gt-info") && !headTpl.includes("anchorDateText") && !headTpl.includes("shiftAnchorDays"), "顶部左侧日期文字块已移除（无日期字 / 前后箭头 / 周次信息）");
-[["本周训练卡", "本周训练"], ["训练数据", "hWeek.count"], ["月评分卡", "月评分 / 10"], ["月评分数据", "dash.score.total"], ["周评分胶囊", "scoreText(dash.score.week)"]].forEach(([name, needle]) => { ok(headTpl.includes(needle), "顶部左区包含：" + name); });
+ok(!headTpl.includes("gt-main") && !headTpl.includes("gt-date") && !headTpl.includes("gt-info") && !headTpl.includes("anchorDateText"), "顶部左侧日期文字块已移除（无日期字 / 周次信息）");
+[["本周训练卡", "本周训练"], ["训练数据", "hWeek.count"], ["月评分卡", "月评分 / 10"], ["月评分数据", "dash.score.total"], ["周评分胶囊", "scoreText(dash.score.week)"], ["小月历底部逐日条", 'class="mc-foot"'], ["前一天", "shiftAnchorDays(-1)"], ["后一天", "shiftAnchorDays(1)"], ["回到今天", "goTodayAnchor"]].forEach(([name, needle]) => { ok(headTpl.includes(needle), "顶部左区包含：" + name); });
 ok(TPL.review.includes("fun-card") && TPL.review.includes("centerFunList"), "生活趣事卡在复盘页");
 ok(!TPL.actionCenter.includes("fun-card"), "行动中心不再包含生活趣事卡");
 ok(TPL.review.includes("每颗星 2 分") && TPL.review.includes("' / 10'") && !TPL.review.includes("/ 5") && !TPL.review.includes('max="5"'), "复盘周评分按 10 分制（×2）展示与录入");
@@ -115,6 +115,22 @@ ok(JSON.stringify(navKeys) === JSON.stringify(["action-center", "review", "healt
   "侧栏顺序：行动中心→复盘→健康→理财→数据分析→奖励→设置", navKeys);
 ok(src.includes("settings-page") && !src.includes("showSettings"), "设置是嵌入页且模板里不再出现 showSettings 弹层");
 ok(appSrc.includes("this.goPage(\"mine\")"), "openSettings 走页面切换而不是打开弹层");
+
+/* ---- 10. 设计 token 单一来源：css/tokens.css（亮 :root / 暗 [data-theme="dark"]） ---- */
+const styleCss = fs.readFileSync(require("path").join(__dirname, "../css/style.css"), "utf8");
+const tokensCss = fs.readFileSync(require("path").join(__dirname, "../css/tokens.css"), "utf8");
+const indexHtml = fs.readFileSync(require("path").join(__dirname, "../index.html"), "utf8");
+const iTok = indexHtml.indexOf('href="css/tokens.css"'), iSty = indexHtml.indexOf('href="css/style.css"'), iWea = indexHtml.indexOf('href="css/wealth.css"');
+ok(iTok > 0 && iTok < iSty && iSty < iWea, "index.html 样式加载顺序：tokens.css → style.css → wealth.css", { iTok, iSty, iWea });
+ok(/^:root\s*\{/m.test(tokensCss) && /^\[data-theme="dark"\]\s*\{/m.test(tokensCss), "tokens.css 含亮色 :root 与暗色 [data-theme=\"dark\"] 两块");
+const mustTokens = ["--bg-0", "--bg-1", "--card", "--line", "--line-strong", "--text", "--muted", "--accent", "--accent-deep", "--accent-soft", "--on-accent", "--amber", "--rose", "--sky", "--sidebar", "--radius-lg", "--radius-md", "--radius-sm", "--radius-pill", "--sp-1", "--sp-8", "--fs-hero", "--fs-num", "--fs-title", "--fs-body", "--fs-note", "--shadow", "--shadow-lift", "--shadow-soft", "--focus-ring", "--font", "--mono", "--serif", "--ink-950", "--rate-excellent", "--ac-paper", "--hb-1-soft"];
+const missingTokens = mustTokens.filter((t) => !new RegExp("^\\s*" + t + "\\s*:", "m").test(tokensCss));
+ok(missingTokens.length === 0, "tokens.css 覆盖核心 token（画布 / 文字 / 主色 / 圆角 / 间距 / 字号 / 阴影 / 字体 / 档位 / 行动中心 / 看板）", missingTokens);
+ok((styleCss.match(/^\s*:root\s*\{/gm) || []).length === 0, "style.css 不再定义 :root token 块（唯一来源 tokens.css）");
+ok((styleCss.match(/^\s*\[data-theme="dark"\]\s*\{/gm) || []).length === 0, "style.css 不再定义 [data-theme=\"dark\"] token 块");
+const wdTokDefs = [...wealthCss.matchAll(/^\s*(--[a-z0-9-]+)\s*:/gm)].map((m) => m[1]).sort();
+const wdTokAllowed = ["--bg", "--border", "--border-strong", "--danger-bg", "--down", "--font", "--ok-bg", "--radius-md", "--shadow", "--up", "--warn", "--warn-bg"];
+ok(JSON.stringify(wdTokDefs) === JSON.stringify(wdTokAllowed), "wealth.css 只在 .wd-page 里定义理财专属 / 别名 token（其余继承 tokens.css）", wdTokDefs);
 
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);

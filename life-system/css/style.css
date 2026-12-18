@@ -1,77 +1,9 @@
-/* style.css — 生活系统 v5 设计系统
+/* style.css — 生活系统组件样式（v6 · LifeOS 暖纸换肤）
+ * 设计 token（颜色 / 圆角 / 间距 / 字号 / 阴影 / 字体）唯一来源：css/tokens.css
+ *   —— 亮色 :root、暗色 [data-theme="dark"]；本文件只放组件规则，只消费 var(--x)，不再定义 :root token 块。
  * 风格取向：Apple Watch / iOS —— 大数字、大圆角、少分隔线、留白足。
  * 桌面显示器优先：正文 ≥15.5px，辅助文字 ≥13.5px。
- *
- * 规范（改样式优先改这里，别再写魔法数字）：
- *   圆角四级   --radius-lg 卡片 / --radius-md 按钮·输入 / --radius-sm 小元素 / --radius-pill 胶囊
- *   间距八度   4 / 8 / 12 / 16 / 20 / 24 / 32 / 48  → --sp-*
- *   字号阶梯   --fs-hero 主数字 / --fs-num 次级 / --fs-num3 三级 / --fs-title 卡片标题 /
- *              --fs-body 正文 / --fs-note 辅助
- * 旧名 --radius / --radius-sm 保留为别名，避免一次性改不完造成断裂。
  */
-:root {
-  --bg-0: #f5f7fb;
-  --bg-1: #eaedf3;
-  --card: #ffffff;
-  --line: #e4e9f1;
-  --line-strong: #c7d2e0;
-  --text: #1b2531;
-  --muted: #5c6b7e;
-  --accent: #3b6fb5;
-  --accent-deep: #2c548c;
-  --accent-soft: #eaf1f9;
-  --amber: #c77b1e;
-  --amber-soft: #fbf2e2;
-  --rose: #d25b54;
-  --rose-soft: #fbeceb;
-  --sky: #2f6fc0;
-  --sky-soft: #e9f1fb;
-  --green: #2f8f5b;
-  --green-soft: #e7f4ec;
-  --sidebar: #233248;
-  --sidebar-soft: #2d4059;
-
-  /* ---- 蓝色梯度：单色系靠「明度」分层级，不靠色相 ----
-   * 目标页专用（优先级高中低 / 完成态 / 状态标签 / 进度条）。
-   * 区分度由「明度差 + 文字标签 + 图标」共同保证，单靠颜色容易糊。 */
-  --blue-1: #1e3f6b;   /* 强调文字 · 优先级高 */
-  --blue-2: #2c548c;   /* 深色底 · 与 --accent-deep 同族 */
-  --blue-3: #3b6fb5;   /* 主色填充 · 勾选圆 / 进度条 */
-  --blue-4: #eaf1f9;   /* 淡底 · 完成项背景 / 状态标签底 */
-  --blue-5: #f2f7fd;   /* 更淡底 · hover / 未达成 */
-
-  /* ---- 圆角四级 ---- */
-  --radius-lg: 16px;    /* 卡片 / hero / 弹层 / 大容器 */
-  --radius-md: 10px;    /* 按钮 / 输入框 / 中等容器 */
-  --radius-sm: 8px;     /* 小按钮 / 标签 / 徽章 / 小图标底 */
-  --radius-pill: 999px;
-  --radius: var(--radius-lg);   /* 旧别名，逐步替换后移除 */
-  --radius-old-sm: var(--radius-md);
-
-  /* ---- 间距八度 ---- */
-  --sp-1: 4px;
-  --sp-2: 8px;
-  --sp-3: 12px;
-  --sp-4: 16px;
-  --sp-5: 20px;
-  --sp-6: 24px;
-  --sp-7: 32px;
-  --sp-8: 48px;
-
-  /* ---- 字号阶梯（主数字与辅助数字拉开 2 倍以上，一眼看清） ---- */
-  --fs-hero: clamp(48px, 6vw, 72px);   /* 月评分 / 总积分 */
-  --fs-num: 40px;                      /* 统计卡数值 */
-  --fs-num3: 28px;                     /* 习惯培养度一类 */
-  --fs-title: 17px;                    /* 卡片标题 */
-  --fs-body: 15.5px;
-  --fs-note: 13.5px;
-  --fs-mono-num: tabular-nums;
-
-  --shadow: 0 1px 2px rgba(60, 48, 30, .05);   /* 卡片：发丝阴影，层级交给描边与间距 */
-  --shadow-lift: 0 2px 4px rgba(60, 48, 30, .05), 0 16px 40px rgba(60, 48, 30, .11);
-  --font: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
-  --mono: "SF Mono", "JetBrains Mono", Consolas, monospace;
-}
 
 /* 首页行动中心：把“今天该做什么”从长页面里提到首屏。 */
 .today-command-center {
@@ -1303,22 +1235,6 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
 }
 
 /* ---------- LifeOS 视觉收束：行动优先、解释下沉 ---------- */
-:root {
-  --ink-950: #152235;
-  --ink-800: #263b56;
-  --ink-600: #58708d;
-  --paper: #fbfcfe;
-  --mist: #eef3f7;
-  --teal: #2f8f83;
-  --teal-soft: #e5f3f0;
-  /* 年度目标档位色：白字对比度 4.8–6.6:1，深/浅主题共用（不跟主题变量走，避免暗色被提亮后糊掉） */
-  --rate-excellent: #2b8276;
-  --rate-good: #345f9c;
-  --rate-qualified: #9a5c12;
-  --rate-fail: #ad4a45;
-  --focus-ring: 0 0 0 3px rgba(15, 144, 104, .22);
-  --shadow-soft: 0 1px 2px rgba(60, 48, 30,.04);
-}
 
 body {
   color: var(--ink-950);
@@ -1494,20 +1410,29 @@ body {
 .gt-score-r span { font-size: 10.5px; font-weight: 700; color: var(--accent-deep); background: rgba(255,255,255,.88); border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
 [data-theme="dark"] .gt-score { background: linear-gradient(135deg, #0b7a58, #0f9068); color: #f4fbf8; }
 [data-theme="dark"] .gt-score-r span { background: rgba(255,255,255,.14); color: #eafff7; }
-/* 小月历：紧凑内嵌卡（204 宽），周一首列固定 42 格，跟锚点月份走，点格子直接改锚点日期 */
+/* 小月历：紧凑内嵌卡（204 宽），周一首列固定 42 格，跟锚点月份走，点格子直接改锚点日期；底部一条逐日切换 + 回到今天 */
 .mini-cal {
   flex: none; width: 204px; display: flex; flex-direction: column; gap: 2px;
-  padding: 7px 8px 8px; border: 1px solid var(--mist); border-radius: 12px;
+  padding: 5px 8px 6px; border: 1px solid var(--mist); border-radius: 12px;
   background: rgba(255,255,255,.72);
 }
 .mc-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .mc-title { font-size: 11.5px; font-weight: 700; color: var(--ink-900); }
-.mc-arrow { width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--mist); border-radius: 6px; background: #fff; color: var(--ink-700); cursor: pointer; }
+.mc-arrow { width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--mist); border-radius: 5px; background: #fff; color: var(--ink-700); cursor: pointer; }
 .mc-arrow:hover { border-color: var(--line-strong); background: var(--teal-soft); color: var(--ink-950); }
-.mc-arrow .ui-icon { width: 10px; height: 10px; }
+.mc-arrow .ui-icon { width: 9px; height: 9px; }
 .mc-weekdays, .mc-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; }
-.mc-weekdays span { padding: 0; text-align: center; font-size: 9.5px; line-height: 1.5; font-weight: 600; color: var(--ink-600); }
-.mc-day { height: 21px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--ink-800); font: inherit; font-size: 10px; font-weight: 600; line-height: 1; cursor: pointer; transition: background .12s, color .12s; }
+.mc-weekdays span { padding: 0; text-align: center; font-size: 9.5px; line-height: 1.35; font-weight: 600; color: var(--ink-600); }
+.mc-day { height: 18px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--ink-800); font: inherit; font-size: 10px; font-weight: 600; line-height: 1; cursor: pointer; transition: background .12s, color .12s; }
+/* 底部控制条：‹ 前一天 / 今天（非今天时显示「回到今天」）/ 后一天 › */
+.mc-foot { display: flex; align-items: center; gap: 4px; margin-top: 1px; }
+.mc-step { width: 26px; height: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--mist); border-radius: 6px; background: #fff; color: var(--ink-700); cursor: pointer; }
+.mc-step:hover { border-color: var(--line-strong); background: var(--teal-soft); color: var(--ink-950); }
+.mc-step .ui-icon { width: 11px; height: 11px; }
+.mc-today { flex: 1; min-width: 0; height: 22px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; color: var(--ac-teal-deep); font: inherit; font-size: 11.5px; font-weight: 700; line-height: 1; cursor: pointer; transition: background .12s, color .12s; }
+.mc-today:hover { background: var(--teal-soft); }
+.mc-today.off { color: var(--muted); cursor: default; }
+.mc-today.off:hover { background: transparent; }
 .mc-day:hover { background: rgba(15, 144, 104,.12); color: var(--ink-950); }
 .mc-day.rest { color: var(--ac-green-ink); }
 .mc-day.holiday { color: var(--ac-amber-ink); }
@@ -1517,6 +1442,12 @@ body {
 [data-theme="dark"] .mini-cal { background: rgba(255,255,255,.04); border-color: var(--line); }
 [data-theme="dark"] .mc-title { color: var(--text); }
 [data-theme="dark"] .mc-arrow { background: var(--bg-1); border-color: var(--line-strong); color: var(--text); }
+[data-theme="dark"] .mc-step { background: var(--bg-1); border-color: var(--line-strong); color: var(--text); }
+[data-theme="dark"] .mc-step:hover { border-color: var(--teal); color: var(--teal); }
+[data-theme="dark"] .mc-today { color: var(--teal); }
+[data-theme="dark"] .mc-today:hover { background: rgba(255,255,255,.08); }
+[data-theme="dark"] .mc-today.off { color: var(--muted); }
+[data-theme="dark"] .mc-today.off:hover { background: transparent; }
 [data-theme="dark"] .mc-day { color: var(--text); }
 [data-theme="dark"] .mc-day.rest { color: var(--ac-green-ink); }
 [data-theme="dark"] .mc-day.holiday { color: var(--ac-amber-ink); }
@@ -2011,7 +1942,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .goals-year-panel .yg-grid { grid-template-columns: 1fr; }
 }
 
-
 /* ---------- 三个核心工作页统一骨架 ---------- */
 .today-page, .goals-page, .review-page { --surface-radius: 22px; }
 .countdown-page { --surface-radius: 22px; }
@@ -2242,47 +2172,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .settings-divider { display: none; }
 }
 
-[data-theme="dark"] {
-  color-scheme: dark;
-  --bg-0: #101722;
-  --bg-1: #182230;
-  --card: #202c3b;
-  --line: #354457;
-  --line-strong: #50627a;
-  --text: #edf3fa;
-  --muted: #aab8c8;
-  --accent: #79a9e3;
-  --accent-deep: #a9c9ef;
-  --accent-soft: #263e5a;
-  --amber: #e5ad56;
-  --amber-soft: #4b3820;
-  --rose: #f18a84;
-  --rose-soft: #4a292d;
-  --sky: #7fb2ed;
-  --sky-soft: #263f5d;
-  --green: #72c998;
-  --green-soft: #234332;
-  --sidebar: #111c2b;
-  --sidebar-soft: #24364d;
-  --blue-4: #263e5a;
-  --blue-5: #202f43;
-  --blue-1: #c7def8;
-  --blue-2: #a9c9ef;
-  --blue-3: #6f9bd4;
-  /* 文字梯度（亮色 :root 里是近黑，暗色下整体提亮到浅蓝灰） */
-  --ink-950: #edf3fa;
-  --ink-900: #e6eef7;
-  --ink-800: #d3dfee;
-  --ink-700: #b9c9da;
-  --ink-600: #aab8c8;
-  --ink-500: #8fa1b5;
-  --paper: #202c3b;
-  --mist: #2a394c;
-  --teal: #5fc4b4;
-  --teal-soft: #23433d;
-  --shadow: 0 1px 2px rgba(0,0,0,.22);
-  --shadow-lift: 0 2px 4px rgba(0,0,0,.22), 0 16px 40px rgba(0,0,0,.34);
-}
 [data-theme="dark"] body {
   background: radial-gradient(1100px 460px at 85% -14%, rgba(57, 230, 173,.12), transparent 62%), linear-gradient(180deg, var(--bg-0), var(--bg-1));
 }
@@ -2413,7 +2302,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 
 /* 进度条 / 年度进度槽：浅灰底翻成深槽 */
 [data-theme="dark"] .progress, [data-theme="dark"] .year-progress { background: var(--mist); }
-
 
 .hm-history-badge {
   display: inline-flex; align-items: center; padding: 3px 8px; margin-left: 3px;
@@ -2763,52 +2651,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
  *      看板 → 三列（全部未归档任务 + 今日习惯卡片，习惯带彩色分组标签）+ 目标进度
  *      日历 → 月历（到期任务 / 习惯打卡 / 到期目标 / 倒数日 / 节假日与休息日）+ 顶部快捷添加
  *      详情 → 右侧滑出抽屉（列表/看板/日历共用）
- * 风格参考 Edi Life OS：暖纸底、白卡、细边、软标签（彩色胶囊），少用重底色与嵌套边框。 */
-:root {
-  --ac-paper: #fbfaf6;
-  --ac-paper-2: #f3f0e8;
-  --ac-line: #e8e3d8;
-  --ac-line-soft: #efebe2;
-  --ac-ink: #1e2a36;
-  --ac-muted: #6b7785;
-  --ac-teal: #2f8f83;
-  --ac-teal-deep: #1f6b62;
-  --ac-teal-soft: #e2f1ee;
-  --ac-task-soft: #e9eef5;
-  --ac-task-ink: #3d5a80;
-  --ac-amber-soft: #f7eedd;
-  --ac-amber-ink: #93611b;
-  --ac-green-soft: #e4f1e8;
-  --ac-green-ink: #2c7a4f;
-  /* 看板习惯卡片配色：按启用顺序轮换，同一习惯打卡前后颜色不变 */
-  --hb-1-soft: #e2f1ee; --hb-1-ink: #1f6b62; --hb-1-line: #2f8f83;
-  --hb-2-soft: #e8f0fb; --hb-2-ink: #2b5f9e; --hb-2-line: #4a8bcb;
-  --hb-3-soft: #f7eedd; --hb-3-ink: #93611b; --hb-3-line: #c98a2e;
-  --hb-4-soft: #fbeceb; --hb-4-ink: #b24a43; --hb-4-line: #d25b54;
-  --hb-5-soft: #f0eafa; --hb-5-ink: #6b4ca6; --hb-5-line: #8b6cc7;
-}
-[data-theme="dark"] {
-  --ac-paper: #1c2735;
-  --ac-paper-2: #232f3f;
-  --ac-line: #2f3f53;
-  --ac-line-soft: #293748;
-  --ac-ink: #edf3fa;
-  --ac-muted: #a6b4c5;
-  --ac-teal: #5fc4b4;
-  --ac-teal-deep: #8ad9cc;
-  --ac-teal-soft: #213f3a;
-  --ac-task-soft: #26364a;
-  --ac-task-ink: #a9c9ef;
-  --ac-amber-soft: #3d3220;
-  --ac-amber-ink: #e5ad56;
-  --ac-green-soft: #233d30;
-  --ac-green-ink: #86d3a6;
-  --hb-1-soft: #213f3a; --hb-1-ink: #8ad9cc; --hb-1-line: #5fc4b4;
-  --hb-2-soft: #20344c; --hb-2-ink: #a9c9ef; --hb-2-line: #6ea6dd;
-  --hb-3-soft: #3d3220; --hb-3-ink: #e5ad56; --hb-3-line: #d6a04a;
-  --hb-4-soft: #412629; --hb-4-ink: #f2a49e; --hb-4-line: #e07972;
-  --hb-5-soft: #332a4a; --hb-5-ink: #cbb4f2; --hb-5-line: #a88fe0;
-}
+ * 风格参考 Edi Life OS：暖纸底、白卡、细边、软标签（彩色胶囊），少用重底色与嵌套边框。
+ * token（--ac-* / --hb-* / 语义色）统一在 css/tokens.css，本段只消费 var()。 */
 
 /* ---- 三视图切换（顶部右列，和倒数日卡同款卡片，236 列宽） ---- */
 .ac-view-switch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; width: 236px; flex: none; padding: 4px; border: 1px solid var(--mist); border-radius: 12px; background: linear-gradient(135deg, var(--mist), var(--mist)); }
@@ -3071,144 +2915,14 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .ac-cal-legend { display: none; }
 }
 
-
 /* ============================================================
    v6 · LifeOS 换肤（只换皮肤，不改布局）
    —— 暖纸底 #f1eee6 · 奶白卡 #fcfaf4 · 发丝边 #ded8c8 · 祖母绿 #0f9068
    —— 衬线标题 · 等宽数字 · 18px 圆角；侧栏与各页结构保持原样
-   参考 Edi Life OS 的配色与质感，全部走 token 覆盖 + 组件皮肤，不动 DOM/布局。
+   参考 Edi Life OS 的配色与质感；token 统一在 css/tokens.css，本段只剩组件皮肤覆盖，不动 DOM/布局。
    ============================================================ */
 
-/* ---------- 1. 设计 token（后写覆盖前写） ---------- */
-:root {
-  color-scheme: light;
-  --bg-0: #f1eee6;
-  --bg-1: #eae5d8;
-  --card: #fcfaf4;
-  --line: #ded8c8;
-  --line-strong: #bdb5a0;
-  --text: #1f2723;
-  --muted: #667065;
-  --accent: #0f9068;
-  --accent-deep: #0b7a58;
-  --accent-soft: #e2f0e9;
-  --amber: #a2791c;
-  --amber-soft: #f5ecd7;
-  --rose: #c2553a;
-  --rose-soft: #f8e6df;
-  --sky: #3f76a8;
-  --sky-soft: #e6eef5;
-  --green: #0f9068;
-  --green-soft: #e2f0e9;
-  --sidebar: #f7f3e8;
-  --sidebar-soft: #ede8db;
-  --blue-1: #0b5c43;
-  --blue-2: #0b7a58;
-  --blue-3: #0f9068;
-  --blue-4: #e2f0e9;
-  --blue-5: #eff5f0;
-  --radius-lg: 18px;
-  --radius: var(--radius-lg);
-  --shadow: 0 1px 2px rgba(60, 48, 30, .05), 0 6px 18px rgba(60, 48, 30, .04);
-  --shadow-lift: 0 2px 4px rgba(60, 48, 30, .05), 0 18px 44px rgba(60, 48, 30, .12);
-  --serif: Georgia, "Noto Serif SC", "Songti SC", "STSong", "SimSun", serif;
-  --on-accent: #f4fbf8;
-  --ink-950: #1c2620;
-  --ink-900: #243029;
-  --ink-800: #31403a;
-  --ink-700: #45554c;
-  --ink-600: #5d6c63;
-  --ink-500: #7c8a81;
-  --paper: #fcfaf4;
-  --mist: #efeade;
-  --teal: #0f9068;
-  --teal-soft: #e2f0e9;
-  --focus-ring: 0 0 0 3px rgba(15, 144, 104, .24);
-  --shadow-soft: 0 1px 2px rgba(60, 48, 30, .05);
-  --ac-paper: #fcfaf4;
-  --ac-paper-2: #f3efe4;
-  --ac-line: #ded8c8;
-  --ac-line-soft: #ece6d9;
-  --ac-ink: #1f2723;
-  --ac-muted: #69726a;
-  --ac-teal: #0f9068;
-  --ac-teal-deep: #0b7a58;
-  --ac-teal-soft: #e2f0e9;
-  --ac-task-soft: #e9eef2;
-  --ac-task-ink: #3a5f86;
-  --ac-amber-soft: #f6ecd8;
-  --ac-amber-ink: #93611b;
-  --ac-green-soft: #e3f1e6;
-  --ac-green-ink: #2c7a4f;
-  --hb-1-soft: #e2f0e9; --hb-1-ink: #0b6b50; --hb-1-line: #0f9068;
-  --hb-2-soft: #e6edf6; --hb-2-ink: #2b5f9e; --hb-2-line: #4a8bcb;
-  --hb-3-soft: #f6ecd8; --hb-3-ink: #93611b; --hb-3-line: #c98a2e;
-  --hb-4-soft: #f9e7e1; --hb-4-ink: #b24a43; --hb-4-line: #d25b54;
-  --hb-5-soft: #efe9f7; --hb-5-ink: #6b4ca6; --hb-5-line: #8b6cc7;
-}
-[data-theme="dark"] {
-  color-scheme: dark;
-  --bg-0: #131210;
-  --bg-1: #191713;
-  --card: #1d1b17;
-  --line: #2f2b24;
-  --line-strong: #48433a;
-  --text: #ece7db;
-  --muted: #a69f90;
-  --accent: #39e6ad;
-  --accent-deep: #7df0c9;
-  --accent-soft: #16322a;
-  --amber: #e5ad56;
-  --amber-soft: #33291a;
-  --rose: #f18a84;
-  --rose-soft: #3c2523;
-  --sky: #7db3e8;
-  --sky-soft: #1d2b3a;
-  --green: #5fd39b;
-  --green-soft: #163226;
-  --sidebar: #0f0e0c;
-  --sidebar-soft: #17150f;
-  --blue-1: #c7f5e4;
-  --blue-2: #8cf0cd;
-  --blue-3: #39e6ad;
-  --blue-4: #16322a;
-  --blue-5: #122019;
-  --ink-950: #ece7db;
-  --ink-900: #e4dfd2;
-  --ink-800: #d0cab9;
-  --ink-700: #b7b0a0;
-  --ink-600: #a69f90;
-  --ink-500: #8b8577;
-  --paper: #1d1b17;
-  --mist: #24211b;
-  --teal: #39e6ad;
-  --teal-soft: #16322a;
-  --shadow: 0 1px 2px rgba(0, 0, 0, .32);
-  --shadow-lift: 0 2px 4px rgba(0, 0, 0, .32), 0 16px 40px rgba(0, 0, 0, .45);
-  --on-accent: #06231a;
-  --focus-ring: 0 0 0 3px rgba(57, 230, 173, .25);
-  --shadow-soft: 0 1px 2px rgba(0, 0, 0, .32);
-  --ac-paper: #1d1b17;
-  --ac-paper-2: #25221b;
-  --ac-line: #2f2b24;
-  --ac-line-soft: #27241d;
-  --ac-ink: #ece7db;
-  --ac-muted: #a69f90;
-  --ac-teal: #39e6ad;
-  --ac-teal-deep: #7df0c9;
-  --ac-teal-soft: #16322a;
-  --ac-task-soft: #1d2a36;
-  --ac-task-ink: #9cc5ef;
-  --ac-amber-soft: #33291a;
-  --ac-amber-ink: #e5ad56;
-  --ac-green-soft: #163226;
-  --ac-green-ink: #7ee0aa;
-  --hb-1-soft: #16322a; --hb-1-ink: #7df0c9; --hb-1-line: #39e6ad;
-  --hb-2-soft: #1d2a36; --hb-2-ink: #9cc5ef; --hb-2-line: #6ea6dd;
-  --hb-3-soft: #33291a; --hb-3-ink: #e5ad56; --hb-3-line: #d6a04a;
-  --hb-4-soft: #3c2523; --hb-4-ink: #f2a49e; --hb-4-line: #e07972;
-  --hb-5-soft: #2a2438; --hb-5-ink: #cbb4f2; --hb-5-line: #a88fe0;
-}
+/* ---------- 1. 设计 token → 已收进 css/tokens.css（亮 :root / 暗 [data-theme="dark"]） ---------- */
 
 /* ---------- 2. 画布 ---------- */
 body {
@@ -3391,6 +3105,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .mc-title { color: var(--ink-900); }
 .mc-arrow { background: var(--card); border-color: var(--line); color: var(--ink-700); }
 .mc-arrow:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-deep); }
+.mc-step { background: var(--card); border-color: var(--line); color: var(--ink-700); }
+.mc-step:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-deep); }
+.mc-today { color: var(--accent-deep); }
+.mc-today:hover { background: var(--accent-soft); }
 .mc-day:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--ink-950); }
 .mc-day.today { box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent-deep); }
 .mc-day.on, .mc-day.on:hover { background: var(--accent); color: var(--on-accent); box-shadow: none; }

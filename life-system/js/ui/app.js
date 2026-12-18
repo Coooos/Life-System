@@ -339,6 +339,8 @@
       },
       shiftAnchorMonth(delta) { this.setAnchorDate(E.shiftMonthDate(this.anchorDate, delta)); },
       shiftAnchorWeek(delta) { this.setAnchorDate(E.shiftDateDays(this.anchorDate, delta * 7)); },
+      shiftAnchorDays(n) { this.setAnchorDate(E.shiftDateDays(this.anchorDate, n)); },
+      goTodayAnchor() { this.setAnchorDate(E.today()); },
       /* 把各模块的时间状态一次性对齐到锚点，并重载依赖月份/周的编辑草稿 */
       syncFromAnchor() {
         this.cYM = this.anchorYM;
