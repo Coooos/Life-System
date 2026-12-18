@@ -1,7 +1,7 @@
 # shell · 当前状态
 
 > 主壳、页面路由、渲染模板、样式。
-> 上次更新：2026-12-17
+> 上次更新：2026-12-18
 
 ## 正在做
 
@@ -18,9 +18,11 @@
 
 | S-007 LifeOS 暖纸换肤（只换皮肤不动布局） | P1 | **已交付 · 待验收** | — | `feat/ui-lifeos-skin`：`style.css` 末尾 v6 段（+v6.1 补丁）与 `wealth.css` 末尾 v6 段重定义亮/暗 token（暖纸 `#f1eee6` / 奶白卡 `#fcfaf4` / 发丝边 `#ded8c8` / 祖母绿 `#0f9068`；暗色 `#05070a` / `#111825` / `#39e6ad`）、侧栏改暖纸、标题换 `--serif`、`--radius-lg` 18，旧蓝字面量批量重着色为 token；无模板 / JS / DOM 改动，侧栏与各页布局保持原样；`node tests/run-all.js` 21 套件全绿；亮暗 7 页 + countdown / today 截图复核（`.shots/restyle/after1` / `after2` / `after3`），暗色底后续改为暖炭黑 `#131210 / #1d1b17`，390px 无溢出（2026-12-17） |
 
+| S-008 设计 token 收敛到 `css/tokens.css`（零视觉变化） | P1 | **已交付 · 待验收** | — | `refactor/ui-tokens`：新增 `css/tokens.css`（亮 `:root` 98 / 暗 `[data-theme="dark"]` 70 覆盖，`index.html` 最先加载）；`style.css` 删 4 段 `:root` + 3 段暗色 token 块；`wealth.css` 4 段 `.wd-page` token 块收成 1 块 12 个（涨红跌绿原样 + 6 个别名 → 主壳 + 自己的 `--radius-md` / `--shadow` / `--font`）；`tests/template.test.js` §10 守门（132 通过）；`node tests/run-all.js` 21 套件全绿；Chrome 前后对比 26 状态（7 页 × 亮暗 + 行动中心三视图 + 理财三 tab）computed-style 0 差异、token 计算值 0 差异、截图像素差 ≤0.004%（同 CSS 连拍噪声同量级）；`agent-lint` error=0（2026-12-18） |
+
 ## 下一步
 
-无在办项。后续若再加暗色下新组件，先对照 `07-地基.md` §6「暗色主题口径」补变量与表面覆盖。
+S-008（token 收敛）已合入 `dev`、待验收；下一步「控件统一」等用户验收后再开。之后加新 token / 改配色只改 `css/tokens.css`（亮 `:root` + 暗 `[data-theme="dark"]` 各写一份）；加暗色下新组件仍先对照 `07-地基.md` §6「暗色主题口径」补变量与表面覆盖。
 
 遗留（有意没做）：理财面板 `T.wealthPanel` 有自己的设计系统与暗色块，本轮**没纳入图标替换**，里面仍有 emoji（`📝` 备注、`🔔` 待更新、`✅ 全亮 / 🌙 未全亮`、`📆` 定投计划、`🔴` 超预算）。要统一得先确认理财面板是否跟主壳共用同一套 `<ui-icon>`。
 
@@ -37,6 +39,7 @@
 - 暗色覆盖块只列 `.card/.action-row` 等容器不够：内层白色小块（勾选圆、图标圆、商品封面、次按钮、删除钮、胶囊、进度槽）要逐个覆盖，否则白板浮在深背景上。
 - bu 浏览器会话 resync / 切页后视口可能被压到 219px；重开 `new_tab` 才恢复 1280×960，窄屏截图不能当宽屏结论。
 - `year_goals` 表起初没有 `rating` 列，档位写入会被 DB 层静默丢弃（页面内看着对、刷新就丢）；改 schema 必须 TABLES + COLLECTIONS + COLUMN_UPGRADES 三处齐改并重启 node。
+- token 定义已统一收进 `css/tokens.css`（2026-12-18）：`style.css` 里一个 `:root` 都不剩，改配色别再去那里找变量；`template.test.js` §10 会拦回归。
 - bu 的自动化 Chrome 窗口一旦被关掉就 `window binding timed out`，重开只是普通 profile，接不回去；此时改用 `chrome --headless=new --screenshot` + 同源 iframe 包一层强制 `data-theme="dark"` 取暗色图，比在桌面里点坐标稳。
 
 ## 验证
@@ -50,3 +53,5 @@
 | 日期星期渲染 | CDP 读 `.hero-date` / `.gt-info` | `2026-12-07 · 周一 · 2026-W50`、`周一 · 2026-W50 · 2026-12`；`hero-title-row` 无横向溢出 |
 | 暗色逐页目检 | bu 截图 `shots/fix-0*.png` | 六页 + 设置弹层文字可读、无白板；浅色 `light-regress.png` 回归正常 |
 | 年度目标档位 | 浏览器截图 `shots/yg-01/02/03.png` | 点档常亮 + 分色；排序未评价→不合格→合格→良好→优秀；同档后点在前；再点取消；暗色可读 |
+| 全量回归（token 收敛后） | `node tests/run-all.js` | **21/21 通过，退出码 0**（2026-12-18） |
+| token 收敛零视觉变化 | `.shots/tokens-refactor/verify-tokens.mjs`（Playwright 拦截 CSS 前后对比） | 26 状态 computed-style 0 差异、token 计算值 0 差异、截图像素差 ≤0.004% 像素（Δ≤5，同 CSS 连拍噪声同量级）（2026-12-18） |
