@@ -3153,3 +3153,31 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 [data-theme="dark"] .dk-score-l b { color: #f4fbf8; }
 [data-theme="dark"] .dk-score-l span { color: rgba(244, 251, 248, .82); }
 [data-theme="dark"] .dk-score-r span { background: rgba(255, 255, 255, .14); color: #eafff7; }
+
+/* ---------- 任务周期排程：今日任务像习惯一样可重复（每天 / 每 N 天 / 每周 N 次 / 每月） ---------- */
+.ac-tag.recur { background: var(--ac-teal-soft); color: var(--ac-teal-deep); }
+.ac-cards .ac-task-row.rest { opacity: .62; }
+.ac-cards .ac-task-row.rest:hover { opacity: .84; }
+.ac-cards .ac-task-row.rest .ac-check[disabled] { cursor: default; opacity: .55; }
+.ac-task-row .hl-sched, .ac-task-row .hl-sched-n { height: 26px; min-height: 26px; padding: 0 6px; border: 1px solid var(--ac-line); border-radius: 7px; background: var(--card); color: var(--ac-muted); font: inherit; font-size: 11.5px; }
+.ac-task-row .hl-sched-n { width: 48px; }
+.ac-row-tools.always { opacity: 1; }
+.ac-recur-pools { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--ac-line); }
+.ac-pool-toggle { display: flex; align-items: center; gap: 6px; width: 100%; padding: 8px 6px; border: 0; border-radius: 8px; background: transparent; color: var(--ac-muted); font: inherit; font-size: 12px; font-weight: 600; text-align: left; cursor: pointer; }
+.ac-pool-toggle:hover { background: var(--ac-paper-2); color: var(--ac-ink); }
+.ac-pool-toggle b { font-weight: 700; }
+.ac-pool-name { color: var(--ac-ink); }
+.ac-pool-note { font-weight: 500; opacity: .8; }
+.ac-pool-toggle .ac-caret { margin-left: auto; }
+.ac-pool-rows { display: flex; flex-direction: column; }
+.ac-pool-row { display: flex; align-items: center; gap: 10px; padding: 8px 6px; border-radius: 8px; cursor: pointer; }
+.ac-pool-row:hover { background: var(--ac-paper-2); }
+.ac-pool-row.dim { opacity: .72; }
+.ac-board-view .kb-chip.recur { background: var(--ac-teal-soft); color: var(--ac-teal-deep); }
+.ac-board-view .kb-card.recur-rest { opacity: .68; }
+.ac-cal-task.recur { border-left: 2px solid var(--ac-teal); }
+.ac-drawer-actions { flex-wrap: wrap; }
+.ac-drawer-actions .btn { white-space: nowrap; }
+@media (max-width: 720px) {
+  .ac-task-row .ac-row-tools { width: 100%; padding-left: 33px; flex-wrap: wrap; }
+}

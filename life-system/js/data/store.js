@@ -53,6 +53,7 @@
     actions: [],
     tasks: [],
     taskLists: [{ id: "default", name: "我的任务", sortOrder: 0, archived: false }],
+    taskLogs: {},
     funEvents: [],
     transactions: [],
       financeSummaries: {},
@@ -360,7 +361,7 @@
           errors.push("yearGoals[" + i + "] 缺少 id/text");
       });
     }
-    ["habitLogs", "goals", "weekScores", "weekSummaries", "monthSummaries", "financeSummaries", "financeReviews", "budgets", "settings"].forEach((k) => {
+    ["habitLogs", "taskLogs", "goals", "weekScores", "weekSummaries", "monthSummaries", "financeSummaries", "financeReviews", "budgets", "settings"].forEach((k) => {
       if (dump[k] !== undefined && (typeof dump[k] !== "object" || dump[k] === null || Array.isArray(dump[k])))
         errors.push(k + " 必须是对象（不能是数组）");
     });
@@ -378,7 +379,7 @@
     }
     if (Array.isArray(dump.tasks)) dump.tasks.forEach((t, i) => {
       if (!t || typeof t !== "object" || typeof t.id !== "string" || typeof t.title !== "string") errors.push("tasks[" + i + "] 缺少 id/title");
-      else if (["inbox", "todo", "done", "archived"].indexOf(t.status || "todo") < 0) errors.push("tasks[" + i + "] status 非法");
+      else if (["inbox", "todo", "doing", "done", "archived"].indexOf(t.status || "todo") < 0) errors.push("tasks[" + i + "] status 非法");
     });
     if (Array.isArray(dump.taskLists)) dump.taskLists.forEach((l, i) => {
       if (!l || typeof l !== "object" || typeof l.id !== "string" || typeof l.name !== "string") errors.push("taskLists[" + i + "] 缺少 id/name");

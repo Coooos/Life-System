@@ -9,7 +9,7 @@
  */
 "use strict";
 
-const SCHEMA_VERSION = 15;
+const SCHEMA_VERSION = 16;
 
 /* 生命周期字段：所有实体表共用的列定义片段 */
 const LIFECYCLE = `
@@ -100,9 +100,21 @@ const TABLES = [
     status TEXT NOT NULL DEFAULT 'todo', due_date TEXT NOT NULL DEFAULT '', priority TEXT NOT NULL DEFAULT 'none',
     note TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'manual', source_id TEXT NOT NULL DEFAULT '',
     created_at_user TEXT NOT NULL DEFAULT '', completed_at TEXT NOT NULL DEFAULT '', sort_order INTEGER NOT NULL DEFAULT 0,
+    schedule_type TEXT NOT NULL DEFAULT 'none', schedule_n INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1,
     ${LIFECYCLE}
   )`,
   `CREATE INDEX IF NOT EXISTS idx_tasks_status_due ON tasks(status, due_date)`,
+  /* 周期任务完成记录：一个周期任务在某天完成 = 一条（与 habit_logs 同形；value 存 true/done 保真） */
+  `CREATE TABLE IF NOT EXISTS task_logs (
+    id TEXT PRIMARY KEY,
+    task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    ymd TEXT NOT NULL,
+    value TEXT NOT NULL DEFAULT '0',
+    ${LIFECYCLE},
+    UNIQUE (task_id, ymd)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_task_logs_task ON task_logs(task_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_task_logs_ymd ON task_logs(ymd)`,
 
   /* ---------- 周复盘 / 月总结 ---------- */
   /* 一个维度一行：week_key + dim 唯一，避免整块 JSON 覆盖丢失 */
@@ -400,7 +412,12 @@ const COLLECTIONS = {
     nums: ["sortOrder"]
   },
   taskLists: { table: "task_lists", kind: "rows", cols: ["id", "name", "sortOrder", "archived"], colMap: { sortOrder: "sort_order" }, nums: ["sortOrder"], bools: ["archived"] },
-  tasks: { table: "tasks", kind: "rows", cols: ["id", "title", "listId", "status", "dueDate", "priority", "note", "source", "sourceId", "createdAt", "completedAt", "sortOrder"], colMap: { listId: "list_id", dueDate: "due_date", sourceId: "source_id", createdAt: "created_at_user", completedAt: "completed_at", sortOrder: "sort_order" }, nums: ["sortOrder"] },
+  tasks: { table: "tasks", kind: "rows", cols: ["id", "title", "listId", "status", "dueDate", "priority", "note", "source", "sourceId", "createdAt", "completedAt", "sortOrder", "schedType", "schedN", "active"], colMap: { listId: "list_id", dueDate: "due_date", sourceId: "source_id", createdAt: "created_at_user", completedAt: "completed_at", sortOrder: "sort_order", schedType: "schedule_type", schedN: "schedule_n" }, nums: ["sortOrder", "schedN"], bools: ["active"] },
+  taskLogs: {
+    table: "task_logs", kind: "nested",
+    outer: "task_id", inner: "ymd", valueCol: "value",
+    legacyBool: true
+  },
   weekScores: {
     table: "week_scores", kind: "nested",
     outer: "week_key", inner: "dim", valueCol: "value", nums: ["value"]
@@ -492,6 +509,7 @@ const COLLECTIONS = {
 /* 父子关系：父集合被删除/软删时，子集合跟着软删（生命周期联动） */
 const CASCADES = [
   { parent: "habits", parentTable: "habits", childTable: "habit_logs", fk: "habit_id" },
+  { parent: "tasks", parentTable: "tasks", childTable: "task_logs", fk: "task_id" },
   { parent: "shopItems", parentTable: "shop_items", childTable: "redemptions", fk: "item_id" }
 ];
 
@@ -533,6 +551,12 @@ const COLUMN_UPGRADES = {
     { col: "archived", ddl: "archived INTEGER NOT NULL DEFAULT 0" },
     { col: "rating", ddl: "rating TEXT NOT NULL DEFAULT ''" },
     { col: "rated_at", ddl: "rated_at INTEGER NOT NULL DEFAULT 0" }
+  ],
+  /* 任务周期排程（今日任务像习惯一样每天 / 每 N 天 / 每周 N 次 / 每月重复） */
+  tasks: [
+    { col: "schedule_type", ddl: "schedule_type TEXT NOT NULL DEFAULT 'none'" },
+    { col: "schedule_n", ddl: "schedule_n INTEGER NOT NULL DEFAULT 0" },
+    { col: "active", ddl: "active INTEGER NOT NULL DEFAULT 1" }
   ],
   /* 三围：胸 / 臀补进 body_metrics（腰围本来就有），三个都可空 —— 有人只量腰 */
   body_metrics: [

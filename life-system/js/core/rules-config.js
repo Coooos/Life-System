@@ -29,6 +29,15 @@
       weekly: { min: 1, max: 7, def: 3 }    // 「每周 3 次」= weekly 3
     },
 
+    // 任务周期排程（今日任务也可像习惯一样按周期重复；none = 普通单次任务，旧数据缺字段按 none）
+    // 语义上与习惯同构（每天 / 每 N 天 / 每周 N 次），另加「每月」覆盖理发、房租这类固定日子的事
+    TASK_SCHEDULES: ["none", "daily", "everyN", "weekly", "monthly"],
+    TASK_SCHEDULE_LIMITS: {
+      everyN: { min: 2, max: 365, def: 2 },  // 「每 N 天」一次；2 = 隔天，30 ≈ 每月一次
+      weekly: { min: 1, max: 7, def: 1 },    // 「每周 N 次」：本周（周一起）打满 N 次即今日无需
+      monthly: { min: 1, max: 12, def: 1 }   // 「每月」= 1；按锚点 dueDate 的日号每月重复（月末自动截断）
+    },
+
     // 习惯强度分（Loop Habit Tracker 口径的指数平滑）
     // 逐日推进：应做日完成 s += (1-s)*w；应做日漏做 s -= s*w；非应做日不变。
     // w = 1/19 时，全勤的每日习惯约 1 个月到 80%、2 个月 96%、3 个月 99%；
@@ -55,6 +64,7 @@
       actions: "ls_actions",
       tasks: "ls_tasks",
       taskLists: "ls_taskLists",
+      taskLogs: "ls_taskLogs",
       funEvents: "ls_funEvents",
       transactions: "ls_transactions",
       financeSummaries: "ls_financeSummaries",
