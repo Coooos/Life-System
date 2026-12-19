@@ -19,6 +19,12 @@ const DEFAULT_FILE = path.join(__dirname, "life-system.db");
 /* SQLite datetime 格式（UTC，便于字符串比较） */
 function now() { return new Date().toISOString().slice(0, 19).replace("T", " "); }
 
+/* 本地日期 YYYY-MM-DD（业务日期口径；诊断里的「今天」用它，避免时区误报） */
+function localDate(d) {
+  const p = (n) => String(n).padStart(2, "0");
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+}
+
 /* 表列名：前端字段经 colMap 转换后的真实列 */
 function col(def, frontName) {
   return (def.colMap && def.colMap[frontName]) || frontName;
@@ -556,31 +562,88 @@ class LifeDb {
     const warnings = [];
     const error = (code, message, details) => errors.push({ code, message, details: details || null });
     const warn = (code, message, details) => warnings.push({ code, message, details: details || null });
-    const today = asOf instanceof Date ? asOf.toISOString().slice(0, 10) : String(asOf).slice(0, 10);
+    /* 「今天」按本地日期算：打卡 / 流水这些业务日期都是本地日期，
+     * 用 UTC 会在东八区凌晨把刚记的东西误报成「未来日期」。 */
+    const today = asOf instanceof Date ? localDate(asOf) : String(asOf).slice(0, 10);
     const dateRe = /^\d{4}-\d{2}-\d{2}$/;
+    /* 严格日期校验：Date.parse 会把 2026-02-30 顺延成 3 月 2 日，这里按年月日回读一遍，溢出即非法 */
+    const badDate = (value) => {
+      if (!dateRe.test(value)) return true;
+      const [y, m, d] = value.split("-").map(Number);
+      const dt = new Date(Date.UTC(y, m - 1, d));
+      return dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d;
+    };
+    /* 通用日期检查：空值只提醒（老数据可能本来就没填），格式错是错误，未来日期是提醒。
+     * optional=true 的列（ injuries.ended_date = 还没恢复）为空是正常状态，不提醒。 */
+    const checkDate = (table, column, row, optional) => {
+      const value = row[column];
+      if (value === null || value === undefined || value === "") {
+        if (!optional) warn("missing-date", table + " 缺少日期", row.id || null);
+        return;
+      }
+      if (badDate(value)) error("invalid-date", table + " 日期格式非法", value);
+      else if (value > today) warn("future-date", "未来日期：" + table + " 晚于当前日期", value);
+    };
+
     for (const row of this.db.prepare("SELECT id, name FROM habits WHERE deleted_at IS NULL").all()) {
       if (!String(row.name || "").trim()) error("empty-habit-name", "习惯名称为空", row.id);
     }
     for (const row of this.db.prepare("SELECT id, habit_id, ymd FROM habit_logs WHERE deleted_at IS NULL").all()) {
-      if (!dateRe.test(row.ymd) || Number.isNaN(Date.parse(row.ymd + "T00:00:00Z")))
-        error("invalid-date", "打卡日期格式非法", row.ymd);
+      if (badDate(row.ymd)) error("invalid-date", "打卡日期格式非法", row.ymd);
       else if (row.ymd > today) warn("future-date", "未来日期：打卡记录晚于当前日期", row.ymd);
       const parent = this.db.prepare("SELECT deleted_at FROM habits WHERE id=?").get(row.habit_id);
       if (!parent) error("orphan-log", "打卡引用不存在的习惯", row.habit_id);
       else if (parent.deleted_at) warn("deleted-habit-log", "打卡记录属于已删除习惯", row.habit_id);
+    }
+    /* 周期任务完成记录：日期 + 孤儿（任务被删 / 不存在） */
+    for (const row of this.db.prepare("SELECT id, task_id, ymd FROM task_logs WHERE deleted_at IS NULL").all()) {
+      if (badDate(row.ymd)) error("invalid-date", "周期任务日期格式非法", row.ymd);
+      else if (row.ymd > today) warn("future-date", "未来日期：周期任务记录晚于当前日期", row.ymd);
+      const parent = this.db.prepare("SELECT deleted_at FROM tasks WHERE id=?").get(row.task_id);
+      if (!parent) error("orphan-task-log", "周期任务记录引用不存在的任务", row.task_id);
+      else if (parent.deleted_at) warn("deleted-task-log", "周期任务记录属于已删除任务", row.task_id);
     }
     for (const row of this.db.prepare("SELECT ym FROM month_summaries WHERE deleted_at IS NULL").all()) {
       if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(row.ym)) error("invalid-month", "月总结月份格式非法", row.ym);
     }
     for (const table of ["fun_events", "transactions"]) {
       for (const row of this.db.prepare("SELECT id, date FROM " + table + " WHERE deleted_at IS NULL").all()) {
-        if (!dateRe.test(row.date) || Number.isNaN(Date.parse(row.date + "T00:00:00Z"))) error("invalid-date", table + " 日期格式非法", row.date);
+        if (badDate(row.date)) error("invalid-date", table + " 日期格式非法", row.date);
         else if (row.date > today) warn("future-date", "未来日期：" + table + " 晚于当前日期", row.date);
+      }
+    }
+    for (const row of this.db.prepare("SELECT id, amount FROM transactions WHERE deleted_at IS NULL").all()) {
+      if (!(Number(row.amount) > 0)) warn("invalid-amount", "收支金额不是正数", row.id);
+    }
+    /* 健康四集合：日期格式 / 未来日期 / 同日重复 */
+    for (const [table, columns] of [
+      ["body_metrics", [["date", false]]],
+      ["workouts", [["date", false]]],
+      ["body_checks", [["date", false]]],
+      ["injuries", [["started_date", false], ["ended_date", true]]]
+    ]) {
+      for (const row of this.db.prepare("SELECT * FROM " + table + " WHERE deleted_at IS NULL").all()) {
+        for (const [column, optional] of columns) checkDate(table, column, row, optional);
+      }
+    }
+    for (const row of this.db.prepare("SELECT date, COUNT(*) AS n FROM body_metrics WHERE deleted_at IS NULL GROUP BY date HAVING n > 1").all()) {
+      warn("duplicate-body-metric", "同一天有多条体重体围记录", row.date);
+    }
+    /* 兑换记录与积分流水 / 商品的关联 */
+    for (const row of this.db.prepare("SELECT id, item_id, point_log_id FROM redemptions WHERE deleted_at IS NULL").all()) {
+      if (row.point_log_id) {
+        const log = this.db.prepare("SELECT deleted_at FROM point_logs WHERE id=?").get(row.point_log_id);
+        if (!log) warn("orphan-redemption-log", "兑换记录关联的积分流水不存在", row.id);
+        else if (log.deleted_at) warn("deleted-redemption-log", "兑换记录关联的积分流水已删除", row.id);
+      }
+      if (row.item_id) {
+        const item = this.db.prepare("SELECT id FROM shop_items WHERE id=?").get(row.item_id);
+        if (!item) warn("orphan-redemption-item", "兑换记录关联的商品不存在", row.id);
       }
     }
     const integrity = this.integrityCheck();
     if (integrity !== "ok") error("sqlite-integrity", "SQLite 完整性检查未通过", integrity);
-    return { checkedAt: new Date().toISOString(), integrity, errors, warnings };
+    return { checkedAt: new Date().toISOString(), today, integrity, errors, warnings };
   }
 
   /* ---------- 首次迁移：把 localStorage 旧数据灌进来 ---------- */

@@ -21,6 +21,8 @@ const { updateMd } = require("./server-sync.js");
 /* SQLite 数据层（db/index.js，可单测：node tests/db.test.js） */
 const { LifeDb } = require("./db/index.js");
 const DB_KEYS = require("./db/schema.js").ALL_KEYS;
+/* 备份文件的完整性检查与恢复（tools/db-backup.js，命令行与 API 共用同一套） */
+const { integrity, restoreDatabase } = require("./tools/db-backup.js");
 const DB = new LifeDb(path.join(__dirname, "db", "life-system.db"));
 
 /* ---------- 静态文件 ---------- */
@@ -177,6 +179,47 @@ async function createDatabaseBackup(db, keep = 5) {
   return { file: target, removed, integrity: db.integrityCheck() };
 }
 
+/* 备份目录里现有的备份（新的在前）。
+ * 两类都列出来：.bak- 是主动/自动快照，.before-restore- 是恢复前给当前库留的保护备份 —— 后者同样可以再恢复回去。 */
+function listDatabaseBackups(db) {
+  const dir = path.join(path.dirname(db.file), "backups");
+  const base = path.basename(db.file);
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir)
+    .filter((name) => name.startsWith(base + ".bak-") || name.startsWith(base + ".before-restore-"))
+    .map((name) => {
+      const file = path.join(dir, name);
+      const st = fs.statSync(file);
+      return {
+        name, file, size: st.size, mtime: new Date(st.mtimeMs).toISOString(),
+        kind: name.startsWith(base + ".before-restore-") ? "guard" : "snapshot"
+      };
+    })
+    .sort((a, b) => (a.mtime < b.mtime ? 1 : a.mtime > b.mtime ? -1 : 0));
+}
+
+/* 本地日期 YYYY-MM-DD（判断「今天是否已经备份过」用本地时区） */
+function localDate(d) {
+  const p = (n) => String(n).padStart(2, "0");
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+}
+
+/* 启动时每天自动存一份快照：当天已经有备份就不重复存。失败只记日志，不影响启动 */
+async function ensureDailyBackup(db, keep = 7) {
+  try {
+    db.open();
+    const today = localDate(new Date());
+    const exists = listDatabaseBackups(db).some((b) => b.kind === "snapshot" && localDate(new Date(b.mtime)) === today);
+    if (exists) return null;
+    const made = await createDatabaseBackup(db, keep);
+    console.log("已自动备份数据库：" + made.file);
+    return made;
+  } catch (e) {
+    console.error("自动备份失败（不影响使用）：" + e.message);
+    return null;
+  }
+}
+
 /* ---------- API ---------- */
 async function handleApi(req, res, urlPath, deps) {
   const db = deps.db;
@@ -202,6 +245,47 @@ async function handleApi(req, res, urlPath, deps) {
     if (req.method !== "GET") return sendJson(res, 405, { ok: false, msg: "method not allowed" });
     try { return sendJson(res, 200, { ok: true, revs: db.revisions() }); }
     catch (e) { return sendJson(res, 500, { ok: false, msg: e.message }); }
+  }
+
+  // GET /api/db/backups：备份列表（带完整性），设置页「从备份恢复」用
+  if (urlPath === "/api/db/backups") {
+    if (req.method !== "GET") return sendJson(res, 405, { ok: false, msg: "method not allowed" });
+    try {
+      const backups = listDatabaseBackups(db).slice(0, 30).map((b) => {
+        let ok = false;
+        try { ok = integrity(b.file) === "ok"; } catch (e) { ok = false; }
+        return { name: b.name, file: b.file, size: b.size, mtime: b.mtime, kind: b.kind, integrity: ok ? "ok" : "bad" };
+      });
+      return sendJson(res, 200, { ok: true, backups });
+    } catch (e) { return sendJson(res, 500, { ok: false, msg: "读取备份列表失败：" + e.message }); }
+  }
+
+  // POST /api/db/restore-file：用某个备份覆盖当前数据库。恢复前自动给当前库留一份保护备份
+  if (urlPath === "/api/db/restore-file") {
+    if (req.method !== "POST") return sendJson(res, 405, { ok: false, msg: "method not allowed" });
+    let body;
+    try { body = await parseBody(); }
+    catch (e) { if (e.code === "PAYLOAD_TOO_LARGE") return; return sendJson(res, 400, { ok: false, msg: "请求体不是合法 JSON" }); }
+    if (!isRecord(body) || typeof body.file !== "string" || !body.file) return sendJson(res, 400, { ok: false, msg: "file 必须是备份文件路径" });
+    /* 只允许恢复本库备份目录里的文件，防止拿任意路径覆盖数据库 */
+    const bakDir = path.resolve(path.dirname(db.file), "backups");
+    const source = path.resolve(body.file);
+    if (!source.startsWith(bakDir + path.sep)) return sendJson(res, 400, { ok: false, msg: "只能恢复备份目录里的文件" });
+    if (!fs.existsSync(source)) return sendJson(res, 404, { ok: false, msg: "备份文件不存在" });
+    try {
+      if (integrity(source) !== "ok") return sendJson(res, 400, { ok: false, msg: "备份文件完整性检查未通过，已取消恢复" });
+    } catch (e) { return sendJson(res, 400, { ok: false, msg: "备份文件无法读取：" + e.message }); }
+    let result = null;
+    try {
+      /* 覆盖期间必须先关掉当前连接，否则写的是旧句柄的缓存页 */
+      db.close();
+      result = restoreDatabase(source, db.file);
+    } catch (e) {
+      return sendJson(res, 500, { ok: false, msg: "恢复失败：" + e.message });
+    } finally {
+      db.open();
+    }
+    return sendJson(res, 200, { ok: true, restore: result });
   }
 
   // GET /api/db/stats：各集合存活 / 软删条数（观测生命周期用）
@@ -442,6 +526,8 @@ function listen(port) {
     const url = "http://127.0.0.1:" + port;
     console.log("生活系统已启动：" + url);
     console.log("关闭本窗口即停止服务。数据仅在本机。");
+    /* 每天首次启动自动存一份快照（保留 7 份），不用靠人记得点备份 */
+    ensureDailyBackup(DB, 7);
     if (process.platform === "win32") exec('start "" "' + url + '"');
     else console.log("请手动打开 " + url);
   });

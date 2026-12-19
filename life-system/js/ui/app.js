@@ -64,6 +64,8 @@
         dbFile: "",
         dbDiagnosis: null,
         lastDbBackup: null,
+        /* 设置页「从备份恢复」列表：[{ name, file, size, mtime, kind, integrity }] */
+        backups: [],
 
         archiveOpen: false,     // 今日页「已归档习惯」折叠区（含旧数据的停用习惯）
         MAX_HABITS: R.MAX_HABITS,
@@ -921,7 +923,7 @@
         if (key === "tasks") key = "action-center"; /* 旧入口兼容：任务工作台已并入行动中心 */
         this.page = key;
         this.navOpen = false;
-        if (key === "mine" && S.mode() === "db") this.loadDbStats();
+        if (key === "mine" && S.mode() === "db") { this.loadDbStats(); this.loadBackups(); }
       },
       openTaskCalendar() { this.page = "action-center"; this.taskMode = "calendar"; this.calMonth = E.today().slice(0, 7); this.taskCreateDate = E.today(); },
       openSettings() {
@@ -935,6 +937,35 @@
           .then((r) => r.json())
           .then((d) => { if (d && d.ok) { this.dbStats = d.stats.collections; this.dbFile = d.stats.file || ""; } })
           .catch((e) => { if (window.Logger) Logger.warn("数据库状态读取失败:", e.message); });
+      },
+      /* 备份列表（快照 + 恢复前保护备份），设置页「从备份恢复」用 */
+      loadBackups() {
+        if (this.dbMode !== "db") return;
+        fetch("/api/db/backups")
+          .then((r) => r.json())
+          .then((d) => { this.backups = (d && d.ok && d.backups) || []; })
+          .catch((e) => { this.flashErr("读取备份列表失败：" + e.message); });
+      },
+      /* 从备份恢复：服务端先给当前库留一份保护备份再覆盖；恢复后整页重载（内存镜像已过期） */
+      restoreFromBackup(backup) {
+        if (!backup || !backup.file) return;
+        const when = String(backup.mtime || "").replace("T", " ").slice(0, 16);
+        this.askConfirm("从备份恢复？", "当前数据库会先自动留一份保护备份，然后被「" + when + "」这份备份覆盖。\n\n恢复后页面会重新载入，这期间不要操作。", { confirmText: "恢复", danger: true })
+          .then((ok) => {
+            if (!ok) return null;
+            return fetch("/api/db/restore-file", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ file: backup.file })
+            })
+              .then((r) => r.json())
+              .then((d) => {
+                if (!d || !d.ok) throw new Error((d && d.msg) || "恢复失败");
+                this.flash("已从备份恢复，正在重新载入…");
+                setTimeout(() => location.reload(), 800);
+              });
+          })
+          .catch((e) => this.flashErr("恢复失败：" + e.message));
       },
       runDbDiagnosis() {
         if (this.dbMode !== "db") return;
@@ -957,6 +988,7 @@
             this.lastDbBackup = d.backup;
             try { localStorage.setItem("ls_lastDbBackup", new Date().toISOString()); } catch (e) { /* ignore */ }
             this.flash("SQLite 备份已创建");
+            this.loadBackups();
             return d.backup;
           })
           .catch((e) => { this.flashErr("SQLite 备份失败：" + e.message); return null; });
@@ -1087,7 +1119,13 @@
           const preview = S.previewImport(dump);
           if (!preview.ok) { this.flashErr("导入失败：" + preview.errors.slice(0, 3).join("；")); return; }
           const countText = Object.entries(preview.counts).filter(([, n]) => n > 0).map(([k, n]) => k + " " + n).join("、") || "空数据";
-          if (!(await this.askConfirm("确认导入备份？", "这会覆盖当前数据。文件包含：" + countText + "。导入前会自动创建 SQLite 保护备份。", { confirmText: "导入", danger: true }))) return;
+          /* 备份里没有的集合导入时保持原样（不清空），必须说清楚，否则用户会以为「恢复到了备份那一刻」 */
+          const missing = preview.missing || [];
+          const missingText = missing.length
+            ? "\n\n这份备份缺少 " + missing.length + " 个集合（" + missing.map((k) => COLLECTION_LABELS[k] || k).join("、") + "），导入后这些数据保持现状、不会被清空。"
+            : "";
+          const versionText = preview.schemaVersion ? "\n备份结构版本：" + preview.schemaVersion : "";
+          if (!(await this.askConfirm("确认导入备份？", "这会覆盖当前数据。文件包含：" + countText + "。" + versionText + missingText + "\n\n导入前会自动创建 SQLite 保护备份。", { confirmText: "导入", danger: true }))) return;
           const apply = () => {
             try {
               S.importAll(dump);

@@ -437,9 +437,14 @@
 
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-  /* 导出全部用户数据（下载 JSON 文件） */
+  /* 导出全部用户数据（下载 JSON 文件）。schemaVersion 记录导出时的数据库结构版本，导入端据此判断是否要迁移 */
   function exportAll() {
-    const dump = { exportedAt: new Date().toISOString(), app: "life-system", version: R.VERSION };
+    const dump = {
+      exportedAt: new Date().toISOString(),
+      app: "life-system",
+      version: R.VERSION,
+      schemaVersion: R.SCHEMA_VERSION || null
+    };
     Object.keys(KEYS).forEach((k) => (dump[k] = load(k)));
     return dump;
   }
@@ -469,8 +474,21 @@
       if (dump[k] !== undefined && (typeof dump[k] !== "object" || dump[k] === null || Array.isArray(dump[k])))
         errors.push(k + " 必须是对象（不能是数组）");
     });
-    ["actions", "tasks", "taskLists", "funEvents", "transactions", "pointLogs", "redemptions", "shopItems", "anniversaries"].forEach((k) => {
+    ["actions", "tasks", "taskLists", "funEvents", "transactions", "pointLogs", "redemptions", "shopItems", "anniversaries", "bodyMetrics", "workouts", "bodyChecks", "injuries"].forEach((k) => {
       if (dump[k] !== undefined && !Array.isArray(dump[k])) errors.push(k + " 必须是数组");
+    });
+    /* 健康四集合：元素必须是带 id 的对象，日期字段必须是字符串（否则写库会变成脏数据） */
+    const HEALTH_DATE_FIELDS = { bodyMetrics: ["date"], workouts: ["date"], bodyChecks: ["date"], injuries: ["startedDate", "endedDate"] };
+    Object.keys(HEALTH_DATE_FIELDS).forEach((k) => {
+      if (!Array.isArray(dump[k])) return;
+      dump[k].forEach((item, i) => {
+        if (!item || typeof item !== "object") { errors.push(k + "[" + i + "] 不是对象"); return; }
+        if (typeof item.id !== "string") errors.push(k + "[" + i + "] 缺少 id");
+        HEALTH_DATE_FIELDS[k].forEach((field) => {
+          if (item[field] !== undefined && item[field] !== null && typeof item[field] !== "string")
+            errors.push(k + "[" + i + "] 的 " + field + " 必须是字符串");
+        });
+      });
     });
     if (Array.isArray(dump.actions)) {
       dump.actions.forEach((a, i) => {
@@ -544,7 +562,12 @@
       const value = dump[key];
       counts[key] = Array.isArray(value) ? value.length : value && typeof value === "object" ? Object.keys(value).length : 0;
     });
-    return { ok: true, errors: [], counts, exportedAt: dump.exportedAt || null, version: dump.version || null };
+    /* 备份里没有的集合导入时保持原样（不清空），UI 要把这一点说清楚 */
+    const missing = Object.keys(KEYS).filter((key) => dump[key] === undefined);
+    return {
+      ok: true, errors: [], counts, missing,
+      exportedAt: dump.exportedAt || null, version: dump.version || null, schemaVersion: dump.schemaVersion || null
+    };
   }
 
   function downloadJSON(data, filename) {

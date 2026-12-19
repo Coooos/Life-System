@@ -179,8 +179,8 @@
           <div class="hb-stats">
             <div class="hb-item"><b>{{ overview.a.toFixed(1) }}</b><span>周评分平均</span></div>
             <div class="hb-item"><b>{{ overview.g.toFixed(1) }}</b><span>目标完成度</span></div>
-            <div class="hb-item"><b>{{ overview.h.toFixed(1) }}</b><span>习惯得分</span></div>
-            <div class="hb-item"><b>{{ strengthPct }}%</b><span><ui-icon name="flame" />习惯强度</span></div>
+            <div class="hb-item"><b>{{ overview.h.toFixed(1) }}</b><span>习惯强度</span></div>
+            <div class="hb-item"><b>{{ strengthPct }}%</b><span><ui-icon name="flame" />当前强度</span></div>
           </div>
           <div class="hb-meta">
             <span class="m-pill">{{ mYM }}</span>
@@ -2426,7 +2426,7 @@ T.actionCenter = `
       <section class="settings-sec">
         <div class="settings-sec-head">
           <h2>数据库</h2>
-          <p>存储状态、数据量与回收站</p>
+          <p>存储状态、数据量与备份恢复</p>
         </div>
         <div class="settings-sec-body">
           <div class="settings-status">
@@ -2449,6 +2449,20 @@ T.actionCenter = `
           </div>
           <p v-if="dbMode === 'db' && dbDiagnosis" class="settings-note">诊断：错误 {{ dbDiagnosis.errors.length }} 项，提醒 {{ dbDiagnosis.warnings.length }} 项</p>
           <p v-if="dbMode === 'db' && lastDbBackup" class="settings-note">最近 SQLite 备份：{{ lastDbBackup }}</p>
+          <div v-if="dbMode === 'db'" class="backup-panel">
+            <div class="settings-actions">
+              <button class="btn btn-sm" @click="loadBackups">刷新备份列表</button>
+              <span class="settings-hint">每天首次启动会自动存一份快照；恢复前会先给当前库留一份保护备份，恢复后页面重新载入。</span>
+            </div>
+            <p v-if="!backups.length" class="settings-note">还没有备份文件。点上面的「备份 SQLite」先存一份。</p>
+            <ul v-else class="backup-list">
+              <li v-for="b in backups" :key="b.file">
+                <span class="bk-when">{{ b.mtime.replace('T', ' ').slice(0, 16) }}</span>
+                <span class="bk-meta">{{ Math.round(b.size / 1024) }} KB · {{ b.kind === 'guard' ? '恢复前保护备份' : '快照' }} · {{ b.integrity === 'ok' ? '完整性正常' : '完整性异常' }}</span>
+                <button class="btn btn-sm btn-danger" :disabled="b.integrity !== 'ok'" @click="restoreFromBackup(b)">恢复</button>
+              </li>
+            </ul>
+          </div>
           <p v-if="dbMode !== 'db'" class="settings-note">用 启动生活系统.bat 启动本地服务即自动切到 SQLite 数据库模式。</p>
         </div>
       </section>

@@ -116,6 +116,22 @@ async function main() {
     ok(cached.status === 304, "带 If-None-Match 命中 304", cached.status);
     const plain = await rawGet("/big.js", {});
     ok(plain.status === 200 && !plain.headers["content-encoding"], "不支持 gzip 的客户端拿到原文");
+
+    /* ---- 备份列表与从备份恢复（设置页用，不靠命令行） ---- */
+    r = await request(base, "/api/db/backups");
+    ok(r.status === 200 && Array.isArray(r.body.backups) && r.body.backups.length >= 1 && r.body.backups[0].integrity === "ok", "备份列表可读且带完整性检查", r.body);
+    const backupFile = r.body.backups[0].file;
+    r = await post("/api/db/habits", { value: [{ id: "h9", name: "恢复前写入" }] });
+    ok(r.status === 200 && db.all().habits.some((h) => h.id === "h9"), "恢复前写入了新数据");
+    r = await post("/api/db/restore-file", { file: backupFile });
+    ok(r.status === 200 && r.body.ok, "从备份恢复成功", r.body);
+    ok(!db.all().habits.some((h) => h.id === "h9") && db.all().habits[0].name === "跑步", "恢复后数据回到备份时的状态", db.all().habits);
+    r = await post("/api/db/restore-file", { file: path.join(dir, "outside.db") });
+    ok(r.status === 400, "备份目录之外的文件被拒绝");
+    r = await post("/api/db/restore-file", { file: path.join(path.dirname(backupFile), "missing.db") });
+    ok(r.status === 404, "不存在的备份返回 404");
+    r = await request(base, "/api/db/backups");
+    ok(r.body.backups.some((b) => /before-restore-/.test(b.name)), "恢复前的当前库留有保护备份");
   } finally {
     await new Promise((resolve) => server.close(resolve));
     db.close();
