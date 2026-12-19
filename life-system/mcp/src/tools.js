@@ -18,7 +18,7 @@ function arrayOf(value, key) {
   return value;
 }
 
-const TASK_PATCH_FIELDS = ['title', 'due_date', 'priority', 'note', 'list_id', 'status'];
+const TASK_PATCH_FIELDS = ['title', 'due_date', 'priority', 'note', 'list_id', 'status', 'schedule_type', 'schedule_n'];
 
 export function toolDefinitions(client) {
   const today = () => Engine.today();
@@ -44,8 +44,9 @@ export function toolDefinitions(client) {
       const todayHabits = Engine.dueHabitsOn({ habits, habitLogs }, day).map((h) => ({
         id: h.id, name: h.name, done: Engine.isDoneVal((habitLogs[h.id] || {})[day])
       }));
-      const openTasks = Tasks.todayTasks(tasks, day).map((t) => ({
-        id: t.id, title: t.title, status: t.status, dueDate: t.dueDate || '', priority: t.priority || 'none'
+      const openTasks = Tasks.todayTasks(tasks, day, all.taskLogs).map((t) => ({
+        id: t.id, title: t.title, status: t.status, dueDate: t.dueDate || '', priority: t.priority || 'none',
+        schedType: t.schedType || 'none', schedN: t.schedN || 0
       }));
       const goals = (all.goals && all.goals[ym]) || [];
 
@@ -273,14 +274,16 @@ export function toolDefinitions(client) {
 
   const createTaskSchema = z.object({
     title: z.string().trim().min(1).max(200).describe('任务标题。'),
-    due_date: dateSchema.optional().describe('截止日期 YYYY-MM-DD；不传 = 无日期。'),
+    due_date: dateSchema.optional().describe('截止日期 YYYY-MM-DD；周期任务 = 排程起始日 / 固定日号（不传默认今天）。'),
     priority: z.enum(['none', 'low', 'medium', 'high']).optional().describe('优先级，默认 none。'),
-    note: z.string().max(2000).optional().describe('备注。'),
+    note: z.string().max(2000).optional().describe('备注（周期任务可写固定地点 / 时间）。'),
     list_id: idSchema.optional().describe('所属清单 id，默认 default；其他清单 id 用 life_query type=task_lists 查。'),
-    status: z.enum(['inbox', 'todo', 'doing']).optional().describe('初始状态，默认 todo。')
+    status: z.enum(['inbox', 'todo', 'doing']).optional().describe('初始状态，默认 todo；周期任务固定为 todo。'),
+    schedule_type: z.enum(['none', 'daily', 'everyN', 'weekly', 'monthly']).optional().describe('周期排程：none 单次（默认）/ daily 每天 / everyN 每 N 天 / weekly 每周 N 次 / monthly 每月（按 due_date 的日号）。'),
+    schedule_n: z.number().int().min(1).max(365).optional().describe('排程参数：everyN=间隔天数(2–365)，weekly=每周次数(1–7)，monthly=每隔几个月(1–12)。')
   }).strict();
 
-  add('life_create_task', '新建一条任务（写入 tasks；source 记为 mcp）。', createTaskSchema, async (a) => {
+  add('life_create_task', '新建一条任务（写入 tasks；source 记为 mcp）。可带 schedule_type/schedule_n 做成周期任务（与界面同一套排程）。', createTaskSchema, async (a) => {
     const list = arrayOf(await client.getCollection('tasks'), 'tasks').filter(Boolean);
     let listId = 'default';
     if (a.list_id !== undefined) {
@@ -290,10 +293,13 @@ export function toolDefinitions(client) {
       }
       listId = a.list_id;
     }
+    const sc = Tasks.taskSchedule({ schedType: a.schedule_type || 'none', schedN: a.schedule_n });
     const item = {
-      id: uid(), title: a.title, listId, status: a.status || 'todo', dueDate: a.due_date || '',
+      id: uid(), title: a.title, listId, status: sc.type !== 'none' ? 'todo' : (a.status || 'todo'),
+      dueDate: a.due_date || (sc.type !== 'none' ? today() : ''),
       priority: a.priority || 'none', note: (a.note || '').trim(), source: 'mcp', sourceId: '',
-      createdAt: today(), completedAt: '', sortOrder: list.length
+      createdAt: today(), completedAt: '', sortOrder: list.length,
+      schedType: sc.type, schedN: sc.n, active: true
     };
     await client.saveCollection('tasks', [...list, item]);
     return item;
@@ -303,11 +309,13 @@ export function toolDefinitions(client) {
     id: idSchema.describe('要改的任务 id。'),
     patch: z.object({
       title: z.string().trim().min(1).max(200).optional(),
-      due_date: z.union([dateSchema, z.literal('')]).optional().describe('YYYY-MM-DD；传空串清空日期。'),
+      due_date: z.union([dateSchema, z.literal('')]).optional().describe('YYYY-MM-DD；传空串清空日期（周期任务不建议清，会退回创建日为锚点）。'),
       priority: z.enum(['none', 'low', 'medium', 'high']).optional(),
       note: z.string().max(2000).optional(),
       list_id: idSchema.optional(),
-      status: z.enum(['inbox', 'todo', 'doing', 'done', 'archived']).optional()
+      status: z.enum(['inbox', 'todo', 'doing', 'done', 'archived']).optional(),
+      schedule_type: z.enum(['none', 'daily', 'everyN', 'weekly', 'monthly']).optional(),
+      schedule_n: z.number().int().min(1).max(365).optional()
     }).strict().describe(`只填要改的字段（${TASK_PATCH_FIELDS.join(', ')}）。`)
   }).strict();
 
@@ -331,6 +339,19 @@ export function toolDefinitions(client) {
       if (p.priority !== undefined) next.priority = p.priority;
       if (p.note !== undefined) next.note = String(p.note || '').trim();
       if (p.list_id !== undefined) next.listId = p.list_id;
+      if (p.schedule_type !== undefined || p.schedule_n !== undefined) {
+        const sc = Tasks.taskSchedule({
+          schedType: p.schedule_type !== undefined ? p.schedule_type : cur.schedType,
+          schedN: p.schedule_n !== undefined ? p.schedule_n : cur.schedN
+        });
+        next.schedType = sc.type;
+        next.schedN = sc.n;
+        if (sc.type !== 'none') {
+          if (next.active === undefined) next.active = true;
+          if (!Engine.isValidDate(next.dueDate || '')) next.dueDate = today();
+          if (next.status === 'done') { next.status = 'todo'; next.completedAt = ''; }
+        }
+      }
       if (p.status !== undefined) {
         next.status = p.status;
         next.completedAt = p.status === 'done' ? (cur.completedAt || today()) : '';
@@ -340,12 +361,21 @@ export function toolDefinitions(client) {
       return next;
     }, { idempotentHint: true });
 
-  add('life_complete_task', '把任务标记为已完成（status=done，completedAt=今天）；已完成的任务重复调用无副作用。',
+  add('life_complete_task', '把任务标记为已完成（status=done，completedAt=今天）；周期任务则记为「今天完成」（写 taskLogs，不改 status，下个周期自动回来）；已完成的任务重复调用无副作用。',
     z.object({ id: idSchema.describe('要完成的任务 id。') }).strict(),
     async (a) => {
       const list = arrayOf(await client.getCollection('tasks'), 'tasks').filter(Boolean);
       const idx = list.findIndex((t) => t.id === a.id);
       if (idx < 0) throw new LifeSystemError('not_found', `找不到 id 为 ${a.id} 的任务。`);
+      if (Tasks.isRecurring(list[idx])) {
+        const raw = await client.getCollection('taskLogs');
+        const logs = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+        const day = today();
+        if (logs[a.id] && logs[a.id][day]) return Object.assign({}, list[idx], { doneToday: day });
+        logs[a.id] = Object.assign({}, logs[a.id] || {}, { [day]: true });
+        await client.saveCollection('taskLogs', logs);
+        return Object.assign({}, list[idx], { doneToday: day });
+      }
       if (list[idx].status === 'done') return list[idx];
       const next = { ...list[idx], status: 'done', completedAt: list[idx].completedAt || today() };
       list[idx] = next;

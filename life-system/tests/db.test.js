@@ -37,6 +37,26 @@ function fresh() { return new LifeDb(":memory:").open(); }
   db.close();
 }
 
+/* ---- 1c2. tasks 周期排程字段 + taskLogs 往返（含默认值 / 级联） ---- */
+{
+  const db = fresh();
+  db.replace("tasks", [
+    { id: "t1", title: "理发", listId: "default", status: "todo", dueDate: "2026-12-19", schedType: "monthly", schedN: 1, active: true },
+    { id: "t2", title: "老任务", listId: "default", status: "todo", dueDate: "" }
+  ]);
+  const all = db.all();
+  const t1 = all.tasks.find((t) => t.id === "t1"), t2 = all.tasks.find((t) => t.id === "t2");
+  ok(t1.schedType === "monthly" && t1.schedN === 1 && t1.active === true, "周期排程字段往返", t1);
+  ok(t2.schedType === "none" && t2.schedN === 0 && t2.active === true, "老任务按默认：单次 / active", t2);
+  db.replace("taskLogs", { t1: { "2026-12-19": true } });
+  ok(JSON.stringify(db.all().taskLogs) === JSON.stringify({ t1: { "2026-12-19": true } }), "taskLogs 读回形状与前端一致", db.all().taskLogs);
+  /* 删掉任务 → task_logs 跟着软删（生命周期级联） */
+  db.replace("tasks", [{ id: "t2", title: "老任务", listId: "default", status: "todo", dueDate: "" }]);
+  const liveLogs = db.db.prepare("SELECT COUNT(*) c FROM task_logs WHERE deleted_at IS NULL").get().c;
+  ok(liveLogs === 0, "任务软删后完成记录级联软删", liveLogs);
+  db.close();
+}
+
 /* ---- 1b. actions 往返与状态字段 ---- */
 {
   const db = fresh();

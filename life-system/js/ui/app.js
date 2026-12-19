@@ -68,6 +68,8 @@
 
         habits: S.load("habits"),
         habitLogs: S.load("habitLogs"),
+        /* 周期任务完成记录：{ taskId: { "YYYY-MM-DD": true } }，与 habitLogs 同形 */
+        taskLogs: S.load("taskLogs"),
         goals: S.load("goals"),
         yearGoals: S.load("yearGoals"),
         weekScores: S.load("weekScores"),
@@ -90,10 +92,13 @@
         reportBusy: false,
         dbStats: null,
         actions: S.load("actions"),
-        actionDraft: { title: "", dueDate: "", status: "next" },
+        actionDraft: { title: "", dueDate: "", status: "next", schedType: "none", schedN: 1 },
         actionFormOpen: false,
         actionInboxOpen: false,
         actionDoneOpen: false,
+        /* 行动中心里的周期任务池（停用 / 归档）折叠态，与习惯的 idleOpen / archiveOpen 对称 */
+        recurIdleOpen: false,
+        recurArchOpen: false,
         goalRatingOptions: [
           { key: "excellent", label: "优秀", score: R.GOAL_RATINGS.excellent },
           { key: "good", label: "良好", score: R.GOAL_RATINGS.good },
@@ -147,10 +152,25 @@
        * 每列混入习惯卡片（待办 / 已完成），已完成任务默认只露最近 5 条，可展开 */
       boardCols() {
         const habitCols = this.boardHabitsCols;
-        const cols = Tasks.boardColumns(this.tasks, "all", E.today());
+        const today = E.today();
+        const logs = this.taskLogs || {};
+        /* 单次任务走原看板分列；周期任务按今天的完成态并进「待办 / 已完成」（今日无需的淡显） */
+        const oneOff = (this.tasks || []).filter((t) => t && !Tasks.isRecurring(t));
+        const cols = Tasks.boardColumns(oneOff, "all", today);
+        const recTodo = [], recDone = [];
+        (this.tasks || []).forEach((t) => {
+          if (!Tasks.isRecurringActive(t)) return;
+          const st = Tasks.recurState(t, logs[t.id] || {}, today);
+          (st.state === "done" ? recDone : recTodo).push(t);
+        });
+        const restRank = (t) => (Tasks.recurState(t, logs[t.id] || {}, today).state === "rest" ? 1 : 0);
+        recTodo.sort((a, b) => (restRank(a) - restRank(b)) || ((Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0)));
+        recDone.sort((a, b) => (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0));
         return cols.map((c) => {
-          const taskTotal = c.tasks.length;
-          const tasks = c.key === "done" && !this.boardDoneOpen ? c.tasks.slice(0, 5) : c.tasks;
+          const extra = c.key === "todo" ? recTodo : c.key === "done" ? recDone : [];
+          const all = c.tasks.concat(extra);
+          const taskTotal = all.length;
+          const tasks = c.key === "done" && !this.boardDoneOpen ? all.slice(0, 5) : all;
           const habits = habitCols[c.key] || [];
           return { key: c.key, name: c.name, total: taskTotal + habits.length, taskTotal, tasks, habits };
         });
@@ -194,10 +214,16 @@
           const date = E.ymd(d);
           const ym = date.slice(0, 7);
           const hol = (window.CnHoliday && window.CnHoliday.dayInfo) ? window.CnHoliday.dayInfo(date) : null;
-          const tasks = this.tasks
-            .filter(t => t && t.status !== "archived" && t.dueDate === date)
-            .slice()
-            .sort((a, b) => (a.status === "done" ? 1 : 0) - (b.status === "done" ? 1 : 0));
+          const tasks = (this.tasks || []).filter((t) => {
+            if (!t || t.status === "archived") return false;
+            if (Tasks.isRecurring(t)) {
+              if (!Tasks.isRecurringActive(t)) return false;
+              const lg = (this.taskLogs || {})[t.id] || {};
+              /* 排程日上显示；非排程日补做（完成记录落在当天）也显示，免得补做看不见 */
+              return Tasks.isScheduledOn(t, date, lg) || E.isDoneVal(lg[date]);
+            }
+            return t.dueDate === date;
+          }).slice().sort((a, b) => (this.taskDoneOn(a, date) ? 1 : 0) - (this.taskDoneOn(b, date) ? 1 : 0));
           const goals = (this.goals[ym] || []).filter(g => g && g.dueDate === date);
           const dueHabits = E.dueHabitsOn(store, date, ctx);
           let habitDone = 0;
@@ -249,8 +275,13 @@
         return this.activeHabits.filter((h) => this.isDoneToday(h.id)).length;
       },
       actionList() {
-        return Tasks.todayTasks(this.tasks, E.today());
+        return Tasks.todayTasks(this.tasks, E.today(), this.taskLogs);
       },
+      /* 启用的周期任务里今天「今日无需」的（行动中心沉底淡显，方便随时改排程/暂停/归档） */
+      recurringRestTasks() { return Tasks.recurringRest(this.tasks, this.taskLogs, E.today()); },
+      /* 周期任务生命周期：停用（不占今日任务、记录保留）/ 归档（封存，可恢复） */
+      idleRecurringTasks() { return (this.tasks || []).filter((t) => t && Tasks.isRecurring(t) && t.status !== "archived" && t.active === false); },
+      archivedRecurringTasks() { return (this.tasks || []).filter((t) => t && Tasks.isRecurring(t) && t.status === "archived"); },
       todayActions() { return this.actionList.slice(0, 3); },
       moreActionCount() { return Math.max(0, this.actionList.length - this.todayActions.length); },
       /* 行动中心习惯列表：今天不该做的沉底，其次已打卡沉底（不改动全局 activeHabits 顺序） */
@@ -258,9 +289,11 @@
         const rank = (h) => (this.habitDueOn(h.id) ? (this.isDone(h.id) ? 1 : 0) : 2);
         return this.activeHabits.slice().sort((a, b) => rank(a) - rank(b));
       },
-      /* 行动中心「今日已完成」：今天完成的任务沉底显示，供恢复/回顾 */
+      /* 行动中心「今日已完成」：今天完成的单次任务 + 今天完成过的周期任务（可撤销） */
       doneTodayActions() {
-        return (this.tasks || []).filter((a) => a && a.status === "done" && a.completedAt === this.todayStr);
+        const oneOff = (this.tasks || []).filter((a) => a && !Tasks.isRecurring(a) && a.status === "done" && a.completedAt === this.todayStr);
+        const rec = Tasks.recurringDoneToday(this.tasks, this.taskLogs, this.todayStr);
+        return oneOff.concat(rec);
       },
       actionInbox() { return (this.tasks || []).filter((a) => a && a.status === "inbox").slice().sort((a, b) => (a.createdAt || "") < (b.createdAt || "") ? -1 : 1); },
       recentDoneActions() {
@@ -356,6 +389,93 @@
       },
       saveActions() { S.save("tasks", this.tasks); },
       saveTasks() { S.save("tasks", this.tasks); },
+      saveTaskLogs() { S.save("taskLogs", this.taskLogs); },
+      /* ---- 周期任务（今日任务像习惯一样的排程 / 生命周期） ---- */
+      isRecurringTask(t) { return Tasks.isRecurring(t); },
+      taskSchedLabel(t) { return Tasks.scheduleLabel(t, E.today()); },
+      taskRecurState(t) { return Tasks.recurState(t, (this.taskLogs || {})[t && t.id] || {}, E.today()); },
+      taskDoneOn(t, date) {
+        if (!t) return false;
+        if (Tasks.isRecurring(t)) return E.isDoneVal((this.taskLogs[t.id] || {})[date]);
+        return t.status === "done";
+      },
+      /* 周期任务行上的状态短句：已过期 N 天 / 今天 / 下次 MM-DD / 本周 1/3 / 今日已完成 */
+      taskRecurStateText(t) {
+        const st = this.taskRecurState(t);
+        if (st.state === "overdue") {
+          const days = Math.max(1, Tasks.daysBetween(st.dueSince, E.today()));
+          return "已过期 " + days + " 天";
+        }
+        if (st.state === "due") {
+          if (st.type === "weekly") return "本周 " + st.weekDone + "/" + st.weekTarget;
+          return "今天";
+        }
+        if (st.state === "done") {
+          if (st.type === "weekly" && st.weekDone < st.weekTarget) return "今日已完成 · 本周 " + st.weekDone + "/" + st.weekTarget;
+          return "今日已完成";
+        }
+        if (st.state === "rest") {
+          if (st.type === "weekly" && st.weekTarget) return "本周已达成 " + st.weekDone + "/" + st.weekTarget;
+          if (st.next) {
+            const today = E.today();
+            return "下次 " + (st.next.slice(0, 4) === today.slice(0, 4) ? st.next.slice(5) : st.next);
+          }
+        }
+        return "";
+      },
+      onActionSchedTypeChange() {
+        const lim = (R.TASK_SCHEDULE_LIMITS || {})[this.actionDraft.schedType];
+        this.actionDraft.schedN = lim ? lim.def : 1;
+      },
+      /* 改周期排程：换类型用该类型默认 N（避免「每周 1 次」悄悄变成「每 1 天」），同类型只改次数 */
+      setTaskSchedule(id, type, n) {
+        const t = (this.tasks || []).find((x) => x.id === id);
+        if (!t) return;
+        const cur = Tasks.taskSchedule(t);
+        const lim = (R.TASK_SCHEDULE_LIMITS || {})[type];
+        const nextN = type === cur.type ? n : (lim ? lim.def : 1);
+        const sc = Tasks.taskSchedule({ schedType: type, schedN: nextN });
+        t.schedType = sc.type;
+        t.schedN = sc.n;
+        if (sc.type !== "none") {
+          if (t.active === undefined) t.active = true;
+          if (!E.isValidDate(String(t.dueDate || ""))) t.dueDate = E.today();
+          /* 单次任务完成后再改成周期：回到待办态，从今天/锚点重新开始 */
+          if (t.status === "done") { t.status = "todo"; t.completedAt = ""; }
+        } else if (t.status === "archived") {
+          t.active = true;
+        }
+        this.saveTasks();
+        this.flash("排程已改为「" + Tasks.scheduleLabel(t, E.today()) + "」：" + t.title);
+      },
+      /* 周期任务生命周期：启用 ↔ 暂停（停用）；归档的在这里恢复并启用 */
+      toggleRecurringActive(t) {
+        if (!t) return;
+        const enabling = t.status === "archived" || t.active === false;
+        t.active = enabling;
+        if (enabling && t.status === "archived") t.status = "todo";
+        this.saveTasks();
+        this.flash(enabling ? "已启用周期任务：" + t.title : "已暂停周期任务：" + t.title);
+      },
+      pauseRecurringTask(t) {
+        if (!t) return;
+        t.active = false;
+        this.saveTasks();
+        this.flash("已暂停周期任务：" + t.title + "（可在「已暂停」里启用）");
+      },
+      /* 归档区恢复：先回到「暂停」态（与习惯归档恢复一致）；要直接用就点「启用」 */
+      restoreRecurringTask(t) {
+        if (!t) return;
+        t.status = "todo"; t.active = false;
+        this.saveTasks();
+        this.flash("已恢复：" + t.title + "（当前为暂停，可在「已暂停」里启用）");
+      },
+      restoreAndEnableRecurringTask(t) {
+        if (!t) return;
+        t.status = "todo"; t.active = true;
+        this.saveTasks();
+        this.flash("已恢复并启用：" + t.title);
+      },
       /* ---- 行动中心三视图：列表 / 看板 / 日历 ---- */
       setTaskMode(mode) {
         if (mode !== "list" && mode !== "board" && mode !== "calendar") return;
@@ -373,7 +493,11 @@
       createTask(title, options) {
         title = String(title || "").trim(); if (!title) { this.flashErr("任务内容不能为空"); return null; }
         options = options || {};
-        const task = { id: S.uid(), title, listId: options.listId || "default", status: options.status || "todo", dueDate: options.dueDate || "", priority: options.priority || "none", note: options.note || "", source: options.source || "manual", sourceId: options.sourceId || "", createdAt: E.today(), completedAt: "", sortOrder: this.tasks.length };
+        const sc = Tasks.taskSchedule({ schedType: options.schedType, schedN: options.schedN });
+        /* 周期任务没填日期时以今天为锚点（今天 = 首次 / 固定日，如每月 19 日）；单次任务保持可无日期 */
+        let dueDate = options.dueDate || "";
+        if (sc.type !== "none" && !E.isValidDate(dueDate)) dueDate = E.today();
+        const task = { id: S.uid(), title, listId: options.listId || "default", status: sc.type !== "none" ? "todo" : (options.status || "todo"), dueDate, priority: options.priority || "none", note: options.note || "", source: options.source || "manual", sourceId: options.sourceId || "", createdAt: E.today(), completedAt: "", sortOrder: this.tasks.length, schedType: sc.type, schedN: sc.n, active: true };
         this.tasks.push(task); this.saveTasks(); return task;
       },
       addTask() {
@@ -382,7 +506,17 @@
         const t = this.createTask(title, { listId: "default", dueDate: this.taskCreateDate || "", status: "todo" });
         if (t) { this.taskDraftTitle = ""; this.flash("已添加任务"); }
       },
-      toggleTask(task) { if(!task)return; task.status=task.status==="done"?"todo":"done";task.completedAt=task.status==="done"?E.today():"";this.saveTasks(); },
+      toggleTask(task) {
+        if (!task) return;
+        /* 周期任务：完成 = 记今天一笔（taskLogs），不改 status，明天/下个周期自动回来 */
+        if (Tasks.isRecurring(task)) {
+          const today = E.today();
+          const done = E.isDoneVal((this.taskLogs[task.id] || {})[today]);
+          if (done) this.undoAction(task); else this.completeAction(task);
+          return;
+        }
+        task.status=task.status==="done"?"todo":"done";task.completedAt=task.status==="done"?E.today():"";this.saveTasks();
+      },
       archiveTask(task) { if(!task)return;task.status="archived";this.saveTasks();this.selectedTaskId=""; },
       /* ---- 看板交互：列内快捷添加、卡片拖拽改状态/排序 ---- */
       startBoardAdd(colKey) {
@@ -404,6 +538,7 @@
       },
       moveTaskToStatus(task, colKey, beforeTaskId) {
         if (!task || ["todo", "doing", "done"].indexOf(colKey) < 0) return;
+        if (Tasks.isRecurring(task)) { if (colKey === "done") this.completeAction(task); return; }
         task.status = colKey;
         task.completedAt = colKey === "done" ? (task.completedAt || E.today()) : "";
         /* 同列其它任务重排：插到 beforeTaskId 前面（空则排到列尾），并重写 sortOrder */
@@ -421,7 +556,7 @@
         this.saveTasks();
       },
       onBoardDragStart(task, e) {
-        if (!task || !e || !e.dataTransfer) return;
+        if (!task || Tasks.isRecurring(task) || !e || !e.dataTransfer) return;
         this.boardDragId = task.id;
         e.dataTransfer.effectAllowed = "move";
         try { e.dataTransfer.setData("text/plain", task.id); } catch (err) { /* 个别浏览器限制写入，退回 boardDragId */ }
@@ -475,14 +610,15 @@
         title = String(title || "").trim();
         if (!title) { this.flashErr("任务内容不能为空"); return; }
         options = options || {};
-        return this.createTask(title, { dueDate: options.dueDate, status: options.status === "inbox" ? "inbox" : "todo", source: options.source, sourceId: options.sourceId });
+        return this.createTask(title, { dueDate: options.dueDate, status: options.status === "inbox" ? "inbox" : "todo", source: options.source, sourceId: options.sourceId, schedType: options.schedType, schedN: options.schedN });
       },
       addAction() {
         const title = String(this.actionDraft.title || "").trim();
-        if (!this.createAction(title, { dueDate: this.actionDraft.dueDate, status: this.actionDraft.status })) return;
-        this.actionDraft = { title: "", dueDate: "", status: "next" };
+        const task = this.createAction(title, { dueDate: this.actionDraft.dueDate, status: this.actionDraft.status, schedType: this.actionDraft.schedType, schedN: this.actionDraft.schedN });
+        if (!task) return;
+        this.actionDraft = { title: "", dueDate: "", status: "next", schedType: "none", schedN: 1 };
         this.actionFormOpen = false;
-        this.flash("已添加任务：" + title);
+        this.flash("已添加任务：" + title + (Tasks.isRecurring(task) ? "（" + Tasks.scheduleLabel(task, E.today()) + "）" : ""));
       },
       actionSourceLabel(action) {
         const labels = { manual: "手动添加", goal: "目标", review: "周复盘", finance: "财务", wealth: "理财" };
@@ -546,16 +682,38 @@
       },
       completeAction(action) {
         if (!action) return;
-        action.status = "done";
-        action.completedAt = E.today();
-        this.saveActions();
         this.actionUndoRef = action;
         if (this.actionUndoTimer) clearTimeout(this.actionUndoTimer);
         this.actionUndoTimer = setTimeout(() => { this.actionUndoRef = null; this.actionUndoTimer = null; }, 5000);
+        if (Tasks.isRecurring(action)) {
+          const today = E.today();
+          if (!this.taskLogs[action.id]) this.taskLogs[action.id] = {};
+          this.taskLogs[action.id][today] = true;
+          this.saveTaskLogs();
+          const st = Tasks.recurState(action, this.taskLogs[action.id], today);
+          const extra = st.type === "weekly" && st.weekTarget > 1 ? "（本周 " + st.weekDone + "/" + st.weekTarget + "）" : "";
+          this.flash("已完成：" + action.title + extra);
+          return;
+        }
+        action.status = "done";
+        action.completedAt = E.today();
+        this.saveActions();
         this.flash("已完成任务：" + action.title);
       },
       undoAction(action) {
         if (!action) return;
+        if (Tasks.isRecurring(action)) {
+          const today = E.today();
+          if (this.taskLogs[action.id]) delete this.taskLogs[action.id][today];
+          this.saveTaskLogs();
+          if (this.actionUndoRef && this.actionUndoRef.id === action.id) {
+            this.actionUndoRef = null;
+            if (this.actionUndoTimer) clearTimeout(this.actionUndoTimer);
+            this.actionUndoTimer = null;
+          }
+          this.flash("已恢复周期任务：" + action.title);
+          return;
+        }
         action.status = "todo";
         action.completedAt = "";
         this.saveActions();
@@ -581,6 +739,7 @@
       removeAction(action) {
         if (!action) return;
         this.tasks = (this.tasks || []).filter((a) => a.id !== action.id);
+        if (this.taskLogs && this.taskLogs[action.id]) { delete this.taskLogs[action.id]; this.saveTaskLogs(); }
         this.saveActions();
         this.flash("已删除任务");
       },

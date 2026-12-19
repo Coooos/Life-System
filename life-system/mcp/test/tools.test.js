@@ -269,6 +269,32 @@ test('life_complete_task is idempotent and life_delete_task removes the row', as
   assert.equal(errorOf(await call('life_delete_task', { id: 't1' })).code, 'not_found');
 });
 
+test('recurring task: create normalises schedule; complete writes taskLogs instead of status=done', async () => {
+  const { call, dataOf, client } = harness({ tasks: [], taskLogs: {} });
+  const created = dataOf(await call('life_create_task', { title: '剪头发', due_date: '2026-12-19', note: 'XX理发店 19:00', schedule_type: 'monthly' }));
+  assert.equal(created.schedType, 'monthly');
+  assert.equal(created.schedN, 1);
+  assert.equal(created.active, true);
+  assert.equal(created.status, 'todo');
+  const done = dataOf(await call('life_complete_task', { id: created.id }));
+  assert.equal(done.status, 'todo');
+  assert.equal(done.doneToday, today);
+  assert.equal(client.state.taskLogs[created.id][today], true);
+  assert.equal(client.state.tasks[0].status, 'todo');
+  const saves = client.calls.filter((c) => c[0] === 'save').length;
+  const again = dataOf(await call('life_complete_task', { id: created.id }));
+  assert.equal(again.doneToday, today);
+  assert.equal(client.calls.filter((c) => c[0] === 'save').length, saves);
+
+  const weekly = dataOf(await call('life_create_task', { title: '给家里打电话', schedule_type: 'weekly', schedule_n: 1 }));
+  assert.equal(weekly.schedType, 'weekly');
+  assert.equal(weekly.schedN, 1);
+  assert.equal(weekly.dueDate, today, '周期任务不传日期 → 以今天为锚点');
+  const patched = dataOf(await call('life_update_task', { id: created.id, patch: { schedule_type: 'everyN', schedule_n: 30 } }));
+  assert.equal(patched.schedType, 'everyN');
+  assert.equal(patched.schedN, 30);
+});
+
 test('life_checkin_habit writes the log, awards the checkin point once, and uncheckin only removes the log', async () => {
   const { call, dataOf, client, errorOf } = harness({
     habits: [
