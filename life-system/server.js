@@ -6,6 +6,7 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const zlib = require("zlib");
 const { exec } = require("child_process");
 
 const ROOT = __dirname;
@@ -34,25 +35,69 @@ const MIME = {
   ".ico": "image/x-icon"
 };
 
+/* 可压缩的文本类型；图片等二进制本来就没有压缩空间，直接原样发 */
+const COMPRESSIBLE = new Set([".html", ".css", ".js", ".json", ".md", ".svg"]);
+const MIN_GZIP_BYTES = 1024;
+/* 第三方库内容不随版本变（文件名带版本号），可以长缓存；业务文件一律 no-cache + ETag */
+const LONG_CACHE = /^\/lib\//;
+
+function acceptsGzip(req) {
+  return !!req && /\bgzip\b/.test(String(req.headers["accept-encoding"] || ""));
+}
+
 function serveStatic(req, res, urlPath, root = ROOT) {
   let p = urlPath === "/" ? "/index.html" : urlPath;
   const full = path.normalize(path.join(root, p));
   const resolvedBase = path.resolve(root);
   const resolvedFull = path.resolve(full);
   if (resolvedFull !== resolvedBase && !resolvedFull.startsWith(resolvedBase + path.sep)) return sendJson(res, 403, { ok: false, msg: "forbidden" });
-  fs.readFile(full, (err, buf) => {
-    if (err) return sendJson(res, 404, { ok: false, msg: "not found: " + p });
-    res.writeHead(200, {
-      "Content-Type": MIME[path.extname(full).toLowerCase()] || "application/octet-stream",
-      "Cache-Control": "no-cache"
+  fs.stat(full, (statErr, stat) => {
+    if (statErr || !stat.isFile()) return sendJson(res, 404, { ok: false, msg: "not found: " + p });
+    /* ETag = 大小 + 修改时间：内容变了就一定变，没变就能 304 省掉整个传输 */
+    const etag = '"' + stat.size.toString(16) + "-" + Math.trunc(stat.mtimeMs).toString(16) + '"';
+    const ext = path.extname(full).toLowerCase();
+    const headers = {
+      "Content-Type": MIME[ext] || "application/octet-stream",
+      "Cache-Control": LONG_CACHE.test(urlPath) ? "public, max-age=31536000, immutable" : "no-cache",
+      "ETag": etag,
+      "Vary": "Accept-Encoding"
+    };
+    if (req.headers["if-none-match"] === etag) {
+      res.writeHead(304, headers);
+      return res.end();
+    }
+    fs.readFile(full, (err, buf) => {
+      if (err) return sendJson(res, 404, { ok: false, msg: "not found: " + p });
+      if (COMPRESSIBLE.has(ext) && buf.length > MIN_GZIP_BYTES && acceptsGzip(req)) {
+        return zlib.gzip(buf, (zipErr, out) => {
+          if (zipErr) { res.writeHead(200, headers); return res.end(buf); }
+          res.writeHead(200, Object.assign({}, headers, { "Content-Encoding": "gzip", "Content-Length": out.length }));
+          res.end(out);
+        });
+      }
+      res.writeHead(200, headers);
+      res.end(buf);
     });
-    res.end(buf);
   });
 }
 
 function sendJson(res, code, obj) {
-  res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-cache" });
-  res.end(JSON.stringify(obj));
+  const body = Buffer.from(JSON.stringify(obj));
+  const headers = {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-cache",
+    "Vary": "Accept-Encoding"
+  };
+  /* /api/db/all 这类大响应压缩后能省七八成流量；小响应不值得压缩 */
+  if (body.length > MIN_GZIP_BYTES && acceptsGzip(res.req)) {
+    return zlib.gzip(body, (zipErr, out) => {
+      if (zipErr) { res.writeHead(code, headers); return res.end(body); }
+      res.writeHead(code, Object.assign({}, headers, { "Content-Encoding": "gzip", "Content-Length": out.length }));
+      res.end(out);
+    });
+  }
+  res.writeHead(code, headers);
+  res.end(body);
 }
 
 function isRecord(value) {
@@ -145,11 +190,18 @@ async function handleApi(req, res, urlPath, deps) {
   }
 
   /* ---------- 数据库 ---------- */
-  // GET /api/db/all：一次取回全部集合（前端 boot 用）
+  // GET /api/db/all：一次取回全部集合（前端 boot 用）；revs 供并发校验
   if (urlPath === "/api/db/all") {
     if (req.method !== "GET") return sendJson(res, 405, { ok: false, msg: "method not allowed" });
-    try { return sendJson(res, 200, { ok: true, data: db.all(), mode: "db" }); }
+    try { return sendJson(res, 200, { ok: true, data: db.all(), mode: "db", revs: db.revisions() }); }
     catch (e) { return sendJson(res, 500, { ok: false, msg: "读取数据库失败：" + e.message }); }
+  }
+
+  // GET /api/db/revs：只要版本号（页面切回前台时比对，只拉真正变了的集合）
+  if (urlPath === "/api/db/revs") {
+    if (req.method !== "GET") return sendJson(res, 405, { ok: false, msg: "method not allowed" });
+    try { return sendJson(res, 200, { ok: true, revs: db.revisions() }); }
+    catch (e) { return sendJson(res, 500, { ok: false, msg: e.message }); }
   }
 
   // GET /api/db/stats：各集合存活 / 软删条数（观测生命周期用）
@@ -231,7 +283,7 @@ async function handleApi(req, res, urlPath, deps) {
     const key = dm[1];
     if (!dbKeys.includes(key)) return sendJson(res, 404, { ok: false, msg: "未知集合：" + key });
     if (req.method === "GET") {
-      try { return sendJson(res, 200, { ok: true, value: db.read(key) }); }
+      try { return sendJson(res, 200, { ok: true, value: db.read(key), rev: db.revision(key) }); }
       catch (e) { return sendJson(res, 500, { ok: false, msg: e.message }); }
     }
     if (req.method !== "POST") return sendJson(res, 405, { ok: false, msg: "method not allowed" });
@@ -239,6 +291,17 @@ async function handleApi(req, res, urlPath, deps) {
     try { body = await parseBody(); }
     catch (e) { if (e.code === "PAYLOAD_TOO_LARGE") return; return sendJson(res, 400, { ok: false, msg: "请求体不是合法 JSON" }); }
     if (!isRecord(body)) return sendJson(res, 400, { ok: false, msg: "请求体必须是 JSON 对象" });
+    /* 并发保护：前端带了自己读到的 baseRev，和当前不一致说明别的标签页 / 外部写入已经改过这个集合。
+     * 此时拒绝写入并把当前值一起返回，让前端刷新成最新内容，而不是静默覆盖别人的修改。 */
+    if (body.baseRev !== undefined && body.baseRev !== null) {
+      const baseRev = Number(body.baseRev);
+      const currentRev = db.revision(key);
+      if (Number.isFinite(baseRev) && baseRev !== currentRev) {
+        let value = null;
+        try { value = db.read(key); } catch (e) { value = null; }
+        return sendJson(res, 409, { ok: false, code: "stale", key, rev: currentRev, value, msg: "这个集合已被其他页面修改，已刷新为最新内容，请重试刚才的操作" });
+      }
+    }
     try {
       const r = db.replace(key, body.value, {
         source: body.source || "manual", sourceRef: body.sourceRef || "",

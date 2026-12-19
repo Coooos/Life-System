@@ -111,6 +111,31 @@ class LifeDb {
     return r ? Number(r.value) : 0;
   }
 
+  /* ---------- 并发保护：每个集合一个递增 rev ----------
+   * 整表替换是「后写覆盖先写」。前端写入时带上自己读到的 rev（baseRev），
+   * 服务端发现 rev 已经变了就拒绝写入并返回当前值，避免多标签页 / 外部写入互相静默覆盖。
+   * 只有数据真的变了才 +1（内容没变的重复保存不会误伤其他标签页）。 */
+  revision(key) {
+    this.open();
+    const r = this.db.prepare("SELECT value FROM schema_meta WHERE key=?").get("rev:" + key);
+    return r ? Number(r.value) || 0 : 0;
+  }
+
+  revisions() {
+    this.open();
+    const out = {};
+    for (const key of ALL_KEYS) out[key] = this.revision(key);
+    return out;
+  }
+
+  _bumpRevision(key) {
+    const next = this.revision(key) + 1;
+    this.db.prepare(
+      "INSERT INTO schema_meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value"
+    ).run("rev:" + key, String(next));
+    return next;
+  }
+
   /* ---------- 读：还原成前端熟悉的 dump 形状 ---------- */
   all() {
     this.open();
@@ -185,7 +210,7 @@ class LifeDb {
     if (!def) throw new Error("未知集合：" + key);
     const ts = now();
 
-    if (def.kind === "kv") return this._replaceKv(value, ts);
+    if (def.kind === "kv") return this._replaceKv(key, value, ts);
 
     /* 1) 收集本次要写的行，同时记下「存在过的 id/键」用于软删判定 */
     const seen = new Set();
@@ -241,14 +266,15 @@ class LifeDb {
       .prepare("SELECT * FROM " + def.table + " WHERE deleted_at IS NULL")
       .all();
     const oldByKey = new Map(oldRows.map((row) => [this._recordKey(def, row), row]));
-    const metadataChanges = options && options.source ? writes
-      .filter((w) => {
-        const keyOf = this._recordKey(def, w.row);
-        const before = oldByKey.get(keyOf);
-        if (!before) return true;
-        return Object.keys(w.row).some((c) => String(before[c] ?? "") !== String(w.row[c] ?? ""));
-      })
-      .map((w) => this._recordKey(def, w.row)) : [];
+    /* 内容真的变了的行（新增 / 字段不同 / 从软删复活）——rev 与来源元数据都只看它 */
+    const changedRecords = writes.filter((w) => {
+      const keyOf = this._recordKey(def, w.row);
+      const before = oldByKey.get(keyOf);
+      if (!before) return true;
+      return Object.keys(w.row).some((c) => String(before[c] ?? "") !== String(w.row[c] ?? ""));
+    });
+    const metadataChanges = options && options.source
+      ? changedRecords.map((w) => this._recordKey(def, w.row)) : [];
     const tx = this.db.exec.bind(this.db);
     tx("BEGIN");
     try {
@@ -275,7 +301,9 @@ class LifeDb {
           this.setRecordMetadata(key, recordKey, options);
         }
       }
-      return { written, softDeleted: del.softDeleted, cascaded: del.cascaded };
+      const changed = changedRecords.length > 0 || del.softDeleted > 0 || del.cascaded > 0;
+      const rev = changed ? this._bumpRevision(key) : this.revision(key);
+      return { written, softDeleted: del.softDeleted, cascaded: del.cascaded, rev, changed };
     } catch (e) {
       this.db.exec("ROLLBACK");
       throw e;
@@ -354,23 +382,28 @@ class LifeDb {
     }));
   }
 
-  _replaceKv(obj, ts) {
+  _replaceKv(key, obj, ts) {
     const tx = this.db.exec.bind(this.db);
     tx("BEGIN");
     try {
       const seen = new Set();
+      const before = new Map(this.db.prepare("SELECT key, value FROM settings").all().map((r) => [r.key, r.value]));
+      let changed = false;
       for (const [k, v] of Object.entries(obj || {})) {
         seen.add(k);
+        const encoded = JSON.stringify(v);
+        if (before.get(k) !== encoded) changed = true;
         this.db.prepare(
           "INSERT INTO settings(key, value, updated_at) VALUES(?, ?, ?) " +
           "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at"
-        ).run(k, JSON.stringify(v), ts);
+        ).run(k, encoded, ts);
       }
-      for (const r of this.db.prepare("SELECT key FROM settings").all()) {
-        if (!seen.has(r.key)) this.db.prepare("DELETE FROM settings WHERE key=?").run(r.key);
+      for (const k of before.keys()) {
+        if (!seen.has(k)) { changed = true; this.db.prepare("DELETE FROM settings WHERE key=?").run(k); }
       }
       this.db.exec("COMMIT");
-      return { written: seen.size, softDeleted: 0, cascaded: 0 };
+      const rev = changed ? this._bumpRevision(key) : this.revision(key);
+      return { written: seen.size, softDeleted: 0, cascaded: 0, rev, changed };
     } catch (e) {
       this.db.exec("ROLLBACK");
       throw e;
@@ -433,6 +466,7 @@ class LifeDb {
         "WHERE " + c.fk + " IN (" + ph + ") AND deleted_at IS NULL"
       ).run(ts, ts, ...ids).changes;
     }
+    if (r.changes || cascaded) this._bumpRevision(key);
     return { softDeleted: r.changes, cascaded };
   }
 
@@ -455,6 +489,7 @@ class LifeDb {
         "WHERE " + c.fk + " IN (" + ph + ") AND deleted_at IS NOT NULL"
       ).run(ts, ...ids).changes;
     }
+    if (r.changes || cascaded) this._bumpRevision(key);
     return { restored: r.changes, cascaded };
   }
 

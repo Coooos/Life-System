@@ -7,6 +7,15 @@
   "use strict";
   const E = window.Engine, R = window.RULES, S = window.Store;
   const THEME_KEY = "ls_theme";
+  /* 并发冲突提示用的集合中文名（没有列出的集合直接显示键名） */
+  const COLLECTION_LABELS = {
+    habits: "习惯", habitLogs: "打卡记录", tasks: "任务", taskLists: "清单", taskLogs: "周期任务记录",
+    goals: "月度目标", yearGoals: "年度目标", weekScores: "周评分", weekSummaries: "周复盘",
+    monthSummaries: "月复盘", funEvents: "生活趣事", transactions: "收支流水", budgets: "预算",
+    financeSummaries: "财务汇总", financeReviews: "财务复盘", pointLogs: "积分流水", shopItems: "奖励商品",
+    redemptions: "兑换记录", anniversaries: "倒数日", bodyMetrics: "体重体围", workouts: "训练记录",
+    bodyChecks: "体检记录", injuries: "伤病记录", settings: "设置", actions: "旧行动"
+  };
 
   const App = {
     mixins: [window.LifeMixin, window.FinanceMixin, window.ShopMixin, window.AnniMixin, window.DashMixin, window.HealthMixin],
@@ -810,6 +819,14 @@
       goalProgressPct(g) { return Math.round(E.goalProgress(g) * 100); },
       flash(m) { this.msg = m; this.err = null; setTimeout(() => (this.msg = null), 2600); },
       flashErr(e) { this.err = e; this.msg = null; setTimeout(() => (this.err = null), 4000); },
+      /* 并发保护：别的标签页 / 外部写入改过库时，存储层拒绝覆盖并同步最新值，这里刷新界面并提示 */
+      onStoreStale(keys) {
+        const list = S.consumeStale();
+        if (!list.length) return;
+        this.reloadAll();
+        const names = list.map((k) => COLLECTION_LABELS[k] || k).join("、");
+        this.flashErr("「" + names + "」在另一个页面被修改，已刷新为最新内容，请重试刚才的操作");
+      },
       retrySave() { return S.retrySave(); },
       askConfirm(title, message, options) {
         return new Promise((resolve) => {
@@ -1141,6 +1158,7 @@
       reloadAll() {
         this.habits = S.load("habits");
         this.habitLogs = S.load("habitLogs");
+        this.taskLogs = S.load("taskLogs");
         this.goals = S.load("goals");
         this.normalizeGoals();
         this.yearGoals = S.load("yearGoals");
@@ -1173,7 +1191,10 @@
     },
 
     mounted() {
-      this.saveStateUnsubscribe = S.onSaveStateChange((state) => { this.saveState = state; });
+      this.saveStateUnsubscribe = S.onSaveStateChange((state) => {
+        this.saveState = state;
+        if (state && state.stale && state.stale.length) this.onStoreStale(state.stale);
+      });
       window.addEventListener("keydown", this.onGlobalKeydown);
       this.applyTheme(this.settings.theme);
       try {
