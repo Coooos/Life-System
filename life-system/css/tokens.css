@@ -86,6 +86,7 @@
   --ac-amber-ink: #93611b;
   --ac-green-soft: #e3f1e6;
   --ac-green-ink: #2c7a4f;
+  --ac-raise: #ffffff; /* 列表行浮起卡面：比纸卡 --ac-paper 亮一级（暗色下亮于 --card） */
 
   /* ---- 看板习惯卡片配色：按启用顺序轮换，同一习惯打卡前后颜色不变 ---- */
   --hb-1-soft: #e2f0e9; --hb-1-ink: #0b6b50; --hb-1-line: #0f9068;
@@ -201,6 +202,7 @@
   --ac-amber-ink: #e5ad56;
   --ac-green-soft: #163226;
   --ac-green-ink: #7ee0aa;
+  --ac-raise: #26231d;
 
   /* ---- 看板习惯卡片配色 ---- */
   --hb-1-soft: #16322a; --hb-1-ink: #7df0c9; --hb-1-line: #39e6ad;

@@ -2755,24 +2755,20 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .ac-habit-row .hl-sched-n { width: 48px; }
 .ac-habit-row.rest { opacity: .62; }
 
-/* ---- 列表视图「今日行动」：任务 + 习惯同一张卡，用卡片颜色区分（蓝 = 任务 / 青绿 = 习惯） ---- */
+/* ---- 列表视图「今日行动」：任务 + 习惯同一张卡、同一套纸卡皮肤（2026-12-19 起不用底色 / 左边条颜色区分）；习惯行前置图标块 ---- */
 .ac-cards { gap: 8px; }
-.ac-cards .ac-row { min-height: 52px; padding: 10px 12px; border: 1px solid var(--ac-line-soft); border-left: 3px solid var(--ac-line); border-radius: 12px; background: var(--card); }
+.ac-cards .ac-row { min-height: 52px; padding: 10px 12px; border: 1px solid var(--ac-line-soft); border-radius: 12px; background: var(--ac-raise); box-shadow: 0 1px 2px rgba(60, 48, 30,.05); transition: background .15s, border-color .15s, box-shadow .15s; }
 .ac-cards > .ac-row:last-child { border-bottom-color: var(--ac-line-soft); }
-.ac-cards .ac-task-row { border-left-color: var(--ac-task-ink); background: var(--ac-task-soft); }
-.ac-cards .ac-task-row:hover { background: color-mix(in srgb, var(--ac-task-ink) 9%, var(--ac-task-soft)); }
-.ac-cards .ac-habit-row { border-left-color: var(--ac-teal); background: var(--ac-teal-soft); }
-.ac-cards .ac-habit-row:hover { background: color-mix(in srgb, var(--ac-teal) 10%, var(--ac-teal-soft)); }
-.ac-cards .ac-row.selected { box-shadow: 0 0 0 2px color-mix(in srgb, var(--ac-teal) 32%, transparent); }
-.ac-cards .ac-row.done { border-left-color: var(--ac-line); background: var(--ac-paper-2); }
-.ac-cards .ac-task-row .ac-check { border-color: color-mix(in srgb, var(--ac-task-ink) 55%, transparent); }
-.ac-cards .ac-task-row .ac-check:hover { border-color: var(--ac-task-ink); background: var(--ac-task-soft); }
-.ac-cards .ac-task-row .ac-check.on { background: var(--ac-task-ink); border-color: var(--ac-task-ink); }
+.ac-cards .ac-row:hover { background: var(--ac-raise); border-color: var(--ac-line); box-shadow: 0 5px 14px rgba(60, 48, 30,.09); }
+.ac-cards .ac-row.selected { border-color: var(--ac-teal); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ac-teal) 24%, transparent); }
+.ac-cards .ac-row.done { background: var(--ac-paper-2); box-shadow: none; }
+.ac-cards .ac-row.done:hover { border-color: var(--ac-line-soft); box-shadow: none; }
+.ac-habit-ico { flex: none; width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--ac-line-soft); border-radius: 9px; background: var(--ac-paper-2); color: var(--ac-teal-deep); }
+.ac-habit-ico .ui-icon { width: 16px; height: 16px; }
 .ac-cards .ac-habit-row.rest { opacity: .62; }
-/* 标题右侧图例小圆点：蓝 = 今日任务，青绿 = 今日习惯 */
-.ac-dot { display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: 50%; vertical-align: 1px; }
-.ac-dot.task { background: var(--ac-task-ink); }
-.ac-dot.habit { margin-left: 10px; background: var(--ac-teal); }
+/* 卡头计数：今日任务 N · 今日习惯 M（不再用彩色圆点图例） */
+.ac-block-today .ac-block-sub b { margin-left: 1px; color: var(--ac-ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+.ac-sub-sep { margin: 0 7px; opacity: .45; }
 
 /* 目标卡：沿用 goal-check-row 结构，换成纸卡描边 */
 .action-center-page .goal-check-row { padding: 10px 4px; border-bottom-color: var(--ac-line-soft); }
@@ -2921,7 +2917,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .ac-block { padding: 14px; }
   .ac-row { flex-wrap: wrap; }
   .ac-row-tools { width: 100%; padding-left: 33px; }
-  .ac-habit-row .ac-row-tools { padding-left: 33px; }
+  .ac-habit-row .ac-row-tools { padding-left: 74px; }
   .ac-cal-card { padding: 14px 10px 12px; }
   .ac-cal-grid { gap: 3px; }
   .ac-cal-day { min-height: 72px; padding: 5px 4px; }

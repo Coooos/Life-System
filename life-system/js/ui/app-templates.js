@@ -378,14 +378,14 @@
 T.actionCenter = `
     <section v-if="page==='action-center'" class="action-center-page">
 
-      <!-- ============ 列表视图：今日行动（任务 + 习惯同一张卡，用卡片颜色区分）→ 本月目标 → 年度目标 ============ -->
+      <!-- ============ 列表视图：今日行动（任务 + 习惯同一张卡，统一纸卡样式；习惯行前置图标区分，不用颜色）→ 本月目标 → 年度目标 ============ -->
       <div v-if="taskMode==='list'" class="ac-view ac-list-view">
         <section class="ac-block ac-block-today" :class="{collapsed: !acTaskOpen}">
           <header class="ac-block-head">
             <button type="button" class="ac-block-toggle" :aria-expanded="acTaskOpen" @click="acTaskOpen = !acTaskOpen">
               <span class="ac-block-ico task"><ui-icon name="list-todo" /></span>
               <span class="ac-block-title">今日行动</span>
-              <span class="ac-block-sub"><i class="ac-dot task"></i>今日任务 {{ actionList.length }}<i class="ac-dot habit"></i>今日习惯 {{ centerHabits.length }}</span>
+              <span class="ac-block-sub">今日任务 <b>{{ actionList.length }}</b><span class="ac-sub-sep">·</span>今日习惯 <b>{{ centerHabits.length }}</b></span>
               <span class="ac-block-caret" :class="{open: acTaskOpen}"><ui-icon name="chevron-right" /></span>
             </button>
             <div v-show="acTaskOpen" class="ac-block-tools">
@@ -436,6 +436,7 @@ T.actionCenter = `
               </div>
               <div v-for="h in centerHabits" :key="h.id" class="ac-row ac-habit-row" :class="{rest: !habitDueOn(h.id)}">
                 <button class="ac-check" :class="{on:isDone(h.id)}" :aria-label="isDone(h.id) ? '取消打卡' : '完成打卡'" @click="toggleHabit(h.id)"><ui-icon v-if="isDone(h.id)" name="check" /></button>
+                <span class="ac-habit-ico" aria-hidden="true"><ui-icon name="sprout" /></span>
                 <div class="ac-row-main">
                   <b>{{ h.name }}</b>
                   <div class="ac-row-meta">
