@@ -776,6 +776,9 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
 .confirm-overlay { z-index: 120; }
 .confirm-modal { width: min(430px, calc(100vw - 32px)); }
 .confirm-message { color: var(--muted); font-size: 14px; line-height: 1.65; white-space: pre-line; }
+/* 输入弹层（替代原生 prompt）：输入框占满弹层宽度，文字用正文色 */
+.prompt-modal .confirm-message { white-space: normal; }
+.prompt-modal .prompt-input { width: 100%; }
 .confirm-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px; }
 .confirm-actions .btn-danger { background: var(--rose); color: #fff; border-color: var(--rose); }
 .confirm-actions .btn-danger:hover { background: #a83d39; border-color: #a83d39; color: #fff; }

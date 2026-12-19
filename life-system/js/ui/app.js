@@ -88,6 +88,10 @@
         msg: null,
         err: null,
         confirmDialog: null,
+        /* 文本输入弹层（替代原生 prompt）：{ title, placeholder, value, confirmText, cancelText, resolve } */
+        promptDialog: null,
+        /* 弹层打开前聚焦的元素，关闭后归还焦点（无障碍：焦点不丢到 body） */
+        modalReturnEl: null,
         reportBusy: false,
         dbStats: null,
         actions: S.load("actions"),
@@ -594,13 +598,14 @@
       },
       /* 详情抽屉里新建清单：建完直接把当前选中的任务归到新清单 */
       newTaskList() {
-        const name = (window.prompt("新清单名称") || "").trim();
-        if (!name) return;
-        const list = { id: S.uid(), name, sortOrder: this.taskLists.length, archived: false };
-        this.taskLists.push(list);
-        S.save("taskLists", this.taskLists);
-        if (this.selectedTask) { this.selectedTask.listId = list.id; this.saveTasks(); }
-        this.flash("已新建清单：" + name);
+        this.askPrompt("新清单名称", { placeholder: "例如：毕业论文" }).then((name) => {
+          if (!name) return;
+          const list = { id: S.uid(), name, sortOrder: this.taskLists.length, archived: false };
+          this.taskLists.push(list);
+          S.save("taskLists", this.taskLists);
+          if (this.selectedTask) { this.selectedTask.listId = list.id; this.saveTasks(); }
+          this.flash("已新建清单：" + name);
+        });
       },
       shiftCalendarMonth(amount) {
         const [y, m] = String(this.calMonth).split("-").map(Number);
@@ -654,11 +659,12 @@
       },
       openQuick(type) {
         this.quickType = type || "action";
+        this.rememberModalFocus();
         this.quickOpen = true;
         this.quickDraft = { title: "", dueDate: "", status: "next", goalText: "", funContent: "", txType: "out", txAmount: null, txCategory: (this.settings.outCats || [])[0] || "餐饮", txNote: "" };
         this.$nextTick(() => { const el = document.querySelector(".quick-modal input, .quick-modal textarea"); if (el) el.focus(); });
       },
-      closeQuick() { this.quickOpen = false; },
+      closeQuick() { this.quickOpen = false; this.restoreModalFocus(); },
       submitQuick() {
         const q = this.quickDraft || {};
         if (this.quickType === "action") {
@@ -669,7 +675,7 @@
           const text = String(q.goalText || "").trim();
           if (!text) { this.flashErr("目标内容不能为空"); return; }
           this.gf.text = text; this.gf.current = 0; this.gf.target = 1; this.gf.dueDate = ""; this.gf.prio = "中";
-          this.quickOpen = false; this.page = "goals"; this.goalAdding = true; return;
+          this.closeQuick(); this.page = "goals"; this.goalAdding = true; return;
         } else if (this.quickType === "fun") {
           const content = String(q.funContent || "").trim();
           if (!content) { this.flashErr("趣事内容不能为空"); return; }
@@ -681,7 +687,7 @@
           const cats = this.tf.type === "in" ? this.settings.inCats : this.settings.outCats;
           this.tf.category = q.txCategory || cats[0] || "其他"; this.tf.note = String(q.txNote || ""); this.addTx();
         }
-        this.quickOpen = false;
+        this.closeQuick();
       },
       completeAction(action) {
         if (!action) return;
@@ -807,6 +813,7 @@
       retrySave() { return S.retrySave(); },
       askConfirm(title, message, options) {
         return new Promise((resolve) => {
+          this.rememberModalFocus();
           this.confirmDialog = Object.assign({
             title, message, confirmText: "继续", cancelText: "取消", danger: true, resolve
           }, options || {});
@@ -815,7 +822,62 @@
       resolveConfirm(value) {
         const dialog = this.confirmDialog;
         this.confirmDialog = null;
+        this.restoreModalFocus();
         if (dialog && dialog.resolve) dialog.resolve(!!value);
+      },
+      /* 文本输入弹层：替代 window.prompt（样式统一、可 ESC、可归还焦点）。返回 trim 后的字符串或 null */
+      askPrompt(title, options) {
+        return new Promise((resolve) => {
+          this.rememberModalFocus();
+          this.promptDialog = Object.assign({
+            title, placeholder: "", value: "", confirmText: "添加", cancelText: "取消", resolve
+          }, options || {});
+          this.$nextTick(() => {
+            const el = document.querySelector(".prompt-modal .prompt-input");
+            if (el) { el.focus(); if (el.select) el.select(); }
+          });
+        });
+      },
+      resolvePrompt(ok) {
+        const dialog = this.promptDialog;
+        if (!dialog) return;
+        const value = ok ? String(dialog.value || "").trim() : "";
+        this.promptDialog = null;
+        this.restoreModalFocus();
+        if (dialog.resolve) dialog.resolve(value || null);
+      },
+      rememberModalFocus() {
+        const active = document.activeElement;
+        this.modalReturnEl = active && active !== document.body ? active : null;
+      },
+      restoreModalFocus() {
+        const el = this.modalReturnEl;
+        this.modalReturnEl = null;
+        if (el && typeof el.focus === "function" && document.contains(el)) {
+          try { el.focus(); } catch (e) { /* 元素已不可聚焦就忽略 */ }
+        }
+      },
+      /* 全局键盘：ESC 关最上层弹层；弹层内 Tab 循环（焦点陷阱） */
+      onGlobalKeydown(e) {
+        if (!e) return;
+        if (e.key === "Escape") {
+          if (this.promptDialog) { e.preventDefault(); this.resolvePrompt(false); return; }
+          if (this.confirmDialog) { e.preventDefault(); this.resolveConfirm(false); return; }
+          if (this.quickOpen) { e.preventDefault(); this.closeQuick(); return; }
+          if (this.navOpen) { this.navOpen = false; }
+          return;
+        }
+        if (e.key !== "Tab") return;
+        const target = e.target;
+        const modal = target && target.closest ? target.closest('[role="dialog"]') : null;
+        if (!modal) return;
+        const nodes = Array.from(modal.querySelectorAll(
+          'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+        )).filter((n) => n.offsetParent !== null || n === document.activeElement);
+        if (!nodes.length) return;
+        const first = nodes[0], last = nodes[nodes.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
       },
       focusFun() {
         const input = document.querySelector('.fun-input');
@@ -953,12 +1015,13 @@
 
       /* 设置 */
       addDim() {
-        const name = prompt("新维度名称：");
-        if (!name || !name.trim()) return;
-        if (this.settings.weekDims.includes(name.trim())) { this.flashErr("维度已存在"); return; }
-        this.settings.weekDims.push(name.trim());
-        this.saveSettings();
-        this.flash("已添加维度");
+        this.askPrompt("新维度名称", { placeholder: "例如：睡眠" }).then((name) => {
+          if (!name) return;
+          if (this.settings.weekDims.includes(name)) { this.flashErr("维度已存在"); return; }
+          this.settings.weekDims.push(name);
+          this.saveSettings();
+          this.flash("已添加维度");
+        });
       },
       removeDim(i) {
         if (this.settings.weekDims.length <= 1) { this.flashErr("至少保留一个评分维度"); return; }
@@ -966,21 +1029,23 @@
         this.saveSettings();
       },
       addCat() {
-        const name = prompt("新支出分类：");
-        if (!name || !name.trim()) return;
-        if (this.settings.outCats.includes(name.trim())) { this.flashErr("分类已存在"); return; }
-        this.settings.outCats.push(name.trim());
-        this.saveSettings();
-        this.flash("已添加分类");
+        this.askPrompt("新支出分类", { placeholder: "例如：宠物" }).then((name) => {
+          if (!name) return;
+          if (this.settings.outCats.includes(name)) { this.flashErr("分类已存在"); return; }
+          this.settings.outCats.push(name);
+          this.saveSettings();
+          this.flash("已添加分类");
+        });
       },
       removeCat(i) { this.settings.outCats.splice(i, 1); this.saveSettings(); },
       addInCat() {
-        const name = prompt("新收入分类：");
-        if (!name || !name.trim()) return;
-        if (this.settings.inCats.includes(name.trim())) { this.flashErr("分类已存在"); return; }
-        this.settings.inCats.push(name.trim());
-        this.saveSettings();
-        this.flash("已添加分类");
+        this.askPrompt("新收入分类", { placeholder: "例如：奖学金" }).then((name) => {
+          if (!name) return;
+          if (this.settings.inCats.includes(name)) { this.flashErr("分类已存在"); return; }
+          this.settings.inCats.push(name);
+          this.saveSettings();
+          this.flash("已添加分类");
+        });
       },
       removeInCat(i) { this.settings.inCats.splice(i, 1); this.saveSettings(); },
       saveWeights() {
@@ -1109,6 +1174,7 @@
 
     mounted() {
       this.saveStateUnsubscribe = S.onSaveStateChange((state) => { this.saveState = state; });
+      window.addEventListener("keydown", this.onGlobalKeydown);
       this.applyTheme(this.settings.theme);
       try {
         const saved = localStorage.getItem("ls_obsDir");
@@ -1123,6 +1189,7 @@
 
     beforeUnmount() {
       if (this.saveStateUnsubscribe) this.saveStateUnsubscribe();
+      window.removeEventListener("keydown", this.onGlobalKeydown);
     },
 
     template: window.TPL.full

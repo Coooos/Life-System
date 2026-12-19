@@ -244,6 +244,8 @@
       },
       askConfirm(title, message, options) {
         return new Promise((resolve) => {
+          const active = document.activeElement;
+          this._modalReturnEl = active && active !== document.body ? active : null;
           this.confirmDialog = Object.assign({
             title, message, confirmText: "继续", cancelText: "取消", danger: true, resolve
           }, options || {});
@@ -252,7 +254,25 @@
       resolveConfirm(value) {
         const dialog = this.confirmDialog;
         this.confirmDialog = null;
+        const el = this._modalReturnEl;
+        this._modalReturnEl = null;
+        if (el && typeof el.focus === "function" && document.contains(el)) {
+          try { el.focus(); } catch (e) { /* 忽略不可聚焦 */ }
+        }
         if (dialog && dialog.resolve) dialog.resolve(!!value);
+      },
+      /* ESC 关闭确认弹层；弹层内 Tab 循环（焦点陷阱） */
+      onPanelKeydown(e) {
+        if (!e) return;
+        if (e.key === "Escape" && this.confirmDialog) { e.preventDefault(); this.resolveConfirm(false); return; }
+        if (e.key !== "Tab" || !this.confirmDialog) return;
+        const modal = e.target && e.target.closest ? e.target.closest('[role="dialog"]') : null;
+        if (!modal) return;
+        const nodes = Array.from(modal.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'));
+        if (!nodes.length) return;
+        const first = nodes[0], last = nodes[nodes.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
       },
       fmt(n) { return n === null || n === undefined || isNaN(n) ? "—" : Math.round(n).toLocaleString(); },
       pctClass(v) { return v === null || v === undefined || v === 0 ? "" : v > 0 ? "text-up" : "text-down"; },
@@ -394,6 +414,7 @@
 
   /* 原来写在独立挂载之后的两段副作用，改成组件首次挂载时执行 */
   Panel.mounted = function () {
+    window.addEventListener("keydown", this.onPanelKeydown);
     // 首次打开自动载入 2026-08-21 持仓快照（data() 阶段通常已载入，这里只兜底）
     try {
       if (window.SEED_DATA && !S.load("meta").seedLoaded) {
@@ -423,6 +444,10 @@
     } catch (e) {
       console.warn("定投自动记录失败：", e);
     }
+  };
+
+  Panel.beforeUnmount = function () {
+    window.removeEventListener("keydown", this.onPanelKeydown);
   };
 
   window.WealthPanel = Panel;

@@ -20,6 +20,7 @@
       <div v-for="g in navGroups" :key="g.label" class="sb-group">
       <button v-for="it in g.items" :key="it.key"
                 :class="['sb-item', {active: page===it.key}]"
+                :aria-current="page===it.key ? 'page' : undefined"
                 @click="goPage(it.key)">
           <span class="sb-ico"><ui-icon :name="it.icon" /></span>
           <span class="sb-text">{{ it.name }}</span>
@@ -178,7 +179,7 @@
           <div class="hb-stats">
             <div class="hb-item"><b>{{ overview.a.toFixed(1) }}</b><span>周评分平均</span></div>
             <div class="hb-item"><b>{{ overview.g.toFixed(1) }}</b><span>目标完成度</span></div>
-            <div class="hb-item"><b>{{ overview.h.toFixed(1) }}</b><span>习惯强度</span></div>
+            <div class="hb-item"><b>{{ overview.h.toFixed(1) }}</b><span>习惯得分</span></div>
             <div class="hb-item"><b>{{ strengthPct }}%</b><span><ui-icon name="flame" />习惯强度</span></div>
           </div>
           <div class="hb-meta">
@@ -192,7 +193,7 @@
       <div class="today-week-brief">
         <div><span>本周进展</span><b>{{ weekSavedScore === null ? '待填写' : weekSavedScore.toFixed(1) + ' / 10' }}</b></div>
         <div><span>待填写维度</span><b>{{ reviewMissingDims }}</b></div>
-        <div><span>习惯强度</span><b>{{ strengthPct }}%</b></div>
+        <div><span>当前强度</span><b>{{ strengthPct }}%</b></div>
         <button class="btn btn-sm btn-ghost" @click="goPage('review')">去复盘 →</button>
       </div>
 
@@ -2463,6 +2464,22 @@ T.actionCenter = `
         <div class="confirm-actions">
           <button class="btn btn-ghost" autofocus @click="resolveConfirm(false)">{{ confirmDialog.cancelText }}</button>
           <button class="btn" :class="confirmDialog.danger ? 'btn-danger' : 'btn-primary'" @click="resolveConfirm(true)">{{ confirmDialog.confirmText }}</button>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="promptDialog" class="overlay confirm-overlay" @click.self="resolvePrompt(false)">
+      <div class="modal confirm-modal prompt-modal" role="dialog" aria-modal="true" :aria-label="promptDialog.title">
+        <div class="modal-head">
+          <h3>{{ promptDialog.title }}</h3>
+          <button class="close-x" aria-label="取消" @click="resolvePrompt(false)">✕</button>
+        </div>
+        <div class="confirm-message">
+          <input class="prompt-input" v-model="promptDialog.value" :placeholder="promptDialog.placeholder" :aria-label="promptDialog.title" @keyup.enter="resolvePrompt(true)">
+        </div>
+        <div class="confirm-actions">
+          <button class="btn btn-ghost" @click="resolvePrompt(false)">{{ promptDialog.cancelText }}</button>
+          <button class="btn btn-primary" @click="resolvePrompt(true)">{{ promptDialog.confirmText }}</button>
         </div>
       </div>
     </div>
