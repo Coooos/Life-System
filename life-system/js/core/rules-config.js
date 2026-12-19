@@ -6,7 +6,7 @@
 
   const RULES = {
     // 硬约束
-    MAX_HABITS: 5,   // 每月最多启用习惯数（只有「启用」态占名额，停用与归档都不占）
+    MAX_HABITS: 5,   // 最多同时进行中的习惯数（只有「进行中」占名额，已归档不占）
     MAX_GOALS: 3,    // 每月最多目标数
     MAX_YEAR_GOALS: 5,  // 年度目标最多条数
     MAX_SHOP_ITEMS: 15, // 商城奖励总数上限（默认 10 个 + 自定义最多 5 个）
@@ -121,7 +121,7 @@
     // 旧网页版 localStorage key（迁移用）
     LEGACY_KEY: "lifeSystem_v1",
 
-    VERSION: "2.3.0"
+    VERSION: "2.4.0"
   };
 
   global.RULES = RULES;
