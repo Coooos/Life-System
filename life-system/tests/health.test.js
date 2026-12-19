@@ -99,6 +99,34 @@ ok(bars[7].key === wk && bars[7].count === 3, "最后一根是本周", bars[7]);
 ok(bars[6].key === "2026-W50", "往前一周连续", bars[6].key);
 ok(bars[7].label === "W51", "周标签取 W 号", bars[7].label);
 
+/* heatmap：53 列 × 7 行，最后一列是本周（周一 2026-12-14），格子按当天次数分档 */
+const heat = H.heatmap(workouts, "2026-12-17", 53);
+ok(heat.cols.length === 53 && heat.cols.every((c) => c.length === 7), "热力图 53 列 × 7 行", heat.cols.length);
+const lastCol = heat.cols[52];
+ok(lastCol[0].date === "2026-12-14" && lastCol[6].date === "2026-12-20", "最后一列是本周一到周日", lastCol[0].date);
+ok(lastCol[0].count === 1 && lastCol[0].level === 1, "12-14 一格 1 次");
+
+ok(lastCol[2].level === 1, "12-16 一格 1 次");
+ok(lastCol[4].date === "2026-12-18" && lastCol[4].future === true && lastCol[4].level === 0, "今天之后的格子标 future");
+ok(heat.total === 4 && heat.activeDays === 4, "近一年共 4 次 / 4 天", heat.total + "/" + heat.activeDays);
+ok(heat.months.length === 12 && heat.months.every((m, i, a) => i === 0 || m.col - a[i - 1].col >= 4), "12 个月份标签，两两至少隔 4 列不重叠", heat.months.map((m) => m.col).join(","));
+ok(heat.months[0].label === "1月" && heat.months[0].col === 2, "首列 12 月离 1 月太近被跳过");
+/* 首列月份离下一个 1 号 ≥4 列时补标首列：12-05 往前 5 周从 11-02 开始，12-01 在第 5 列（col 4） */
+const wideStart = H.heatmap([], "2026-12-05", 5);
+ok(wideStart.months.length === 2 && wideStart.months[0].col === 0 && wideStart.months[0].label === "11月" && wideStart.months[1].col === 4 && wideStart.months[1].label === "12月", "窗口从 11 月初开始且间距 ≥4 列：补标 11 月", JSON.stringify(wideStart.months));
+/* 离下一个 1 号不足 4 列时不补标，避免标签重叠：12-17 往前 5 周从 11-16 开始，12-01 在 col 2 */
+const tightStart = H.heatmap([], "2026-12-17", 5);
+ok(tightStart.months.length === 1 && tightStart.months[0].col === 2 && tightStart.months[0].label === "12月", "窗口从 11 月中开始、离 12 月只差 2 列：不补标首列", JSON.stringify(tightStart.months));
+ok(heat.cols[50].some((d) => d.date === "2026-12-01" && d.count === 1), "12-01 落在第 51 列");
+/* 同一天多次训练：2 次 → level 2，4 次封顶 level 3 */
+const multi = [
+  { date: "2026-12-17", minutes: 30 }, { date: "2026-12-17", minutes: 20 },
+  { date: "2026-12-16", minutes: 10 }, { date: "2026-12-16", minutes: 10 }, { date: "2026-12-16", minutes: 10 }, { date: "2026-12-16", minutes: 10 }
+];
+const heat2 = H.heatmap(multi, "2026-12-17", 1);
+ok(heat2.cols[0][3].count === 2 && heat2.cols[0][3].level === 2 && heat2.cols[0][3].minutes === 50, "同日 2 次 → level 2");
+ok(heat2.cols[0][2].count === 4 && heat2.cols[0][2].level === 3, "同日 4 次 → level 封顶 3");
+
 ok(H.monthStats(workouts, "2026-12").count === 4, "12 月共 4 练", H.monthStats(workouts, "2026-12").count);
 ok(H.monthStats(workouts, "2026-11").count === 0, "11 月没有训练");
 
