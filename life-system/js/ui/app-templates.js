@@ -269,13 +269,13 @@
                 <span aria-hidden="true">✓</span>
               </button>
               <button class="habit-action hl-x" :class="{on:isMissHabit(h.id)}" :aria-label="isMissHabit(h.id) ? '取消放弃标记' : '标记今日放弃'" :title="isMissHabit(h.id) ? '取消放弃标记' : '标记今日放弃'" @click="toggleMissHabit(h.id)"><span aria-hidden="true">×</span></button>
-              <button class="habit-action hl-arch" aria-label="归档习惯" title="归档习惯（保留打卡数据，可恢复）" @click="archiveHabit(h.id)"><span aria-hidden="true">↧</span></button>
+              <button class="habit-action hl-arch" aria-label="归档习惯" title="归档（不再坚持；打卡记录与历史统计保留，可恢复）" @click="archiveHabit(h.id)"><span aria-hidden="true">↧</span></button>
               <button class="hl-del" title="彻底删除" @click="removeHabit(h.id)">✕</button>
             </div>
           </div>
           <div v-else class="empty-state">
             <span class="es-emoji"><ui-icon name="sprout" /></span>
-            <span class="es-title">还没有启用习惯</span>
+            <span class="es-title">还没有进行中的习惯</span>
             <span class="es-text">在下面添加第一个习惯，按自己的节奏打卡，强度分和积分会自动累计</span>
           </div>
 
@@ -290,46 +290,27 @@
               <option value="weekly">每周 N 次</option>
             </select>
             <input v-if="hf.schedType !== 'daily'" v-model.number="hf.schedN" type="number" min="1" max="30" style="width:72px" aria-label="排程次数" title="每 N 天：2 = 隔天；每周 N 次：1–7">
-            <input v-model="hf.validFrom" type="date" aria-label="生效日期" title="可选：习惯开始统计日期" style="width:140px">
-            <input v-model="hf.validTo" type="date" aria-label="停用日期" title="可选：习惯停止统计日期" style="width:140px">
+            <input v-model="hf.validFrom" type="date" aria-label="开始日期" title="可选：习惯开始统计日期" style="width:140px">
+            <input v-model="hf.validTo" type="date" aria-label="结束日期" title="可选：习惯的最后生效日（含）" style="width:140px">
             <button class="btn btn-primary btn-sm" @click="addHabit" :disabled="!canAddHabit">+ 添加习惯</button>
           </div>
-          <div v-if="!canAddHabit" class="hint-inline">最多同时启用 {{ MAX_HABITS }} 个习惯，先停用或归档一个（停用与归档不占名额）</div>
+          <div v-if="!canAddHabit" class="hint-inline">最多同时进行中 {{ MAX_HABITS }} 个习惯，先归档或删除一个（已归档不占名额，打卡记录与统计保留）</div>
 
-          <!-- 已停用：不占名额，但历史统计仍然算它（删掉或归档会丢历史，所以放这里）。
-               导入历史数据后这里可能有几十条，默认收起，免得把热力图顶到屏幕外。 -->
-          <div v-if="idleHabits.length" class="habit-pool">
-            <button class="pool-head pool-toggle" @click="idleOpen = !idleOpen">
-              <span>已停用 ({{ idleHabits.length }})</span>
-              <span class="pool-note">不占名额 · 历史统计仍计入 · 点击{{ idleOpen ? '收起' : '展开' }}</span>
-              <span class="pool-caret" :class="{open: idleOpen}">⌄</span>
-            </button>
-            <template v-if="idleOpen">
-              <div v-for="h in idleHabits" :key="h.id" class="pool-item">
-                <span class="habit-group">{{ h.group }}</span>
-                <span class="pool-name">{{ h.name }}</span>
-                <span class="pool-sub">历史完成 {{ habitDays(h.id) }} 天</span>
-                <button class="btn btn-sm" :disabled="!canAddHabit" @click="toggleActive(h.id)">启用</button>
-                <button class="btn btn-sm btn-ghost" @click="archiveHabit(h.id)"><ui-icon name="archive" /> 归档</button>
-                <button class="btn btn-sm btn-ghost btn-x" @click="removeHabit(h.id)">✕</button>
-              </div>
-            </template>
-          </div>
-
-          <!-- 已归档：封存。不进列表、不占名额、不计入统计，但打卡记录还在，可恢复 -->
+          <!-- 已归档（对齐滴答清单：进行中 / 已归档两态，不再单独区分「停用」）：
+               不再要求坚持 → 从主列表隐藏、不占名额；打卡记录与历史统计完整保留，可随时恢复；
+               彻底删除才清空记录。导入历史数据后这里可能有几十条，默认收起。 -->
           <div v-if="archivedHabits.length" class="habit-pool archived">
             <button class="pool-head pool-toggle" @click="archiveOpen = !archiveOpen">
               <span>已归档 ({{ archivedHabits.length }})</span>
-              <span class="pool-note">已封存 · 不计入评分与热力图 · 点击{{ archiveOpen ? '收起' : '展开' }}</span>
+              <span class="pool-note">不占名额 · 历史记录与统计保留 · 点击{{ archiveOpen ? '收起' : '展开' }}</span>
               <span class="pool-caret" :class="{open: archiveOpen}">⌄</span>
             </button>
             <template v-if="archiveOpen">
               <div v-for="h in archivedHabits" :key="h.id" class="pool-item dim">
                 <span class="habit-group">{{ h.group }}</span>
                 <span class="pool-name">{{ h.name }}</span>
-                <span class="pool-sub">封存前完成 {{ habitDays(h.id) }} 天</span>
-                <button class="btn btn-sm" @click="restoreHabit(h.id)">恢复</button>
-                <button class="btn btn-sm btn-ghost" :disabled="!canAddHabit" @click="restoreAndActivateHabit(h.id)">恢复并启用</button>
+                <span class="pool-sub">完成 {{ habitDays(h.id) }} 天<template v-if="habitSpan(h.id)"> · {{ habitSpan(h.id) }}</template></span>
+                <button class="btn btn-sm" :disabled="!canAddHabit" @click="restoreHabit(h.id)">恢复</button>
                 <button class="btn btn-sm btn-ghost btn-x" @click="removeHabit(h.id)">✕</button>
               </div>
             </template>
@@ -475,7 +456,7 @@ T.actionCenter = `
                     <option value="weekly">每周 N 次</option>
                   </select>
                   <input v-if="(h.schedType || 'daily') !== 'daily'" class="hl-sched-n" type="number" min="1" max="30" :value="h.schedN" aria-label="排程次数" @change="setHabitSchedule(h.id, h.schedType, +$event.target.value)">
-                  <button class="ac-tool ghost" title="归档习惯（保留打卡记录，可恢复）" @click="archiveHabit(h.id)">归档</button>
+                  <button class="ac-tool ghost" title="归档（不再坚持；打卡记录与历史统计保留，可恢复）" @click="archiveHabit(h.id)">归档</button>
                 </div>
               </div>
               <template v-if="doneTodayActions.length">

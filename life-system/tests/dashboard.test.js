@@ -121,10 +121,11 @@ function pt(id, date, kind, points) { return { id, date, kind, points, source: "
   const today = "2026-09-05";
   const store = {
     habits: [
-      { id: "h1", name: "启用", active: true },
-      /* 停用习惯按「存在期」收窄，显式给出整月区间，验证的是「停用仍参与历史统计」 */
-      { id: "h2", name: "停用", active: false, validFrom: "2026-08-01", validTo: "2026-08-31" },
-      { id: "h3", name: "归档", active: true, archived: true }
+      { id: "h1", name: "进行中", active: true },
+      /* 旧停用（active:false, archived:false）按「存在期」收窄，显式给出整月区间，仍参与历史统计 */
+      { id: "h2", name: "旧停用", active: false, validFrom: "2026-08-01", validTo: "2026-08-31" },
+      /* 已归档（甚至带脏数据 active:true 也会被 archived 兜住）：只在 08-01~08-02 存在期内参与 */
+      { id: "h3", name: "已归档", active: true, archived: true }
     ],
     habitLogs: {
       h1: mkLogs(["2026-08-01"]),
@@ -134,10 +135,10 @@ function pt(id, date, kind, points) { return { id, date, kind, points, source: "
     goals: {}, pointLogs: [], settings: {}, weekScores: {}
   };
   const m = D.month(store, "2026-08", today);
-  ok(m.habits.count === 2, "参与统计=非归档 2 个（启用+停用，归档剔除）", m.habits.count);
-  ok(m.habits.activeCount === 1, "启用习惯数=1（停用、归档不计）", m.habits.activeCount);
-  ok(m.habits.totalSlots === 62, "应打卡格按非归档 2 个×31 天=62（归档 h3 不计）", m.habits.totalSlots);
-  ok(m.habits.doneSlots === 2, "完成格=h1+h2 各 1=2（归档 h3 的打卡不计）", m.habits.doneSlots);
+  ok(m.habits.count === 3, "参与统计=当月在场过的 3 个（含已归档，按存在期）", m.habits.count);
+  ok(m.habits.activeCount === 1, "进行中习惯数=1（归档不计入 active）", m.habits.activeCount);
+  ok(m.habits.totalSlots === 64, "应打卡格=31+31+2=64（归档 h3 只在 08-01~02 存在期内计入）", m.habits.totalSlots);
+  ok(m.habits.doneSlots === 4, "完成格=h1+h2 各 1 + 归档 h3 的 2 天=4（归档历史保留）", m.habits.doneSlots);
 }
 
 /* ============ 6. 全勤连续：跨整月不间断 best=31，断一天重新计 ============ */

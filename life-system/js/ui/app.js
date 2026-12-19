@@ -56,8 +56,7 @@
         dbDiagnosis: null,
         lastDbBackup: null,
 
-        archiveOpen: false,     // 今日页「已归档习惯」折叠区
-        idleOpen: false,        // 今日页「已停用习惯」折叠区（导入历史数据后可能有几十条）
+        archiveOpen: false,     // 今日页「已归档习惯」折叠区（含旧数据的停用习惯）
         MAX_HABITS: R.MAX_HABITS,
         MAX_GOALS: R.MAX_GOALS,
         MAX_YEAR_GOALS: R.MAX_YEAR_GOALS,
@@ -120,10 +119,9 @@
         return !this.hMonthLogged;
       },
       activeHabits() { return this.habits.filter((h) => h.active && !h.archived); },
-      /* 停用：不在今日列表、不占名额，但历史统计仍算（否则上个月热力图会整片空白） */
-      idleHabits() { return this.habits.filter((h) => !h.active && !h.archived); },
-      /* 归档：封存，不进列表也不进统计；打卡记录仍在库里，可随时恢复 */
-      archivedHabits() { return this.habits.filter((h) => !!h.archived); },
+      /* 已归档（对齐滴答清单：进行中 / 已归档两态）：所有非进行中习惯（含旧数据的「停用」）。
+       * 不进今日列表、不占名额，但打卡记录与历史统计保留，可随时恢复 */
+      archivedHabits() { return this.habits.filter((h) => !(h.active && !h.archived)); },
       activeCount() { return E.activeHabitCount({ habits: this.habits }); },
       canAddHabit() { return E.canAddHabit({ habits: this.habits }); },
       canAddGoal() { return E.canAddGoal({ goals: this.goals }, this.gYM); },

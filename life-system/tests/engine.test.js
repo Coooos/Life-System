@@ -148,25 +148,25 @@ ok(Engine.sortCatEntries(null).length === 0, "占比排序：null 安全");
 const tie = Engine.sortCatEntries({ B类: 100, A类: 100 });
 ok(tie[0].k === "A类", "占比排序：金额相同时按名称稳定排序", tie.map((r) => r.k));
 
-/* ---- 习惯三态：启用 / 停用 / 归档 ---- */
+/* ---- 习惯生命周期（对齐滴答清单）：进行中 / 已归档 两态 ---- */
 const HAB = {
   habits: [
-    { id: "a", name: "启用中", group: "健康", active: true, archived: false },
-    { id: "b", name: "已停用", group: "健康", active: false, archived: false },
+    { id: "a", name: "进行中", group: "健康", active: true, archived: false },
+    { id: "b", name: "旧停用", group: "健康", active: false, archived: false },
     { id: "c", name: "已归档", group: "学习", active: false, archived: true }
   ],
   habitLogs: {}, weekScores: {}, goals: {}, budgets: {}, transactions: []
 };
 const bk = Engine.habitBuckets(HAB);
-ok(bk.active.length === 1 && bk.active[0].id === "a", "三分：启用 1 个", bk.active.map((h) => h.id));
-ok(bk.idle.length === 1 && bk.idle[0].id === "b", "三分：停用 1 个", bk.idle.map((h) => h.id));
-ok(bk.archived.length === 1 && bk.archived[0].id === "c", "三分：归档 1 个", bk.archived.map((h) => h.id));
-ok(Engine.habitBuckets(null).active.length === 0, "三分：null 安全");
-ok(Engine.habitBuckets({}).archived.length === 0, "三分：空 store 安全");
+ok(bk.active.length === 1 && bk.active[0].id === "a", "两态：进行中 1 个", bk.active.map((h) => h.id));
+ok(bk.archived.length === 2 && bk.archived.map((h) => h.id).join() === "b,c", "两态：旧停用与归档都进「已归档」", bk.archived.map((h) => h.id));
+ok(!bk.idle, "不再单独区分「停用」桶");
+ok(Engine.habitBuckets(null).active.length === 0, "两态：null 安全");
+ok(Engine.habitBuckets({}).archived.length === 0, "两态：空 store 安全");
 
-/* 归档不进统计，停用仍进统计（否则上月热力图会空白） */
-ok(Engine.statHabits(HAB).length === 2, "参与统计 = 非归档（启用 + 停用）", Engine.statHabits(HAB).map((h) => h.id));
-ok(Engine.activeHabitCount(HAB) === 1, "占名额的仍只有启用态");
+/* 归档不再剔除统计候选池（历史不能因归档消失）；具体某天算不算看存在期 */
+ok(Engine.statHabits(HAB).length === 3, "统计候选池 = 全部习惯（含已归档）", Engine.statHabits(HAB).map((h) => h.id));
+ok(Engine.activeHabitCount(HAB) === 1, "占名额的仍只有进行中");
 
 /* 名额：归档与停用都不占，也不释放启用名额。
  * 上限一律从 R.MAX_HABITS 动态取——写死数字的话，改一次规则就要改一次断言（这次 3→5 正好踩到）。 */
@@ -180,17 +180,17 @@ ok(Engine.canAddHabit(withArchived) === false, "归档在旁也不会多出名�
 const twoArchived = { habits: [{ id: "x1", active: true, archived: false }, { id: "x2", active: true, archived: true }, { id: "x3", active: true, archived: true }] };
 ok(Engine.activeHabitCount(twoArchived) === 1, "归档两个后占名额回到 1");
 
-/* setHabitArchived：纯函数 + 归档顺手置 active=false + 恢复成停用态 */
+/* setHabitArchived：纯函数 + 归档置 archived=true/active=false + 恢复回到进行中 */
 const before = JSON.stringify(HAB.habits);
 const arc = Engine.setHabitArchived(HAB, "a", true);
 ok(arc.find((h) => h.id === "a").archived === true, "归档标记写入");
-ok(arc.find((h) => h.id === "a").active === false, "归档顺手取消启用");
+ok(arc.find((h) => h.id === "a").active === false, "归档顺手取消进行中");
 const back = Engine.setHabitArchived(arc, "a", false);
 ok(back.find((h) => h.id === "a").archived === false, "恢复清除归档标记");
-ok(back.find((h) => h.id === "a").active === false, "恢复后是停用态（需手动启用）");
+ok(back.find((h) => h.id === "a").active === true, "恢复后直接回到进行中（滴答清单式一键恢复）");
 ok(JSON.stringify(HAB.habits) === before, "多轮转换后原数组未被改动（纯函数）");
 
-/* 归档后不进热力图，停用仍进 */
+/* 归档后历史仍在：打卡记录、热力图、月评分都保留；归档只在存在期内参与，之后不再产生应做日 */
 const storeWithLogs = {
   habits: [
     { id: "k1", name: "打卡习惯", group: "健康", active: true, archived: false },
@@ -204,25 +204,27 @@ const storeWithLogs = {
 };
 const hm = Engine.monthHeatmap(storeWithLogs, "2026-09");
 const sep01 = hm.find((c) => c.date === "2026-09-01");
-ok(sep01 && sep01.done === 1, "热力图只统计非归档习惯（9-01 完成数=1）", sep01 && sep01.done);
-ok(Engine.habitScore(storeWithLogs, "2026-09") > 0, "习惯分仍按非归档习惯计算");
+ok(sep01 && sep01.done === 2, "归档习惯的历史打卡仍计入热力图（9-01 完成数=2）", sep01 && sep01.done);
+const sep03 = hm.find((c) => c.date === "2026-09-03");
+ok(sep03 && sep03.marks.length === 1 && sep03.marks[0].id === "k1", "归档习惯末次打卡之后不再在场（9-03 只剩进行中）", sep03 && sep03.marks.map((m) => m.id));
+ok(Engine.habitScore(storeWithLogs, "2026-09") > 0, "习惯分仍包含归档习惯的历史");
 const idleStore = {
-  habits: [{ id: "k1", name: "停用习惯", active: false, archived: false }],
+  habits: [{ id: "k1", name: "旧停用习惯", active: false, archived: false }],
   habitLogs: { k1: { "2026-09-01": true, "2026-09-02": true } },
   weekScores: {}, goals: {}, budgets: {}, transactions: []
 };
 const hm2 = Engine.monthHeatmap(idleStore, "2026-09");
-ok(hm2.find((c) => c.date === "2026-09-01").done === 1, "停用的习惯仍计入历史热力图（不因停用而空白）");
+ok(hm2.find((c) => c.date === "2026-09-01").done === 1, "旧数据的停用习惯同样按已归档保留历史热力图");
 
 /* 累计完成天数（停用区 / 归档区展示用） */
 ok(Engine.habitDoneDays(storeWithLogs, "k2") === 2, "归档习惯的打卡记录仍在库里（2 天）", Engine.habitDoneDays(storeWithLogs, "k2"));
 ok(Engine.habitDoneDays(storeWithLogs, "不存在") === 0, "未知习惯返回 0");
 ok(Engine.habitDoneDays({ habitLogs: { x: { a: "miss", b: true, c: "done" } } }, "x") === 2, "miss 不计入完成天数");
 
-/* ============ 习惯「存在期」口径（导入历史数据用） ============
- * 启用中的习惯始终在场（漏打卡 = miss）；
- * 停用/归档的习惯只在「首次打卡 ~ 末次打卡」区间内参与统计，
- * 免得 2023 年导入的历史习惯把 2026 年每个月的分母撑大。 */
+/* ============ 习惯「存在期」口径（导入历史数据 & 归档历史用） ============
+ * 进行中的习惯始终在场（漏打卡 = miss）；
+ * 已归档（含旧数据的停用）只在「首次打卡 ~ 末次打卡」区间内参与统计，
+ * 免得 2023 年导入的历史习惯把 2026 年每个月的分母撑大；归档后不产生新的应做日。 */
 const RANGED = {
   habits: [
     { id: "cur", name: "在做的", active: true, archived: false },
@@ -243,21 +245,48 @@ ok(rg.cur.from === "2026-10-01" && rg.cur.to === "2026-10-02", "启用习惯的�
 ok(Engine.habitsOn(RANGED, "2024-04-02").length === 1, "2024-04-02：只有历史习惯在场（当前习惯那时还没开始）",
   Engine.habitsOn(RANGED, "2024-04-02").map((h) => h.id));
 ok(Engine.habitsOn(RANGED, "2024-04-10").length === 0, "历史习惯超出存在期后不再占名额");
-ok(Engine.habitsOn(RANGED, "2026-10-01").length === 1, "2026-10-01：只有启用中的习惯在场（历史习惯已退出）",
+ok(Engine.habitsOn(RANGED, "2026-10-01").length === 1, "2026-10-01：只有进行中的习惯在场（历史习惯已退出）",
   Engine.habitsOn(RANGED, "2026-10-01").map((h) => h.id));
-ok(Engine.habitsOn(RANGED, "2024-05-01").every((h) => h.id !== "arc"), "归档习惯任何一天都不在场");
+ok(Engine.habitsOn(RANGED, "2024-05-01").map((h) => h.id).join() === "arc",
+  "归档习惯在自身存在期内（2024-05-01）仍计入历史",
+  Engine.habitsOn(RANGED, "2024-05-01").map((h) => h.id));
+ok(Engine.habitsOn(RANGED, "2024-05-02").length === 0, "归档习惯超出存在期后不再占名额（不产生新的应做日）");
 
 /* 关键回归：历史习惯不能拖累它「存在期之外」的月份。
  * 用固定月份断言，避免依赖「今天是几号」。 */
 const scoreApr = Engine.habitScore(RANGED, "2024-04");
-const scoreIfAllCounted = Engine.r1((2 / (30 * 3)) * 10);  /* 若历史+归档也占满 30 天 × 3 个名额 */
+const scoreIfAllCounted = Engine.r1((2 / (30 * 3)) * 10);  /* 若 3 个习惯都占满 30 天 */
 ok(scoreApr > scoreIfAllCounted, "历史习惯不拖累其存在期之外的月份", { 实际: scoreApr, 若全计入: scoreIfAllCounted });
 ok(scoreApr === 1.0, "存在期内 3 个应做日（2 完成 + 1 漏）→ 强度分×10 = 1.0", scoreApr);
 ok(near(Engine.monthHabitRate(RANGED, "2024-04"), 66.7), "同一个月打卡率仍是 2/3 = 66.7%", Engine.monthHabitRate(RANGED, "2024-04"));
-/* 启用中的习惯不会往前无限延伸：2024-04 只有历史习惯在场 */
+/* 进行中的习惯不会往前无限延伸：2024-04 只有历史习惯在场 */
 ok(Engine.habitsOn(RANGED, "2024-04-01").map((h) => h.id).join() === "old",
-  "启用中的习惯不从过去算起（否则历史热力图会全是红叉）",
+  "进行中的习惯不从过去算起（否则历史热力图会全是红叉）",
   Engine.habitsOn(RANGED, "2024-04-01").map((h) => h.id));
+
+/* 滴答清单式归档（2026-12-19 起）：归档不抹历史 —— 历史月热力图/评分照常，
+ * 只是不再有新的应做日、不占名额、归档前已发生月份的评分不受归档动作影响 */
+const mhMay = Engine.monthHeatmap(RANGED, "2024-05");
+const d0501 = mhMay.find((c) => c.date === "2024-05-01");
+ok(d0501.done === 1 && d0501.marks.length === 1 && d0501.marks[0].historical === true,
+  "已归档习惯在存在期内的打卡仍在月热力图里", d0501.marks);
+const archKeep = {
+  habits: [{ id: "keep", name: "运动 20 分钟", active: false, archived: true }],
+  habitLogs: { keep: { "2026-11-06": true, "2026-11-07": true } },
+  weekScores: {}, goals: {}, budgets: {}, transactions: []
+};
+ok(Engine.habitScore(archKeep, "2026-11") === 1.0, "归档习惯的历史月评分保留（全勤 2 天 → 1.0）", Engine.habitScore(archKeep, "2026-11"));
+ok(Engine.monthHabitRate(archKeep, "2026-11") === 100, "归档习惯的历史打卡率保留", Engine.monthHabitRate(archKeep, "2026-11"));
+ok(Engine.habitsOn(archKeep, "2026-11-08").length === 0 && Engine.habitsOn(archKeep, "2026-12-10").length === 0, "归档后不再产生新的应做日");
+ok(Engine.activeHabitCount(archKeep) === 0, "归档不占名额");
+const fullMonthLogs = {};
+for (let d = 1; d <= 30; d++) fullMonthLogs["2026-09-" + String(d).padStart(2, "0")] = true;
+const beforeArcStore = { habits: [{ id: "f", name: "全勤", active: true, archived: false }], habitLogs: { f: fullMonthLogs }, weekScores: {}, goals: {}, budgets: {}, transactions: [] };
+const afterArcStore = { habits: [{ id: "f", name: "全勤", active: false, archived: true }], habitLogs: { f: fullMonthLogs }, weekScores: {}, goals: {}, budgets: {}, transactions: [] };
+ok(Engine.habitScore(beforeArcStore, "2026-09") === Engine.habitScore(afterArcStore, "2026-09"),
+  "归档不改变已发生月份的习惯评分", [Engine.habitScore(beforeArcStore, "2026-09"), Engine.habitScore(afterArcStore, "2026-09")]);
+ok(Engine.monthHabitRate(beforeArcStore, "2026-09") === Engine.monthHabitRate(afterArcStore, "2026-09"),
+  "归档不改变已发生月份的打卡率");
 
 /* 热力图：按天取在场习惯；历史习惯编号为 0（界面画圆点，不占 1/2/3） */
 const mhNew = Engine.monthHeatmap(RANGED, "2026-10");
@@ -286,8 +315,8 @@ ok(pastNoLog.marks[0].auto === true, "启用中的习惯过期没打卡 → 自�
 
 /* 年度热力图：分母是逐日名额之和，不是 天数 × 习惯数 */
 const yh2024 = Engine.yearHeatmap(RANGED, 2024);
-ok(yh2024.stats.habits === 1, "2024 年出现过的习惯数（归档不计）", yh2024.stats.habits);
-ok(yh2024.stats.totalDone === 2, "2024 年总完成数（miss 不算）", yh2024.stats.totalDone);
+ok(yh2024.stats.habits === 2, "2024 年出现过的习惯数（含已归档的历史习惯）", yh2024.stats.habits);
+ok(yh2024.stats.totalDone === 3, "2024 年总完成数（含归档历史，miss 不算）", yh2024.stats.totalDone);
 
 const futureHeatmap = Engine.yearHeatmap({
   habits: [{ id: "f1", name: "未来习惯", active: true, archived: false }],

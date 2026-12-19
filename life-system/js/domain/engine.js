@@ -108,30 +108,34 @@
     isMissVal(v) { return v === "miss"; },
 
     /* ============ 约束 ============ */
-    /* 占名额 = 启用且未归档（归档时已顺手置 active=false，这里再兜一层，防脏数据） */
-    activeHabitCount(store) { return ((store && store.habits) || []).filter((h) => h.active && !h.archived).length; },
+    /* 进行中 = 启用且未归档（归档时已顺手置 active=false，这里再兜一层，防脏数据） */
+    isActiveHabit(h) { return !!(h && h.active && !h.archived); },
+    /* 占名额 = 进行中的习惯 */
+    activeHabitCount(store) { return ((store && store.habits) || []).filter((h) => Engine.isActiveHabit(h)).length; },
     canAddHabit(store) { return Engine.activeHabitCount(store) < R.MAX_HABITS; },
     canAddGoal(store, ym) { return ((store.goals || {})[ym] || []).length < R.MAX_GOALS; },
 
-    /* ============ 习惯三态（启用 / 停用 / 归档） ============
+    /* ============ 习惯生命周期（对齐滴答清单：进行中 / 已归档） ============
      * 语义：
-     *   启用 active:true                  → 出现在今日打卡列表，占名额，参与统计
-     *   停用 active:false, archived:false  → 不在今日列表、不占名额，**仍参与历史统计**
-     *                                        （否则本月停用一下，上个月的热力图就整片空白）
-     *   归档 archived:true                 → 封存：不进列表、不占名额、不参与统计；
-     *                                        打卡记录仍在库里，恢复后原样回来
+     *   进行中 active:true && !archived → 出现在今日打卡列表，占名额，参与统计
+     *   已归档 其余（archived:true 或 active:false）→ 不在今日列表、不占名额；
+     *          **打卡记录与历史统计完整保留**：按「存在期」参与统计
+     *          （首次打卡/validFrom ~ 末次打卡/validTo），归档后不再产生新的应做日，
+     *          所以历史热力图/评分照常，之后的日子也不会被算漏打；
+     *          可在「已归档」里恢复为进行中；彻底删除才清空记录。
+     * 归档时统一写 archived=true, active=false；旧数据里「停用」(active=false,
+     * archived=false) 与已归档等价，统一进「已归档」区，不再单独区分「停用」态。
      * 纯函数，只读，可单测。 */
     habitBuckets(store) {
       const all = (store && store.habits) || [];
       return {
-        active: all.filter((h) => h.active && !h.archived),
-        idle: all.filter((h) => !h.active && !h.archived),
-        archived: all.filter((h) => !!h.archived)
+        active: all.filter((h) => Engine.isActiveHabit(h)),
+        archived: all.filter((h) => !Engine.isActiveHabit(h))
       };
     },
-    /* 参与统计的习惯 = 非归档（启用 + 停用都算，历史不能因为停用而消失）。
-     * 注意：这只是「候选池」，具体某一天算不算还要看 habitOn / habitsOn —— 见下。 */
-    statHabits(store) { return ((store && store.habits) || []).filter((h) => !h.archived); },
+    /* 参与统计的候选池 = 全部习惯（归档不再剔除，否则一归档历史热力图与评分就整片空白）。
+     * 具体某一天算不算还要看 habitInScope / habitsOn —— 归档/停用的只在自身存在期内参与。 */
+    statHabits(store) { return ((store && store.habits) || []).slice(); },
     /* 习惯的「存在期」= 首次打卡日 ~ 末次打卡日。从记录推导，不额外存字段，
      * 所以导入历史数据时不用手工填区间。返回 {habitId: {from, to}}。 */
     habitRanges(store) {
@@ -152,43 +156,43 @@
         if (!explicitFrom && !explicitTo) continue;
         const current = out[h.id] || {};
         out[h.id] = {
-          from: explicitFrom || current.from || (h.active ? today : null),
+          from: explicitFrom || current.from || (Engine.isActiveHabit(h) ? today : null),
           to: explicitTo || current.to || today
         };
       }
       return out;
     },
     /* 逐日循环用的预计算结果，避免每天重排一遍日志键。
-     * habits —— 非归档清单；ranges —— 各习惯存在期；aim —— 启用习惯的编号表 */
+     * habits —— 全部习惯（含已归档，归档只在自身存在期内参与）；
+     * ranges —— 各习惯存在期；aim —— 进行中习惯的编号表 */
     habitCtx(store) {
       const habits = Engine.statHabits(store);
       const aim = {};
-      habits.filter((h) => h.active).forEach((h, i) => { aim[h.id] = i + 1; });
+      habits.filter((h) => Engine.isActiveHabit(h)).forEach((h, i) => { aim[h.id] = i + 1; });
       return { habits, ranges: Engine.habitRanges(store), aim };
     },
-    /* 某一天参与统计的习惯。三类区别对待：
-     *   归档 archived —— 永不参与（封存）
-     *   启用 active   —— 始终参与（这是你当前的承诺，没打卡就该算 miss）
-     *   停用 !active  —— 只在自身存在期内参与
-     * 只有「停用」背着历史包袱，所以只有它按存在期收窄：
-     * 否则导入 3 年前的历史习惯，会把之后每个月的分母全部撑大、习惯分集体塌方。 */
+    /* 某一天参与统计的习惯，两类区别对待：
+     *   进行中 —— 从起点起始终在场（这是你当前的承诺，没打卡就该算 miss）
+     *   已归档 —— 只在自身存在期内参与（首次/validFrom ~ 末次/validTo），
+     *             与滴答清单一致：归档后记录和统计都还在，但不再有新的应做日。
+     *             否则导入 3 年前的历史习惯，会把之后每个月的分母全部撑大、习惯分集体塌方。 */
     habitsOn(store, ymd, ctx) {
       const c = ctx || Engine.habitCtx(store);
       return c.habits.filter((h) => Engine.habitInScope(h, ymd, c));
     },
-    /* 统计起点：有打卡记录就从首次打卡日算起；还没打过卡的启用习惯从今天算起；
-     * 停用且没有任何记录 → 不在场（null）。不能往前无限延伸，否则新加的习惯会把过去所有月份都画成 miss。 */
+    /* 统计起点：有打卡记录就从首次打卡日算起；还没打过卡的进行中习惯从今天算起；
+     * 已归档且没有任何记录 → 不在场（null）。不能往前无限延伸，否则新加的习惯会把过去所有月份都画成 miss。 */
     habitFrom(h, ctx) {
       const r = ctx.ranges[h.id];
-      return r ? r.from : (h.active ? Engine.today() : null);
+      return r ? r.from : (Engine.isActiveHabit(h) ? Engine.today() : null);
     },
     /* 某天这个习惯是否在场（参与统计）。与 habitsOn 同一口径，只是写成单个习惯的判定，
      * 强度分逐日推进时要用它决定「哪天开始、哪天结束」。 */
     habitInScope(h, ymd, ctx) {
       const from = Engine.habitFrom(h, ctx);
       if (!from || ymd < from) return false;
-      /* 启用中的持续在场；有明确 validTo 时也必须遵守（此时走存在期末次） */
-      if (h.active && !h.validTo) return true;
+      /* 进行中的持续在场；有明确 validTo 时也必须遵守（此时走存在期末次） */
+      if (Engine.isActiveHabit(h) && !h.validTo) return true;
       const r = ctx.ranges[h.id];
       return !!(r && r.to && ymd <= r.to);
     },
@@ -206,12 +210,13 @@
       for (const k of Object.keys(logs)) if (Engine.isDoneVal(logs[k])) n++;
       return n;
     },
-    /* 设置归档标记（纯函数，返回新数组，不改入参）；归档时顺手置 active=false。
-     * 第一个参数既接受 store（{habits:[]}）也接受习惯数组本身，避免调用时传错形状。 */
+    /* 设置归档标记（纯函数，返回新数组，不改入参）：归档 → active=false；
+     * 恢复 → 回到进行中 active=true（名额由调用方在 UI 层校验）。 */
     setHabitArchived(storeOrList, id, archived) {
+      const on = !!archived;
       const list = Array.isArray(storeOrList) ? storeOrList : ((storeOrList && storeOrList.habits) || []);
       return list.map((h) =>
-        h.id === id ? Object.assign({}, h, { archived: !!archived, active: archived ? false : h.active }) : h
+        h.id === id ? Object.assign({}, h, { archived: on, active: !on }) : h
       );
     },
 
@@ -528,12 +533,12 @@
            * 历史习惯不能这么标——导入的数据里没记录的日子，往往只是那天压根没有这个任务
            * （滴答清单的重复任务只在被排期的日子生成实例），画成红叉等于凭空造假漏打卡。
            * 排程不该做的日子同理：不催办、不扣分，界面画灰点（off）。 */
-          const autoMiss = due && h.active && !isDone && !realMiss && ds < todayStr;
+          const autoMiss = due && Engine.isActiveHabit(h) && !isDone && !realMiss && ds < todayStr;
           if (isDone) done++;
           return {
-            /* 编号 = 今日页启用列表里的序号；停用/归档过的习惯没有编号，返回 0 → 界面画圆点 */
+            /* 编号 = 今日页进行中列表里的序号；已归档的习惯没有编号，返回 0 → 界面画圆点 */
             idx: ctx.aim[h.id] || 0, name: h.name, id: h.id,
-            historical: !h.active,
+            historical: !Engine.isActiveHabit(h),
             due, off: !due && !isDone,
             done: isDone, miss: realMiss || autoMiss, auto: autoMiss
           };
@@ -579,7 +584,7 @@
       const cols = [];
       let doneDays = 0, totalDone = 0, maxPerDay = 0, totalSlots = 0;
       const dayCount = {}; // 每日完成数（用于连续天数统计）
-      const seenIds = new Set();   // 这一年里出现过的习惯（含已停用的历史习惯）
+      const seenIds = new Set();   // 这一年里出现过的习惯（含已归档的历史习惯）
       for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
         const ds = Engine.ymd(d);
         let done = 0, dueCount = 0;
