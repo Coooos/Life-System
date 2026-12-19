@@ -67,8 +67,8 @@
 
     <div class="action-topbar" v-if="page==='action-center'">
       <div class="at-main">
-        <!-- 顶部左区：本周训练 + 月评分 + 目标完成率 + 习惯打卡率 + 小月历（点格子直接选日期）；原日期文字块已移除 -->
-        <div class="global-timebar" aria-label="本周训练、月评分、目标完成率、习惯打卡率与小月历">
+        <!-- 顶部左区：本周训练 + 月评分 + 习惯打卡率 + 小月历（点格子直接选日期）；原日期文字块已移除 -->
+        <div class="global-timebar" aria-label="本周训练、月评分、习惯打卡率与小月历">
           <div class="gt-cards">
             <div class="gt-card gt-train">
               <div class="gt-k"><span class="t-ico t-green"><ui-icon name="flame" /></span>本周训练</div>
@@ -86,12 +86,6 @@
                 <span>目标 {{ dash.score.goal.toFixed(1) }}</span>
                 <span>习惯 {{ dash.score.habit.toFixed(1) }}</span>
               </div>
-            </div>
-            <div class="gt-card gt-rate">
-              <div class="gt-k"><span class="t-ico t-teal"><ui-icon name="target" /></span>目标完成率</div>
-              <div class="gt-v">{{ pctText(dash.goals.rate) }}</div>
-              <div class="progress gt-bar"><i :style="{width:(dash.goals.rate===null?0:Math.round(dash.goals.rate*100))+'%'}"></i></div>
-              <div class="gt-sub"><span class="gt-nw">已完成 {{ dash.goals.done }}/{{ dash.goals.total }}</span> <span v-if="dash.goals.partial" class="gt-nw">· 进行中 {{ dash.goals.partial }}</span></div>
             </div>
             <div class="gt-card gt-rate">
               <div class="gt-k"><span class="t-ico t-green"><ui-icon name="circle-check" /></span>习惯打卡率</div>
