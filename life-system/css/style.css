@@ -3178,6 +3178,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .ac-cal-task.recur { border-left: 2px solid var(--ac-teal); }
 .ac-drawer-actions { flex-wrap: wrap; }
 .ac-drawer-actions .btn { white-space: nowrap; }
+.ac-drawer-today-off { opacity: .55; cursor: default; pointer-events: none; }
+.ac-task-row select.hl-sched-n { width: 64px; }
 @media (max-width: 720px) {
   .ac-task-row .ac-row-tools { width: 100%; padding-left: 33px; flex-wrap: wrap; }
 }

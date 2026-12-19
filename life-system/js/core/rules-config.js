@@ -31,11 +31,12 @@
 
     // 任务周期排程（今日任务也可像习惯一样按周期重复；none = 普通单次任务，旧数据缺字段按 none）
     // 语义上与习惯同构（每天 / 每 N 天 / 每周 N 次），另加「每月」覆盖理发、房租这类固定日子的事
-    TASK_SCHEDULES: ["none", "daily", "everyN", "weekly", "monthly"],
+    TASK_SCHEDULES: ["none", "daily", "everyN", "weekly", "weeklyOn", "monthly"],
     TASK_SCHEDULE_LIMITS: {
-      everyN: { min: 2, max: 365, def: 2 },  // 「每 N 天」一次；2 = 隔天，30 ≈ 每月一次
-      weekly: { min: 1, max: 7, def: 1 },    // 「每周 N 次」：本周（周一起）打满 N 次即今日无需
-      monthly: { min: 1, max: 12, def: 1 }   // 「每月」= 1；按锚点 dueDate 的日号每月重复（月末自动截断）
+      everyN: { min: 2, max: 365, def: 2 },  // 「每 N 天」一次；2 = 隔天；只在排程日出现，过期不补
+      weekly: { min: 1, max: 7, def: 1 },    // 「每周 N 次」：本周（周一起）任意几天打满 N 次
+      weeklyOn: { min: 1, max: 7, def: 3 },  // 「每周几」：1=周一…7=周日（默认周三）；只在当天出现
+      monthly: { min: 1, max: 12, def: 1 }   // 「每月」= 1；按锚点 dueDate 的日号每月重复（月末自动截断），只在当天出现
     },
 
     // 习惯强度分（Loop Habit Tracker 口径的指数平滑）

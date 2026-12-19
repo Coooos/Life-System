@@ -279,8 +279,8 @@ export function toolDefinitions(client) {
     note: z.string().max(2000).optional().describe('备注（周期任务可写固定地点 / 时间）。'),
     list_id: idSchema.optional().describe('所属清单 id，默认 default；其他清单 id 用 life_query type=task_lists 查。'),
     status: z.enum(['inbox', 'todo', 'doing']).optional().describe('初始状态，默认 todo；周期任务固定为 todo。'),
-    schedule_type: z.enum(['none', 'daily', 'everyN', 'weekly', 'monthly']).optional().describe('周期排程：none 单次（默认）/ daily 每天 / everyN 每 N 天 / weekly 每周 N 次 / monthly 每月（按 due_date 的日号）。'),
-    schedule_n: z.number().int().min(1).max(365).optional().describe('排程参数：everyN=间隔天数(2–365)，weekly=每周次数(1–7)，monthly=每隔几个月(1–12)。')
+    schedule_type: z.enum(['none', 'daily', 'everyN', 'weekly', 'weeklyOn', 'monthly']).optional().describe('周期排程：none 单次（默认）/ daily 每天 / everyN 每 N 天（只在排程日出现）/ weekly 每周 N 次 / weeklyOn 每周几（按 schedule_n 1=周一…7=周日，只在当天出现）/ monthly 每月几号（按 due_date 的日号，只在当天出现）。'),
+    schedule_n: z.number().int().min(1).max(365).optional().describe('排程参数：everyN=间隔天数(2–365)，weekly=每周次数(1–7)，weeklyOn=星期几(1=周一…7=周日)，monthly=每隔几个月(1–12)。')
   }).strict();
 
   add('life_create_task', '新建一条任务（写入 tasks；source 记为 mcp）。可带 schedule_type/schedule_n 做成周期任务（与界面同一套排程）。', createTaskSchema, async (a) => {
@@ -314,7 +314,7 @@ export function toolDefinitions(client) {
       note: z.string().max(2000).optional(),
       list_id: idSchema.optional(),
       status: z.enum(['inbox', 'todo', 'doing', 'done', 'archived']).optional(),
-      schedule_type: z.enum(['none', 'daily', 'everyN', 'weekly', 'monthly']).optional(),
+      schedule_type: z.enum(['none', 'daily', 'everyN', 'weekly', 'weeklyOn', 'monthly']).optional(),
       schedule_n: z.number().int().min(1).max(365).optional()
     }).strict().describe(`只填要改的字段（${TASK_PATCH_FIELDS.join(', ')}）。`)
   }).strict();
@@ -361,7 +361,7 @@ export function toolDefinitions(client) {
       return next;
     }, { idempotentHint: true });
 
-  add('life_complete_task', '把任务标记为已完成（status=done，completedAt=今天）；周期任务则记为「今天完成」（写 taskLogs，不改 status，下个周期自动回来）；已完成的任务重复调用无副作用。',
+  add('life_complete_task', '把任务标记为已完成（status=done，completedAt=今天）；周期任务则记为「今天完成」（写 taskLogs，不改 status，下个周期自动回来；固定日任务只在排程日当天可完成，其他日子返回 validation_error）；已完成的任务重复调用无副作用。',
     z.object({ id: idSchema.describe('要完成的任务 id。') }).strict(),
     async (a) => {
       const list = arrayOf(await client.getCollection('tasks'), 'tasks').filter(Boolean);
@@ -371,6 +371,10 @@ export function toolDefinitions(client) {
         const raw = await client.getCollection('taskLogs');
         const logs = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
         const day = today();
+        const st = Tasks.recurState(list[idx], logs[a.id] || {}, day);
+        if (st.state === 'rest') {
+          throw new LifeSystemError('validation_error', `「${list[idx].title}」今天无需（${Tasks.scheduleLabel(list[idx], day)}${st.next ? '，下次 ' + st.next : ''}）；固定日任务只在当天记完成，每周 N 次打满后本周不再记。`);
+        }
         if (logs[a.id] && logs[a.id][day]) return Object.assign({}, list[idx], { doneToday: day });
         logs[a.id] = Object.assign({}, logs[a.id] || {}, { [day]: true });
         await client.saveCollection('taskLogs', logs);
