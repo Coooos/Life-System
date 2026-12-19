@@ -120,7 +120,7 @@ export function toolDefinitions(client) {
       const habitLogs = habitLogsRaw && typeof habitLogsRaw === 'object' ? habitLogsRaw : {};
       const day = today();
       const due = new Set(Engine.dueHabitsOn({ habits, habitLogs }, day).map((h) => h.id));
-      const rows = a.include_archived ? habits : habits.filter((h) => !h.archived);
+      const rows = a.include_archived ? habits : habits.filter((h) => h.active && !h.archived);
       return {
         today: day,
         items: rows.map((h) => ({

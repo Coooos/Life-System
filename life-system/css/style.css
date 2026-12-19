@@ -290,7 +290,7 @@ body {
 .hm-mark.on { color: #fff; background: var(--accent); border-color: var(--accent); }
 .hm-mark.x { color: #fff; background: var(--rose); border-color: var(--rose); }                 /* 主动打叉：实心红 */
 .hm-mark.x.auto { color: var(--rose); background: var(--rose-soft); border-color: #f0cfcd; }  /* 过期自动×：淡红 */
-/* 历史习惯（已停用）在热力图里不占编号：画小圆点、退到背景层，
+/* 历史习惯（已归档 / 旧停用）在热力图里不占编号：画小圆点、退到背景层，
    让「你现在还在做的事」始终能用 1/2/3 的编号一眼认出 */
 .hm-mark.hist {
   width: 15px; height: 15px; border-radius: 50%;
@@ -1092,7 +1092,7 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
 .habit-line:hover .hl-del { opacity: 1; }
 .hl-arch:hover { color: var(--accent-deep); background: var(--accent-soft); }
 
-/* ---------- 已停用 / 已归档习惯区 ---------- */
+/* ---------- 已归档习惯区（含旧数据的停用；对齐滴答清单两态） ---------- */
 .habit-pool { margin-top: var(--sp-3); border-top: 1px dashed var(--line); padding-top: var(--sp-3); }
 .habit-pool.archived { border-top-style: solid; }
 .pool-head {

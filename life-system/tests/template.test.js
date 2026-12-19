@@ -78,6 +78,14 @@ ok(!TPL.actionCenter.includes("fun-card"), "行动中心不再包含生活趣事
 ok(TPL.review.includes("每颗星 2 分") && TPL.review.includes("' / 10'") && !TPL.review.includes("/ 5") && !TPL.review.includes('max="5"'), "复盘周评分按 10 分制（×2）展示与录入");
 ok(TPL.today.includes("weekSavedScore.toFixed(1) + ' / 10'"), "今日页本周进展同步 10 分制");
 
+/* ---- 4b. 习惯生命周期：进行中 / 已归档两态（2026-12-19 对齐滴答清单） ---- */
+const todayTpl = TPL.today;
+ok(!src.includes("已停用 (") && !src.includes("idleHabits") && !src.includes("toggleActive"), "模板不再有「已停用」区（旧停用并入已归档）");
+ok(todayTpl.includes("已归档 ({{ archivedHabits.length }})") && todayTpl.includes("历史记录与统计保留"), "今日页已归档区写明保留历史记录与统计");
+ok(todayTpl.includes("habitSpan(h.id)") && todayTpl.includes("habitDays(h.id)"), "已归档行展示完成天数与存续期");
+ok(!src.includes("不计入评分与热力图") && !src.includes("封存前完成"), "旧的「封存不计统计」文案已移除");
+ok(!src.includes("restoreAndActivateHabit"), "已移除「恢复并启用」双按钮（恢复即回到进行中）");
+
 /* ---- 5. 行动层入口不回归 ---- */
 [["快速捕捉弹层", "quick-modal"], ["目标打卡档位", "gc-rat"], ["复盘转行动", "addReviewActions"]].forEach(([name, needle]) => {
   ok(src.includes(needle), "仍包含：" + name);

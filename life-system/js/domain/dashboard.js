@@ -4,7 +4,7 @@
  *  - 目标完成率 = done / total（partial 不计入完成，单列「进行中」）；无目标为 null。
  *  - 习惯打卡率 = 已完成打卡格 / **应打卡格**（应打卡格按排程算：隔天、每周 N 次的习惯在不该做的日子不进分母）；
  *    当前月只统计到今天（未来天不计分母），历史月算整月。
- *    与 Engine.monthHabitRate 同口径（非归档习惯参与，停用仍算历史）。
+ *    与 Engine.monthHabitRate 同口径（归档/停用的历史习惯按存在期仍参与，记录不会因归档消失）。
  *  - 习惯强度分 = Engine.habitStrengthMonth（Loop 口径指数平滑，漏一天不清零）；
  *    月评分构成里的习惯分量用它，不用打卡率。
  *  - 连续天数：current 为「此刻」全局连续（任一习惯打卡即连续，Engine.calcStreak）；
@@ -169,8 +169,15 @@
     ].map((g) => ({ id: g.id, text: g.text, prio: g.prio || "中", status: g.status || "", progress: E.goalProgress(g) }));
 
     /* ---- 习惯（截至今天 / 整月） ---- */
-    const habitCount = E.statHabits(s).length;            // 非归档（含停用），参与统计
-    const activeCount = E.activeHabitCount({ habits: s.habits || [] }); // 启用且非归档
+    /* 当月在场过的习惯数（含已归档；按存在期 —— 已归档/停用只在自身存在期内计入，
+     * 不是 statHabits 的总行数，否则 2024 年归档的老习惯会撑大 2026 年的计数） */
+    const monthHctx = E.habitCtx(s);
+    const monthHabitIds = new Set();
+    for (let d = 1; d <= days; d++) {
+      E.habitsOn(s, ym + "-" + String(d).padStart(2, "0"), monthHctx).forEach((h) => monthHabitIds.add(h.id));
+    }
+    const habitCount = monthHabitIds.size;
+    const activeCount = E.activeHabitCount({ habits: s.habits || [] }); // 进行中（启用且未归档）
     const daily = Dash.habitDaily(s, ym, todayStr);
     let doneSlots = 0, totalSlots = 0, checkinDays = 0, fullDays = 0, run = 0, best = 0;
     daily.forEach((d) => {

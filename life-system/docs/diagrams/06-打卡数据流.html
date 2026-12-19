@@ -109,7 +109,7 @@
       </svg>
     </div>
 
-    <p class="note">统计一律先过 statHabits（含停用、排除归档）：写成 filter(h =&gt; h.active)，停用一个习惯就会让那个月的热力图整片空白——这是踩过的坑。</p>
+    <p class="note">统计一律先过 statHabits（全部习惯；已归档 / 停用只在自身存在期内参与）：写成 filter(h =&gt; h.active)，归档或停用一个习惯就会让那个月的热力图整片空白——这是踩过的坑。</p>
   </div>
 </body>
 </html>
