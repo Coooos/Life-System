@@ -99,12 +99,9 @@
         const target = HD.WEEKLY_TARGET || 1;
         return Math.min(100, Math.round((this.hWeek.count / target) * 100));
       },
-      /* 近 8 周柱：高度按「周目标与最大值取大」归一，达标周用另一种颜色 */
-      hBars() {
-        const list = HD.weekSeries(this.workouts, this.hWeekKey, 8);
-        const max = Math.max(HD.WEEKLY_TARGET, ...list.map((x) => x.count), 1);
-        return list.map((x) => Object.assign({}, x, { h: Math.round((x.count / max) * 100) }));
-      },
+      /* 近一年训练热力图：53 周，列 = 周（周一→周日） */
+      hHeat() { return HD.heatmap(this.workouts, today(), 53); },
+      hToday() { return today(); },
       hWorkouts() {
         return (this.workouts || []).slice()
           .sort((a, b) => String(b.date).localeCompare(String(a.date)))
