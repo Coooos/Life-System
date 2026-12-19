@@ -20,6 +20,7 @@
       <div v-for="g in navGroups" :key="g.label" class="sb-group">
       <button v-for="it in g.items" :key="it.key"
                 :class="['sb-item', {active: page===it.key}]"
+                :aria-current="page===it.key ? 'page' : undefined"
                 @click="goPage(it.key)">
           <span class="sb-ico"><ui-icon :name="it.icon" /></span>
           <span class="sb-text">{{ it.name }}</span>
@@ -179,7 +180,7 @@
             <div class="hb-item"><b>{{ overview.a.toFixed(1) }}</b><span>周评分平均</span></div>
             <div class="hb-item"><b>{{ overview.g.toFixed(1) }}</b><span>目标完成度</span></div>
             <div class="hb-item"><b>{{ overview.h.toFixed(1) }}</b><span>习惯强度</span></div>
-            <div class="hb-item"><b>{{ strengthPct }}%</b><span><ui-icon name="flame" />习惯强度</span></div>
+            <div class="hb-item"><b>{{ strengthPct }}%</b><span><ui-icon name="flame" />当前强度</span></div>
           </div>
           <div class="hb-meta">
             <span class="m-pill">{{ mYM }}</span>
@@ -192,7 +193,7 @@
       <div class="today-week-brief">
         <div><span>本周进展</span><b>{{ weekSavedScore === null ? '待填写' : weekSavedScore.toFixed(1) + ' / 10' }}</b></div>
         <div><span>待填写维度</span><b>{{ reviewMissingDims }}</b></div>
-        <div><span>习惯强度</span><b>{{ strengthPct }}%</b></div>
+        <div><span>当前强度</span><b>{{ strengthPct }}%</b></div>
         <button class="btn btn-sm btn-ghost" @click="goPage('review')">去复盘 →</button>
       </div>
 
@@ -2425,7 +2426,7 @@ T.actionCenter = `
       <section class="settings-sec">
         <div class="settings-sec-head">
           <h2>数据库</h2>
-          <p>存储状态、数据量与回收站</p>
+          <p>存储状态、数据量与备份恢复</p>
         </div>
         <div class="settings-sec-body">
           <div class="settings-status">
@@ -2448,6 +2449,20 @@ T.actionCenter = `
           </div>
           <p v-if="dbMode === 'db' && dbDiagnosis" class="settings-note">诊断：错误 {{ dbDiagnosis.errors.length }} 项，提醒 {{ dbDiagnosis.warnings.length }} 项</p>
           <p v-if="dbMode === 'db' && lastDbBackup" class="settings-note">最近 SQLite 备份：{{ lastDbBackup }}</p>
+          <div v-if="dbMode === 'db'" class="backup-panel">
+            <div class="settings-actions">
+              <button class="btn btn-sm" @click="loadBackups">刷新备份列表</button>
+              <span class="settings-hint">每天首次启动会自动存一份快照；恢复前会先给当前库留一份保护备份，恢复后页面重新载入。</span>
+            </div>
+            <p v-if="!backups.length" class="settings-note">还没有备份文件。点上面的「备份 SQLite」先存一份。</p>
+            <ul v-else class="backup-list">
+              <li v-for="b in backups" :key="b.file">
+                <span class="bk-when">{{ b.mtime.replace('T', ' ').slice(0, 16) }}</span>
+                <span class="bk-meta">{{ Math.round(b.size / 1024) }} KB · {{ b.kind === 'guard' ? '恢复前保护备份' : '快照' }} · {{ b.integrity === 'ok' ? '完整性正常' : '完整性异常' }}</span>
+                <button class="btn btn-sm btn-danger" :disabled="b.integrity !== 'ok'" @click="restoreFromBackup(b)">恢复</button>
+              </li>
+            </ul>
+          </div>
           <p v-if="dbMode !== 'db'" class="settings-note">用 启动生活系统.bat 启动本地服务即自动切到 SQLite 数据库模式。</p>
         </div>
       </section>
@@ -2463,6 +2478,22 @@ T.actionCenter = `
         <div class="confirm-actions">
           <button class="btn btn-ghost" autofocus @click="resolveConfirm(false)">{{ confirmDialog.cancelText }}</button>
           <button class="btn" :class="confirmDialog.danger ? 'btn-danger' : 'btn-primary'" @click="resolveConfirm(true)">{{ confirmDialog.confirmText }}</button>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="promptDialog" class="overlay confirm-overlay" @click.self="resolvePrompt(false)">
+      <div class="modal confirm-modal prompt-modal" role="dialog" aria-modal="true" :aria-label="promptDialog.title">
+        <div class="modal-head">
+          <h3>{{ promptDialog.title }}</h3>
+          <button class="close-x" aria-label="取消" @click="resolvePrompt(false)">✕</button>
+        </div>
+        <div class="confirm-message">
+          <input class="prompt-input" v-model="promptDialog.value" :placeholder="promptDialog.placeholder" :aria-label="promptDialog.title" @keyup.enter="resolvePrompt(true)">
+        </div>
+        <div class="confirm-actions">
+          <button class="btn btn-ghost" @click="resolvePrompt(false)">{{ promptDialog.cancelText }}</button>
+          <button class="btn btn-primary" @click="resolvePrompt(true)">{{ promptDialog.confirmText }}</button>
         </div>
       </div>
     </div>

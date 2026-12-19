@@ -61,6 +61,36 @@ function fresh() { return new LifeDb(":memory:").open(); }
   db.close();
 }
 
+/* 诊断扩展：周期任务记录、健康四集合、兑换关联；「今天」按本地日期算 */
+{
+  const db = fresh();
+  db.replace("tasks", [{ id: "t1", title: "每周复盘", status: "todo", schedType: "weekly", schedN: 1 }]);
+  db.replace("taskLogs", { t1: { "2099-01-01": true, "2026-13-01": true } });
+  db.replace("bodyMetrics", [
+    { id: "b1", date: "2026-01-01", weight: 78 },
+    { id: "b2", date: "2026-01-01", weight: 78.5 },
+    { id: "b3", date: "2026-02-30", weight: 77 }
+  ]);
+  db.replace("injuries", [{ id: "i1", part: "右踝", startedDate: "2026-01-01", endedDate: "" }]);
+  /* 外键开着写不出孤儿行，这里临时关掉，模拟历史脏数据 */
+  db.db.exec("PRAGMA foreign_keys = OFF");
+  db.db.prepare("INSERT INTO redemptions(id, item_id, date, name, cost, point_log_id) VALUES('r1','missing-item','2026-01-03','奶茶',10,'missing-log')").run();
+  db.db.exec("PRAGMA foreign_keys = ON");
+  const report = db.diagnose(new Date("2026-10-22T00:00:00Z"));
+  assert.ok(report.errors.some((x) => x.code === "invalid-date" && /周期任务/.test(x.message)), "周期任务日期格式非法被报错");
+  assert.ok(report.warnings.some((x) => x.code === "future-date" && /周期任务/.test(x.message)), "周期任务未来日期被提醒");
+  assert.ok(report.errors.some((x) => x.code === "invalid-date" && /body_metrics/.test(x.message)), "体重记录日期格式非法被报错");
+  assert.ok(report.warnings.some((x) => x.code === "duplicate-body-metric"), "同一天多条体重记录被提醒");
+  assert.ok(!report.warnings.some((x) => x.code === "missing-date" && /injuries/.test(x.message)), "未恢复的伤病（结束日期为空）不误报");
+  assert.ok(report.warnings.some((x) => x.code === "orphan-redemption-log"), "兑换关联不到积分流水被提醒");
+  assert.ok(report.warnings.some((x) => x.code === "orphan-redemption-item"), "兑换关联不到商品被提醒");
+  assert.match(report.today, /^\d{4}-\d{2}-\d{2}$/);
+  /* 东八区凌晨：本地日期还是昨天，UTC 已经翻篇 —— 用本地日期才不会被误报成未来日期 */
+  const early = new Date(2026, 9, 22, 0, 30, 0);
+  assert.equal(db.diagnose(early).today, "2026-10-22");
+  db.close();
+}
+
 (async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "life-backup-"));
   const source = path.join(dir, "source.db");

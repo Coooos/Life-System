@@ -40,5 +40,9 @@ ok(md3.includes("| 2026-09-03 | 其他 | 100 |"), "后端：空分类支出同�
 ok(Array.isArray(RULES.OBS_CATS) && RULES.OBS_CATS.length > 0, "RULES.OBS_CATS 存在且非空");
 ok(JSON.stringify(RULES.OBS_CATS) === JSON.stringify(RULES.OUT_CATS), "OBS_CATS 与 OUT_CATS 口径一致（都对齐 Obsidian 模板）");
 
+/* ---- 5. 备份里的结构版本号必须跟数据库层一致（改了 db/schema.js 忘了同步就红） ---- */
+const { SCHEMA_VERSION } = require("../db/schema.js");
+ok(RULES.SCHEMA_VERSION === SCHEMA_VERSION, "前端导出的 schemaVersion 与 db/schema.js 一致", { front: RULES.SCHEMA_VERSION, db: SCHEMA_VERSION });
+
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);

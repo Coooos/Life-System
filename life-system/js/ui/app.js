@@ -7,6 +7,15 @@
   "use strict";
   const E = window.Engine, R = window.RULES, S = window.Store;
   const THEME_KEY = "ls_theme";
+  /* 并发冲突提示用的集合中文名（没有列出的集合直接显示键名） */
+  const COLLECTION_LABELS = {
+    habits: "习惯", habitLogs: "打卡记录", tasks: "任务", taskLists: "清单", taskLogs: "周期任务记录",
+    goals: "月度目标", yearGoals: "年度目标", weekScores: "周评分", weekSummaries: "周复盘",
+    monthSummaries: "月复盘", funEvents: "生活趣事", transactions: "收支流水", budgets: "预算",
+    financeSummaries: "财务汇总", financeReviews: "财务复盘", pointLogs: "积分流水", shopItems: "奖励商品",
+    redemptions: "兑换记录", anniversaries: "倒数日", bodyMetrics: "体重体围", workouts: "训练记录",
+    bodyChecks: "体检记录", injuries: "伤病记录", settings: "设置", actions: "旧行动"
+  };
 
   const App = {
     mixins: [window.LifeMixin, window.FinanceMixin, window.ShopMixin, window.AnniMixin, window.DashMixin, window.HealthMixin],
@@ -55,6 +64,8 @@
         dbFile: "",
         dbDiagnosis: null,
         lastDbBackup: null,
+        /* 设置页「从备份恢复」列表：[{ name, file, size, mtime, kind, integrity }] */
+        backups: [],
 
         archiveOpen: false,     // 今日页「已归档习惯」折叠区（含旧数据的停用习惯）
         MAX_HABITS: R.MAX_HABITS,
@@ -88,6 +99,10 @@
         msg: null,
         err: null,
         confirmDialog: null,
+        /* 文本输入弹层（替代原生 prompt）：{ title, placeholder, value, confirmText, cancelText, resolve } */
+        promptDialog: null,
+        /* 弹层打开前聚焦的元素，关闭后归还焦点（无障碍：焦点不丢到 body） */
+        modalReturnEl: null,
         reportBusy: false,
         dbStats: null,
         actions: S.load("actions"),
@@ -594,13 +609,14 @@
       },
       /* 详情抽屉里新建清单：建完直接把当前选中的任务归到新清单 */
       newTaskList() {
-        const name = (window.prompt("新清单名称") || "").trim();
-        if (!name) return;
-        const list = { id: S.uid(), name, sortOrder: this.taskLists.length, archived: false };
-        this.taskLists.push(list);
-        S.save("taskLists", this.taskLists);
-        if (this.selectedTask) { this.selectedTask.listId = list.id; this.saveTasks(); }
-        this.flash("已新建清单：" + name);
+        this.askPrompt("新清单名称", { placeholder: "例如：毕业论文" }).then((name) => {
+          if (!name) return;
+          const list = { id: S.uid(), name, sortOrder: this.taskLists.length, archived: false };
+          this.taskLists.push(list);
+          S.save("taskLists", this.taskLists);
+          if (this.selectedTask) { this.selectedTask.listId = list.id; this.saveTasks(); }
+          this.flash("已新建清单：" + name);
+        });
       },
       shiftCalendarMonth(amount) {
         const [y, m] = String(this.calMonth).split("-").map(Number);
@@ -654,11 +670,12 @@
       },
       openQuick(type) {
         this.quickType = type || "action";
+        this.rememberModalFocus();
         this.quickOpen = true;
         this.quickDraft = { title: "", dueDate: "", status: "next", goalText: "", funContent: "", txType: "out", txAmount: null, txCategory: (this.settings.outCats || [])[0] || "餐饮", txNote: "" };
         this.$nextTick(() => { const el = document.querySelector(".quick-modal input, .quick-modal textarea"); if (el) el.focus(); });
       },
-      closeQuick() { this.quickOpen = false; },
+      closeQuick() { this.quickOpen = false; this.restoreModalFocus(); },
       submitQuick() {
         const q = this.quickDraft || {};
         if (this.quickType === "action") {
@@ -669,7 +686,7 @@
           const text = String(q.goalText || "").trim();
           if (!text) { this.flashErr("目标内容不能为空"); return; }
           this.gf.text = text; this.gf.current = 0; this.gf.target = 1; this.gf.dueDate = ""; this.gf.prio = "中";
-          this.quickOpen = false; this.page = "goals"; this.goalAdding = true; return;
+          this.closeQuick(); this.page = "goals"; this.goalAdding = true; return;
         } else if (this.quickType === "fun") {
           const content = String(q.funContent || "").trim();
           if (!content) { this.flashErr("趣事内容不能为空"); return; }
@@ -681,7 +698,7 @@
           const cats = this.tf.type === "in" ? this.settings.inCats : this.settings.outCats;
           this.tf.category = q.txCategory || cats[0] || "其他"; this.tf.note = String(q.txNote || ""); this.addTx();
         }
-        this.quickOpen = false;
+        this.closeQuick();
       },
       completeAction(action) {
         if (!action) return;
@@ -804,9 +821,18 @@
       goalProgressPct(g) { return Math.round(E.goalProgress(g) * 100); },
       flash(m) { this.msg = m; this.err = null; setTimeout(() => (this.msg = null), 2600); },
       flashErr(e) { this.err = e; this.msg = null; setTimeout(() => (this.err = null), 4000); },
+      /* 并发保护：别的标签页 / 外部写入改过库时，存储层拒绝覆盖并同步最新值，这里刷新界面并提示 */
+      onStoreStale(keys) {
+        const list = S.consumeStale();
+        if (!list.length) return;
+        this.reloadAll();
+        const names = list.map((k) => COLLECTION_LABELS[k] || k).join("、");
+        this.flashErr("「" + names + "」在另一个页面被修改，已刷新为最新内容，请重试刚才的操作");
+      },
       retrySave() { return S.retrySave(); },
       askConfirm(title, message, options) {
         return new Promise((resolve) => {
+          this.rememberModalFocus();
           this.confirmDialog = Object.assign({
             title, message, confirmText: "继续", cancelText: "取消", danger: true, resolve
           }, options || {});
@@ -815,7 +841,62 @@
       resolveConfirm(value) {
         const dialog = this.confirmDialog;
         this.confirmDialog = null;
+        this.restoreModalFocus();
         if (dialog && dialog.resolve) dialog.resolve(!!value);
+      },
+      /* 文本输入弹层：替代 window.prompt（样式统一、可 ESC、可归还焦点）。返回 trim 后的字符串或 null */
+      askPrompt(title, options) {
+        return new Promise((resolve) => {
+          this.rememberModalFocus();
+          this.promptDialog = Object.assign({
+            title, placeholder: "", value: "", confirmText: "添加", cancelText: "取消", resolve
+          }, options || {});
+          this.$nextTick(() => {
+            const el = document.querySelector(".prompt-modal .prompt-input");
+            if (el) { el.focus(); if (el.select) el.select(); }
+          });
+        });
+      },
+      resolvePrompt(ok) {
+        const dialog = this.promptDialog;
+        if (!dialog) return;
+        const value = ok ? String(dialog.value || "").trim() : "";
+        this.promptDialog = null;
+        this.restoreModalFocus();
+        if (dialog.resolve) dialog.resolve(value || null);
+      },
+      rememberModalFocus() {
+        const active = document.activeElement;
+        this.modalReturnEl = active && active !== document.body ? active : null;
+      },
+      restoreModalFocus() {
+        const el = this.modalReturnEl;
+        this.modalReturnEl = null;
+        if (el && typeof el.focus === "function" && document.contains(el)) {
+          try { el.focus(); } catch (e) { /* 元素已不可聚焦就忽略 */ }
+        }
+      },
+      /* 全局键盘：ESC 关最上层弹层；弹层内 Tab 循环（焦点陷阱） */
+      onGlobalKeydown(e) {
+        if (!e) return;
+        if (e.key === "Escape") {
+          if (this.promptDialog) { e.preventDefault(); this.resolvePrompt(false); return; }
+          if (this.confirmDialog) { e.preventDefault(); this.resolveConfirm(false); return; }
+          if (this.quickOpen) { e.preventDefault(); this.closeQuick(); return; }
+          if (this.navOpen) { this.navOpen = false; }
+          return;
+        }
+        if (e.key !== "Tab") return;
+        const target = e.target;
+        const modal = target && target.closest ? target.closest('[role="dialog"]') : null;
+        if (!modal) return;
+        const nodes = Array.from(modal.querySelectorAll(
+          'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+        )).filter((n) => n.offsetParent !== null || n === document.activeElement);
+        if (!nodes.length) return;
+        const first = nodes[0], last = nodes[nodes.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
       },
       focusFun() {
         const input = document.querySelector('.fun-input');
@@ -842,7 +923,7 @@
         if (key === "tasks") key = "action-center"; /* 旧入口兼容：任务工作台已并入行动中心 */
         this.page = key;
         this.navOpen = false;
-        if (key === "mine" && S.mode() === "db") this.loadDbStats();
+        if (key === "mine" && S.mode() === "db") { this.loadDbStats(); this.loadBackups(); }
       },
       openTaskCalendar() { this.page = "action-center"; this.taskMode = "calendar"; this.calMonth = E.today().slice(0, 7); this.taskCreateDate = E.today(); },
       openSettings() {
@@ -856,6 +937,35 @@
           .then((r) => r.json())
           .then((d) => { if (d && d.ok) { this.dbStats = d.stats.collections; this.dbFile = d.stats.file || ""; } })
           .catch((e) => { if (window.Logger) Logger.warn("数据库状态读取失败:", e.message); });
+      },
+      /* 备份列表（快照 + 恢复前保护备份），设置页「从备份恢复」用 */
+      loadBackups() {
+        if (this.dbMode !== "db") return;
+        fetch("/api/db/backups")
+          .then((r) => r.json())
+          .then((d) => { this.backups = (d && d.ok && d.backups) || []; })
+          .catch((e) => { this.flashErr("读取备份列表失败：" + e.message); });
+      },
+      /* 从备份恢复：服务端先给当前库留一份保护备份再覆盖；恢复后整页重载（内存镜像已过期） */
+      restoreFromBackup(backup) {
+        if (!backup || !backup.file) return;
+        const when = String(backup.mtime || "").replace("T", " ").slice(0, 16);
+        this.askConfirm("从备份恢复？", "当前数据库会先自动留一份保护备份，然后被「" + when + "」这份备份覆盖。\n\n恢复后页面会重新载入，这期间不要操作。", { confirmText: "恢复", danger: true })
+          .then((ok) => {
+            if (!ok) return null;
+            return fetch("/api/db/restore-file", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ file: backup.file })
+            })
+              .then((r) => r.json())
+              .then((d) => {
+                if (!d || !d.ok) throw new Error((d && d.msg) || "恢复失败");
+                this.flash("已从备份恢复，正在重新载入…");
+                setTimeout(() => location.reload(), 800);
+              });
+          })
+          .catch((e) => this.flashErr("恢复失败：" + e.message));
       },
       runDbDiagnosis() {
         if (this.dbMode !== "db") return;
@@ -878,6 +988,7 @@
             this.lastDbBackup = d.backup;
             try { localStorage.setItem("ls_lastDbBackup", new Date().toISOString()); } catch (e) { /* ignore */ }
             this.flash("SQLite 备份已创建");
+            this.loadBackups();
             return d.backup;
           })
           .catch((e) => { this.flashErr("SQLite 备份失败：" + e.message); return null; });
@@ -953,12 +1064,13 @@
 
       /* 设置 */
       addDim() {
-        const name = prompt("新维度名称：");
-        if (!name || !name.trim()) return;
-        if (this.settings.weekDims.includes(name.trim())) { this.flashErr("维度已存在"); return; }
-        this.settings.weekDims.push(name.trim());
-        this.saveSettings();
-        this.flash("已添加维度");
+        this.askPrompt("新维度名称", { placeholder: "例如：睡眠" }).then((name) => {
+          if (!name) return;
+          if (this.settings.weekDims.includes(name)) { this.flashErr("维度已存在"); return; }
+          this.settings.weekDims.push(name);
+          this.saveSettings();
+          this.flash("已添加维度");
+        });
       },
       removeDim(i) {
         if (this.settings.weekDims.length <= 1) { this.flashErr("至少保留一个评分维度"); return; }
@@ -966,21 +1078,23 @@
         this.saveSettings();
       },
       addCat() {
-        const name = prompt("新支出分类：");
-        if (!name || !name.trim()) return;
-        if (this.settings.outCats.includes(name.trim())) { this.flashErr("分类已存在"); return; }
-        this.settings.outCats.push(name.trim());
-        this.saveSettings();
-        this.flash("已添加分类");
+        this.askPrompt("新支出分类", { placeholder: "例如：宠物" }).then((name) => {
+          if (!name) return;
+          if (this.settings.outCats.includes(name)) { this.flashErr("分类已存在"); return; }
+          this.settings.outCats.push(name);
+          this.saveSettings();
+          this.flash("已添加分类");
+        });
       },
       removeCat(i) { this.settings.outCats.splice(i, 1); this.saveSettings(); },
       addInCat() {
-        const name = prompt("新收入分类：");
-        if (!name || !name.trim()) return;
-        if (this.settings.inCats.includes(name.trim())) { this.flashErr("分类已存在"); return; }
-        this.settings.inCats.push(name.trim());
-        this.saveSettings();
-        this.flash("已添加分类");
+        this.askPrompt("新收入分类", { placeholder: "例如：奖学金" }).then((name) => {
+          if (!name) return;
+          if (this.settings.inCats.includes(name)) { this.flashErr("分类已存在"); return; }
+          this.settings.inCats.push(name);
+          this.saveSettings();
+          this.flash("已添加分类");
+        });
       },
       removeInCat(i) { this.settings.inCats.splice(i, 1); this.saveSettings(); },
       saveWeights() {
@@ -1005,7 +1119,13 @@
           const preview = S.previewImport(dump);
           if (!preview.ok) { this.flashErr("导入失败：" + preview.errors.slice(0, 3).join("；")); return; }
           const countText = Object.entries(preview.counts).filter(([, n]) => n > 0).map(([k, n]) => k + " " + n).join("、") || "空数据";
-          if (!(await this.askConfirm("确认导入备份？", "这会覆盖当前数据。文件包含：" + countText + "。导入前会自动创建 SQLite 保护备份。", { confirmText: "导入", danger: true }))) return;
+          /* 备份里没有的集合导入时保持原样（不清空），必须说清楚，否则用户会以为「恢复到了备份那一刻」 */
+          const missing = preview.missing || [];
+          const missingText = missing.length
+            ? "\n\n这份备份缺少 " + missing.length + " 个集合（" + missing.map((k) => COLLECTION_LABELS[k] || k).join("、") + "），导入后这些数据保持现状、不会被清空。"
+            : "";
+          const versionText = preview.schemaVersion ? "\n备份结构版本：" + preview.schemaVersion : "";
+          if (!(await this.askConfirm("确认导入备份？", "这会覆盖当前数据。文件包含：" + countText + "。" + versionText + missingText + "\n\n导入前会自动创建 SQLite 保护备份。", { confirmText: "导入", danger: true }))) return;
           const apply = () => {
             try {
               S.importAll(dump);
@@ -1076,6 +1196,7 @@
       reloadAll() {
         this.habits = S.load("habits");
         this.habitLogs = S.load("habitLogs");
+        this.taskLogs = S.load("taskLogs");
         this.goals = S.load("goals");
         this.normalizeGoals();
         this.yearGoals = S.load("yearGoals");
@@ -1108,7 +1229,11 @@
     },
 
     mounted() {
-      this.saveStateUnsubscribe = S.onSaveStateChange((state) => { this.saveState = state; });
+      this.saveStateUnsubscribe = S.onSaveStateChange((state) => {
+        this.saveState = state;
+        if (state && state.stale && state.stale.length) this.onStoreStale(state.stale);
+      });
+      window.addEventListener("keydown", this.onGlobalKeydown);
       this.applyTheme(this.settings.theme);
       try {
         const saved = localStorage.getItem("ls_obsDir");
@@ -1123,6 +1248,7 @@
 
     beforeUnmount() {
       if (this.saveStateUnsubscribe) this.saveStateUnsubscribe();
+      window.removeEventListener("keydown", this.onGlobalKeydown);
     },
 
     template: window.TPL.full

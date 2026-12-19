@@ -111,6 +111,22 @@ ok(JSON.parse(mem["ls_redemptions"])[0].itemId === "d-milktea", "redemptions 已
 const preview = Store.previewImport({ habits: [{ id: "h1", name: "跑步" }], monthSummaries: { "2026-01": {} } });
 ok(preview.ok && preview.counts.habits === 1 && preview.counts.monthSummaries === 1, "备份导入可先预览集合数量");
 
+/* ---- 12. 健康四集合校验、缺失集合提示与导出结构版本 ---- */
+ok(throws(() => Store.importAll({ habits: [], bodyMetrics: {} })), "bodyMetrics 传对象被拒绝");
+ok(throws(() => Store.importAll({ habits: [], workouts: [{ date: "2026-09-01" }] })), "workouts 元素缺 id 被拒绝");
+ok(throws(() => Store.importAll({ habits: [], bodyChecks: [{ id: "c1", date: 20260901 }] })), "bodyChecks 日期非字符串被拒绝");
+ok(throws(() => Store.importAll({ habits: [], injuries: [{ id: "i1", startedDate: "2026-01-01", endedDate: 5 }] })), "injuries 结束日期非字符串被拒绝");
+ok(Store.importAll({
+  habits: [],
+  bodyMetrics: [{ id: "b1", date: "2026-09-01", weight: 78 }],
+  workouts: [{ id: "w1", date: "2026-09-01", type: "蹲", minutes: 45 }],
+  bodyChecks: [{ id: "c1", date: "2026-09-01", label: "尿酸", value: 420 }],
+  injuries: [{ id: "i1", part: "右踝", startedDate: "2026-01-01", endedDate: "" }]
+}) === true, "合法健康四集合导入成功");
+const missingPreview = Store.previewImport({ habits: [] });
+ok(missingPreview.ok && missingPreview.missing.includes("bodyMetrics") && missingPreview.missing.includes("settings"), "预览列出备份里缺失的集合", missingPreview.missing);
+ok(Store.exportAll().schemaVersion === global.RULES.SCHEMA_VERSION, "导出备份带结构版本号");
+
 async function verifyTaskMigration() {
   Store.save("actions", [{ id: "m1", title: "旧行动", status: "next", source: "goal", sourceId: "g1" }]);
   Store.save("tasks", []); Store.save("taskLists", Store.defaults.taskLists);

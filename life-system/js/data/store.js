@@ -30,6 +30,11 @@
   const attempts = new Map();
   const dirtyMeta = new Map();
   const saveStateListeners = new Set();
+  /* 每个集合的服务端版本号（rev）：写入时带上，版本对不上就说明别的页面改过，拒绝覆盖 */
+  const revs = {};
+  /* 被服务端判定为「已过期」并已同步成最新值的集合，UI 据此刷新 */
+  const staleKeys = new Set();
+  let channel = null;
   let flushTimer = null;
   let retryTimer = null;
   const FLUSH_DELAY = 400;
@@ -148,8 +153,90 @@
       mode,
       state: mode !== "db" ? "local" : failed ? "failed" : pending ? "saving" : "saved",
       pending: dirty.size,
-      failed: Array.from(failures, ([key, message]) => ({ key, message }))
+      failed: Array.from(failures, ([key, message]) => ({ key, message })),
+      stale: Array.from(staleKeys)
     };
+  }
+
+  /* 读响应体：测试里的 mock 响应没有 json()，一律当 null 处理 */
+  function readJson(r) {
+    if (!r || typeof r.json !== "function") return Promise.resolve(null);
+    return r.json().catch(() => null);
+  }
+
+  /* 服务端拒绝了一次过期写入：用服务端当前值覆盖镜像，丢弃本地脏版本 */
+  function applyStale(key, body) {
+    if (body && typeof body.rev === "number") revs[key] = body.rev;
+    if (body && body.value !== undefined && body.value !== null) {
+      cache[key] = clone(body.value);
+      try { global.localStorage.setItem(KEYS[key], JSON.stringify(body.value)); }
+      catch (e) { warn("localStorage 写入失败: " + key + " " + e.message); }
+    }
+    dirty.delete(key);
+    dirtyMeta.delete(key);
+    failures.delete(key);
+    attempts.delete(key);
+    staleKeys.add(key);
+    warn("集合已被其他页面修改，已同步为最新内容: " + key);
+  }
+
+  /* 主动从服务端拉某个集合（跨标签页广播 / 页面切回前台时用） */
+  function refetchKey(key) {
+    if (mode !== "db" || dirty.has(key) || inFlight.has(key)) return Promise.resolve(null);
+    return fetch("/api/db/" + key)
+      .then((r) => r.json())
+      .then((d) => {
+        if (!d || !d.ok) return null;
+        if (dirty.has(key) || inFlight.has(key)) return null;
+        cache[key] = d.value;
+        if (typeof d.rev === "number") revs[key] = d.rev;
+        try { global.localStorage.setItem(KEYS[key], JSON.stringify(d.value)); }
+        catch (e) { warn("localStorage 写入失败: " + key + " " + e.message); }
+        staleKeys.add(key);
+        emitSaveState();
+        return d.value;
+      })
+      .catch((e) => { warn("拉取集合失败: " + key + " " + e.message); return null; });
+  }
+
+  function fetchRevs() {
+    if (mode !== "db") return Promise.resolve(null);
+    return fetch("/api/db/revs").then((r) => r.json()).then((d) => (d && d.ok ? d.revs : null)).catch(() => null);
+  }
+
+  /* 只拉版本号变了的集合（不整包重拉），返回变化的集合名 */
+  function syncRevs() {
+    if (mode !== "db" || dirty.size || inFlight.size) return Promise.resolve([]);
+    return fetchRevs().then((server) => {
+      if (!server) return [];
+      const changed = KEY_LIST.filter((k) => typeof server[k] === "number" && server[k] !== revs[k] && !dirty.has(k));
+      if (!changed.length) return [];
+      return Promise.all(changed.map(refetchKey)).then(() => changed);
+    });
+  }
+
+  /* 同浏览器的其他标签页写完后广播一下，这边立刻同步（不等切回前台） */
+  function installChannel() {
+    if (typeof global.document === "undefined" || typeof global.BroadcastChannel !== "function") return;
+    try {
+      channel = new global.BroadcastChannel("life-system-sync");
+      channel.onmessage = (e) => {
+        const key = e && e.data && e.data.key;
+        if (key && mode === "db") refetchKey(key);
+      };
+    } catch (e) { channel = null; }
+  }
+
+  function broadcast(key) {
+    if (!channel) return;
+    try { channel.postMessage({ key, rev: revs[key] }); } catch (e) { /* 通道已关闭 */ }
+  }
+
+  function consumeStale() {
+    if (!staleKeys.size) return [];
+    const keys = Array.from(staleKeys);
+    staleKeys.clear();
+    return keys;
   }
 
   function setMode(next) {
@@ -178,7 +265,8 @@
     const version = versions.get(key) || 0;
     const value = clone(cache[key] === undefined ? null : cache[key]);
     const metadata = dirtyMeta.get(key) || { source: "manual" };
-    const payload = JSON.stringify(Object.assign({ value }, metadata));
+    /* baseRev：自己读到的版本号。服务端发现已经变了就返回 409，绝不静默覆盖别人的修改 */
+    const payload = JSON.stringify(Object.assign({ value }, metadata, typeof revs[key] === "number" ? { baseRev: revs[key] } : {}));
     const keepalive = payload.length < KEEPALIVE_LIMIT;
     const request = Promise.resolve().then(() => fetch("/api/db/" + key, {
         method: "POST",
@@ -186,12 +274,16 @@
         body: payload,
         keepalive
       }))
-      .then((r) => { if (!r.ok) throw new Error(key + " " + r.status); })
-      .then(() => {
+      .then((r) => readJson(r).then((body) => ({ status: r.status, ok: r.ok, body })))
+      .then((res) => {
+        if (res.status === 409 || (res.body && res.body.code === "stale")) { applyStale(key, res.body); return; }
+        if (!res.ok) throw new Error(key + " " + res.status);
+        if (res.body && typeof res.body.rev === "number") revs[key] = res.body.rev;
         if ((versions.get(key) || 0) === version) dirty.delete(key);
         if ((versions.get(key) || 0) === version) dirtyMeta.delete(key);
         failures.delete(key);
         attempts.delete(key);
+        broadcast(key);
       })
       .catch((e) => {
         /* 旧版本失败时仍继续发送新版本；只有最新版本失败才进入退避重试。 */
@@ -297,7 +389,10 @@
     if (typeof global.addEventListener !== "function") return;
     global.addEventListener("beforeunload", () => { flush(); });
     global.addEventListener("visibilitychange", () => {
-      if (global.document && global.document.visibilityState === "hidden") flush();
+      if (!global.document) return;
+      if (global.document.visibilityState === "hidden") flush();
+      /* 切回前台：别的标签页 / MCP 可能已经改过库，比对版本号只拉变化的集合 */
+      else syncRevs();
     });
     /* 兜底：每 10 秒扫一次，防止 debounce 被异常打断导致丢写 */
     setInterval(() => { if (dirty.size) flush(); }, 10000);
@@ -319,6 +414,7 @@
       .then((d) => {
         if (!d || !d.ok) throw new Error((d && d.msg) || "数据库不可用");
         KEY_LIST.forEach((k) => { if (d.data[k] !== undefined) cache[k] = d.data[k]; });
+        if (d.revs) KEY_LIST.forEach((k) => { if (typeof d.revs[k] === "number") revs[k] = d.revs[k]; });
         setMode("db");
         log("数据库模式已就绪");
         return migrateLocalToDb().then(repairLegacyLogValues);
@@ -328,14 +424,27 @@
         setMode("local");
         return null;
       })
-      .then(() => { installFlushHooks(); return mode; });
+      .then(() => {
+        installFlushHooks();
+        installChannel();
+        /* 迁移 / 修复可能刚写过库，版本号以服务端为准 */
+        return fetchRevs().then((server) => {
+          if (server) KEY_LIST.forEach((k) => { if (typeof server[k] === "number") revs[k] = server[k]; });
+          return mode;
+        });
+      });
   }
 
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-  /* 导出全部用户数据（下载 JSON 文件） */
+  /* 导出全部用户数据（下载 JSON 文件）。schemaVersion 记录导出时的数据库结构版本，导入端据此判断是否要迁移 */
   function exportAll() {
-    const dump = { exportedAt: new Date().toISOString(), app: "life-system", version: R.VERSION };
+    const dump = {
+      exportedAt: new Date().toISOString(),
+      app: "life-system",
+      version: R.VERSION,
+      schemaVersion: R.SCHEMA_VERSION || null
+    };
     Object.keys(KEYS).forEach((k) => (dump[k] = load(k)));
     return dump;
   }
@@ -365,8 +474,21 @@
       if (dump[k] !== undefined && (typeof dump[k] !== "object" || dump[k] === null || Array.isArray(dump[k])))
         errors.push(k + " 必须是对象（不能是数组）");
     });
-    ["actions", "tasks", "taskLists", "funEvents", "transactions", "pointLogs", "redemptions", "shopItems", "anniversaries"].forEach((k) => {
+    ["actions", "tasks", "taskLists", "funEvents", "transactions", "pointLogs", "redemptions", "shopItems", "anniversaries", "bodyMetrics", "workouts", "bodyChecks", "injuries"].forEach((k) => {
       if (dump[k] !== undefined && !Array.isArray(dump[k])) errors.push(k + " 必须是数组");
+    });
+    /* 健康四集合：元素必须是带 id 的对象，日期字段必须是字符串（否则写库会变成脏数据） */
+    const HEALTH_DATE_FIELDS = { bodyMetrics: ["date"], workouts: ["date"], bodyChecks: ["date"], injuries: ["startedDate", "endedDate"] };
+    Object.keys(HEALTH_DATE_FIELDS).forEach((k) => {
+      if (!Array.isArray(dump[k])) return;
+      dump[k].forEach((item, i) => {
+        if (!item || typeof item !== "object") { errors.push(k + "[" + i + "] 不是对象"); return; }
+        if (typeof item.id !== "string") errors.push(k + "[" + i + "] 缺少 id");
+        HEALTH_DATE_FIELDS[k].forEach((field) => {
+          if (item[field] !== undefined && item[field] !== null && typeof item[field] !== "string")
+            errors.push(k + "[" + i + "] 的 " + field + " 必须是字符串");
+        });
+      });
     });
     if (Array.isArray(dump.actions)) {
       dump.actions.forEach((a, i) => {
@@ -440,7 +562,12 @@
       const value = dump[key];
       counts[key] = Array.isArray(value) ? value.length : value && typeof value === "object" ? Object.keys(value).length : 0;
     });
-    return { ok: true, errors: [], counts, exportedAt: dump.exportedAt || null, version: dump.version || null };
+    /* 备份里没有的集合导入时保持原样（不清空），UI 要把这一点说清楚 */
+    const missing = Object.keys(KEYS).filter((key) => dump[key] === undefined);
+    return {
+      ok: true, errors: [], counts, missing,
+      exportedAt: dump.exportedAt || null, version: dump.version || null, schemaVersion: dump.schemaVersion || null
+    };
   }
 
   function downloadJSON(data, filename) {
@@ -504,6 +631,8 @@
     load, save, uid, exportAll, importAll, previewImport, downloadJSON, migrateFromV1, migrateActionsToTasks, defaults,
     boot, flush,
     getSaveState: saveState, retrySave, onSaveStateChange,
+    /* 并发保护：被服务端判定过期的集合（UI 据此刷新并提示）、主动比对服务端版本号 */
+    consumeStale, syncRevs,
     /* 当前存储模式：db（SQLite）/ local（localStorage 降级） */
     mode: () => mode,
     /* 立即把所有集合写回数据库（设置页「同步到数据库」可用） */
