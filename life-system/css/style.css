@@ -1389,7 +1389,7 @@ body {
   margin-bottom: 0; padding: 0;
   border: 0; border-radius: 0; background: transparent;
 }
-.gt-cards { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.gt-cards { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .gt-card {
   display: flex; flex-direction: column; justify-content: center; min-width: 0; overflow: hidden;
   padding: 12px 16px; border: 1px solid var(--mist); border-radius: 14px;
@@ -1410,7 +1410,7 @@ body {
 .gt-score-r span { font-size: 10.5px; font-weight: 700; color: var(--accent-deep); background: rgba(255,255,255,.88); border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
 [data-theme="dark"] .gt-score { background: linear-gradient(135deg, #0b7a58, #0f9068); color: #f4fbf8; }
 [data-theme="dark"] .gt-score-r span { background: rgba(255,255,255,.14); color: #eafff7; }
-/* 目标完成率 / 习惯打卡率：与本周训练同款纸卡；细进度条 + 说明（口径照仪表盘 KPI 卡：目标 rate / 习惯 doneSlots·totalSlots） */
+/* 习惯打卡率：与本周训练同款纸卡；细进度条 + 说明（口径照仪表盘 KPI 卡：习惯 doneSlots·totalSlots） */
 .gt-bar { height: 5px; margin-top: 7px; }
 .gt-nw { white-space: nowrap; }
 /* 小月历：紧凑内嵌卡（204 宽），周一首列固定 42 格，跟锚点月份走，点格子直接改锚点日期；底部一条逐日切换 + 回到今天 */
@@ -1462,11 +1462,12 @@ body {
 @media (max-width: 1240px) {
   .mini-cal { width: 190px; }
 }
-/* 顶栏四卡（训练 / 月评分 / 目标完成率 / 习惯打卡率）：≤1280px 排成 2×2，避免四列过窄挤字 */
-@media (max-width: 1280px) {
+/* 顶栏三卡（训练 / 月评分 / 习惯打卡率）：≤1180px 排成 训练·月评分 一行 + 打卡率通栏一行（跨两列），避免三列过窄挤字 */
+@media (max-width: 1180px) {
   .gt-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gt-card.gt-rate { grid-column: 1 / -1; }
 }
-/* 921–1024：侧栏还在、内容区最窄的一段，卡片收窄内边距与图标，标题「目标完成率」不折行 */
+/* 921–1024：侧栏还在、内容区最窄的一段，卡片收窄内边距与图标，标题「习惯打卡率」不折行 */
 @media (min-width: 921px) and (max-width: 1024px) {
   .gt-card { padding: 10px 12px; }
   .gt-k { gap: 4px; font-size: 12px; }
