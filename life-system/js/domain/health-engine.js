@@ -158,6 +158,53 @@
       return list;
     },
 
+    /* 训练年度热力图：按周分列（周一在顶、周日在底），默认 53 列 ≈ 一年，最后一列是本周。
+     * 每格 { date, count, minutes, level(0–3), future }；level 按当天训练次数分档：0 / 1 / 2 / ≥3。
+     * months 是月份标签（标在含当月 1 号的那一列；首列不是 1 号时补标首列月份）。 */
+    heatmap(workouts, today, weeks) {
+      const n = weeks || 53;
+      const byDay = {};
+      (workouts || []).forEach((w) => {
+        if (!w || !w.date) return;
+        const k = String(w.date);
+        if (!byDay[k]) byDay[k] = { count: 0, minutes: 0 };
+        byDay[k].count++;
+        byDay[k].minutes += num(w.minutes) || 0;
+      });
+      const t = today || E.today();
+      const td = new Date(t + "T00:00:00");
+      if (isNaN(td)) return { cols: [], months: [], total: 0, activeDays: 0 };
+      const monday = new Date(td);
+      monday.setDate(td.getDate() - ((td.getDay() + 6) % 7) - (n - 1) * 7);
+      const cols = [], months = [];
+      let total = 0, activeDays = 0;
+      for (let c = 0; c < n; c++) {
+        const days = [];
+        for (let r = 0; r < 7; r++) {
+          const d = new Date(monday);
+          d.setDate(monday.getDate() + c * 7 + r);
+          const date = E.ymd(d);
+          const hit = byDay[date];
+          const future = date > t;
+          const count = future || !hit ? 0 : hit.count;
+          if (count) { total += count; activeDays++; }
+          days.push({
+            date, count,
+            minutes: hit ? hit.minutes : 0,
+            level: Math.min(3, count),
+            future
+          });
+          if (!future && d.getDate() === 1) months.push({ col: c, label: (d.getMonth() + 1) + "月" });
+        }
+        cols.push(days);
+      }
+      /* 首列若离下一个月标签太近（<4 列），不补标首列月份，避免两个标签叠在一起 */
+      if (cols.length && months.length && !months.some((m) => m.col === 0) && months[0].col >= 4) {
+        months.unshift({ col: 0, label: (monday.getMonth() + 1) + "月" });
+      }
+      return { cols, months, total, activeDays };
+    },
+
     /* 某月训练汇总（月度报告与复盘用） */
     monthStats(workouts, ym) {
       const rows = (workouts || []).filter((w) => w && w.date && String(w.date).slice(0, 7) === ym);
