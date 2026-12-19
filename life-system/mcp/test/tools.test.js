@@ -270,8 +270,8 @@ test('life_complete_task is idempotent and life_delete_task removes the row', as
 });
 
 test('recurring task: create normalises schedule; complete writes taskLogs instead of status=done', async () => {
-  const { call, dataOf, client } = harness({ tasks: [], taskLogs: {} });
-  const created = dataOf(await call('life_create_task', { title: '剪头发', due_date: '2026-12-19', note: 'XX理发店 19:00', schedule_type: 'monthly' }));
+  const { call, dataOf, client, errorOf } = harness({ tasks: [], taskLogs: {} });
+  const created = dataOf(await call('life_create_task', { title: '剪头发', due_date: today, note: 'XX理发店 19:00', schedule_type: 'monthly' }));
   assert.equal(created.schedType, 'monthly');
   assert.equal(created.schedN, 1);
   assert.equal(created.active, true);
@@ -293,6 +293,16 @@ test('recurring task: create normalises schedule; complete writes taskLogs inste
   const patched = dataOf(await call('life_update_task', { id: created.id, patch: { schedule_type: 'everyN', schedule_n: 30 } }));
   assert.equal(patched.schedType, 'everyN');
   assert.equal(patched.schedN, 30);
+
+  const wd = ((new Date(today + 'T00:00:00').getDay() + 6) % 7) + 1; // 1=周一…7=周日
+  const weeklyOn = dataOf(await call('life_create_task', { title: '固定星期电话', due_date: today, schedule_type: 'weeklyOn', schedule_n: wd }));
+  assert.equal(weeklyOn.schedType, 'weeklyOn');
+  assert.equal(weeklyOn.schedN, wd);
+  const otherWd = (wd % 7) + 1;
+  const offDay = dataOf(await call('life_create_task', { title: '别的星期', due_date: today, schedule_type: 'weeklyOn', schedule_n: otherWd }));
+  const restErr = errorOf(await call('life_complete_task', { id: offDay.id }));
+  assert.equal(restErr.code, 'validation_error', '固定日任务非排程日不能记为今天完成');
+  assert.equal(client.state.taskLogs[offDay.id], undefined);
 });
 
 test('life_checkin_habit writes the log, awards the checkin point once, and uncheckin only removes the log', async () => {

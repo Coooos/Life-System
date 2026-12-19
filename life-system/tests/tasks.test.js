@@ -62,7 +62,7 @@ assert.deepEqual(allCols[2].tasks.map(t => t.id), ["e", "d"]);
 assert.ok(!allCols.flatMap(c => c.tasks).some(t => t.id === "f"), "归档任务不上看板");
 assert.deepEqual(Tasks.sortBoardColumn([{ id: "1", sortOrder: 2 }, { id: "2", sortOrder: 0 }], "todo").map(t => t.id), ["2", "1"]);
 
-/* ---- 任务周期排程：每天 / 每 N 天 / 每周 N 次 / 每月（与习惯排程同构 + 固定日） ---- */
+/* ---- 任务周期排程：每天 / 每 N 天 / 每周 N 次 / 每周几 / 每月几号 ---- */
 assert.equal(Tasks.isRecurring({ id: "old", title: "旧任务" }), false, "老任务缺 schedType → 单次");
 assert.deepEqual(Tasks.taskSchedule({ schedType: "nope" }), { type: "none", n: 0 });
 assert.deepEqual(Tasks.taskSchedule({ schedType: "daily", schedN: 9 }), { type: "daily", n: 1 });
@@ -70,14 +70,21 @@ assert.deepEqual(Tasks.taskSchedule({ schedType: "everyN", schedN: 1 }), { type:
 assert.deepEqual(Tasks.taskSchedule({ schedType: "everyN", schedN: 9999 }), { type: "everyN", n: 365 });
 assert.deepEqual(Tasks.taskSchedule({ schedType: "weekly", schedN: 9 }), { type: "weekly", n: 7 });
 assert.deepEqual(Tasks.taskSchedule({ schedType: "weekly", schedN: 0 }), { type: "weekly", n: 1 });
+assert.deepEqual(Tasks.taskSchedule({ schedType: "weeklyOn" }), { type: "weeklyOn", n: 3 }, "每周几默认周三");
+assert.deepEqual(Tasks.taskSchedule({ schedType: "weeklyOn", schedN: 9 }), { type: "weeklyOn", n: 7 });
+assert.deepEqual(Tasks.taskSchedule({ schedType: "weeklyOn", schedN: 0 }), { type: "weeklyOn", n: 1 });
 assert.deepEqual(Tasks.taskSchedule({ schedType: "monthly", schedN: 13 }), { type: "monthly", n: 12 });
 assert.equal(Tasks.scheduleLabel({ schedType: "none" }), "单次");
 assert.equal(Tasks.scheduleLabel({ schedType: "daily" }), "每天");
 assert.equal(Tasks.scheduleLabel({ schedType: "everyN", schedN: 2 }), "隔天");
 assert.equal(Tasks.scheduleLabel({ schedType: "everyN", schedN: 30 }), "每 30 天");
 assert.equal(Tasks.scheduleLabel({ schedType: "weekly", schedN: 1 }), "每周 1 次");
+assert.equal(Tasks.scheduleLabel({ schedType: "weeklyOn", schedN: 3 }), "每周三");
+assert.equal(Tasks.scheduleLabel({ schedType: "weeklyOn", schedN: 7 }), "每周日");
 assert.equal(Tasks.scheduleLabel({ schedType: "monthly", schedN: 1, dueDate: "2026-12-19" }, "2026-12-19"), "每月 19 日");
 assert.equal(Tasks.scheduleLabel({ schedType: "monthly", schedN: 2, dueDate: "2026-12-19" }, "2026-12-19"), "每 2 个月 19 日");
+assert.equal(Tasks.weekdayOf("2026-12-19"), 6, "2026-12-19 是周六");
+assert.equal(Tasks.weekdayName(3), "周三");
 
 /* 每天：只看今天有没有完成，明天自动回来 */
 const dailyT = { id: "d1", schedType: "daily", dueDate: "2026-12-19", active: true, status: "todo" };
@@ -103,42 +110,71 @@ assert.equal(wst.state, "rest", "本周（周日）已打满");
 assert.equal(wst.next, "2026-12-21");
 assert.equal(Tasks.recurState(weeklyT, { "2026-12-15": true, "2026-12-16": true }, "2026-12-21").state, "due", "下周一重新开始");
 
-/* 每 N 天：过期未做会一直留着（overdue），补做后下一次仍按固定锚点周期 */
+/* 每周几（对齐滴答清单）：只在指定的星期几当天出现，其他日子完全休息；错过不补 */
+const weeklyOnT = { id: "wo1", schedType: "weeklyOn", schedN: 3, dueDate: "2026-12-19", active: true, status: "todo" }; // 周六起始，每周三
+let wost = Tasks.recurState(weeklyOnT, {}, "2026-12-19");
+assert.deepEqual([wost.state, wost.due, wost.next], ["rest", false, "2026-12-23"], "起始日（周六）不显示，下次周三 12-23");
+assert.equal(Tasks.recurState(weeklyOnT, {}, "2026-12-22").state, "rest", "周二不显示");
+wost = Tasks.recurState(weeklyOnT, {}, "2026-12-23");
+assert.deepEqual([wost.state, wost.due, wost.overdue], ["due", true, false], "周三当天出现");
+wost = Tasks.recurState(weeklyOnT, { "2026-12-23": true }, "2026-12-23");
+assert.deepEqual([wost.state, wost.doneToday, wost.next], ["done", true, "2026-12-30"], "周三当天完成");
+wost = Tasks.recurState(weeklyOnT, { "2026-12-23": true }, "2026-12-24");
+assert.deepEqual([wost.state, wost.due, wost.next], ["rest", false, "2026-12-30"], "周四不显示，不会因为周三没做/做了而变化");
+assert.equal(Tasks.recurState(weeklyOnT, {}, "2026-12-24").state, "rest", "错过周三也不留到周四");
+assert.equal(Tasks.recurState(weeklyOnT, {}, "2026-12-30").state, "due", "下周三照常出现（错过不累积）");
+assert.equal(Tasks.recurState(weeklyOnT, { "2026-12-23": true }, "2026-12-30").state, "due", "上周做过不影响本周三");
+assert.equal(Tasks.isScheduledOn(weeklyOnT, "2026-12-16", {}), false, "锚点之前的周三不算");
+assert.equal(Tasks.isScheduledOn(weeklyOnT, "2026-12-23", {}), true);
+assert.equal(Tasks.isScheduledOn(weeklyOnT, "2026-12-24", {}), false);
+assert.equal(Tasks.isScheduledOn(weeklyOnT, "2026-12-30", {}), true);
+const futureOnT = { id: "wo2", schedType: "weeklyOn", schedN: 3, dueDate: "2026-12-25", active: true, status: "todo" }; // 周五开始
+assert.equal(Tasks.recurState(futureOnT, {}, "2026-12-24").next, "2026-12-30", "起始日在周五 → 第一个周三取 12-30");
+
+/* 每 N 天：只在排程日当天出现，错过不补、不留 overdue；补做也不从完成日重算 */
 const everyT = { id: "e1", schedType: "everyN", schedN: 30, dueDate: "2026-12-19", active: true, status: "todo" };
 assert.equal(Tasks.recurState(everyT, {}, "2026-12-18").state, "rest");
 assert.equal(Tasks.recurState(everyT, {}, "2026-12-19").state, "due");
-let est = Tasks.recurState(everyT, {}, "2026-12-25");
-assert.equal(est.state, "overdue");
-assert.equal(est.overdue, true);
-assert.equal(est.dueSince, "2026-12-19");
-est = Tasks.recurState(everyT, { "2026-12-25": true }, "2026-12-25");
-assert.equal(est.state, "done", "过期后补做覆盖这一期");
-assert.equal(est.next, "2027-01-18", "30 天后：12-19 + 30 = 01-18");
-assert.equal(Tasks.recurState(everyT, { "2026-12-25": true }, "2027-01-17").state, "rest");
-assert.equal(Tasks.recurState(everyT, { "2026-12-25": true }, "2027-01-18").state, "due");
-assert.equal(Tasks.isScheduledOn(everyT, "2027-01-18", { "2026-12-25": true }), true);
-assert.equal(Tasks.isScheduledOn(everyT, "2027-01-19", { "2026-12-25": true }), false);
+let est = Tasks.recurState(everyT, {}, "2026-12-20");
+assert.deepEqual([est.state, est.due, est.overdue, est.next], ["rest", false, false, "2027-01-18"], "12-20 不再显示，直接等 01-18");
+assert.equal(Tasks.recurState(everyT, {}, "2026-12-25").state, "rest", "12-25 不显示（不是排程日）");
+assert.equal(Tasks.recurState(everyT, { "2026-12-25": true }, "2027-01-18").state, "due", "非排程日的记录不覆盖下一期");
+est = Tasks.recurState(everyT, { "2027-01-18": true }, "2027-01-18");
+assert.deepEqual([est.state, est.next], ["done", "2027-02-17"], "排程日当天完成 → 下一次 30 天后");
+assert.deepEqual([Tasks.recurState(everyT, {}, "2027-01-17").state, Tasks.recurState(everyT, {}, "2027-01-17").next], ["rest", "2027-01-18"]);
+assert.equal(Tasks.recurState(everyT, {}, "2027-01-18").state, "due");
+assert.equal(Tasks.isScheduledOn(everyT, "2027-01-18", {}), true);
+assert.equal(Tasks.isScheduledOn(everyT, "2027-01-19", {}), false);
 
-/* 每月：按锚点日号重复；月末自动截断到当月最后一天 */
+/* 每月几号（对齐滴答清单）：只在当天出现，20 号看不到；错过不补到下一月；月末自动截断 */
 const monthlyT = { id: "m1", schedType: "monthly", schedN: 1, dueDate: "2026-12-19", active: true, status: "todo" };
 assert.equal(Tasks.scheduleLabel(monthlyT, "2026-12-19"), "每月 19 日");
-assert.equal(Tasks.recurState(monthlyT, {}, "2026-12-19").state, "due");
-assert.equal(Tasks.recurState(monthlyT, {}, "2026-12-20").state, "overdue");
-est = Tasks.recurState(monthlyT, { "2026-12-21": true }, "2026-12-21");
-assert.equal(est.state, "done");
-assert.equal(est.next, "2027-01-19");
-assert.equal(Tasks.recurState(monthlyT, { "2026-12-21": true }, "2027-01-18").state, "rest");
-assert.equal(Tasks.recurState(monthlyT, { "2026-12-21": true }, "2027-01-19").state, "due");
+assert.deepEqual([Tasks.recurState(monthlyT, {}, "2026-12-17").state, Tasks.recurState(monthlyT, {}, "2026-12-17").next], ["rest", "2026-12-19"], "17 号不显示");
+assert.equal(Tasks.recurState(monthlyT, {}, "2026-12-18").state, "rest", "18 号不显示");
+assert.equal(Tasks.recurState(monthlyT, {}, "2026-12-19").state, "due", "19 号当天显示");
+est = Tasks.recurState(monthlyT, { "2026-12-19": true }, "2026-12-19");
+assert.deepEqual([est.state, est.doneToday, est.next], ["done", true, "2027-01-19"]);
+est = Tasks.recurState(monthlyT, {}, "2026-12-20");
+assert.deepEqual([est.state, est.due, est.overdue, est.next], ["rest", false, false, "2027-01-19"], "20 号绝对看不到，不留逾期，直接等 1 月 19 日");
+assert.equal(Tasks.recurState(monthlyT, {}, "2027-01-18").state, "rest");
+assert.equal(Tasks.recurState(monthlyT, {}, "2027-01-19").state, "due", "下个月 19 号照常出现");
+assert.equal(Tasks.recurState(monthlyT, { "2026-12-21": true }, "2027-01-19").state, "due", "非当天的记录不算完成");
 assert.equal(Tasks.isScheduledOn(monthlyT, "2027-01-19", {}), true);
 assert.equal(Tasks.isScheduledOn(monthlyT, "2027-01-20", {}), false);
 const monthEndT = { id: "m2", schedType: "monthly", schedN: 1, dueDate: "2027-01-31", active: true, status: "todo" };
+assert.deepEqual([Tasks.recurState(monthEndT, {}, "2027-02-27").state, Tasks.recurState(monthEndT, {}, "2027-02-27").next], ["rest", "2027-02-28"]);
 assert.equal(Tasks.recurState(monthEndT, { "2027-01-31": true }, "2027-02-28").state, "due", "1 月 31 日做完 → 2 月 28 日到期（月末截断）");
 est = Tasks.recurState(monthEndT, { "2027-01-31": true, "2027-02-28": true }, "2027-02-28");
-assert.equal(est.state, "done");
-assert.equal(est.next, "2027-03-31");
-assert.equal(Tasks.recurState(monthEndT, { "2027-01-31": true }, "2027-03-01").state, "overdue", "2 月这一期没做会留到 3 月");
+assert.deepEqual([est.state, est.next], ["done", "2027-03-31"]);
+est = Tasks.recurState(monthEndT, { "2027-01-31": true }, "2027-03-01");
+assert.deepEqual([est.state, est.due, est.next], ["rest", false, "2027-03-31"], "2 月这一期没做也不会留到 3 月 1 日");
+assert.equal(Tasks.recurState(monthEndT, { "2027-01-31": true }, "2027-03-31").state, "due", "3 月 31 日照常出现");
 assert.equal(Tasks.isScheduledOn(monthEndT, "2027-02-28", {}), true);
+assert.equal(Tasks.isScheduledOn(monthEndT, "2027-03-01", {}), false);
 assert.equal(Tasks.isScheduledOn(monthEndT, "2027-03-31", {}), true);
+const biMonthlyT = { id: "m3", schedType: "monthly", schedN: 2, dueDate: "2026-12-19", active: true, status: "todo" };
+assert.deepEqual([Tasks.recurState(biMonthlyT, {}, "2027-01-19").state, Tasks.recurState(biMonthlyT, {}, "2027-01-19").next], ["rest", "2027-02-19"], "每 2 个月：中间那个月不显示");
+assert.equal(Tasks.recurState(biMonthlyT, {}, "2027-02-19").state, "due");
 
 /* 生命周期：停用（active=false）/ 归档（status=archived）都不出现；单次任务转周期后不丢 */
 assert.equal(Tasks.isRecurringActive({ schedType: "daily", status: "todo", active: true }), true);
@@ -147,23 +183,25 @@ assert.equal(Tasks.isRecurringActive({ schedType: "daily", status: "archived", a
 assert.equal(Tasks.isRecurringActive({ schedType: "daily", status: "done", active: true }), false);
 assert.equal(Tasks.isRecurringActive({ status: "todo" }), false, "单次任务不算周期任务");
 
-/* 今日任务：单次到期 + 周期到期/过期的合并排序；今日无需 / 已完成 / 暂停 / 归档不进 */
+/* 今日任务：单次到期 + 周期当天合并排序；固定日非排程日 / 今日无需 / 已完成 / 暂停 / 归档不进 */
 const mix = [
   { id: "once-today", title: "今天单次", status: "todo", dueDate: "2026-12-19", sortOrder: 5 },
   { id: "once-later", title: "以后", status: "todo", dueDate: "2026-12-25", sortOrder: 0 },
   { id: "rec-daily", title: "每天", status: "todo", schedType: "daily", schedN: 1, dueDate: "2026-12-19", active: true, sortOrder: 2 },
   { id: "rec-monthly", title: "理发", status: "todo", schedType: "monthly", schedN: 1, dueDate: "2026-11-19", active: true, sortOrder: 1 },
-  { id: "rec-rest", title: "每周电话", status: "todo", schedType: "weekly", schedN: 1, dueDate: "2026-12-19", active: true, sortOrder: 3 },
+  { id: "rec-weeklydone", title: "每周电话", status: "todo", schedType: "weekly", schedN: 1, dueDate: "2026-12-19", active: true, sortOrder: 3 },
   { id: "rec-paused", title: "暂停", status: "todo", schedType: "daily", schedN: 1, dueDate: "2026-12-19", active: false, sortOrder: 4 },
   { id: "rec-arch", title: "归档", status: "archived", schedType: "daily", schedN: 1, dueDate: "2026-12-19", active: true, sortOrder: 6 }
 ];
-const mixLogs = { "rec-rest": { "2026-12-19": true }, "rec-daily": {} };
-assert.deepEqual(Tasks.todayTasks(mix, "2026-12-19", mixLogs).map(t => t.id), ["rec-monthly", "rec-daily", "once-today"], "过期周期任务排最前；已完成的每周任务不出现");
+const mixLogs = { "rec-weeklydone": { "2026-12-19": true }, "rec-daily": {} };
+assert.deepEqual(Tasks.todayTasks(mix, "2026-12-19", mixLogs).map(t => t.id), ["rec-monthly", "rec-daily", "once-today"], "19 号：理发 + 每天 + 单次；已完成的每周任务不出现");
+assert.ok(!Tasks.todayTasks(mix, "2026-12-18", mixLogs).some(t => t.id === "rec-monthly"), "18 号看不到 19 号的理发任务");
+assert.ok(!Tasks.todayTasks(mix, "2026-12-20", mixLogs).some(t => t.id === "rec-monthly"), "20 号也看不到 19 号的理发任务");
 assert.deepEqual(Tasks.recurringRest(mix, mixLogs, "2026-12-19").map(t => t.id), [], "今天已完成的不算今日无需");
-assert.deepEqual(Tasks.recurringRest(mix, mixLogs, "2026-12-20").map(t => t.id), ["rec-rest"], "每周已打满 → 次日今日无需");
-assert.deepEqual(Tasks.recurringDoneToday(mix, mixLogs, "2026-12-19").map(t => t.id), ["rec-rest"]);
-assert.equal(Tasks.isScheduledOn(mix[4], "2026-12-19", mixLogs["rec-rest"]), true, "完成当天（12-19）原本是应做日");
-assert.equal(Tasks.isScheduledOn(mix[4], "2026-12-20", mixLogs["rec-rest"]), false, "本周打满后日历不再显示应做");
-assert.equal(Tasks.isScheduledOn(mix[4], "2026-12-21", mixLogs["rec-rest"]), true, "下周一重新应做");
+assert.deepEqual(Tasks.recurringRest(mix, mixLogs, "2026-12-20").map(t => t.id), ["rec-monthly", "rec-weeklydone"], "20 号：理发进入 rest（UI 列表会隐藏它），每周已打满的进 rest");
+assert.deepEqual(Tasks.recurringDoneToday(mix, mixLogs, "2026-12-19").map(t => t.id), ["rec-weeklydone"]);
+assert.equal(Tasks.isScheduledOn(mix[4], "2026-12-19", mixLogs["rec-weeklydone"]), true, "完成当天（12-19）原本是应做日");
+assert.equal(Tasks.isScheduledOn(mix[4], "2026-12-20", mixLogs["rec-weeklydone"]), false, "本周打满后日历不再显示应做");
+assert.equal(Tasks.isScheduledOn(mix[4], "2026-12-21", mixLogs["rec-weeklydone"]), true, "下周一重新应做");
 
 console.log("tasks tests passed");

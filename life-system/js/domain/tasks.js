@@ -9,10 +9,11 @@
     return global.RULES || {};
   }
   const TASK_SCHED_DEFAULTS = {
-    schedules: ["none", "daily", "everyN", "weekly", "monthly"],
+    schedules: ["none", "daily", "everyN", "weekly", "weeklyOn", "monthly"],
     limits: {
       everyN: { min: 2, max: 365, def: 2 },
       weekly: { min: 1, max: 7, def: 1 },
+      weeklyOn: { min: 1, max: 7, def: 3 },
       monthly: { min: 1, max: 12, def: 1 }
     }
   };
@@ -49,6 +50,19 @@
     d.setUTCDate(d.getUTCDate() - (dow - 1));
     return d.getUTCFullYear() + "-" + pad2(d.getUTCMonth() + 1) + "-" + pad2(d.getUTCDate());
   }
+  const WEEKDAY_NAMES = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+  /* 星期几：1=周一 … 7=周日 */
+  function weekdayOf(ymd) {
+    const p = parseYmd(ymd); if (!p) return 0;
+    const d = new Date(Date.UTC(p.y, p.m - 1, p.d));
+    return d.getUTCDay() || 7;
+  }
+  function weekdayName(n) { return WEEKDAY_NAMES[Math.round(Number(n)) - 1] || ""; }
+  /* 从 ymd 起（含当天）第一个星期 wd 的日期 */
+  function nextWeekdayOnOrAfter(ymd, wd) {
+    const cur = weekdayOf(ymd); if (!cur) return "";
+    return shiftDateDays(ymd, (wd - cur + 7) % 7);
+  }
   function isDoneVal(v) { return v === true || v === "done"; }
 
   function migrateActions(actions, existing, defaultListId) {
@@ -73,9 +87,9 @@
   /* 未完成且「今天该推进」的状态：待办 + 进行中（等待类状态不参与） */
   function isOpenStatus(status) { return status === "todo" || status === "doing"; }
 
-  /* ============ 任务周期排程（与习惯排程同构：每天 / 每 N 天 / 每周 N 次 / 每月） ============
-   * tasks.schedType：none（默认，单次任务，旧数据缺字段一律按单次）/ daily / everyN / weekly / monthly
-   * tasks.schedN：everyN = 间隔天数；weekly = 每周次数；monthly = 每隔几个月
+  /* ============ 任务周期排程（每天 / 每 N 天 / 每周 N 次 / 每周几 / 每月） ============
+   * tasks.schedType：none（默认，单次任务，旧数据缺字段一律按单次）/ daily / everyN / weekly / weeklyOn / monthly
+   * tasks.schedN：everyN = 间隔天数；weekly = 每周次数；weeklyOn = 星期几（1=周一…7=周日）；monthly = 每隔几个月
    * tasks.dueDate：单次任务 = 截止日；周期任务 = 排程锚点（首次/固定日期，如每月 19 日）
    * tasks.active：周期任务生命周期（true 启用 / false 停用）；单次任务不看这个字段
    * taskLogs[taskId][YYYY-MM-DD] = true：周期任务某天完成记一笔（与 habitLogs 同形）
@@ -106,37 +120,51 @@
     if (t && isValidDate(t.createdAt)) return t.createdAt;
     return isValidDate(fallback) ? fallback : "";
   }
-  /* 排程文案：单次 / 每天 / 隔天 / 每 N 天 / 每周 N 次 / 每月 19 日 / 每 2 个月 19 日 */
+  /* 排程文案：单次 / 每天 / 隔天 / 每 N 天 / 每周 N 次 / 每周三 / 每月 19 日 / 每 2 个月 19 日 */
   function scheduleLabel(t, today) {
     const sc = taskSchedule(t);
     if (sc.type === "none") return "单次";
     if (sc.type === "daily") return "每天";
     if (sc.type === "everyN") return sc.n === 2 ? "隔天" : "每 " + sc.n + " 天";
     if (sc.type === "weekly") return "每周 " + sc.n + " 次";
+    if (sc.type === "weeklyOn") return "每周" + (WEEKDAY_NAMES[sc.n - 1] || "").slice(1);
     const a = parseYmd(anchorOf(t, today));
     const day = a ? a.d : "?";
     return (sc.n === 1 ? "每月 " : "每 " + sc.n + " 个月 ") + day + " 日";
   }
-  /* 下一次排程日期（everyN / monthly 用；occ 必须是排程日，monthly 按锚点日号并处理月末截断） */
-  function nextOccurrence(occ, sc, anchorDay) {
-    if (sc.type === "everyN") return shiftDateDays(occ, sc.n);
-    if (sc.type === "monthly") {
-      const p = parseYmd(occ); if (!p) return "";
-      let y = p.y, m = p.m + sc.n;
-      y += Math.floor((m - 1) / 12);
-      m = ((m - 1) % 12) + 1;
-      const d = Math.min(anchorDay, daysInMonth(y, m));
-      return y + "-" + pad2(m) + "-" + pad2(d);
+  /* 每 N 天 / 每月：只在排程日当天出现，错过不补，直接给下一次排程日（对齐滴答清单重复任务） */
+  function isMonthlyOccurrence(anchor, n, ymd) {
+    const a = parseYmd(anchor), p = parseYmd(ymd);
+    if (!a || !p || ymd < anchor) return false;
+    const diff = (p.y - a.y) * 12 + (p.m - a.m);
+    if (diff < 0 || diff % n !== 0) return false;
+    return p.d === Math.min(a.d, daysInMonth(p.y, p.m));
+  }
+  function nextEveryNAfter(anchor, n, ymd) {
+    const d = daysBetween(anchor, ymd);
+    if (!Number.isFinite(d) || d < 0) return anchor;
+    return shiftDateDays(anchor, (Math.floor(d / n) + 1) * n);
+  }
+  function nextMonthlyAfter(anchor, n, ymd) {
+    const a = parseYmd(anchor), p = parseYmd(ymd);
+    if (!a || !p) return "";
+    const diff = (p.y - a.y) * 12 + (p.m - a.m);
+    let k = diff < 0 ? 0 : Math.floor(diff / n);
+    for (let guard = 0; guard < 500; guard++, k++) {
+      const total = a.m - 1 + k * n;
+      const y = a.y + Math.floor(total / 12);
+      const m = (total % 12) + 1;
+      const cand = y + "-" + pad2(m) + "-" + pad2(Math.min(a.d, daysInMonth(y, m)));
+      if (cand > ymd) return cand;
     }
     return "";
   }
   /* 周期任务某天的状态：
-   *   state: "due"（今天该做 / 已到期未做）| "overdue"（过了排程日还没做，每 N 天/每月会一直留着）
-   *          | "done"（今天已完成）| "rest"（今日无需）| "none"
+   *   state: "due"（今天该做）| "done"（今天已完成）| "rest"（今日无需）| "none"
    *   daily：只看今天有没有完成；
    *   weekly：本周（周一起）完成次数 < N 就每天提醒；打满后本周剩余天数 rest；
-   *   everyN / monthly：从锚点起每个排程窗（occ → 下一次排程日前）至少完成一次即算覆盖；
-   *     过期未完成会一直保持 due/overdue，直到补做；下一次仍按固定锚点周期排，不从完成日重算。 */
+   *   weeklyOn（固定星期几）/ everyN / monthly（固定日号）：**只在当天出现**；
+   *     非排程日一律 rest（next = 下一个排程日）；错过不补、不累积 overdue，直接等下一次。 */
   function recurState(t, logs, today) {
     const sc = taskSchedule(t);
     const base = {
@@ -149,9 +177,10 @@
     if (!anchor) return base;
     const lg = (logs && typeof logs === "object") ? logs : {};
     const doneOn = (d) => isDoneVal(lg[d]);
-    if (today < anchor) return Object.assign({}, base, { state: "rest", next: anchor });
-    const anchorP = parseYmd(anchor);
-    const anchorDay = anchorP ? anchorP.d : 1;
+    if (today < anchor) {
+      const next = sc.type === "weeklyOn" ? nextWeekdayOnOrAfter(anchor, sc.n) : anchor;
+      return Object.assign({}, base, { state: "rest", next: next });
+    }
 
     if (sc.type === "daily") {
       const doneToday = doneOn(today);
@@ -179,30 +208,41 @@
       });
     }
 
-    /* everyN / monthly：按排程窗逐段核对，找到第一个还没被完成记录覆盖的排程日 */
-    let occ = anchor;
-    let guard = 0;
-    while (occ <= today && guard++ < 20000) {
-      const nxt = nextOccurrence(occ, sc, anchorDay);
-      let covered = false;
-      for (const d in lg) {
-        if (!doneOn(d)) continue;
-        if (d >= occ && d < nxt && d <= today) { covered = true; break; }
-      }
-      if (!covered) {
+    if (sc.type === "weeklyOn") {
+      const isDay = weekdayOf(today) === sc.n;
+      const doneToday = doneOn(today);
+      const nextAfter = nextWeekdayOnOrAfter(shiftDateDays(today, 1), sc.n);
+      if (isDay) {
         return Object.assign({}, base, {
-          state: occ < today ? "overdue" : "due",
-          due: true, overdue: occ < today, doneToday: false,
-          dueSince: occ, next: occ
+          state: doneToday ? "done" : "due",
+          due: !doneToday, overdue: false, doneToday: doneToday,
+          dueSince: today, next: doneToday ? nextAfter : today
         });
       }
-      occ = nxt;
+      return Object.assign({}, base, {
+        state: "rest", due: false, overdue: false, doneToday: false, next: nextAfter
+      });
+    }
+
+    /* everyN / monthly：只在排程日当天出现；错过不补，自动跳到下一个排程日（对齐滴答清单重复任务） */
+    let isOcc = false, nextAfter = "";
+    if (sc.type === "everyN") {
+      isOcc = daysBetween(anchor, today) % sc.n === 0;
+      nextAfter = nextEveryNAfter(anchor, sc.n, today);
+    } else {
+      isOcc = isMonthlyOccurrence(anchor, sc.n, today);
+      nextAfter = nextMonthlyAfter(anchor, sc.n, today);
     }
     const doneToday = doneOn(today);
+    if (isOcc) {
+      return Object.assign({}, base, {
+        state: doneToday ? "done" : "due",
+        due: !doneToday, overdue: false, doneToday: doneToday,
+        dueSince: today, next: doneToday ? nextAfter : today
+      });
+    }
     return Object.assign({}, base, {
-      state: doneToday ? "done" : "rest",
-      due: false, overdue: false, doneToday: doneToday,
-      next: occ
+      state: "rest", due: false, overdue: false, doneToday: false, next: nextAfter
     });
   }
   /* 日历用：某天是否是周期任务的「应做/排程日」（周 N 次的口径：当天之前本周完成 < N 才亮） */
@@ -213,13 +253,8 @@
     if (!anchor || ymd < anchor) return false;
     if (sc.type === "daily") return true;
     if (sc.type === "everyN") return daysBetween(anchor, ymd) % sc.n === 0;
-    if (sc.type === "monthly") {
-      const a = parseYmd(anchor), p = parseYmd(ymd);
-      if (!a || !p) return false;
-      const diff = (p.y - a.y) * 12 + (p.m - a.m);
-      if (diff < 0 || diff % sc.n !== 0) return false;
-      return p.d === Math.min(a.d, daysInMonth(p.y, p.m));
-    }
+    if (sc.type === "weeklyOn") return weekdayOf(ymd) === sc.n;
+    if (sc.type === "monthly") return isMonthlyOccurrence(anchor, sc.n, ymd);
     /* weekly */
     const ws = weekStartMon(ymd);
     let done = 0;
@@ -311,7 +346,7 @@
   const api = {
     migrateActions, weekStart, inWeekRange, todayTasks, isOpenStatus, BOARD_COLUMNS, boardColumnOf, boardSource, sortBoardColumn, boardColumns,
     taskSchedule, scheduleLabel, isRecurring, isRecurringActive, anchorOf, recurState, isScheduledOn, recurringRest, recurringDoneToday,
-    daysBetween, weekStartMon, shiftDateDays
+    daysBetween, weekStartMon, shiftDateDays, weekdayOf, weekdayName
   };
   global.Tasks = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;

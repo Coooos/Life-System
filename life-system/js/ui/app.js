@@ -161,7 +161,8 @@
           const st = Tasks.recurState(t, logs[t.id] || {}, today);
           (st.state === "done" ? recDone : recTodo).push(t);
         });
-        const restRank = (t) => (Tasks.recurState(t, logs[t.id] || {}, today).state === "rest" ? 1 : 0);
+        /* 只有「每周 N 次」打满后的本周无需才沉底淡显；固定日（每周几 / 每月 / 每 N 天）在非排程日只是「下次 X」的普通排期待办 */
+        const restRank = (t) => (Tasks.taskSchedule(t).type === "weekly" && Tasks.recurState(t, logs[t.id] || {}, today).state === "rest" ? 1 : 0);
         recTodo.sort((a, b) => (restRank(a) - restRank(b)) || ((Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0)));
         recDone.sort((a, b) => (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0));
         return cols.map((c) => {
@@ -276,7 +277,10 @@
         return Tasks.todayTasks(this.tasks, E.today(), this.taskLogs);
       },
       /* 启用的周期任务里今天「今日无需」的（行动中心沉底淡显，方便随时改排程/暂停/归档） */
-      recurringRestTasks() { return Tasks.recurringRest(this.tasks, this.taskLogs, E.today()); },
+      /* 今日行动列表只展示「每周 N 次」打满后的今日无需；固定日（每周几 / 每月 / 每 N 天）非排程日完全隐藏（对齐滴答清单：只在当天出现） */
+      recurringRestTasks() {
+        return Tasks.recurringRest(this.tasks, this.taskLogs, E.today()).filter((t) => Tasks.taskSchedule(t).type === "weekly");
+      },
       /* 周期任务生命周期：停用（不占今日任务、记录保留）/ 归档（封存，可恢复） */
       idleRecurringTasks() { return (this.tasks || []).filter((t) => t && Tasks.isRecurring(t) && t.status !== "archived" && t.active === false); },
       archivedRecurringTasks() { return (this.tasks || []).filter((t) => t && Tasks.isRecurring(t) && t.status === "archived"); },
@@ -390,6 +394,7 @@
       saveTaskLogs() { S.save("taskLogs", this.taskLogs); },
       /* ---- 周期任务（今日任务像习惯一样的排程 / 生命周期） ---- */
       isRecurringTask(t) { return Tasks.isRecurring(t); },
+      weekdayName(n) { return Tasks.weekdayName(n); },
       taskSchedLabel(t) { return Tasks.scheduleLabel(t, E.today()); },
       taskRecurState(t) { return Tasks.recurState(t, (this.taskLogs || {})[t && t.id] || {}, E.today()); },
       taskDoneOn(t, date) {
@@ -680,11 +685,17 @@
       },
       completeAction(action) {
         if (!action) return;
-        this.actionUndoRef = action;
-        if (this.actionUndoTimer) clearTimeout(this.actionUndoTimer);
-        this.actionUndoTimer = setTimeout(() => { this.actionUndoRef = null; this.actionUndoTimer = null; }, 5000);
         if (Tasks.isRecurring(action)) {
           const today = E.today();
+          const stBefore = Tasks.recurState(action, (this.taskLogs || {})[action.id] || {}, today);
+          /* 固定日任务非排程日 / 每周 N 次已打满：今天无需，不允许写「今日完成」 */
+          if (stBefore.state === "rest") {
+            this.flash("今天无需做：" + action.title + (stBefore.next ? "（下次 " + (stBefore.next.slice(0, 4) === today.slice(0, 4) ? stBefore.next.slice(5) : stBefore.next) + "）" : ""));
+            return;
+          }
+          this.actionUndoRef = action;
+          if (this.actionUndoTimer) clearTimeout(this.actionUndoTimer);
+          this.actionUndoTimer = setTimeout(() => { this.actionUndoRef = null; this.actionUndoTimer = null; }, 5000);
           if (!this.taskLogs[action.id]) this.taskLogs[action.id] = {};
           this.taskLogs[action.id][today] = true;
           this.saveTaskLogs();
@@ -693,6 +704,9 @@
           this.flash("已完成：" + action.title + extra);
           return;
         }
+        this.actionUndoRef = action;
+        if (this.actionUndoTimer) clearTimeout(this.actionUndoTimer);
+        this.actionUndoTimer = setTimeout(() => { this.actionUndoRef = null; this.actionUndoTimer = null; }, 5000);
         action.status = "done";
         action.completedAt = E.today();
         this.saveActions();
