@@ -16,6 +16,12 @@ const { SCHEMA_VERSION, TABLES, COLLECTIONS, CASCADES, COLUMN_UPGRADES, ALL_KEYS
 
 const DEFAULT_FILE = path.join(__dirname, "life-system.db");
 
+/* 表名 → 集合 key 反查：CASCADES 只存 childTable（物理表名），
+ * 级联后要 bump 的是子集合的 rev:<key>，用 COLLECTIONS/ALL_KEYS 反查，
+ * 不在 CASCADES 里重复硬编码集合 key（避免 schema.js 与 index.js 两份常量漂移）。 */
+const TABLE_TO_KEY = {};
+for (const k of ALL_KEYS) TABLE_TO_KEY[COLLECTIONS[k].table] = k;
+
 /* SQLite datetime 格式（UTC，便于字符串比较） */
 function now() { return new Date().toISOString().slice(0, 19).replace("T", " "); }
 
@@ -309,7 +315,13 @@ class LifeDb {
       }
       const changed = changedRecords.length > 0 || del.softDeleted > 0 || del.cascaded > 0;
       const rev = changed ? this._bumpRevision(key) : this.revision(key);
-      return { written, softDeleted: del.softDeleted, cascaded: del.cascaded, rev, changed };
+      /* 级联实际动了哪个子集合，就只 bump 那个子集合的 rev；没有子集合变化时绝不 bump，
+       * 避免无意义版本抖动（另一标签页靠子集合 rev 检测级联写入）。 */
+      const cascadeRevs = this._bumpCascadeRevs(del.cascadeChanges);
+      return {
+        written, softDeleted: del.softDeleted, cascaded: del.cascaded, rev, changed,
+        ...(Object.keys(cascadeRevs).length ? { cascadeRevs } : {})
+      };
     } catch (e) {
       this.db.exec("ROLLBACK");
       throw e;
@@ -431,7 +443,7 @@ class LifeDb {
       else key = r[def.keyCol];
       if (!seen.has(key)) gone.push(r);
     }
-    if (!gone.length) return { softDeleted: 0, cascaded: 0 };
+    if (!gone.length) return { softDeleted: 0, cascaded: 0, cascadeChanges: {} };
 
     const ids = gone.map((r) => r.id);
     const ph = ids.map(() => "?").join(", ");
@@ -441,16 +453,45 @@ class LifeDb {
 
     for (const row of gone) this._writeAudit("soft-delete", def.table, this._recordKey(def, row), reason, "整表替换未包含该记录");
 
-    /* 级联：父表行软删时，子表跟着软删 */
-    let cascaded = 0;
+    /* 级联：父表行软删时，子表跟着软删；按子集合分别统计 changes，供 rev 联动 */
+    const cascade = this._cascade(def.table, ids, ts, false);
+    return { softDeleted: gone.length, cascaded: cascade.total, cascadeChanges: cascade.byKey };
+  }
+
+  /* 级联软删（restoreMode=false）/ 复活（true）子表行。
+   * 返回 { total, byKey }：byKey 只含实际有行被改动（changes>0）的子集合 key。 */
+  _cascade(parentTable, ids, ts, restoreMode) {
+    const ph = ids.map(() => "?").join(", ");
+    const byKey = {};
+    let total = 0;
     for (const c of CASCADES) {
-      if (c.parentTable !== def.table) continue;
-      cascaded += this.db.prepare(
-        "UPDATE " + c.childTable + " SET deleted_at=?, updated_at=? " +
-        "WHERE " + c.fk + " IN (" + ph + ") AND deleted_at IS NULL"
-      ).run(ts, ts, ...ids).changes;
+      if (c.parentTable !== parentTable) continue;
+      const childKey = TABLE_TO_KEY[c.childTable];
+      if (!childKey) continue;
+      const sql = restoreMode
+        ? "UPDATE " + c.childTable + " SET deleted_at=NULL, updated_at=? " +
+          "WHERE " + c.fk + " IN (" + ph + ") AND deleted_at IS NOT NULL"
+        : "UPDATE " + c.childTable + " SET deleted_at=?, updated_at=? " +
+          "WHERE " + c.fk + " IN (" + ph + ") AND deleted_at IS NULL";
+      const params = restoreMode ? [ts, ...ids] : [ts, ts, ...ids];
+      const changes = this.db.prepare(sql).run(...params).changes;
+      if (changes > 0) {
+        byKey[childKey] = changes;
+        total += changes;
+      }
     }
-    return { softDeleted: gone.length, cascaded };
+    return { total, byKey };
+  }
+
+  /* 只对本次确实发生级联变化的子集合 bump rev，返回 { childKey: 新 rev }。
+   * 子集合 rev 不涨会让另一标签页缓存的旧 baseRev 检测不到级联写入，
+   * 因此级联软删/复活必须和父集合一样涨版本号；无变化绝不 bump。 */
+  _bumpCascadeRevs(cascadeChanges) {
+    const out = {};
+    for (const [childKey, n] of Object.entries(cascadeChanges || {})) {
+      if (n > 0) out[childKey] = this._bumpRevision(childKey);
+    }
+    return out;
   }
 
   /* 显式删除某集合的若干 id（软删 + 级联）。供「删除一个习惯」这类单对象操作用 */
@@ -464,16 +505,13 @@ class LifeDb {
       "UPDATE " + def.table + " SET deleted_at=?, updated_at=? WHERE id IN (" + ph + ") AND deleted_at IS NULL"
     ).run(ts, ts, ...ids);
     for (const id of ids) this._writeAudit("soft-delete", def.table, id, reason, "显式删除");
-    let cascaded = 0;
-    for (const c of CASCADES) {
-      if (c.parentTable !== def.table) continue;
-      cascaded += this.db.prepare(
-        "UPDATE " + c.childTable + " SET deleted_at=?, updated_at=? " +
-        "WHERE " + c.fk + " IN (" + ph + ") AND deleted_at IS NULL"
-      ).run(ts, ts, ...ids).changes;
-    }
-    if (r.changes || cascaded) this._bumpRevision(key);
-    return { softDeleted: r.changes, cascaded };
+    const cascade = this._cascade(def.table, ids, ts, false);
+    if (r.changes || cascade.total) this._bumpRevision(key);
+    const cascadeRevs = this._bumpCascadeRevs(cascade.byKey);
+    return {
+      softDeleted: r.changes, cascaded: cascade.total,
+      ...(Object.keys(cascadeRevs).length ? { cascadeRevs } : {})
+    };
   }
 
   /* 复活：把软删的行重新置为有效，并复活它的子表行 */
@@ -487,16 +525,13 @@ class LifeDb {
       "UPDATE " + def.table + " SET deleted_at=NULL, updated_at=? WHERE id IN (" + ph + ") AND deleted_at IS NOT NULL"
     ).run(ts, ...ids);
     for (const id of ids) this._writeAudit("restore", def.table, id, reason, "恢复软删除记录");
-    let cascaded = 0;
-    for (const c of CASCADES) {
-      if (c.parentTable !== def.table) continue;
-      cascaded += this.db.prepare(
-        "UPDATE " + c.childTable + " SET deleted_at=NULL, updated_at=? " +
-        "WHERE " + c.fk + " IN (" + ph + ") AND deleted_at IS NOT NULL"
-      ).run(ts, ...ids).changes;
-    }
-    if (r.changes || cascaded) this._bumpRevision(key);
-    return { restored: r.changes, cascaded };
+    const cascade = this._cascade(def.table, ids, ts, true);
+    if (r.changes || cascade.total) this._bumpRevision(key);
+    const cascadeRevs = this._bumpCascadeRevs(cascade.byKey);
+    return {
+      restored: r.changes, cascaded: cascade.total,
+      ...(Object.keys(cascadeRevs).length ? { cascadeRevs } : {})
+    };
   }
 
   /* ---------- 生命周期终态：物理清除软删记录 ---------- */

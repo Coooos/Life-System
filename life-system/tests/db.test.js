@@ -421,5 +421,152 @@ function fresh() { return new LifeDb(":memory:").open(); }
   db.close();
 }
 
+/* ---- 15. 级联软删/复活必须联动 bump 子集合 rev（P1⑤：原来只 bump 父集合） ----
+ * 另一标签页缓存着子集合旧 baseRev，若级联只改子表数据不涨子 rev，
+ * 它会以为子集合没变，继续用旧数据 / 冲突检测失效。 */
+{
+  const db = fresh();
+  db.replace("habits", [
+    { id: "h1", name: "跑步", group: "健康", active: true },
+    { id: "h2", name: "读书", group: "学习", active: true }
+  ]);
+  db.replace("habitLogs", {
+    h1: { "2026-09-01": true, "2026-09-02": true },
+    h2: { "2026-09-01": true }
+  });
+  const hRev0 = db.revision("habits");
+  const lRev0 = db.revision("habitLogs");
+
+  /* 整表替换去掉 h1 → 级联软删 h1 的 2 条打卡：父、子 rev 都 +1 */
+  const r = db.replace("habits", [{ id: "h2", name: "读书", group: "学习", active: true }]);
+  ok(r.softDeleted === 1 && r.cascaded === 2, "replace 去掉习惯级联软删 2 条打卡", r);
+  ok(db.all().habitLogs.h1 === undefined && !!db.all().habitLogs.h2, "被删习惯打卡下线、另一习惯保留", db.all().habitLogs);
+  ok(db.revision("habits") === hRev0 + 1, "父 habits rev +1", { before: hRev0, after: db.revision("habits") });
+  ok(db.revision("habitLogs") === lRev0 + 1, "子 habitLogs rev 随级联 +1", { before: lRev0, after: db.revision("habitLogs") });
+  ok(r.cascadeRevs && r.cascadeRevs.habitLogs === db.revision("habitLogs"), "返回 cascadeRevs.habitLogs 为子集合新 rev", r.cascadeRevs);
+
+  /* 无级联变化、仅父集合改名：只 bump 父，子 rev 不动 */
+  const hRev1 = db.revision("habits");
+  const lRev1 = db.revision("habitLogs");
+  const r2 = db.replace("habits", [{ id: "h2", name: "读书改名", group: "学习", active: true }]);
+  ok(r2.cascaded === 0 && !r2.cascadeRevs, "父改名不触发级联、不返回 cascadeRevs", r2);
+  ok(db.revision("habits") === hRev1 + 1, "父 habits 改名 rev +1", { before: hRev1, after: db.revision("habits") });
+  ok(db.revision("habitLogs") === lRev1, "无子集合变化时 habitLogs rev 不变", { before: lRev1, now: db.revision("habitLogs") });
+
+  /* 整表同内容重复保存：父、子 rev 都不变 */
+  const hRev2 = db.revision("habits");
+  const lRev2 = db.revision("habitLogs");
+  const r3 = db.replace("habits", [{ id: "h2", name: "读书改名", group: "学习", active: true }]);
+  ok(r3.changed === false && db.revision("habits") === hRev2 && db.revision("habitLogs") === lRev2,
+    "同内容重复保存不涨任何 rev", { changed: r3.changed, habits: db.revision("habits"), habitLogs: db.revision("habitLogs") });
+  db.close();
+}
+
+/* ---- 16. softDelete / restore 级联 rev（habits→habitLogs），无子女时不 bump 子 rev ---- */
+{
+  const db = fresh();
+  db.replace("habits", [
+    { id: "h1", name: "跑步", group: "健康", active: true },
+    { id: "h2", name: "读书", group: "学习", active: true }
+  ]);
+  db.replace("habitLogs", { h1: { "2026-09-01": true, "2026-09-02": true } });
+  const h0 = db.revision("habits");
+  const l0 = db.revision("habitLogs");
+
+  const sd = db.softDelete("habits", ["h1"]);
+  ok(sd.softDeleted === 1 && sd.cascaded === 2, "softDelete 习惯级联 2 条打卡", sd);
+  ok(db.revision("habits") === h0 + 1 && db.revision("habitLogs") === l0 + 1, "softDelete 父+子 rev 各 +1",
+    { habits: db.revision("habits"), habitLogs: db.revision("habitLogs") });
+  ok(sd.cascadeRevs && sd.cascadeRevs.habitLogs === db.revision("habitLogs"), "softDelete 返回 cascadeRevs", sd.cascadeRevs);
+  ok(db.stats().collections.habitLogs.deleted === 2, "子表 2 行被软删", db.stats().collections.habitLogs);
+
+  const h1r = db.revision("habits");
+  const l1 = db.revision("habitLogs");
+  const rs = db.restore("habits", ["h1"]);
+  ok(rs.restored === 1 && rs.cascaded === 2, "restore 习惯级联复活 2 条打卡", rs);
+  ok(db.revision("habits") === h1r + 1 && db.revision("habitLogs") === l1 + 1, "restore 父+子 rev 各 +1",
+    { habits: db.revision("habits"), habitLogs: db.revision("habitLogs") });
+  ok(rs.cascadeRevs && rs.cascadeRevs.habitLogs === db.revision("habitLogs"), "restore 返回 cascadeRevs", rs.cascadeRevs);
+  ok(!!db.all().habitLogs.h1 && Object.keys(db.all().habitLogs.h1).length === 2, "子表打卡全部复活", db.all().habitLogs);
+
+  /* 软删一个没有打卡的习惯 h2：父 rev 涨、子 habitLogs rev 绝不涨 */
+  const l2 = db.revision("habitLogs");
+  const sd2 = db.softDelete("habits", ["h2"]);
+  ok(sd2.softDeleted === 1 && sd2.cascaded === 0 && !sd2.cascadeRevs, "无打卡习惯软删无级联、无 cascadeRevs", sd2);
+  ok(db.revision("habitLogs") === l2, "无子集合变化时 habitLogs rev 不 bump", { before: l2, now: db.revision("habitLogs") });
+  db.close();
+}
+
+/* ---- 17. tasks→taskLogs：replace 与 softDelete 两条路径的级联 rev ---- */
+{
+  const db = fresh();
+  db.replace("tasks", [
+    { id: "t1", title: "理发", listId: "default", status: "todo", dueDate: "2026-12-19", schedType: "daily", schedN: 1, active: true }
+  ]);
+  db.replace("taskLogs", { t1: { "2026-12-19": true, "2026-12-20": "skip" } });
+  const t0 = db.revision("tasks");
+  const l0 = db.revision("taskLogs");
+
+  const r = db.replace("tasks", []);
+  ok(r.softDeleted === 1 && r.cascaded === 2, "replace tasks 级联软删 2 条 taskLogs", r);
+  ok(db.revision("tasks") === t0 + 1 && db.revision("taskLogs") === l0 + 1, "replace tasks 父+子 rev 联动 +1",
+    { tasks: db.revision("tasks"), taskLogs: db.revision("taskLogs") });
+  ok(db.all().taskLogs.t1 === undefined, "taskLogs 随任务下线", db.all().taskLogs);
+
+  db.replace("tasks", [{ id: "t2", title: "健身", listId: "default", status: "todo", dueDate: "" }]);
+  db.replace("taskLogs", { t2: { "2026-12-21": true } });
+  const t1 = db.revision("tasks");
+  const l1 = db.revision("taskLogs");
+  const sd = db.softDelete("tasks", ["t2"]);
+  ok(sd.cascaded === 1 && db.revision("tasks") === t1 + 1 && db.revision("taskLogs") === l1 + 1,
+    "softDelete tasks 级联 taskLogs rev +1", sd);
+  db.close();
+}
+
+/* ---- 18. shopItems→redemptions：replace 与 softDelete 两条路径的级联 rev ---- */
+{
+  const db = fresh();
+  db.replace("shopItems", [{ id: "s1", name: "奶茶", cost: 10, cat: "放松" }]);
+  db.replace("redemptions", [{ id: "r1", itemId: "s1", date: "2026-09-01", name: "奶茶", cost: 10 }]);
+  const s0 = db.revision("shopItems");
+  const r0 = db.revision("redemptions");
+
+  const rep = db.replace("shopItems", []);
+  ok(rep.softDeleted === 1 && rep.cascaded === 1, "replace shopItems 级联软删 1 条 redemptions", rep);
+  ok(db.revision("shopItems") === s0 + 1 && db.revision("redemptions") === r0 + 1, "replace shopItems 父+子 rev 联动 +1",
+    { shopItems: db.revision("shopItems"), redemptions: db.revision("redemptions") });
+  ok(db.all().redemptions.length === 0, "兑换记录随商品下线", db.all().redemptions);
+
+  db.replace("shopItems", [{ id: "s2", name: "咖啡", cost: 15, cat: "放松" }]);
+  db.replace("redemptions", [{ id: "r2", itemId: "s2", date: "2026-09-02", name: "咖啡", cost: 15 }]);
+  const s1 = db.revision("shopItems");
+  const r1 = db.revision("redemptions");
+  const sd = db.softDelete("shopItems", ["s2"]);
+  ok(sd.cascaded === 1 && db.revision("shopItems") === s1 + 1 && db.revision("redemptions") === r1 + 1,
+    "softDelete shopItems 级联 redemptions rev +1", sd);
+  db.close();
+}
+
+/* ---- 19. revisions() 返回的子集合值与 revision(childKey) 一致（含级联后） ---- */
+{
+  const db = fresh();
+  db.replace("habits", [{ id: "h1", name: "跑步", group: "健康", active: true }]);
+  db.replace("habitLogs", { h1: { "2026-09-01": true } });
+  db.replace("tasks", [{ id: "t1", title: "理发", listId: "default", status: "todo", dueDate: "" }]);
+  db.replace("taskLogs", { t1: { "2026-12-21": true } });
+  db.replace("shopItems", [{ id: "s1", name: "奶茶", cost: 10, cat: "放松" }]);
+  db.replace("redemptions", [{ id: "r1", itemId: "s1", date: "2026-09-01", name: "奶茶", cost: 10 }]);
+
+  const revs = db.revisions();
+  for (const k of ["habits", "habitLogs", "tasks", "taskLogs", "shopItems", "redemptions"]) {
+    ok(revs[k] === db.revision(k), "revisions()[" + k + "] 与 revision() 一致", { revs: revs[k], one: db.revision(k) });
+  }
+  db.softDelete("habits", ["h1"]);
+  const revs2 = db.revisions();
+  ok(revs2.habits === db.revision("habits") && revs2.habitLogs === db.revision("habitLogs"),
+    "级联后 revisions() 同步反映父与子集合新 rev", revs2);
+  db.close();
+}
+
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);
