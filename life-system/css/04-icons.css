@@ -1,0 +1,38 @@
+/* 04-icons.css — 线性图标系统（<ui-icon>）
+ * 由 css/style.css 保序切出（原文件第 2492–2525 行）；本文件只消费 tokens.css 的 var(--x)。
+ * 加载顺序有意义：tokens.css → 01…07 → wealth.css，不要调换。
+ */
+/* ==================== 线性图标系统（<ui-icon>） ==================== */
+.ui-icon {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 1.1em; height: 1.1em;
+}
+.ui-icon svg { width: 100%; height: 100%; display: block; }
+
+/* 按钮 / 胶囊里的图标跟着字号走 */
+.quick-btn { display: inline-flex; align-items: center; gap: 5px; }
+.nav-toggle .ui-icon { width: 20px; height: 20px; }
+.goods-del { display: inline-flex; align-items: center; justify-content: center; }
+.goods-del .ui-icon { width: 16px; height: 16px; }
+.modal-head h3 { display: inline-flex; align-items: center; gap: 7px; }
+/* 行内文字里的图标：基线略抬一点，跟汉字视觉中心对齐 */
+.tag .ui-icon, .year-collapsed .ui-icon { vertical-align: -0.16em; }
+
+/* 独立图标位：统一尺寸 + 语义色 */
+.cp-ico { width: 30px; height: 30px; color: var(--teal); }
+.bt-ico { width: 18px; height: 18px; color: var(--accent-deep); }
+.fin-sec-ico { width: 16px; height: 16px; color: var(--accent-deep); }
+.countdown-empty-icon { width: 34px; height: 34px; margin: 0 auto 8px; color: var(--accent-deep); }
+.dk-ico { color: var(--accent-deep); }
+.dk-green { color: var(--green); }
+.dk-amber { color: var(--amber); }
+
+/* 空态图标：保留圆底，图标改单色 */
+.empty-state .es-emoji { color: var(--accent-deep); }
+.empty-state .es-emoji .ui-icon { width: 28px; height: 28px; }
+.empty-state .es-emoji.es-warm { color: var(--amber); }
+.empty-state .es-emoji.es-rose { color: var(--rose); }
+.empty-state .es-emoji.es-green { color: var(--green); }
+.hero-bar.empty .hb-empty-emoji { color: var(--accent-deep); }
+.hero-bar.empty .hb-empty-emoji .ui-icon { width: 24px; height: 24px; }
+

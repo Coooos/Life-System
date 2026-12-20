@@ -74,18 +74,18 @@ life-system/
 │   ├── core/           规则常量、模块注册、日志（rules-config.js 是唯一的数字来源）
 │   ├── domain/         纯函数业务层：engine / dashboard / points / report / tasks / health-engine / wealth-engine
 │   ├── data/           存储层：store（SQLite ↔ localStorage 双写与降级）、行情与种子数据
-│   └── ui/             app.js + 按页拆分的 mixin + 模板
-├── css/                style.css（主壳）+ wealth.css（理财面板）
+│   └── ui/             app.js + 按页拆分的 mixin + templates/（模板按页一个文件）
+├── css/                tokens.css + 01-base…07-skin（主壳按分节保序拆分）+ wealth.css（理财面板）
 ├── db/                 schema.js（表结构与列升级）+ index.js（生命周期、软删、审计）
 ├── server.js           静态服务 + 数据库 API + Obsidian 同步
 ├── server-sync.js      Obsidian 写入纯函数（可单测）
 ├── mcp/                可选：本地 MCP Server（让 Claude / Cursor 等 AI 客户端读写生活系统）
 ├── tools/              备份 / 恢复 / 诊断 / 行情抓取
 ├── tests/              20 个套件，node tests/run-all.js 一键跑
-└── docs/               需求、业务地图、架构图、学习路线
+└── docs/               根目录是现行权威（ARCHITECTURE / REQUIREMENTS / 项目逻辑链表），其余按 design / research / archive / study 分层
 ```
 
-更多：`docs/study/00-项目地图.md`（从这里进入文档）、`docs/diagrams/`（7 张交互式架构/时序/ER 图）、`docs/REQUIREMENTS.md`（功能规则表）。
+更多：`docs/README.md`（文档分层索引）、`docs/study/00-项目地图.md`（从这里进入文档）、`docs/diagrams/`（7 张交互式架构/时序/ER 图）、`docs/REQUIREMENTS.md`（功能规则表）。
 
 ### 数据存在哪
 
@@ -150,7 +150,7 @@ npm install          # 只有这里要装依赖（@modelcontextprotocol/sdk + zo
 - **不联网**：除理财行情抓取（`tools/fetch_wealth_market.py`，可关闭并手填）外，没有任何出站请求。
 - **不上传**：写本机文件的只有「财务 → 同步到 Obsidian」和数据库本身。
 - **仓库内无真实数据**：示例持仓、示例打卡、示例账目全部是虚构的；`db/`、`_private/`、行情缓存都在 `.gitignore` 里。
-- 如果部署到公网，请先读 `docs/软件工程实战课.md` 第 8 章的安全清单 —— 这个项目默认按「只在本机跑」设计。
+- 如果部署到公网，请先读 `docs/study/软件工程实战课.md` 第 8 章的安全清单 —— 这个项目默认按「只在本机跑」设计。
 
 ## 路线图
 

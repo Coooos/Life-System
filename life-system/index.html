@@ -6,7 +6,14 @@
 <title>生活系统 life-system</title>
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <link rel="stylesheet" href="css/tokens.css">
-<link rel="stylesheet" href="css/style.css">
+<!-- 主壳样式按分节保序切块：01 通用组件 → 02 侧栏布局 → 03 仪表盘 → 04 图标 → 05 健康 → 06 行动中心 → 07 换肤覆盖；顺序即层叠顺序 -->
+<link rel="stylesheet" href="css/01-base.css">
+<link rel="stylesheet" href="css/02-layout.css">
+<link rel="stylesheet" href="css/03-dashboard.css">
+<link rel="stylesheet" href="css/04-icons.css">
+<link rel="stylesheet" href="css/05-health.css">
+<link rel="stylesheet" href="css/06-action-center.css">
+<link rel="stylesheet" href="css/07-skin.css">
 <link rel="stylesheet" href="css/wealth.css">
 </head>
 <body>
@@ -33,8 +40,22 @@
 <script src="js/data/wealth-loader.js"></script>
 <script src="js/data/wealth-seed.js"></script>
 <script src="js/ui/icons.js"></script>
-<script src="js/ui/app-templates.js"></script>
+<!-- 模板层：_base 建 TPL 并登记 ui.templates，各页模板只挂字符串，_full 最后组装 TPL.full -->
+<script src="js/ui/templates/_base.js"></script>
+<script src="js/ui/templates/head.js"></script>
+<script src="js/ui/templates/action-center.js"></script>
+<script src="js/ui/templates/today.js"></script>
+<script src="js/ui/templates/countdown.js"></script>
+<script src="js/ui/templates/dashboard.js"></script>
+<script src="js/ui/templates/review.js"></script>
+<script src="js/ui/templates/wealth.js"></script>
+<script src="js/ui/templates/wealth-panel.js"></script>
+<script src="js/ui/templates/health.js"></script>
+<script src="js/ui/templates/shop.js"></script>
+<script src="js/ui/templates/tail.js"></script>
+<script src="js/ui/templates/_full.js"></script>
 <script src="js/ui/app-life.mixin.js"></script>
+<script src="js/ui/app-review.mixin.js"></script>
 <script src="js/ui/app-finance.mixin.js"></script>
 <script src="js/ui/app-shop.mixin.js"></script>
 <script src="js/ui/app-anniversary.mixin.js"></script>
