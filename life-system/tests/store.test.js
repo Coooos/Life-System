@@ -150,6 +150,35 @@ ok(Store.previewImport({ habits: [], tasks: [
   { id: "b", title: "b", status: "todo", schedType: "daily" }
 ] }).ok, "空串 endDate 与缺字段通过");
 
+/* ---- 14. P1⑥ 三层校验统一：schedN 按类型范围 / 整数、周期 status 脏值、锚点回退 createdAt ---- */
+const taskErr = (task) => Store.previewImport({ habits: [], tasks: [task] }).errors || [];
+const hasTaskErr = (task, kw) => taskErr(task).some((e) => e.includes(kw));
+const baseTask = (extra) => Object.assign({ id: "x", title: "t", status: "todo" }, extra);
+/* 越界 / 非整数：显式非法值必须报错（旧备份缺 schedN 不报错，见下） */
+ok(hasTaskErr(baseTask({ schedType: "everyN", schedN: 1 }), "schedN"), "everyN schedN=1 越界报错");
+ok(hasTaskErr(baseTask({ schedType: "everyN", schedN: 1 }), "超出范围"), "everyN schedN=1 文案含超出范围");
+ok(hasTaskErr(baseTask({ schedType: "weekly", schedN: 8 }), "schedN"), "weekly schedN=8 越界报错");
+ok(hasTaskErr(baseTask({ schedType: "weeklyOn", schedN: 0 }), "schedN"), "weeklyOn schedN=0 越界报错");
+ok(hasTaskErr(baseTask({ schedType: "monthly", schedN: 13 }), "schedN"), "monthly schedN=13 越界报错");
+ok(hasTaskErr(baseTask({ schedType: "everyN", schedN: 1.5 }), "schedN"), "everyN schedN=1.5 非整数报错");
+ok(hasTaskErr(baseTask({ schedType: "monthly", schedN: "13" }), "schedN 必须是数字"), "周期 schedN 非数字字符串报错");
+/* 合法边界值全部通过 */
+[["everyN", 2], ["everyN", 365], ["weekly", 1], ["weekly", 7], ["weeklyOn", 1], ["weeklyOn", 7], ["monthly", 1], ["monthly", 12]].forEach(([ty, n]) => {
+  ok(Store.previewImport({ habits: [], tasks: [baseTask({ schedType: ty, schedN: n })] }).ok, "合法边界 " + ty + "=" + n + " 通过");
+});
+/* 缺省兼容：周期缺 schedN 按 def、旧备份缺 schedType/schedN 按单次、active 缺省 */
+ok(Store.previewImport({ habits: [], tasks: [baseTask({ schedType: "weekly" })] }).ok, "周期任务缺 schedN 按缺省不报错");
+ok(Store.previewImport({ habits: [], tasks: [{ id: "old", title: "旧单次", status: "done" }] }).ok, "旧备份缺 schedType/schedN 按单次合法");
+ok(Store.previewImport({ habits: [], tasks: [baseTask({ schedType: "weekly", schedN: 1 })] }).ok, "active 缺省允许");
+/* 周期 status 脏值：done/inbox/doing 导入即拒（P0① 不回归）；todo/archived 合法 */
+["done", "inbox", "doing"].forEach((s) => {
+  ok(hasTaskErr(baseTask({ schedType: "weekly", schedN: 1, status: s }), "周期任务 status 非法"), "周期 status=" + s + " 导入报错");
+});
+ok(Store.previewImport({ habits: [], tasks: [baseTask({ schedType: "weekly", schedN: 1, status: "archived", active: false })] }).ok, "周期 archived 合法");
+/* endDate 锚点：无 dueDate 时回退 createdAt；dueDate 非法格式报错 */
+ok(hasTaskErr(baseTask({ schedType: "monthly", schedN: 1, createdAt: "2026-12-10", endDate: "2026-12-01" }), "endDate 不能早于 dueDate"), "无 dueDate 时锚点回退 createdAt 校验 endDate");
+ok(hasTaskErr(baseTask({ schedType: "none", dueDate: "2026-13-40" }), "dueDate"), "dueDate 非法格式报错");
+
 async function verifyTaskMigration() {
   Store.save("actions", [{ id: "m1", title: "旧行动", status: "next", source: "goal", sourceId: "g1" }]);
   Store.save("tasks", []); Store.save("taskLists", Store.defaults.taskLists);

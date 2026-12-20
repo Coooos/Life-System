@@ -579,21 +579,33 @@
         }
         return "";
       },
+      /* 模板排程参数输入框的动态 min/max（唯一来源 domain/tasks.js → rules-config.TASK_SCHEDULE_LIMITS） */
+      schedLimit(type) { return Tasks.scheduleLimit(type); },
+      schedMin(type) { const l = Tasks.scheduleLimit(type); return l ? l.min : 1; },
+      schedMax(type) { const l = Tasks.scheduleLimit(type); return l ? l.max : 365; },
       onActionSchedTypeChange() {
-        const lim = (R.TASK_SCHEDULE_LIMITS || {})[this.actionDraft.schedType];
-        this.actionDraft.schedN = lim ? lim.def : 1;
+        this.actionDraft.schedN = Tasks.scheduleDefaultN(this.actionDraft.schedType);
         /* 切回单次：结束重复日期无意义，一并清空（单次恒为 ""） */
         if (this.actionDraft.schedType === "none") this.actionDraft.schedEnd = "";
       },
       /* 改周期排程：换类型用该类型默认 N（避免「每周 1 次」悄悄变成「每 1 天」），同类型只改次数。
+       * 写入口先过 Tasks.scheduleParamBlock 严格校验（与 MCP / 导入同源）：非法值 flashErr、
+       * 不改模型 / 不落库 / 不清 taskLogs，并把输入框复原为原值（:value 绑定在不重渲染时不会自动回退）。
        * 完成记录 taskLogs 属于「当前这套有效排程（type+n）」：有效排程实际变化时整桶清除旧记录，
        * 否则改完当天仍显示已完成、weekly 本周名额被旧日志占用；同值重复设置（含 daily 下 N 被归一为 1）不清。 */
-      setTaskSchedule(id, type, n) {
+      setTaskSchedule(id, type, n, event) {
         const t = (this.tasks || []).find((x) => x.id === id);
         if (!t) return;
         const cur = Tasks.taskSchedule(t);
-        const lim = (R.TASK_SCHEDULE_LIMITS || {})[type];
-        const nextN = type === cur.type ? n : (lim ? lim.def : 1);
+        const typeChanged = type !== cur.type;
+        /* 换类型：n 用新类型默认值；同类型：校验本次传入的 n */
+        const nextN = typeChanged ? Tasks.scheduleDefaultN(type) : n;
+        const block = Tasks.scheduleParamBlock(type, typeChanged ? undefined : n);
+        if (block) {
+          this.flashErr("排程参数不合法：" + block.message);
+          if (event && event.target) event.target.value = typeChanged ? t.schedType : t.schedN;
+          return;
+        }
         const sc = Tasks.taskSchedule({ schedType: type, schedN: nextN });
         const changed = cur.type !== sc.type || cur.n !== sc.n;
         let cleared = false;
@@ -703,7 +715,16 @@
       createTask(title, options) {
         title = String(title || "").trim(); if (!title) { this.flashErr("任务内容不能为空"); return null; }
         options = options || {};
-        const sc = Tasks.taskSchedule({ schedType: options.schedType, schedN: options.schedN });
+        /* 写入口严格校验（与 MCP life_create_task / store.validateDump 同源）：
+         * 周期类型显式传了 schedN（非空）时先过 scheduleParamBlock，非法直接拒绝，不 push、不落库；
+         * 空串 / 缺省视为未传，交给 taskSchedule 取该类型 def，避免 NaN 落库。 */
+        const rawSchedN = options.schedN;
+        const hasSchedN = rawSchedN !== undefined && rawSchedN !== null && String(rawSchedN).trim() !== "";
+        if (options.schedType && options.schedType !== "none" && hasSchedN) {
+          const nBlock = Tasks.scheduleParamBlock(options.schedType, rawSchedN);
+          if (nBlock) { this.flashErr("排程参数不合法：" + nBlock.message); return null; }
+        }
+        const sc = Tasks.taskSchedule({ schedType: options.schedType, schedN: hasSchedN ? rawSchedN : undefined });
         /* 周期任务没填日期时以今天为锚点（今天 = 首次 / 固定日，如每月 19 日）；单次任务保持可无日期 */
         let dueDate = options.dueDate || "";
         if (sc.type !== "none" && !E.isValidDate(dueDate)) dueDate = E.today();
