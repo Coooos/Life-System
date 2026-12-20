@@ -283,5 +283,24 @@ ok(dashMixinSrc.includes("tasks: this.tasks,") && dashMixinSrc.includes("taskLog
 ok(TPL.dashboard.includes("本月任务") && TPL.dashboard.includes("dash.tasks.counts.done") && TPL.dashboard.includes("dash.tasks.counts.skipped") && TPL.dashboard.includes("dash.tasks.counts.moved") && TPL.dashboard.includes("dash.tasks.counts.missed"), "仪表盘新增「本月任务」卡片四项数字");
 ok(TPL.dashboard.includes("周期任务按 taskLogs 计，单次按完成态计；跳过、改期不算完成"), "本月任务卡片含统一口径小字");
 
+/* ---- P2-A 四种新排程类型端到端：下拉选项 + 条件控件 + app.js 方法绑定 ---- */
+["每周多选", "每月第 N 个周几", "每年", "每年农历"].forEach((label) => {
+  ok(acTpl.includes(">" + label + "</option>") && todayTpl.includes(">" + label + "</option>"), "行动中心与今日页排程下拉都含「" + label + "」选项");
+});
+ok(todayTpl.includes("toggleActionWeekday(d)") && acTpl.includes("toggleActionWeekday(d)"), "添加表单 weeklyDays 7 个切换按钮绑定 toggleActionWeekday");
+ok(acTpl.includes("toggleTaskWeekday(selectedTask, d)"), "抽屉 weeklyDays 按钮绑定 toggleTaskWeekday");
+ok(acTpl.includes("setTaskScheduleExtra(selectedTask.id") && appSrc.includes("setTaskScheduleExtra(id, extra, event)"), "抽屉 extra 编辑走 setTaskScheduleExtra");
+ok(acTpl.includes("setTaskLunarPart(selectedTask, 'm'") && acTpl.includes("setTaskLunarPart(selectedTask, 'd'"), "抽屉农历月/日下拉绑定 setTaskLunarPart");
+ok(todayTpl.includes("onActionLunarPart('m'") && todayTpl.includes("onActionLunarPart('d'"), "今日页农历月/日下拉绑定 onActionLunarPart");
+ok(acTpl.includes("lunarMonthName(m)") && acTpl.includes("lunarDayName(d)") && todayTpl.includes("lunarMonthName(m)"), "模板农历月/日文案走 lunarMonthName/lunarDayName");
+ok(appSrc.includes("Tasks.scheduleDefaultExtra(this.actionDraft.schedType, this.actionDraft.dueDate") && appSrc.includes("Tasks.scheduleDefaultExtra(type, t.dueDate"), "换类型默认 extra 走 scheduleDefaultExtra（草稿与抽屉）");
+ok(appSrc.includes("schedExtra: sc.extra") && appSrc.includes("remindTime: options.remindTime || \"\""), "createTask 落库 schedExtra/remindTime");
+ok(appSrc.includes("schedExtra: this.actionDraft.schedExtra") && appSrc.includes("schedExtra: \"\""), "addAction 透传 schedExtra 并在成功后重置");
+ok(appSrc.includes("Tasks.scheduleExtraBlock("), "createTask 与 setTaskScheduleExtra 写入口走 scheduleExtraBlock");
+ok(acTpl.includes(":value=\"5\">最后一个"), "monthlyWeekday 序数下拉含「最后一个」(n=5)");
+ok(acTpl.includes("按起始日的月-日每年重复") && todayTpl.includes("按起始日的月-日每年重复"), "yearly 表单有月-日重复提示文案");
+ok(acTpl.includes("hl-sched-label") && acTpl.includes("taskSchedLabel(a)") && acTpl.includes("taskSchedLabel(t)"), "列表行新类型显示只读排程 label（详细参数进抽屉）");
+ok(appSrc.includes("cur.extra !== sc.extra") && appSrc.includes("t.schedExtra = sc.extra"), "setTaskSchedule 变化比较含 extra 并持久化");
+
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);

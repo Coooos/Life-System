@@ -1105,3 +1105,119 @@ test('P1② Points.earnTaskDone: 完成日期早于 taskSince / 非法日期 / �
   const noTask = Points.earnTaskDone([], null, today);
   assert.equal(noTask.added, null);
 });
+
+test('P2-A 新排程类型：create 四种类型与默认 extra，remind_time 写入', async () => {
+  /* weeklyDays 显式 extra */
+  const h1 = harness({ tasks: [], taskLists: defaultLists });
+  const wd = h1.dataOf(await h1.call('life_create_task', { title: '每周一三五', schedule_type: 'weeklyDays', schedule_extra: '1,3,5' }));
+  assert.equal(wd.schedType, 'weeklyDays');
+  assert.equal(wd.schedN, 1);
+  assert.equal(wd.schedExtra, '1,3,5');
+  assert.equal(wd.remindTime, '');
+  /* weeklyDays 不传 extra → 默认 1,3,5 */
+  const h1b = harness({ tasks: [], taskLists: defaultLists });
+  const wdDef = h1b.dataOf(await h1b.call('life_create_task', { title: '每周多选默认', schedule_type: 'weeklyDays' }));
+  assert.equal(wdDef.schedExtra, '1,3,5');
+  /* monthlyWeekday n=2 + extra=5（周五） */
+  const h2 = harness({ tasks: [], taskLists: defaultLists });
+  const mw = h2.dataOf(await h2.call('life_create_task', { title: '每月第2个周五', schedule_type: 'monthlyWeekday', schedule_n: 2, schedule_extra: '5' }));
+  assert.equal(mw.schedType, 'monthlyWeekday');
+  assert.equal(mw.schedN, 2);
+  assert.equal(mw.schedExtra, '5');
+  /* monthlyWeekday 不传 extra → 默认 3（周三） */
+  const h2b = harness({ tasks: [], taskLists: defaultLists });
+  const mwDef = h2b.dataOf(await h2b.call('life_create_task', { title: '每月周三默认', schedule_type: 'monthlyWeekday' }));
+  assert.equal(mwDef.schedExtra, '3');
+  /* yearly */
+  const h3 = harness({ tasks: [], taskLists: defaultLists });
+  const yr = h3.dataOf(await h3.call('life_create_task', { title: '每年生日', schedule_type: 'yearly', due_date: '2026-12-21' }));
+  assert.equal(yr.schedType, 'yearly');
+  assert.equal(yr.schedN, 1);
+  assert.equal(yr.schedExtra, '');
+  /* lunarYearly 显式 8-15；不传 extra 时按 due_date 农历推导 */
+  const h4 = harness({ tasks: [], taskLists: defaultLists });
+  const lu = h4.dataOf(await h4.call('life_create_task', { title: '每年中秋', schedule_type: 'lunarYearly', schedule_extra: '8-15', due_date: '2026-09-25' }));
+  assert.equal(lu.schedType, 'lunarYearly');
+  assert.equal(lu.schedExtra, '8-15');
+  const h4b = harness({ tasks: [], taskLists: defaultLists });
+  const luDef = h4b.dataOf(await h4b.call('life_create_task', { title: '农历默认', schedule_type: 'lunarYearly', due_date: '2026-09-25' }));
+  assert.equal(luDef.schedExtra, '8-15', '缺 extra 从 due_date 农历推导');
+  /* remind_time 合法写入 */
+  const h5 = harness({ tasks: [], taskLists: defaultLists });
+  const rm = h5.dataOf(await h5.call('life_create_task', { title: '提醒', schedule_type: 'none', remind_time: '09:30' }));
+  assert.equal(rm.remindTime, '09:30');
+});
+
+test('P2-A 新排程类型：非法 extra / n / remind_time 报 validation_error 且不写库', async () => {
+  const bad = [
+    [{ title: 'a', schedule_type: 'weeklyDays', schedule_extra: '1,8' }, /schedule_extra/],
+    [{ title: 'a', schedule_type: 'weeklyDays', schedule_extra: 'abc' }, /schedule_extra/],
+    [{ title: 'a', schedule_type: 'monthlyWeekday', schedule_n: 6, schedule_extra: '3' }, /schedule_n/],
+    [{ title: 'a', schedule_type: 'monthlyWeekday', schedule_n: 2, schedule_extra: '9' }, /schedule_extra/],
+    [{ title: 'a', schedule_type: 'yearly', schedule_extra: 'x' }, /schedule_extra/],
+    [{ title: 'a', schedule_type: 'lunarYearly', schedule_extra: '13-1' }, /schedule_extra/],
+    [{ title: 'a', schedule_type: 'lunarYearly', schedule_extra: '8-31' }, /schedule_extra/],
+    [{ title: 'a', schedule_type: 'none', remind_time: '25:00' }, /remind_time/],
+    [{ title: 'a', schedule_type: 'none', remind_time: '9:30' }, /remind_time/]
+  ];
+  for (const [args, hint] of bad) {
+    const h = harness({ tasks: [], taskLists: defaultLists });
+    const savesBefore = h.client.calls.filter((c) => c[0] === 'save').length;
+    const err = h.errorOf(await h.call('life_create_task', args));
+    assert.equal(err.code, 'validation_error', JSON.stringify(args));
+    assert.match(err.message, hint, JSON.stringify(args));
+    assert.equal(h.client.calls.filter((c) => c[0] === 'save').length, savesBefore, '不写库');
+    assert.equal(h.client.state.tasks.length, 0, '不新增');
+  }
+});
+
+test('P2-A update：换类型不传 extra 走默认；remind_time 设置/清除/非法；extra 变化清日志、仅提醒不清', async () => {
+  /* 换类型 monthlyWeekday 不传 extra → 默认 "3" */
+  const h1 = harness({ tasks: [dailyTask({ id: 'sw', schedType: 'weeklyOn', schedN: 3, dueDate: today })], taskLogs: { sw: { [today]: true } }, taskLists: defaultLists });
+  const switched = h1.dataOf(await h1.call('life_update_task', { id: 'sw', patch: { schedule_type: 'monthlyWeekday' } }));
+  assert.equal(switched.schedType, 'monthlyWeekday');
+  assert.equal(switched.schedN, 1);
+  assert.equal(switched.schedExtra, '3');
+  /* 换 lunarYearly 不传 extra，锚点 2026-09-25 → 8-15 */
+  const h2 = harness({ tasks: [dailyTask({ id: 'sw2', schedType: 'yearly', schedN: 1, dueDate: '2026-09-25' })], taskLists: defaultLists });
+  const lu = h2.dataOf(await h2.call('life_update_task', { id: 'sw2', patch: { schedule_type: 'lunarYearly' } }));
+  assert.equal(lu.schedExtra, '8-15');
+  /* 同类型未传 extra 保留原值 */
+  const h3 = harness({ tasks: [dailyTask({ id: 'keep', schedType: 'weeklyDays', schedN: 1, schedExtra: '1,3,5' })], taskLists: defaultLists });
+  const kept = h3.dataOf(await h3.call('life_update_task', { id: 'keep', patch: { title: '改名' } }));
+  assert.equal(kept.schedExtra, '1,3,5');
+  /* remind_time 设置 / 清除 */
+  const h4 = harness({ tasks: [dailyTask({ id: 'rm', schedType: 'none' })], taskLists: defaultLists });
+  const setRm = h4.dataOf(await h4.call('life_update_task', { id: 'rm', patch: { remind_time: '08:15' } }));
+  assert.equal(setRm.remindTime, '08:15');
+  const clearRm = h4.dataOf(await h4.call('life_update_task', { id: 'rm', patch: { remind_time: '' } }));
+  assert.equal(clearRm.remindTime, '');
+  /* 非法 remind_time 拒绝且不写库 */
+  const h5 = harness({ tasks: [dailyTask({ id: 'rm2', schedType: 'none', remindTime: '09:00' })], taskLists: defaultLists });
+  const before = structuredClone(h5.client.state.tasks);
+  const err = h5.errorOf(await h5.call('life_update_task', { id: 'rm2', patch: { remind_time: '24:00' } }));
+  assert.equal(err.code, 'validation_error');
+  assert.deepEqual(h5.client.state.tasks, before);
+  /* extra 变化 → 整桶清 taskLogs（P0⑤） */
+  const h6 = harness({ tasks: [dailyTask({ id: 'wd', schedType: 'weeklyDays', schedN: 1, schedExtra: '1,3,5' })], taskLogs: { wd: { [today]: true } }, taskLists: defaultLists });
+  await h6.call('life_update_task', { id: 'wd', patch: { schedule_extra: '1,2,4' } });
+  assert.equal(h6.client.state.taskLogs.wd, undefined, 'extra 变化清空旧日志桶');
+  /* 仅 remind_time 变化不清日志 */
+  const h7 = harness({ tasks: [dailyTask({ id: 'wd2', schedType: 'weeklyDays', schedN: 1, schedExtra: '1,3,5' })], taskLogs: { wd2: { [today]: true } }, taskLists: defaultLists });
+  await h7.call('life_update_task', { id: 'wd2', patch: { remind_time: '07:30' } });
+  assert.deepEqual(h7.client.state.taskLogs.wd2, { [today]: true }, 'remind_time 不参与排程变化，日志保留');
+});
+
+test('P2-A life_query 返回 schedExtra / remindTime', async () => {
+  const h = harness({
+    tasks: [dailyTask({ id: 'q1', schedType: 'weeklyDays', schedN: 1, schedExtra: '1,3,5', remindTime: '09:30' })],
+    taskLogs: {}, taskLists: defaultLists
+  });
+  const one = h.dataOf(await h.call('life_query', { type: 'task', id: 'q1' }));
+  assert.equal(one.schedExtra, '1,3,5');
+  assert.equal(one.remindTime, '09:30');
+  const list = h.dataOf(await h.call('life_query', { type: 'tasks', status: 'all' }));
+  const row = list.items.find((t) => t.id === 'q1');
+  assert.equal(row.schedExtra, '1,3,5');
+  assert.equal(row.remindTime, '09:30');
+});

@@ -83,6 +83,57 @@
     return { y: cal.getUTCFullYear(), m: cal.getUTCMonth() + 1, d: cal.getUTCDate() };
   }
 
+  /* 公历 y-m-d → 农历 { lunarYear, month, day, isLeap }（月 1..12；闰月时 isLeap=true、month 为闰月月号）。
+   * 接受 (y,m,d)、"YYYY-MM-DD" 字符串或 {y,m,d} 对象；基准 1900 农历正月初一 = 公历 1900-01-31，覆盖 1900–2100。
+   * 非法日期 / 越界 / 早于基准返回 null。与 lunar2solar 互为逆运算（闰月按当年闰月月号回传）。 */
+  function solar2lunar(y, m, d) {
+    if (typeof y === "string") {
+      const p = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(y.trim());
+      if (!p) return null;
+      y = +p[1]; m = +p[2]; d = +p[3];
+    } else if (y && typeof y === "object") {
+      d = y.d; m = y.m; y = y.y;
+    }
+    y = Number(y); m = Number(m); d = Number(d);
+    if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return null;
+    if (y < MIN_YEAR || y > MAX_YEAR || m < 1 || m > 12 || d < 1) return null;
+    /* 严格日期校验：拒绝 2026-02-30 这类被 Date 顺延的溢出日期 */
+    const check = new Date(Date.UTC(y, m - 1, d));
+    if (check.getUTCFullYear() !== y || check.getUTCMonth() !== m - 1 || check.getUTCDate() !== d) return null;
+    const base = Date.UTC(MIN_YEAR, 0, 31);
+    const target = Date.UTC(y, m - 1, d);
+    if (target < base) return null;
+    let offset = Math.round((target - base) / 86400000); // 距 1900-01-31 的天数；0 = 农历 1900 正月初一
+
+    /* 1) 定位农历年：逐年减去该农历年总天数 */
+    let lunarYear = MIN_YEAR;
+    while (lunarYear <= MAX_YEAR && offset >= lYearDays(lunarYear)) {
+      offset -= lYearDays(lunarYear);
+      lunarYear++;
+    }
+    if (lunarYear > MAX_YEAR) return null;
+
+    /* 2) 定位农历月：先过正常月，闰月排在同名正常月之后（如 2025 六月 → 闰六月） */
+    const leap = leapMonth(lunarYear);
+    let month = 1;
+    while (month <= 12) {
+      const normalDays = monthDays(lunarYear, month);
+      if (offset < normalDays) {
+        return { lunarYear: lunarYear, month: month, day: offset + 1, isLeap: false };
+      }
+      offset -= normalDays;
+      if (leap === month) {
+        const ld = leapDays(lunarYear);
+        if (offset < ld) {
+          return { lunarYear: lunarYear, month: month, day: offset + 1, isLeap: true };
+        }
+        offset -= ld;
+      }
+      month++;
+    }
+    return null;
+  }
+
   /* 农历月日的中文叫法（用于回显，如「闰六月」「八月十五」「腊月廿九」） */
   const CN_MONTH = ["正", "二", "三", "四", "五", "六", "七", "八", "九", "十", "冬", "腊"];
   const CN_DAY_PREFIX = ["初", "十", "廿", "卅"];
@@ -98,7 +149,7 @@
   const Lunar = {
     MIN_YEAR, MAX_YEAR,
     leapMonth, leapDays, monthDays, lYearDays,
-    lunar2solar, chinaMonth, chinaDay
+    lunar2solar, solar2lunar, chinaMonth, chinaDay
   };
 
   global.Lunar = Lunar;

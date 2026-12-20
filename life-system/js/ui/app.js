@@ -106,7 +106,7 @@
         reportBusy: false,
         dbStats: null,
         actions: S.load("actions"),
-        actionDraft: { title: "", dueDate: "", status: "next", schedType: "none", schedN: 1, schedEnd: "" },
+        actionDraft: { title: "", dueDate: "", status: "next", schedType: "none", schedN: 1, schedExtra: "", schedEnd: "" },
         actionFormOpen: false,
         actionInboxOpen: false,
         actionDoneOpen: false,
@@ -589,6 +589,8 @@
       schedMax(type) { const l = Tasks.scheduleLimit(type); return l ? l.max : 365; },
       onActionSchedTypeChange() {
         this.actionDraft.schedN = Tasks.scheduleDefaultN(this.actionDraft.schedType);
+        /* 换类型同步默认 extra（weeklyDays "1,3,5" / monthlyWeekday "3" / lunarYearly 按起始日农历推导） */
+        this.actionDraft.schedExtra = Tasks.scheduleDefaultExtra(this.actionDraft.schedType, this.actionDraft.dueDate || E.today());
         /* 切回单次：结束重复日期无意义，一并清空（单次恒为 ""） */
         if (this.actionDraft.schedType === "none") this.actionDraft.schedEnd = "";
       },
@@ -610,8 +612,13 @@
           if (event && event.target) event.target.value = typeChanged ? t.schedType : t.schedN;
           return;
         }
-        const sc = Tasks.taskSchedule({ schedType: type, schedN: nextN });
-        const changed = cur.type !== sc.type || cur.n !== sc.n;
+        /* extra：换类型用新类型默认（weeklyDays "1,3,5" / monthlyWeekday "3" / lunarYearly 按锚点推导）；
+         * 同类型保留原 extra（如 monthlyWeekday 的星期、weeklyDays 的集合），交给 taskSchedule 归一。 */
+        const nextExtra = typeChanged
+          ? Tasks.scheduleDefaultExtra(type, t.dueDate || E.today())
+          : (t.schedExtra || "");
+        const sc = Tasks.taskSchedule({ schedType: type, schedN: nextN, schedExtra: nextExtra });
+        const changed = cur.type !== sc.type || cur.n !== sc.n || cur.extra !== sc.extra;
         let cleared = false;
         if (changed && this.taskLogs && this.taskLogs[t.id] && Object.keys(this.taskLogs[t.id]).length) {
           delete this.taskLogs[t.id];
@@ -620,6 +627,7 @@
         }
         t.schedType = sc.type;
         t.schedN = sc.n;
+        t.schedExtra = sc.extra;
         if (sc.type !== "none") {
           if (t.active === undefined) t.active = true;
           if (!E.isValidDate(String(t.dueDate || ""))) t.dueDate = E.today();
@@ -634,6 +642,83 @@
         }
         this.saveTasks();
         this.flash("排程已改为「" + Tasks.scheduleLabel(t, E.today()) + "」：" + t.title + (cleared ? "（旧完成记录已清空）" : ""));
+      },
+      /* 抽屉：仅改 schedExtra（weeklyDays 星期集合 / monthlyWeekday 星期 / lunarYearly 农历月日）。
+       * 走 scheduleExtraBlock 严格校验：非法 flashErr + 复原输入框，不改模型 / 不落库 / 不清 taskLogs；
+       * 归一后 extra 实际变化才整桶清 taskLogs（P0⑤，与 type/n 同语义）。 */
+      setTaskScheduleExtra(id, extra, event) {
+        const t = (this.tasks || []).find((x) => x.id === id);
+        if (!t) return;
+        const cur = Tasks.taskSchedule(t);
+        const block = Tasks.scheduleExtraBlock(cur.type, extra);
+        if (block) {
+          this.flashErr("排程附加参数不合法：" + block.message);
+          if (event && event.target) event.target.value = t.schedExtra || "";
+          return;
+        }
+        const sc = Tasks.taskSchedule({ schedType: cur.type, schedN: cur.n, schedExtra: extra });
+        const changed = cur.extra !== sc.extra;
+        let cleared = false;
+        if (changed && this.taskLogs && this.taskLogs[t.id] && Object.keys(this.taskLogs[t.id]).length) {
+          delete this.taskLogs[t.id];
+          this.saveTaskLogs();
+          cleared = true;
+        }
+        t.schedExtra = sc.extra;
+        this.saveTasks();
+        this.flash("排程已改为「" + Tasks.scheduleLabel(t, E.today()) + "」：" + t.title + (cleared ? "（旧完成记录已清空）" : ""));
+      },
+      /* weeklyDays 抽屉 7 个切换按钮：至少保留 1 天；取消最后一天时拒绝（按钮态由 schedExtra 驱动，无需复原） */
+      toggleTaskWeekday(t, d) {
+        if (!t) return;
+        const set = String(t.schedExtra || "").split(",").map((s) => Number(s)).filter((n) => n >= 1 && n <= 7);
+        const idx = set.indexOf(d);
+        if (idx >= 0) {
+          if (set.length <= 1) { this.flashErr("每周多选至少保留 1 天"); return; }
+          set.splice(idx, 1);
+        } else {
+          set.push(d);
+        }
+        set.sort((a, b) => a - b);
+        this.setTaskScheduleExtra(t.id, set.join(","), null);
+      },
+      /* lunarYearly 抽屉农历月 / 日下拉：拼 "M-D" 后走 setTaskScheduleExtra */
+      setTaskLunarPart(t, part, value, event) {
+        if (!t) return;
+        const m = /^(\d{1,2})-(\d{1,2})$/.exec(t.schedExtra || "");
+        let mo = m ? +m[1] : 1;
+        let da = m ? +m[2] : 1;
+        if (part === "m") mo = Number(value); else da = Number(value);
+        this.setTaskScheduleExtra(t.id, mo + "-" + da, event);
+      },
+      /* 添加表单（今日页 / 行动中心）：weeklyDays 多选切换，仅改草稿，保存时才落库 */
+      toggleActionWeekday(d) {
+        const set = String(this.actionDraft.schedExtra || "").split(",").map((s) => Number(s)).filter((n) => n >= 1 && n <= 7);
+        const idx = set.indexOf(d);
+        if (idx >= 0) {
+          if (set.length <= 1) { this.flashErr("每周多选至少保留 1 天"); return; }
+          set.splice(idx, 1);
+        } else {
+          set.push(d);
+        }
+        set.sort((a, b) => a - b);
+        this.actionDraft.schedExtra = set.join(",");
+      },
+      /* 添加表单 lunarYearly 农历月 / 日下拉：拼 "M-D" 写入草稿 */
+      onActionLunarPart(part, value) {
+        const m = /^(\d{1,2})-(\d{1,2})$/.exec(this.actionDraft.schedExtra || "");
+        let mo = m ? +m[1] : 1;
+        let da = m ? +m[2] : 1;
+        if (part === "m") mo = Number(value); else da = Number(value);
+        this.actionDraft.schedExtra = mo + "-" + da;
+      },
+      lunarMonthName(m) {
+        const L = (typeof window !== "undefined" && window.Lunar) || (typeof globalThis !== "undefined" && globalThis.Lunar);
+        return L && typeof L.chinaMonth === "function" ? L.chinaMonth(Number(m)) : (m + "月");
+      },
+      lunarDayName(d) {
+        const L = (typeof window !== "undefined" && window.Lunar) || (typeof globalThis !== "undefined" && globalThis.Lunar);
+        return L && typeof L.chinaDay === "function" ? L.chinaDay(Number(d)) : (d + "日");
       },
       /* 抽屉「周期起始日 / 日期」编辑：不再用 v-model 直写 selectedTask.dueDate。
        * 周期任务的起始日是排程锚点：清空会让锚点静默回退 createdAt（每月 19 日变每月 5 日），
@@ -728,7 +813,13 @@
           const nBlock = Tasks.scheduleParamBlock(options.schedType, rawSchedN);
           if (nBlock) { this.flashErr("排程参数不合法：" + nBlock.message); return null; }
         }
-        const sc = Tasks.taskSchedule({ schedType: options.schedType, schedN: hasSchedN ? rawSchedN : undefined });
+        /* schedExtra 写入口严格校验（weeklyDays / monthlyWeekday / lunarYearly；其余类型必须为空） */
+        const rawSchedExtra = options.schedExtra;
+        if (rawSchedExtra !== undefined && rawSchedExtra !== null) {
+          const eBlock = Tasks.scheduleExtraBlock(options.schedType || "none", rawSchedExtra);
+          if (eBlock) { this.flashErr("排程附加参数不合法：" + eBlock.message); return null; }
+        }
+        const sc = Tasks.taskSchedule({ schedType: options.schedType, schedN: hasSchedN ? rawSchedN : undefined, schedExtra: rawSchedExtra });
         /* 周期任务没填日期时以今天为锚点（今天 = 首次 / 固定日，如每月 19 日）；单次任务保持可无日期 */
         let dueDate = options.dueDate || "";
         if (sc.type !== "none" && !E.isValidDate(dueDate)) dueDate = E.today();
@@ -748,7 +839,7 @@
             endDate = end;
           }
         }
-        const task = { id: S.uid(), title, listId: options.listId || "default", status: sc.type !== "none" ? "todo" : (options.status || "todo"), dueDate, endDate, priority: options.priority || "none", note: options.note || "", source: options.source || "manual", sourceId: options.sourceId || "", createdAt: E.today(), completedAt: "", sortOrder: this.tasks.length, schedType: sc.type, schedN: sc.n, active: true };
+        const task = { id: S.uid(), title, listId: options.listId || "default", status: sc.type !== "none" ? "todo" : (options.status || "todo"), dueDate, endDate, priority: options.priority || "none", note: options.note || "", source: options.source || "manual", sourceId: options.sourceId || "", createdAt: E.today(), completedAt: "", sortOrder: this.tasks.length, schedType: sc.type, schedN: sc.n, schedExtra: sc.extra, remindTime: options.remindTime || "", active: true };
         this.tasks.push(task); this.saveTasks(); return task;
       },
       addTask() {
@@ -876,13 +967,13 @@
         title = String(title || "").trim();
         if (!title) { this.flashErr("任务内容不能为空"); return; }
         options = options || {};
-        return this.createTask(title, { dueDate: options.dueDate, status: options.status === "inbox" ? "inbox" : "todo", source: options.source, sourceId: options.sourceId, schedType: options.schedType, schedN: options.schedN, endDate: options.endDate });
+        return this.createTask(title, { dueDate: options.dueDate, status: options.status === "inbox" ? "inbox" : "todo", source: options.source, sourceId: options.sourceId, schedType: options.schedType, schedN: options.schedN, schedExtra: options.schedExtra, endDate: options.endDate });
       },
       addAction() {
         const title = String(this.actionDraft.title || "").trim();
-        const task = this.createAction(title, { dueDate: this.actionDraft.dueDate, status: this.actionDraft.status, schedType: this.actionDraft.schedType, schedN: this.actionDraft.schedN, endDate: this.actionDraft.schedEnd });
+        const task = this.createAction(title, { dueDate: this.actionDraft.dueDate, status: this.actionDraft.status, schedType: this.actionDraft.schedType, schedN: this.actionDraft.schedN, schedExtra: this.actionDraft.schedExtra, endDate: this.actionDraft.schedEnd });
         if (!task) return;
-        this.actionDraft = { title: "", dueDate: "", status: "next", schedType: "none", schedN: 1, schedEnd: "" };
+        this.actionDraft = { title: "", dueDate: "", status: "next", schedType: "none", schedN: 1, schedExtra: "", schedEnd: "" };
         this.actionFormOpen = false;
         const endInfo = Tasks.isRecurring(task)
           ? "（" + Tasks.scheduleLabel(task, E.today()) + (task.endDate ? " · 至 " + task.endDate : "") + "）"

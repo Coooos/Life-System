@@ -36,9 +36,27 @@ T.actionCenter = `
                 <option value="weekly">每周 N 次</option>
                 <option value="weeklyOn">每周几</option>
                 <option value="monthly">每月几号</option>
+                <option value="weeklyDays">每周多选</option>
+                <option value="monthlyWeekday">每月第 N 个周几</option>
+                <option value="yearly">每年</option>
+                <option value="lunarYearly">每年农历</option>
               </select>
-              <input v-if="actionDraft.schedType !== 'none' && actionDraft.schedType !== 'daily' && actionDraft.schedType !== 'weeklyOn'" v-model.number="actionDraft.schedN" type="number" :min="schedMin(actionDraft.schedType)" :max="schedMax(actionDraft.schedType)" style="width:72px" aria-label="排程参数" title="每 N 天：2 = 隔天（只在排程日出现）；每周 N 次：1–7；每月几号：每隔 N 个月，按起始日的日号，只在当天出现">
+              <input v-if="actionDraft.schedType === 'everyN' || actionDraft.schedType === 'weekly' || actionDraft.schedType === 'monthly'" v-model.number="actionDraft.schedN" type="number" :min="schedMin(actionDraft.schedType)" :max="schedMax(actionDraft.schedType)" style="width:72px" aria-label="排程参数" title="每 N 天：2 = 隔天（只在排程日出现）；每周 N 次：1–7；每月几号：每隔 N 个月，按起始日的日号，只在当天出现">
               <select v-if="actionDraft.schedType === 'weeklyOn'" v-model.number="actionDraft.schedN" aria-label="星期几" style="width:86px" title="每周固定星期几：只在当天出现"><option v-for="d in 7" :key="d" :value="d">{{ weekdayName(d) }}</option></select>
+              <span v-if="actionDraft.schedType === 'weeklyDays'" class="ac-wd-group" role="group" aria-label="每周多选星期">
+                <button type="button" v-for="d in 7" :key="d" class="ac-wd-btn" :class="{on: (actionDraft.schedExtra || '').split(',').map(Number).includes(d)}" @click="toggleActionWeekday(d)">{{ weekdayName(d).slice(1) }}</button>
+              </span>
+              <span v-if="actionDraft.schedType === 'monthlyWeekday'" class="ac-mw-group">
+                <select v-model.number="actionDraft.schedN" aria-label="第几个周几" style="width:92px" title="第 1–4 个或最后一个">
+                  <option :value="1">第一个</option><option :value="2">第二个</option><option :value="3">第三个</option><option :value="4">第四个</option><option :value="5">最后一个</option>
+                </select>
+                <select v-model="actionDraft.schedExtra" aria-label="星期" style="width:80px" title="星期几"><option v-for="d in 7" :key="d" :value="String(d)">{{ weekdayName(d) }}</option></select>
+              </span>
+              <span v-if="actionDraft.schedType === 'yearly'" class="ac-meta-plain">按起始日的月-日每年重复（2/29 在非闰年落 2/28）</span>
+              <span v-if="actionDraft.schedType === 'lunarYearly'" class="ac-lu-group">
+                <select :value="(actionDraft.schedExtra || '').split('-')[0] || '1'" aria-label="农历月" style="width:84px" @change="onActionLunarPart('m', +$event.target.value)"><option v-for="m in 12" :key="m" :value="m">{{ lunarMonthName(m) }}</option></select>
+                <select :value="(actionDraft.schedExtra || '').split('-')[1] || '1'" aria-label="农历日" style="width:80px" @change="onActionLunarPart('d', +$event.target.value)"><option v-for="d in 30" :key="d" :value="d">{{ lunarDayName(d) }}</option></select>
+              </span>
               <input v-if="actionDraft.schedType !== 'none'" v-model="actionDraft.schedEnd" type="date" aria-label="结束重复（可选）" title="结束重复：不填 = 永不结束；到此日为止（含当天）">
               <button class="btn btn-primary btn-sm" @click="addAction">保存</button>
               <button class="btn btn-sm btn-ghost" @click="actionFormOpen=false">取消</button>
@@ -89,9 +107,14 @@ T.actionCenter = `
                       <option value="weekly">每周 N 次</option>
                       <option value="weeklyOn">每周几</option>
                       <option value="monthly">每月几号</option>
+                      <option value="weeklyDays">每周多选</option>
+                      <option value="monthlyWeekday">每月第 N 个周几</option>
+                      <option value="yearly">每年</option>
+                      <option value="lunarYearly">每年农历</option>
                     </select>
                     <select v-if="a.schedType === 'weeklyOn'" class="hl-sched-n" :value="a.schedN" aria-label="星期几" @click.stop @change.stop="setTaskSchedule(a.id, a.schedType, +$event.target.value, $event)"><option v-for="d in 7" :key="d" :value="d">{{ weekdayName(d) }}</option></select>
-                    <input v-else-if="a.schedType && a.schedType !== 'none' && a.schedType !== 'daily'" class="hl-sched-n" type="number" :min="schedMin(a.schedType)" :max="schedMax(a.schedType)" :value="a.schedN" aria-label="排程参数" @click.stop @change.stop="setTaskSchedule(a.id, a.schedType, +$event.target.value, $event)">
+                    <input v-else-if="a.schedType === 'everyN' || a.schedType === 'weekly' || a.schedType === 'monthly'" class="hl-sched-n" type="number" :min="schedMin(a.schedType)" :max="schedMax(a.schedType)" :value="a.schedN" aria-label="排程参数" @click.stop @change.stop="setTaskSchedule(a.id, a.schedType, +$event.target.value, $event)">
+                    <span v-else-if="a.schedType === 'weeklyDays' || a.schedType === 'monthlyWeekday' || a.schedType === 'yearly' || a.schedType === 'lunarYearly'" class="hl-sched-label" title="在抽屉里编辑详细参数">{{ taskSchedLabel(a) }}</span>
                     <button class="ac-tool" title="暂停这个周期任务（可在「已暂停」里启用）" @click.stop="pauseRecurringTask(a)">暂停</button>
                     <button class="ac-tool ghost" title="归档" @click.stop="archiveAction(a)">归档</button>
                   </template>
@@ -116,9 +139,14 @@ T.actionCenter = `
                     <option value="weekly">每周 N 次</option>
                     <option value="weeklyOn">每周几</option>
                     <option value="monthly">每月几号</option>
+                    <option value="weeklyDays">每周多选</option>
+                    <option value="monthlyWeekday">每月第 N 个周几</option>
+                    <option value="yearly">每年</option>
+                    <option value="lunarYearly">每年农历</option>
                   </select>
                   <select v-if="t.schedType === 'weeklyOn'" class="hl-sched-n" :value="t.schedN" aria-label="星期几" @click.stop @change.stop="setTaskSchedule(t.id, t.schedType, +$event.target.value, $event)"><option v-for="d in 7" :key="d" :value="d">{{ weekdayName(d) }}</option></select>
-                  <input v-else-if="t.schedType && t.schedType !== 'none' && t.schedType !== 'daily'" class="hl-sched-n" type="number" :min="schedMin(t.schedType)" :max="schedMax(t.schedType)" :value="t.schedN" aria-label="排程参数" @click.stop @change.stop="setTaskSchedule(t.id, t.schedType, +$event.target.value, $event)">
+                  <input v-else-if="t.schedType === 'everyN' || t.schedType === 'weekly' || t.schedType === 'monthly'" class="hl-sched-n" type="number" :min="schedMin(t.schedType)" :max="schedMax(t.schedType)" :value="t.schedN" aria-label="排程参数" @click.stop @change.stop="setTaskSchedule(t.id, t.schedType, +$event.target.value, $event)">
+                  <span v-else-if="t.schedType === 'weeklyDays' || t.schedType === 'monthlyWeekday' || t.schedType === 'yearly' || t.schedType === 'lunarYearly'" class="hl-sched-label" title="在抽屉里编辑详细参数">{{ taskSchedLabel(t) }}</span>
                   <button class="ac-tool" title="暂停这个周期任务" @click.stop="pauseRecurringTask(t)">暂停</button>
                   <button class="ac-tool ghost" title="归档" @click.stop="archiveAction(t)">归档</button>
                 </div>
@@ -491,9 +519,27 @@ T.actionCenter = `
               <option value="weekly">每周 N 次</option>
               <option value="weeklyOn">每周几</option>
               <option value="monthly">每月几号</option>
+              <option value="weeklyDays">每周多选</option>
+              <option value="monthlyWeekday">每月第 N 个周几</option>
+              <option value="yearly">每年</option>
+              <option value="lunarYearly">每年农历</option>
             </select>
             <select v-if="selectedTask.schedType === 'weeklyOn'" :value="selectedTask.schedN" aria-label="星期几" style="width:80px" @change="setTaskSchedule(selectedTask.id, selectedTask.schedType, +$event.target.value, $event)"><option v-for="d in 7" :key="d" :value="d">{{ weekdayName(d) }}</option></select>
-            <input v-else-if="selectedTask.schedType && selectedTask.schedType !== 'none' && selectedTask.schedType !== 'daily'" type="number" :min="schedMin(selectedTask.schedType)" :max="schedMax(selectedTask.schedType)" :value="selectedTask.schedN" aria-label="排程参数" style="width:72px" @change="setTaskSchedule(selectedTask.id, selectedTask.schedType, +$event.target.value, $event)">
+            <input v-else-if="selectedTask.schedType === 'everyN' || selectedTask.schedType === 'weekly' || selectedTask.schedType === 'monthly'" type="number" :min="schedMin(selectedTask.schedType)" :max="schedMax(selectedTask.schedType)" :value="selectedTask.schedN" aria-label="排程参数" style="width:72px" @change="setTaskSchedule(selectedTask.id, selectedTask.schedType, +$event.target.value, $event)">
+            <span v-else-if="selectedTask.schedType === 'weeklyDays'" class="ac-wd-group" role="group" aria-label="每周多选星期">
+              <button type="button" v-for="d in 7" :key="d" class="ac-wd-btn" :class="{on: (selectedTask.schedExtra || '').split(',').map(Number).includes(d)}" @click="toggleTaskWeekday(selectedTask, d)">{{ weekdayName(d).slice(1) }}</button>
+            </span>
+            <span v-else-if="selectedTask.schedType === 'monthlyWeekday'" class="ac-mw-group">
+              <select :value="selectedTask.schedN" aria-label="第几个周几" style="width:92px" @change="setTaskSchedule(selectedTask.id, 'monthlyWeekday', +$event.target.value, $event)">
+                <option :value="1">第一个</option><option :value="2">第二个</option><option :value="3">第三个</option><option :value="4">第四个</option><option :value="5">最后一个</option>
+              </select>
+              <select :value="selectedTask.schedExtra" aria-label="星期" style="width:80px" @change="setTaskScheduleExtra(selectedTask.id, $event.target.value, $event)"><option v-for="d in 7" :key="d" :value="String(d)">{{ weekdayName(d) }}</option></select>
+            </span>
+            <span v-else-if="selectedTask.schedType === 'yearly'" class="ac-meta-plain">按起始日的月-日每年重复（2/29 在非闰年落 2/28）</span>
+            <span v-else-if="selectedTask.schedType === 'lunarYearly'" class="ac-lu-group">
+              <select :value="(selectedTask.schedExtra || '').split('-')[0] || '1'" aria-label="农历月" style="width:84px" @change="setTaskLunarPart(selectedTask, 'm', +$event.target.value, $event)"><option v-for="m in 12" :key="m" :value="m">{{ lunarMonthName(m) }}</option></select>
+              <select :value="(selectedTask.schedExtra || '').split('-')[1] || '1'" aria-label="农历日" style="width:80px" @change="setTaskLunarPart(selectedTask, 'd', +$event.target.value, $event)"><option v-for="d in 30" :key="d" :value="d">{{ lunarDayName(d) }}</option></select>
+            </span>
             <span class="ac-meta-plain">{{ taskRecurStateText(selectedTask) }}</span>
           </span></label>
           <label>清单<span class="ac-detail-list"><select v-model="selectedTask.listId" @change="saveTasks"><option v-for="list in taskListRows" :key="list.id" :value="list.id">{{ list.name }}</option></select><button class="btn btn-sm btn-ghost" title="新建清单" @click="newTaskList">＋ 新建</button></span></label>

@@ -98,6 +98,15 @@
 .ac-habit-row .hl-sched-n { width: 48px; }
 .ac-habit-row.rest { opacity: .62; }
 
+/* ---- P2-A 新排程类型：每周多选 / 每月第 N 个周几 / 每年 / 每年农历 ---- */
+.ac-wd-group { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.ac-wd-btn { min-width: 30px; height: 30px; padding: 0 7px; border: 1px solid var(--ac-line); border-radius: 8px; background: var(--card); color: var(--ac-muted); font: inherit; font-size: 12px; line-height: 1; cursor: pointer; transition: background .12s, color .12s, border-color .12s; }
+.ac-wd-btn:hover { border-color: var(--ac-teal); color: var(--ac-teal); }
+.ac-wd-btn.on { background: var(--ac-teal); border-color: var(--ac-teal); color: var(--ac-paper); font-weight: 600; }
+.ac-mw-group, .ac-lu-group { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ac-mw-group select, .ac-lu-group select { min-height: 32px; border: 1px solid var(--ac-line); border-radius: 8px; background: var(--card); color: var(--text); font: inherit; font-size: 12px; }
+.hl-sched-label { display: inline-flex; align-items: center; max-width: 158px; padding: 0 8px; height: 26px; border-radius: 7px; background: var(--ac-teal-soft); color: var(--ac-teal-deep); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
 /* ---- 列表视图「今日行动」：任务 + 习惯同一张卡、同一套纸卡皮肤（2026-12-19 起不用底色 / 左边条颜色区分）；习惯行前置图标块 ---- */
 .ac-cards { gap: 8px; }
 .ac-cards .ac-row { min-height: 52px; padding: 10px 12px; border: 1px solid var(--ac-line-soft); border-radius: 12px; background: var(--ac-raise); box-shadow: 0 1px 2px rgba(60, 48, 30,.05); transition: background .15s, border-color .15s, box-shadow .15s; }

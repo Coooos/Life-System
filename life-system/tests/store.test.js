@@ -179,6 +179,26 @@ ok(Store.previewImport({ habits: [], tasks: [baseTask({ schedType: "weekly", sch
 ok(hasTaskErr(baseTask({ schedType: "monthly", schedN: 1, createdAt: "2026-12-10", endDate: "2026-12-01" }), "endDate 不能早于 dueDate"), "无 dueDate 时锚点回退 createdAt 校验 endDate");
 ok(hasTaskErr(baseTask({ schedType: "none", dueDate: "2026-13-40" }), "dueDate"), "dueDate 非法格式报错");
 
+/* ---- 15. P2-A：schedExtra / remindTime 与四种新排程类型导入校验（store.validateDump 走 domain 唯一来源） ---- */
+ok(Store.previewImport({ habits: [], tasks: [baseTask({ schedType: "weeklyDays", schedN: 1, schedExtra: "1,3,5", dueDate: "2026-12-21" })] }).ok, "weeklyDays 合法 1,3,5 通过");
+ok(hasTaskErr(baseTask({ schedType: "weeklyDays", schedExtra: "" }), "schedExtra"), "weeklyDays 空 extra 报错");
+ok(hasTaskErr(baseTask({ schedType: "weeklyDays", schedExtra: "1,8" }), "schedExtra"), "weeklyDays 越界星期 8 报错");
+ok(hasTaskErr(baseTask({ schedType: "weeklyDays", schedExtra: "abc" }), "schedExtra"), "weeklyDays 乱码报错");
+ok(Store.previewImport({ habits: [], tasks: [baseTask({ schedType: "monthlyWeekday", schedN: 2, schedExtra: "5", dueDate: "2026-12-01" })] }).ok, "monthlyWeekday n=2 extra=5 通过");
+ok(Store.previewImport({ habits: [], tasks: [baseTask({ schedType: "monthlyWeekday", schedN: 5, schedExtra: "3" })] }).ok, "monthlyWeekday n=5（最后一个）通过");
+ok(hasTaskErr(baseTask({ schedType: "monthlyWeekday", schedN: 6, schedExtra: "3" }), "schedN"), "monthlyWeekday n=6 越界报错");
+ok(hasTaskErr(baseTask({ schedType: "monthlyWeekday", schedN: 2, schedExtra: "9" }), "schedExtra"), "monthlyWeekday extra=9 报错");
+ok(Store.previewImport({ habits: [], tasks: [baseTask({ schedType: "yearly", dueDate: "2026-12-21" })] }).ok, "yearly 无 extra 通过");
+ok(hasTaskErr(baseTask({ schedType: "yearly", schedExtra: "x" }), "schedExtra"), "yearly 带 extra 报 extra_not_allowed");
+ok(Store.previewImport({ habits: [], tasks: [baseTask({ schedType: "lunarYearly", schedExtra: "8-15", dueDate: "2026-09-25" })] }).ok, "lunarYearly 8-15 通过");
+ok(hasTaskErr(baseTask({ schedType: "lunarYearly", schedExtra: "13-1" }), "schedExtra"), "lunarYearly 月 13 报错");
+ok(hasTaskErr(baseTask({ schedType: "lunarYearly", schedExtra: "8-31" }), "schedExtra"), "lunarYearly 日 31 报错");
+ok(Store.previewImport({ habits: [], tasks: [baseTask({ schedType: "none", remindTime: "09:30" })] }).ok, "remindTime 09:30 通过");
+ok(Store.previewImport({ habits: [], tasks: [baseTask({ schedType: "none", remindTime: "" })] }).ok, "remindTime 空串（清除）通过");
+ok(hasTaskErr(baseTask({ schedType: "none", remindTime: "25:00" }), "remindTime"), "remindTime 25:00 报错");
+ok(hasTaskErr(baseTask({ schedType: "none", remindTime: "9:30" }), "remindTime"), "remindTime 9:30 非两位报错");
+ok(Store.previewImport({ habits: [], tasks: [baseTask({ schedType: "weeklyOn", schedN: 3 })] }).ok, "旧备份周期任务无 schedExtra/remindTime 兼容");
+
 async function verifyTaskMigration() {
   Store.save("actions", [{ id: "m1", title: "旧行动", status: "next", source: "goal", sourceId: "g1" }]);
   Store.save("tasks", []); Store.save("taskLists", Store.defaults.taskLists);
