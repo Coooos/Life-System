@@ -113,6 +113,8 @@
         /* 行动中心里的周期任务池（停用 / 归档）折叠态，与习惯的 idleOpen / archiveOpen 对称 */
         recurIdleOpen: false,
         recurArchOpen: false,
+        /* 单次任务「已归档任务」折叠池（与周期任务池对称；P0③） */
+        oneOffArchOpen: false,
         goalRatingOptions: [
           { key: "excellent", label: "优秀", score: R.GOAL_RATINGS.excellent },
           { key: "good", label: "良好", score: R.GOAL_RATINGS.good },
@@ -299,6 +301,8 @@
       /* 周期任务生命周期：停用（不占今日任务、记录保留）/ 归档（封存，可恢复） */
       idleRecurringTasks() { return (this.tasks || []).filter((t) => t && Tasks.isRecurring(t) && t.status !== "archived" && t.active === false); },
       archivedRecurringTasks() { return (this.tasks || []).filter((t) => t && Tasks.isRecurring(t) && t.status === "archived"); },
+      /* 单次任务归档池：非周期且 status=archived（归档后从今日列表消失，在这里可恢复 / 删除） */
+      archivedOneOffTasks() { return (this.tasks || []).filter((t) => t && !Tasks.isRecurring(t) && t.status === "archived"); },
       todayActions() { return this.actionList.slice(0, 3); },
       moreActionCount() { return Math.max(0, this.actionList.length - this.todayActions.length); },
       /* 行动中心习惯列表：今天不该做的沉底，其次已打卡沉底（不改动全局 activeHabits 顺序） */
@@ -787,10 +791,25 @@
         this.saveActions();
         this.flash("已加入待办：" + action.title);
       },
+      /* 单次任务归档池恢复：回到待办、清完成时间，重新进入今日行动（周期任务走 restoreRecurringTask） */
+      restoreArchivedTask(task) {
+        if (!task) return;
+        task.status = "todo";
+        task.completedAt = "";
+        this.saveTasks();
+        this.flash("已恢复任务：" + task.title);
+      },
+      /* 删除任务（单次 / 周期通用）：先危险确认，确认后走 removeAction 同步删除 */
+      async confirmRemoveAction(task) {
+        if (!task) return;
+        if (!(await this.askConfirm("删除任务 [" + task.title + "]？", "删除后任务及其完成记录将被移除，无法恢复。", { confirmText: "删除", danger: true }))) return;
+        this.removeAction(task);
+      },
       removeAction(action) {
         if (!action) return;
         this.tasks = (this.tasks || []).filter((a) => a.id !== action.id);
         if (this.taskLogs && this.taskLogs[action.id]) { delete this.taskLogs[action.id]; this.saveTaskLogs(); }
+        if (this.selectedTaskId === action.id) this.selectedTaskId = "";
         this.saveActions();
         this.flash("已删除任务");
       },

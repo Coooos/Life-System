@@ -54,7 +54,7 @@ T.actionCenter = `
               <button class="btn btn-primary btn-sm" @click="addHabit" :disabled="!canAddHabit">+ 添加习惯</button>
               <button class="btn btn-sm btn-ghost" @click="habitFormOpen=false">取消</button>
             </div>
-            <div v-if="actionList.length || recurringRestTasks.length || centerHabits.length || doneTodayActions.length || idleRecurringTasks.length || archivedRecurringTasks.length" class="action-list ac-rows ac-cards">
+            <div v-if="actionList.length || recurringRestTasks.length || centerHabits.length || doneTodayActions.length || idleRecurringTasks.length || archivedRecurringTasks.length || archivedOneOffTasks.length" class="action-list ac-rows ac-cards">
               <div v-for="a in actionList" :key="a.id" class="ac-row ac-task-row" :class="{selected: selectedTaskId===a.id}" @click="selectedTaskId=a.id">
                 <button class="ac-check" :aria-label="'完成：' + a.title" @click.stop="completeAction(a)"></button>
                 <div class="ac-row-main">
@@ -162,7 +162,7 @@ T.actionCenter = `
                 </template>
               </template>
               <!-- 周期任务生命周期池：已暂停 / 已归档（与习惯的停用区 / 归档区同一套心智） -->
-              <div v-if="idleRecurringTasks.length || archivedRecurringTasks.length" class="ac-recur-pools">
+              <div v-if="idleRecurringTasks.length || archivedRecurringTasks.length || archivedOneOffTasks.length" class="ac-recur-pools">
                 <template v-if="idleRecurringTasks.length">
                   <button type="button" class="ac-pool-toggle" :aria-expanded="recurIdleOpen" @click="recurIdleOpen = !recurIdleOpen">
                     <span class="ac-pool-name">已暂停周期任务</span><b>{{ idleRecurringTasks.length }}</b>
@@ -197,6 +197,30 @@ T.actionCenter = `
                       <div class="ac-row-tools always">
                         <button class="ac-tool" @click.stop="restoreRecurringTask(t)">恢复</button>
                         <button class="ac-tool" @click.stop="restoreAndEnableRecurringTask(t)">恢复并启用</button>
+                      </div>
+                    </div>
+                  </div>
+                </template>
+                <!-- 单次任务归档池：归档后从今日行动消失，在这里恢复或彻底删除（P0③） -->
+                <template v-if="archivedOneOffTasks.length">
+                  <button type="button" class="ac-pool-toggle" :aria-expanded="oneOffArchOpen" @click="oneOffArchOpen = !oneOffArchOpen">
+                    <span class="ac-pool-name">已归档任务</span><b>{{ archivedOneOffTasks.length }}</b>
+                    <span class="ac-pool-note">封存 · 可恢复或删除</span>
+                    <span class="ac-caret" :class="{open: oneOffArchOpen}"><ui-icon name="chevron-right" /></span>
+                  </button>
+                  <div v-if="oneOffArchOpen" class="ac-pool-rows">
+                    <div v-for="t in archivedOneOffTasks" :key="'arch-one-' + t.id" class="ac-pool-row dim" @click="selectedTaskId=t.id">
+                      <div class="ac-row-main">
+                        <b>{{ t.title }}</b>
+                        <div class="ac-row-meta">
+                          <span v-if="t.dueDate" class="ac-tag date" :class="{overdue: t.dueDate < todayStr}"><ui-icon name="calendar-days" />{{ t.dueDate < todayStr ? '已过期 ' + t.dueDate : t.dueDate === todayStr ? '今天截止' : t.dueDate.slice(5) }}</span>
+                          <span v-else class="ac-meta-plain">无截止日期</span>
+                          <span v-if="t.note" class="ac-row-note">{{ t.note }}</span>
+                        </div>
+                      </div>
+                      <div class="ac-row-tools always">
+                        <button class="ac-tool" @click.stop="restoreArchivedTask(t)">恢复</button>
+                        <button class="ac-tool ghost" @click.stop="confirmRemoveAction(t)">删除</button>
                       </div>
                     </div>
                   </div>
@@ -437,7 +461,7 @@ T.actionCenter = `
             <button class="ac-drawer-close" aria-label="关闭详情" @click="selectedTaskId=''">✕</button>
           </div>
           <label>任务名称<input v-model="selectedTask.title" @change="saveTasks"></label>
-          <label v-if="!isRecurringTask(selectedTask)">状态<select v-model="selectedTask.status" @change="onTaskStatusChange(selectedTask)"><option value="inbox">收集箱</option><option value="todo">待办</option><option value="doing">进行中</option><option value="done">已完成</option></select></label>
+          <label v-if="!isRecurringTask(selectedTask)">状态<select v-model="selectedTask.status" @change="onTaskStatusChange(selectedTask)"><option value="inbox">收集箱</option><option value="todo">待办</option><option value="doing">进行中</option><option value="done">已完成</option><option value="archived">已归档</option></select></label>
           <label v-else>周期排程<span class="ac-detail-list">
             <select :value="selectedTask.schedType || 'none'" aria-label="周期排程" @change="setTaskSchedule(selectedTask.id, $event.target.value, selectedTask.schedN)">
               <option value="none">单次</option>
@@ -461,9 +485,13 @@ T.actionCenter = `
               <button v-else-if="!taskCompleteBlock(selectedTask)" class="btn btn-sm" @click="toggleTask(selectedTask)">标记今日完成</button>
               <span v-else class="btn btn-sm ac-drawer-today-off" aria-disabled="true">{{ taskCompleteBlock(selectedTask).code === 'archived' ? '已归档' : taskCompleteBlock(selectedTask).code === 'paused' ? '已暂停' : '今日无需' }}</span>
             </template>
-            <button v-else class="btn btn-sm" @click="toggleTask(selectedTask)">{{ selectedTask.status==='done' ? '恢复待办' : '标记完成' }}</button>
+            <template v-else>
+              <button v-if="selectedTask.status==='archived'" class="btn btn-sm" @click="restoreArchivedTask(selectedTask)">恢复任务</button>
+              <button v-else class="btn btn-sm" @click="toggleTask(selectedTask)">{{ selectedTask.status==='done' ? '恢复待办' : '标记完成' }}</button>
+            </template>
             <button v-if="isRecurringTask(selectedTask)" class="btn btn-sm btn-ghost" @click="toggleRecurringActive(selectedTask)">{{ (selectedTask.active === false || selectedTask.status === 'archived') ? '启用周期任务' : '暂停周期任务' }}</button>
             <button class="btn btn-sm btn-ghost" @click="archiveTask(selectedTask)">归档任务</button>
+            <button class="btn btn-sm btn-danger" @click="confirmRemoveAction(selectedTask)">删除任务</button>
           </div>
           <small>来源：{{ actionSourceLabel(selectedTask) }}</small>
         </template>
