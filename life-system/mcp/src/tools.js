@@ -309,7 +309,7 @@ export function toolDefinitions(client) {
     id: idSchema.describe('要改的任务 id。'),
     patch: z.object({
       title: z.string().trim().min(1).max(200).optional(),
-      due_date: z.union([dateSchema, z.literal('')]).optional().describe('YYYY-MM-DD；传空串清空日期（周期任务不建议清，会退回创建日为锚点）。'),
+      due_date: z.union([dateSchema, z.literal('')]).optional().describe('YYYY-MM-DD；单次任务传空串可清空日期。周期任务的起始日是排程锚点：不能传空串（会 validation_error，要停用整条周期请用 status=archived 或 active=false）；固定日排程（everyN/weeklyOn/monthly）也不能改到今天之前（会按新锚点改写历史排程，需选今天或之后），daily/weekly 允许任意合法日期。'),
       priority: z.enum(['none', 'low', 'medium', 'high']).optional(),
       note: z.string().max(2000).optional(),
       list_id: idSchema.optional(),
@@ -376,6 +376,25 @@ export function toolDefinitions(client) {
           ? `当前的 status=${next.status} 是脏数据（周期任务会因此从所有列表里消失），请先 patch status=todo 修复。`
           : `status 只能是 todo（启用 / 暂停看 active）或 archived，不能设为 ${next.status}；完成请用 life_complete_task（写 taskLogs，不改 status），要停掉整条周期请设 status=archived。`;
         throw new LifeSystemError('validation_error', `「${next.title}」是周期任务：${hint}`);
+      }
+      /* 周期起始日锚点守卫（P0④，与 UI setTaskAnchor 共用 Tasks.anchorChangeBlock）：
+       * 1) 最终仍是周期任务时显式传空串一律拒绝（清空会让锚点静默回退 createdAt，每月 19 日变每月 5 日）；
+       * 2) 既有周期任务（cur 是周期）改了 due_date：固定日类型改到过去 / 非法 → 拒绝（会按新锚点重写历史排程）；
+       *    传入值与当前 dueDate 相同视为无变化，不拦（即使旧锚点本身已在过去）。
+       * 所有校验都在下面的 saveCollection 之前。单次任务 due_date:'' 仍允许（不进这个分支）。 */
+      if (Tasks.isRecurring(next)) {
+        if (p.due_date === '') {
+          throw new LifeSystemError('validation_error', `周期任务「${next.title}」的周期起始日不能为空（清空后排程锚点会静默回退到创建日，例如每月 19 日变成每月 5 日）；要停掉整条周期请用 status=archived 或 active=false。`);
+        }
+        if (Tasks.isRecurring(cur) && p.due_date !== undefined && p.due_date !== cur.dueDate) {
+          const anchorBlock = Tasks.anchorChangeBlock(cur, p.due_date, today());
+          if (anchorBlock && anchorBlock.code === 'empty') {
+            throw new LifeSystemError('validation_error', `周期任务「${next.title}」的周期起始日必须是合法 YYYY-MM-DD 日期；要停掉整条周期请用 status=archived 或 active=false。`);
+          }
+          if (anchorBlock && anchorBlock.code === 'past') {
+            throw new LifeSystemError('validation_error', `周期任务「${next.title}」是固定日排程（每 N 天 / 每周几 / 每月几号），起始日不能改到过去——改到过去会按新锚点重算历史排程日期；请选今天或之后的日期（daily / weekly 类型允许任意合法日期）。`);
+          }
+        }
       }
       list[idx] = next;
       await client.saveCollection('tasks', list);

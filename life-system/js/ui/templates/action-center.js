@@ -476,7 +476,7 @@ T.actionCenter = `
             <span class="ac-meta-plain">{{ taskRecurStateText(selectedTask) }}</span>
           </span></label>
           <label>清单<span class="ac-detail-list"><select v-model="selectedTask.listId" @change="saveTasks"><option v-for="list in taskListRows" :key="list.id" :value="list.id">{{ list.name }}</option></select><button class="btn btn-sm btn-ghost" title="新建清单" @click="newTaskList">＋ 新建</button></span></label>
-          <label>{{ isRecurringTask(selectedTask) ? '周期起始日' : '日期' }}<input type="date" v-model="selectedTask.dueDate" @change="saveTasks"></label>
+          <label>{{ isRecurringTask(selectedTask) ? '周期起始日' : '日期' }}<input type="date" :value="selectedTask.dueDate" @change="setTaskAnchor(selectedTask, $event)"></label>
           <label>优先级<select v-model="selectedTask.priority" @change="saveTasks"><option value="none">无</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option></select></label>
           <label>备注<textarea v-model="selectedTask.note" :placeholder="isRecurringTask(selectedTask) ? '固定地点 / 时间 / 注意事项（每个周期沿用）' : ''" rows="5" @change="saveTasks"></textarea></label>
           <div class="ac-drawer-actions">

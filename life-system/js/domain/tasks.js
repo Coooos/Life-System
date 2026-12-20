@@ -139,6 +139,22 @@
     if (t && isValidDate(t.createdAt)) return t.createdAt;
     return isValidDate(fallback) ? fallback : "";
   }
+  /* 周期任务「周期起始日」修改守卫（UI 抽屉 setTaskAnchor 与 MCP life_update_task 共用同一套规则）：
+   *   null                  = 允许修改；
+   *   { code: "empty" }     = 空串 / 非法 YYYY-MM-DD：清空会让锚点静默回退 createdAt（实测每月 19 日变每月 5 日）；
+   *   { code: "past" }      = 固定日排程（everyN / weeklyOn / monthly）改到今天之前：会按新锚点重算并改写历史排程日期。
+   * daily / weekly（每周 N 次）允许任意合法日期（它们按「今天 / 本周」滚动，不存在固定日号被改写的问题）；
+   * nextValue === today 视为今天，允许（严格小于才判过去）。
+   * 单次任务（!isRecurring）不设限：日期可清空、可改成任意日期。 */
+  function anchorChangeBlock(t, nextValue, today) {
+    if (!t || !isRecurring(t)) return null;
+    if (!isValidDate(nextValue)) return { code: "empty" };
+    const sc = taskSchedule(t);
+    if ((sc.type === "everyN" || sc.type === "weeklyOn" || sc.type === "monthly") && nextValue < today) {
+      return { code: "past" };
+    }
+    return null;
+  }
   /* 排程文案：单次 / 每天 / 隔天 / 每 N 天 / 每周 N 次 / 每周三 / 每月 19 日 / 每 2 个月 19 日 */
   function scheduleLabel(t, today) {
     const sc = taskSchedule(t);
@@ -378,7 +394,7 @@
   }
   const api = {
     migrateActions, weekStart, inWeekRange, todayTasks, isOpenStatus, BOARD_COLUMNS, boardColumnOf, boardSource, sortBoardColumn, boardColumns,
-    taskSchedule, scheduleLabel, isRecurring, isRecurringActive, anchorOf, recurState, isScheduledOn, recurringRest, recurringDoneToday,
+    taskSchedule, scheduleLabel, isRecurring, isRecurringActive, anchorOf, anchorChangeBlock, recurState, isScheduledOn, recurringRest, recurringDoneToday,
     recurringCompleteBlock,
     RECURRING_STATUSES, isRecurringStatusValid, normalizeRecurringStatus,
     daysBetween, weekStartMon, shiftDateDays, weekdayOf, weekdayName
