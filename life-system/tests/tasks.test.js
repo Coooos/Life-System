@@ -64,16 +64,16 @@ assert.deepEqual(Tasks.sortBoardColumn([{ id: "1", sortOrder: 2 }, { id: "2", so
 
 /* ---- 任务周期排程：每天 / 每 N 天 / 每周 N 次 / 每周几 / 每月几号 ---- */
 assert.equal(Tasks.isRecurring({ id: "old", title: "旧任务" }), false, "老任务缺 schedType → 单次");
-assert.deepEqual(Tasks.taskSchedule({ schedType: "nope" }), { type: "none", n: 0 });
-assert.deepEqual(Tasks.taskSchedule({ schedType: "daily", schedN: 9 }), { type: "daily", n: 1 });
-assert.deepEqual(Tasks.taskSchedule({ schedType: "everyN", schedN: 1 }), { type: "everyN", n: 2 }, "每 N 天最小 2");
-assert.deepEqual(Tasks.taskSchedule({ schedType: "everyN", schedN: 9999 }), { type: "everyN", n: 365 });
-assert.deepEqual(Tasks.taskSchedule({ schedType: "weekly", schedN: 9 }), { type: "weekly", n: 7 });
-assert.deepEqual(Tasks.taskSchedule({ schedType: "weekly", schedN: 0 }), { type: "weekly", n: 1 });
-assert.deepEqual(Tasks.taskSchedule({ schedType: "weeklyOn" }), { type: "weeklyOn", n: 3 }, "每周几默认周三");
-assert.deepEqual(Tasks.taskSchedule({ schedType: "weeklyOn", schedN: 9 }), { type: "weeklyOn", n: 7 });
-assert.deepEqual(Tasks.taskSchedule({ schedType: "weeklyOn", schedN: 0 }), { type: "weeklyOn", n: 1 });
-assert.deepEqual(Tasks.taskSchedule({ schedType: "monthly", schedN: 13 }), { type: "monthly", n: 12 });
+assert.deepEqual(Tasks.taskSchedule({ schedType: "nope" }), { type: "none", n: 0, extra: "" });
+assert.deepEqual(Tasks.taskSchedule({ schedType: "daily", schedN: 9 }), { type: "daily", n: 1, extra: "" });
+assert.deepEqual(Tasks.taskSchedule({ schedType: "everyN", schedN: 1 }), { type: "everyN", n: 2, extra: "" }, "每 N 天最小 2");
+assert.deepEqual(Tasks.taskSchedule({ schedType: "everyN", schedN: 9999 }), { type: "everyN", n: 365, extra: "" });
+assert.deepEqual(Tasks.taskSchedule({ schedType: "weekly", schedN: 9 }), { type: "weekly", n: 7, extra: "" });
+assert.deepEqual(Tasks.taskSchedule({ schedType: "weekly", schedN: 0 }), { type: "weekly", n: 1, extra: "" });
+assert.deepEqual(Tasks.taskSchedule({ schedType: "weeklyOn" }), { type: "weeklyOn", n: 3, extra: "" }, "每周几默认周三");
+assert.deepEqual(Tasks.taskSchedule({ schedType: "weeklyOn", schedN: 9 }), { type: "weeklyOn", n: 7, extra: "" });
+assert.deepEqual(Tasks.taskSchedule({ schedType: "weeklyOn", schedN: 0 }), { type: "weeklyOn", n: 1, extra: "" });
+assert.deepEqual(Tasks.taskSchedule({ schedType: "monthly", schedN: 13 }), { type: "monthly", n: 12, extra: "" });
 assert.equal(Tasks.scheduleLabel({ schedType: "none" }), "单次");
 assert.equal(Tasks.scheduleLabel({ schedType: "daily" }), "每天");
 assert.equal(Tasks.scheduleLabel({ schedType: "everyN", schedN: 2 }), "隔天");
@@ -775,5 +775,115 @@ const fieldInput = { id: "a", title: "x", status: "done", schedType: "weekly", s
 const fieldSnapshot = JSON.stringify(fieldInput);
 Tasks.taskFieldErrors(fieldInput);
 assert.equal(JSON.stringify(fieldInput), fieldSnapshot);
+
+/* 13. P2-A 新排程类型：weeklyDays / monthlyWeekday / yearly / lunarYearly */
+/* 13.1 scheduleParamBlock：weeklyDays/yearly/lunarYearly 的 n 不参与；monthlyWeekday 1..5 */
+assert.equal(blockCode("weeklyDays", 999), null);
+assert.equal(blockCode("weeklyDays", 1.5), null);
+assert.equal(blockCode("yearly", 999), null);
+assert.equal(blockCode("yearly", ""), null);
+assert.equal(blockCode("lunarYearly", undefined), null);
+assert.equal(blockCode("lunarYearly", 1.5), null);
+assert.equal(blockCode("monthlyWeekday", 1), null);
+assert.equal(blockCode("monthlyWeekday", 5), null);
+assert.equal(blockCode("monthlyWeekday", 0), "out_of_range");
+assert.equal(blockCode("monthlyWeekday", 6), "out_of_range");
+assert.equal(blockCode("monthlyWeekday", 1.5), "not_integer");
+/* 13.2 scheduleExtraBlock */
+const extraCode = (type, extra) => { const b = Tasks.scheduleExtraBlock(type, extra); return b ? b.code : null; };
+assert.equal(extraCode("weeklyDays", "1,3,5"), null);
+assert.equal(extraCode("weeklyDays", ["1", "3"]), null);
+assert.equal(extraCode("weeklyDays", "1,1,3"), null, "重复允许归一");
+assert.equal(extraCode("weeklyDays", ""), "extra_required");
+assert.equal(extraCode("weeklyDays", "1,8"), "extra_invalid");
+assert.equal(extraCode("weeklyDays", "abc"), "extra_invalid");
+assert.equal(extraCode("weeklyDays", "1,,3"), "extra_invalid");
+assert.equal(extraCode("monthlyWeekday", "3"), null);
+assert.equal(extraCode("monthlyWeekday", "0"), "extra_invalid");
+assert.equal(extraCode("monthlyWeekday", "8"), "extra_invalid");
+assert.equal(extraCode("monthlyWeekday", "3.5"), "extra_invalid");
+assert.equal(extraCode("monthlyWeekday", ""), "extra_required");
+assert.equal(extraCode("lunarYearly", "8-15"), null);
+assert.equal(extraCode("lunarYearly", "08-15"), null, "前导零可过（读入口归一）");
+assert.equal(extraCode("lunarYearly", "13-1"), "extra_out_of_range");
+assert.equal(extraCode("lunarYearly", "8-31"), "extra_out_of_range");
+assert.equal(extraCode("lunarYearly", "1-32"), "extra_out_of_range");
+assert.equal(extraCode("lunarYearly", "8"), "extra_invalid");
+assert.equal(extraCode("lunarYearly", ""), "extra_required");
+["yearly", "none", "daily", "everyN", "weekly", "weeklyOn", "monthly"].forEach((ty) => {
+  assert.equal(extraCode(ty, "x"), "extra_not_allowed", ty + " 不允许 extra");
+  assert.equal(extraCode(ty, ""), null, ty + " 空 extra 放行");
+});
+/* 13.3 scheduleDefaultExtra */
+assert.equal(Tasks.scheduleDefaultExtra("weeklyDays"), "1,3,5");
+assert.equal(Tasks.scheduleDefaultExtra("monthlyWeekday"), "3");
+assert.equal(Tasks.scheduleDefaultExtra("yearly"), "");
+assert.equal(Tasks.scheduleDefaultExtra("lunarYearly", "2026-09-25"), "8-15", "农历默认从锚点推导");
+assert.equal(Tasks.scheduleDefaultExtra("lunarYearly", "2025-10-06"), "8-15");
+assert.equal(Tasks.scheduleDefaultExtra("weeklyOn"), "");
+/* 13.4 taskSchedule 读入口归一 */
+assert.deepEqual(Tasks.taskSchedule({ schedType: "weeklyDays", schedExtra: "5,1,3,1" }), { type: "weeklyDays", n: 1, extra: "1,3,5" });
+assert.deepEqual(Tasks.taskSchedule({ schedType: "weeklyDays", schedExtra: "9" }), { type: "weeklyDays", n: 1, extra: "1,3,5" }, "非法 extra 回默认");
+assert.deepEqual(Tasks.taskSchedule({ schedType: "monthlyWeekday", schedN: 5, schedExtra: "5" }), { type: "monthlyWeekday", n: 5, extra: "5" });
+assert.deepEqual(Tasks.taskSchedule({ schedType: "monthlyWeekday", schedExtra: "9" }), { type: "monthlyWeekday", n: 1, extra: "3" });
+assert.deepEqual(Tasks.taskSchedule({ schedType: "yearly" }), { type: "yearly", n: 1, extra: "" });
+assert.deepEqual(Tasks.taskSchedule({ schedType: "lunarYearly", schedExtra: "8-15" }), { type: "lunarYearly", n: 1, extra: "8-15" });
+assert.deepEqual(Tasks.taskSchedule({ schedType: "lunarYearly", dueDate: "2026-09-25" }), { type: "lunarYearly", n: 1, extra: "8-15" }, "缺 extra 从锚点农历推导");
+/* 13.5 taskFieldErrors：新类型合法 / 非法 + remindTime */
+assert.deepEqual(fieldCodes({ id: "a", title: "x", status: "todo", schedType: "weeklyDays", schedN: 1, schedExtra: "1,3,5", dueDate: "2026-12-21" }), []);
+assert.deepEqual(fieldCodes({ id: "a", title: "x", status: "todo", schedType: "monthlyWeekday", schedN: 2, schedExtra: "5", dueDate: "2026-12-01" }), []);
+assert.deepEqual(fieldCodes({ id: "a", title: "x", status: "todo", schedType: "yearly", dueDate: "2026-12-21" }), []);
+assert.deepEqual(fieldCodes({ id: "a", title: "x", status: "todo", schedType: "lunarYearly", schedExtra: "8-15", dueDate: "2026-09-25" }), []);
+const errFields = (t) => Tasks.taskFieldErrors(t).map((e) => e.field);
+assert.ok(errFields({ id: "a", title: "x", schedType: "weeklyDays", schedExtra: "1,8" }).includes("schedExtra"));
+assert.ok(fieldCodes({ id: "a", title: "x", schedType: "monthlyWeekday", schedN: 6, schedExtra: "3" }).includes("out_of_range"));
+assert.ok(errFields({ id: "a", title: "x", schedType: "yearly", schedExtra: "x" }).includes("schedExtra"));
+assert.ok(errFields({ id: "a", title: "x", schedType: "lunarYearly", schedExtra: "13-1" }).includes("schedExtra"));
+assert.deepEqual(fieldCodes({ id: "a", title: "x", schedType: "none", remindTime: "" }), []);
+assert.deepEqual(fieldCodes({ id: "a", title: "x", schedType: "none", remindTime: "09:30" }), []);
+assert.ok(errFields({ id: "a", title: "x", schedType: "none", remindTime: "25:00" }).includes("remindTime"));
+assert.ok(errFields({ id: "a", title: "x", schedType: "none", remindTime: "9:30" }).includes("remindTime"));
+/* 13.6 isScheduledOn 语义 */
+const on = (t, ymd) => Tasks.isScheduledOn(t, ymd, {});
+const wdT = { schedType: "weeklyDays", schedN: 1, schedExtra: "1,3,5", dueDate: "2026-12-21" };
+assert.equal(on(wdT, "2026-12-21"), true, "周一在集合内");
+assert.equal(on(wdT, "2026-12-22"), false, "周二不在");
+assert.equal(on(wdT, "2026-12-23"), true, "周三在集合内");
+const mw2 = { schedType: "monthlyWeekday", schedN: 2, schedExtra: "3", dueDate: "2026-12-01" };
+assert.equal(on(mw2, "2026-12-09"), true, "12 月第 2 个周三 = 12-09");
+assert.equal(on(mw2, "2026-12-16"), false, "第 3 个周三不是第 2 个");
+const mwLast = { schedType: "monthlyWeekday", schedN: 5, schedExtra: "3", dueDate: "2026-12-01" };
+assert.equal(on(mwLast, "2026-12-30"), true, "12 月最后一个周三 = 12-30");
+assert.equal(on(mwLast, "2026-12-23"), false, "12-23 不是最后一个周三");
+const yrT = { schedType: "yearly", schedN: 1, dueDate: "2026-12-21" };
+assert.equal(on(yrT, "2027-12-21"), true, "每年 12-21");
+assert.equal(on(yrT, "2027-12-20"), false);
+const leapYr = { schedType: "yearly", schedN: 1, dueDate: "2024-02-29" };
+assert.equal(on(leapYr, "2025-02-28"), true, "锚点 2/29 非闰年落 2/28");
+assert.equal(on(leapYr, "2025-03-01"), false);
+const luT = { schedType: "lunarYearly", schedN: 1, schedExtra: "8-15", dueDate: "2025-01-01" };
+assert.equal(on(luT, "2025-10-06"), true, "2025 农历八月十五 = 10-06");
+assert.equal(on(luT, "2026-09-25"), true, "2026 农历八月十五 = 09-25");
+assert.equal(on(luT, "2026-09-24"), false);
+/* 13.7 scheduleLabel 中文 */
+assert.equal(Tasks.scheduleLabel(wdT, "2026-12-21"), "每周一、三、五");
+assert.equal(Tasks.scheduleLabel(mw2, "2026-12-01"), "每月第二个周三");
+assert.equal(Tasks.scheduleLabel(mwLast, "2026-12-01"), "每月最后一个周三");
+assert.equal(Tasks.scheduleLabel(yrT, "2026-12-21"), "每年 12 月 21 日");
+assert.equal(Tasks.scheduleLabel(luT, "2025-01-01"), "每年农历八月十五");
+/* 13.8 recurState：weeklyDays 周一 due、周二 rest 并跳到周三 */
+const wdStateMon = Tasks.recurState(wdT, {}, "2026-12-21");
+assert.equal(wdStateMon.state, "due"); assert.equal(wdStateMon.due, true);
+const wdStateTue = Tasks.recurState(wdT, {}, "2026-12-22");
+assert.equal(wdStateTue.state, "rest"); assert.equal(wdStateTue.due, false); assert.equal(wdStateTue.next, "2026-12-23");
+/* 13.9 occurrenceMark：新固定日类型过去未做 = missed */
+assert.equal(Tasks.occurrenceMark(wdT, {}, "2026-12-21", "2026-12-22"), "missed");
+/* 13.10 missedOccurrences：yearly 默认回看 730 天，跨年不漏 */
+const yrOld = { schedType: "yearly", schedN: 1, dueDate: "2025-12-21" };
+assert.deepEqual(Tasks.missedOccurrences(yrOld, {}, "2026-12-21"), ["2025-12-21"], "yearly 跨年错过在默认窗口内");
+/* 13.11 锚点守卫：新固定日类型同样禁止改到过去 */
+assert.deepEqual(Tasks.anchorChangeBlock(wdT, "2026-12-20", "2026-12-21"), { code: "past" });
+assert.deepEqual(Tasks.anchorChangeBlock(yrT, "2026-12-20", "2026-12-21"), { code: "past" });
+assert.deepEqual(Tasks.anchorChangeBlock(luT, "2026-12-20", "2026-12-21"), { code: "past" });
 
 console.log("tasks tests passed");

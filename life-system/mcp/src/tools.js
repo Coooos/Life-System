@@ -18,7 +18,7 @@ function arrayOf(value, key) {
   return value;
 }
 
-const TASK_PATCH_FIELDS = ['title', 'due_date', 'priority', 'note', 'list_id', 'status', 'schedule_type', 'schedule_n', 'active', 'end_date', 'exception'];
+const TASK_PATCH_FIELDS = ['title', 'due_date', 'priority', 'note', 'list_id', 'status', 'schedule_type', 'schedule_n', 'schedule_extra', 'remind_time', 'active', 'end_date', 'exception'];
 
 /* 单次例外（skip/move/clear）守卫返回码 → 中文文案；null=放行，不在这里处理 */
 const EXCEPTION_BLOCK_MESSAGES = {
@@ -64,7 +64,9 @@ export function toolDefinitions(client) {
       }));
       const openTasks = Tasks.todayTasks(tasks, day, all.taskLogs).map((t) => ({
         id: t.id, title: t.title, status: t.status, dueDate: t.dueDate || '', priority: t.priority || 'none',
-        schedType: t.schedType || 'none', schedN: t.schedN || 0, endDate: t.endDate || ''
+        schedType: t.schedType || 'none', schedN: t.schedN || 0, schedExtra: t.schedExtra || '',
+        remindTime: t.remindTime || '', endDate: t.endDate || '',
+        scheduleLabel: Tasks.scheduleLabel(t, day)
       }));
       const goals = (all.goals && all.goals[ym]) || [];
 
@@ -315,8 +317,10 @@ export function toolDefinitions(client) {
     note: z.string().max(2000).optional().describe('备注（周期任务可写固定地点 / 时间）。'),
     list_id: idSchema.optional().describe('所属清单 id，默认 default；其他清单 id 用 life_query type=task_lists 查。'),
     status: z.enum(['inbox', 'todo', 'doing']).optional().describe('初始状态，默认 todo；周期任务固定为 todo。'),
-    schedule_type: z.enum(['none', 'daily', 'everyN', 'weekly', 'weeklyOn', 'monthly']).optional().describe('周期排程：none 单次（默认）/ daily 每天 / everyN 每 N 天（只在排程日出现）/ weekly 每周 N 次 / weeklyOn 每周几（按 schedule_n 1=周一…7=周日，只在当天出现）/ monthly 每月几号（按 due_date 的日号，只在当天出现）。'),
-    schedule_n: z.number().int().optional().describe('排程参数（实际允许范围按 schedule_type，越界/小数会被 validation_error 拒绝，不做静默 clamp）：everyN=间隔天数(2–365)，weekly=每周次数(1–7)，weeklyOn=星期几(1=周一…7=周日)，monthly=每隔几个月(1–12)；none/daily 忽略此值。不传时用该类型默认值。'),
+    schedule_type: z.enum(['none', 'daily', 'everyN', 'weekly', 'weeklyOn', 'monthly', 'weeklyDays', 'monthlyWeekday', 'yearly', 'lunarYearly']).optional().describe('周期排程：none 单次（默认）/ daily 每天 / everyN 每 N 天（只在排程日出现）/ weekly 每周 N 次 / weeklyOn 每周几（按 schedule_n 1=周一…7=周日，只在当天出现）/ monthly 每月几号（按 due_date 的日号，只在当天出现）/ weeklyDays 每周多选（星期集合放 schedule_extra，如 "1,3,5"）/ monthlyWeekday 每月第 N 个周几（schedule_n 1..4=第1..4个、5=最后一个，星期放 schedule_extra 1..7）/ yearly 每年（按 due_date 月-日，2/29 非闰年落 2/28）/ lunarYearly 每年农历（农历月-日放 schedule_extra，如 "8-15"）。'),
+    schedule_n: z.number().int().optional().describe('排程参数（实际允许范围按 schedule_type，越界/小数会被 validation_error 拒绝，不做静默 clamp）：everyN=间隔天数(2–365)，weekly=每周次数(1–7)，weeklyOn=星期几(1=周一…7=周日)，monthly=每隔几个月(1–12)，monthlyWeekday=序数(1..4 第几个、5=最后一个)；none/daily/weeklyDays/yearly/lunarYearly 忽略此值。不传时用该类型默认值。'),
+    schedule_extra: z.string().max(64).optional().describe('排程附加参数（按 schedule_type）：weeklyDays=逗号分隔星期 1-7（如 "1,3,5"，至少 1 个）；monthlyWeekday=单个星期 1-7（与 schedule_n 1..4/5 组合）；lunarYearly=农历月-日 "M-D"（如 "8-15"，M 1-12、D 1-30）；其余类型必须为空。不传时按类型给默认值（weeklyDays "1,3,5"、monthlyWeekday "3"、lunarYearly 按 due_date 农历推导）。'),
+    remind_time: z.string().regex(/^$|^([01]\d|2[0-3]):[0-5]\d$/).optional().describe('提醒时间 HH:MM（24 小时制，如 "09:30"）；空串清除；不传默认空。'),
     end_date: dateSchema.optional().describe('仅周期任务：结束重复日期 YYYY-MM-DD（含当天，次日起不再出现、不参与今日任务/无需/看板/日历/统计，不自动归档）；不传 = 永不结束。单次任务传了报 validation_error；不能早于周期起始日 due_date。')
   }).strict();
 
@@ -330,19 +334,29 @@ export function toolDefinitions(client) {
       }
       listId = a.list_id;
     }
+    const createType = a.schedule_type || 'none';
     /* schedule_n 写入口严格校验（三层共用 Tasks.scheduleParamBlock）：越界 / 小数直接 validation_error，不静默 clamp、不写库 */
     if (a.schedule_n !== undefined) {
-      const nBlock = Tasks.scheduleParamBlock(a.schedule_type || 'none', a.schedule_n);
+      const nBlock = Tasks.scheduleParamBlock(createType, a.schedule_n);
       if (nBlock) throw new LifeSystemError('validation_error', `schedule_n：${nBlock.message}`);
     }
-    const sc = Tasks.taskSchedule({ schedType: a.schedule_type || 'none', schedN: a.schedule_n });
+    const sc = Tasks.taskSchedule({ schedType: createType, schedN: a.schedule_n });
     const dueDate = a.due_date || (sc.type !== 'none' ? today() : '');
+    /* schedule_extra：显式传入先过 scheduleExtraBlock（含空串，按类型严格）；未传按类型给默认（lunarYearly 从 dueDate 农历推导） */
+    let schedExtra;
+    if (a.schedule_extra !== undefined) {
+      const eBlock = Tasks.scheduleExtraBlock(sc.type, a.schedule_extra);
+      if (eBlock) throw new LifeSystemError('validation_error', `schedule_extra：${eBlock.message}`);
+      schedExtra = String(a.schedule_extra).trim();
+    } else {
+      schedExtra = Tasks.scheduleDefaultExtra(sc.type, dueDate || today());
+    }
     const item = {
       id: uid(), title: a.title, listId, status: sc.type !== 'none' ? 'todo' : (a.status || 'todo'),
       dueDate,
       priority: a.priority || 'none', note: (a.note || '').trim(), source: 'mcp', sourceId: '',
       createdAt: today(), completedAt: '', sortOrder: list.length,
-      schedType: sc.type, schedN: sc.n, active: true, endDate: ''
+      schedType: sc.type, schedN: sc.n, schedExtra, remindTime: a.remind_time || '', active: true, endDate: ''
     };
     /* end_date 校验全部在 saveCollection 之前：任何错误都不写库 */
     if (a.end_date !== undefined && a.end_date !== '') {
@@ -379,8 +393,10 @@ export function toolDefinitions(client) {
       note: z.string().max(2000).optional(),
       list_id: idSchema.optional(),
       status: z.enum(['inbox', 'todo', 'doing', 'done', 'archived']).optional().describe('inbox/todo/doing/done/archived；周期任务只允许 todo 或 archived（设成 done/inbox/doing 会被拒绝：完成用 life_complete_task）。'),
-      schedule_type: z.enum(['none', 'daily', 'everyN', 'weekly', 'weeklyOn', 'monthly']).optional().describe('周期排程：none 单次（默认）/ daily 每天 / everyN 每 N 天（只在排程日出现）/ weekly 每周 N 次 / weeklyOn 每周几（按 schedule_n 1=周一…7=周日，只在当天出现）/ monthly 每月几号（按 due_date 的日号，只在当天出现）。改成与当前不同的有效排程（type 或归一后的 n 变化）会清空该任务旧的周期完成记录（taskLogs 整桶删除）；重复设置相同排程不清。'),
-      schedule_n: z.number().int().optional().describe('排程参数（实际允许范围按最终 schedule_type，越界/小数会被 validation_error 拒绝，不做静默 clamp）：everyN=间隔天数(2–365)，weekly=每周次数(1–7)，weeklyOn=星期几(1=周一…7=周日)，monthly=每隔几个月(1–12)；none/daily 忽略此值。只改 schedule_type 且不传 schedule_n 时，自动用新类型默认 N（与界面一致）。仅当有效排程实际改变时才清空旧完成记录（如 weekly 1 次改 2 次）；同值重复提交不清。'),
+      schedule_type: z.enum(['none', 'daily', 'everyN', 'weekly', 'weeklyOn', 'monthly', 'weeklyDays', 'monthlyWeekday', 'yearly', 'lunarYearly']).optional().describe('周期排程：none 单次（默认）/ daily 每天 / everyN 每 N 天（只在排程日出现）/ weekly 每周 N 次 / weeklyOn 每周几（按 schedule_n 1=周一…7=周日，只在当天出现）/ monthly 每月几号（按 due_date 的日号，只在当天出现）/ weeklyDays 每周多选（星期集合放 schedule_extra）/ monthlyWeekday 每月第 N 个周几（n 1..4/5，星期放 schedule_extra）/ yearly 每年（按 due_date 月-日）/ lunarYearly 每年农历（schedule_extra 为 "M-D"）。改成与当前不同的有效排程（type / 归一后的 n / extra 变化）会清空该任务旧的周期完成记录（taskLogs 整桶删除）；重复设置相同排程不清。'),
+      schedule_n: z.number().int().optional().describe('排程参数（实际允许范围按最终 schedule_type，越界/小数会被 validation_error 拒绝，不做静默 clamp）：everyN=间隔天数(2–365)，weekly=每周次数(1–7)，weeklyOn=星期几(1=周一…7=周日)，monthly=每隔几个月(1–12)，monthlyWeekday=序数(1..4 第几个、5=最后一个)；none/daily/weeklyDays/yearly/lunarYearly 忽略此值。只改 schedule_type 且不传 schedule_n 时，自动用新类型默认 N（与界面一致）。仅当有效排程实际改变时才清空旧完成记录（如 weekly 1 次改 2 次）；同值重复提交不清。'),
+      schedule_extra: z.string().max(64).optional().describe('排程附加参数：weeklyDays=逗号分隔 1-7（如 "1,3,5"）；monthlyWeekday=单个星期 1-7；lunarYearly=农历 "M-D"（如 "8-15"）；其余类型必须为空。同类型未传则保留原值；换类型未传则按新类型默认（lunarYearly 按最终 due_date 农历推导）。'),
+      remind_time: z.string().regex(/^$|^([01]\d|2[0-3]):[0-5]\d$/).optional().describe('提醒时间 HH:MM（24 小时制）；空串清除；不传保持原值。'),
       active: z.boolean().optional().describe('仅周期任务：true 启用 / false 暂停（暂停后不进今日任务，记录保留）。对已归档任务传 true 等于「恢复并启用」（status 改回 todo）；单次任务传这个字段会被拒绝。'),
       end_date: z.union([dateSchema, z.literal('')]).optional().describe('周期任务的「结束重复」日期 YYYY-MM-DD（含当天，次日起视为已结束：不再进今日任务/无需/已完成/看板/日历/统计，归入派生池「已结束重复」，不自动改 status）；空串 = 永不结束（恢复重复）。单次任务传非空报 validation_error；不能早于周期起始日 due_date（报 validation_error）。把 schedule_type 改为 none 时自动清空 endDate。'),
       exception: z.object({
@@ -414,7 +430,7 @@ export function toolDefinitions(client) {
       if (p.priority !== undefined) next.priority = p.priority;
       if (p.note !== undefined) next.note = String(p.note || '').trim();
       if (p.list_id !== undefined) next.listId = p.list_id;
-      if (p.schedule_type !== undefined || p.schedule_n !== undefined) {
+      if (p.schedule_type !== undefined || p.schedule_n !== undefined || p.schedule_extra !== undefined) {
         /* 最终排程类型：本次传了 type 用新值，否则保留旧值（旧数据缺省按 none） */
         const finalType = p.schedule_type !== undefined ? p.schedule_type : (cur.schedType || 'none');
         /* 显式传 schedule_n：先按最终类型严格校验，越界 / 小数直接拒（不静默 clamp、不写库） */
@@ -431,11 +447,29 @@ export function toolDefinitions(client) {
         const sc = Tasks.taskSchedule({ schedType: finalType, schedN: rawN });
         next.schedType = sc.type;
         next.schedN = sc.n;
+        /* extra：显式传入先过 scheduleExtraBlock（含空串）；换类型未传 → 新类型默认（lunarYearly 按最终锚点推导）；
+         * 同类型未传 → 保留 cur.schedExtra（旧数据缺省 ''）。 */
+        if (p.schedule_extra !== undefined) {
+          const eBlock = Tasks.scheduleExtraBlock(sc.type, p.schedule_extra);
+          if (eBlock) throw new LifeSystemError('validation_error', `schedule_extra：${eBlock.message}`);
+          next.schedExtra = String(p.schedule_extra).trim();
+        } else if (p.schedule_type !== undefined && finalType !== oldSc.type) {
+          next.schedExtra = Tasks.scheduleDefaultExtra(sc.type, next.dueDate || cur.dueDate || day);
+        } else {
+          next.schedExtra = cur.schedExtra || '';
+        }
         if (sc.type !== 'none') {
           if (next.active === undefined) next.active = true;
           if (!Engine.isValidDate(next.dueDate || '')) next.dueDate = today();
           if (next.status === 'done') { next.status = 'todo'; next.completedAt = ''; }
         }
+      }
+      /* remind_time：独立字段，传入即校验写入（空串 = 清除）；未传保持原值。不参与排程变化清日志。 */
+      if (p.remind_time !== undefined) {
+        if (p.remind_time !== '' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(p.remind_time)) {
+          throw new LifeSystemError('validation_error', 'remind_time：应为 HH:MM（24 小时制，如 09:30）或空串');
+        }
+        next.remindTime = p.remind_time;
       }
       if (p.status !== undefined) {
         next.status = p.status;
@@ -514,7 +548,8 @@ export function toolDefinitions(client) {
       /* 步骤 6：taskLogs 变更（排程变化整桶清空 + 单次例外）先在内存算好；
        * 所有 exception 校验通过后才统一 save tasks / taskLogs，validation_error 不写任何库。 */
       const newSc = Tasks.taskSchedule(next);
-      const schedChanged = oldSc.type !== newSc.type || oldSc.n !== newSc.n;
+      /* type / n / extra 任一归一值变化才算换了一套排程（P0⑤）；remindTime 只是提醒，不清 taskLogs */
+      const schedChanged = oldSc.type !== newSc.type || oldSc.n !== newSc.n || oldSc.extra !== newSc.extra;
       let logsDirty = false;
       let logs = null;
       if (schedChanged || p.exception !== undefined) {

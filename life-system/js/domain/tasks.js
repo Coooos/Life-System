@@ -8,13 +8,25 @@
     }
     return global.RULES || {};
   }
+  /* 农历模块懒加载（浏览器 index.html 先加载 lunar.js；node 测试 / MCP 经 require 兜底） */
+  function lunar() {
+    if (global.Lunar) return global.Lunar;
+    if (typeof require === "function") {
+      try { require("./lunar.js"); } catch (e) { /* ignore */ }
+    }
+    return global.Lunar || null;
+  }
   const TASK_SCHED_DEFAULTS = {
-    schedules: ["none", "daily", "everyN", "weekly", "weeklyOn", "monthly"],
+    schedules: ["none", "daily", "everyN", "weekly", "weeklyOn", "monthly", "weeklyDays", "monthlyWeekday", "yearly", "lunarYearly"],
     limits: {
       everyN: { min: 2, max: 365, def: 2 },
       weekly: { min: 1, max: 7, def: 1 },
       weeklyOn: { min: 1, max: 7, def: 3 },
-      monthly: { min: 1, max: 12, def: 1 }
+      monthly: { min: 1, max: 12, def: 1 },
+      weeklyDays: { min: 1, max: 7, def: 1 },
+      monthlyWeekday: { min: 1, max: 5, def: 1 },
+      yearly: { min: 1, max: 1, def: 1 },
+      lunarYearly: { min: 1, max: 1, def: 1 }
     }
   };
 
@@ -32,6 +44,7 @@
     return m ? { y: +m[1], m: +m[2], d: +m[3] } : null;
   }
   function daysInMonth(y, m) { return new Date(Date.UTC(y, m, 0)).getUTCDate(); }
+  function isLeapYear(y) { return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0; }
   function dayNumber(ymd) {
     const p = parseYmd(ymd);
     return p ? Math.floor(Date.UTC(p.y, p.m - 1, p.d) / 86400000) : NaN;
@@ -77,10 +90,12 @@
     if (!t || !isRecurring(t)) return "";
     return isValidDate(t.endDate) ? t.endDate : "";
   }
-  /* 固定日排程：everyN / weeklyOn / monthly（daily / weekly 滚动型不做错过留痕） */
+  /* 固定日排程：everyN / weeklyOn / monthly / weeklyDays / monthlyWeekday / yearly / lunarYearly
+   * （daily / weekly 滚动型不做错过留痕；新类型同样只在排程日 due、可跳过改期） */
   function isFixedDaySchedule(t) {
     const ty = taskSchedule(t).type;
-    return ty === "everyN" || ty === "weeklyOn" || ty === "monthly";
+    return ty === "everyN" || ty === "weeklyOn" || ty === "monthly" ||
+      ty === "weeklyDays" || ty === "monthlyWeekday" || ty === "yearly" || ty === "lunarYearly";
   }
   /* endDate 当天仍算有效，次日才 ended */
   function isRecurringEnded(t, today) {
@@ -123,19 +138,60 @@
    * tasks.active：周期任务生命周期（true 启用 / false 停用）；单次任务不看这个字段
    * taskLogs[taskId][YYYY-MM-DD] = true：周期任务某天完成记一笔（与 habitLogs 同形）
    */
+  /* weeklyDays 的 extra：逗号串 / 数组 → 去重升序 "1,3,5"；无合法星期 → 默认 "1,3,5"（读入口容错） */
+  function normalizeWeeklyDaysExtra(raw) {
+    const arr = Array.isArray(raw) ? raw : (typeof raw === "string" ? raw.split(",") : []);
+    const nums = [];
+    for (const token of arr) {
+      const s = String(token == null ? "" : token).trim();
+      if (!/^[1-7]$/.test(s)) continue;
+      const n = Number(s);
+      if (nums.indexOf(n) < 0) nums.push(n);
+    }
+    if (!nums.length) return "1,3,5";
+    nums.sort((a, b) => a - b);
+    return nums.join(",");
+  }
+  /* monthlyWeekday 的 extra：单个星期 1..7；非法 / 空 → 默认 "3"（周三） */
+  function normalizeWeekdayExtra(raw, def) {
+    const n = Number(raw);
+    return Number.isInteger(n) && n >= 1 && n <= 7 ? String(n) : def;
+  }
+  /* lunarYearly 的 extra：规范 "M-D"（无前导零，M 1..12、D 1..30）；非法 / 空时从锚点农历推导，再不行 "1-1" */
+  function normalizeLunarExtra(raw, t) {
+    if (typeof raw === "string") {
+      const m = /^(\d{1,2})-(\d{1,2})$/.exec(raw.trim());
+      if (m) {
+        const mo = +m[1], da = +m[2];
+        if (mo >= 1 && mo <= 12 && da >= 1 && da <= 30) return mo + "-" + da;
+      }
+    }
+    const anchor = anchorOf(t, "");
+    const L = lunar();
+    if (anchor && L && typeof L.solar2lunar === "function") {
+      const lu = L.solar2lunar(anchor);
+      if (lu) return lu.month + "-" + lu.day;
+    }
+    return "1-1";
+  }
   function taskSchedule(t) {
     const R = rules() || {};
     const types = Array.isArray(R.TASK_SCHEDULES) && R.TASK_SCHEDULES.length ? R.TASK_SCHEDULES : TASK_SCHED_DEFAULTS.schedules;
     const raw = t && t.schedType;
     const type = types.indexOf(raw) >= 0 ? raw : "none";
-    if (type === "none") return { type: "none", n: 0 };
-    if (type === "daily") return { type: "daily", n: 1 };
+    if (type === "none") return { type: "none", n: 0, extra: "" };
+    if (type === "daily") return { type: "daily", n: 1, extra: "" };
     const lims = (R.TASK_SCHEDULE_LIMITS && typeof R.TASK_SCHEDULE_LIMITS === "object") ? R.TASK_SCHEDULE_LIMITS : TASK_SCHED_DEFAULTS.limits;
     const lim = lims[type] || TASK_SCHED_DEFAULTS.limits[type] || { min: 1, max: 1, def: 1 };
     let n = Number(t && t.schedN);
     if (!Number.isFinite(n)) n = lim.def;
     n = Math.max(lim.min, Math.min(lim.max, Math.round(n)));
-    return { type: type, n: n };
+    let extra = "";
+    if (type === "weeklyDays") extra = normalizeWeeklyDaysExtra(t && t.schedExtra);
+    else if (type === "monthlyWeekday") extra = normalizeWeekdayExtra(t && t.schedExtra, "3");
+    else if (type === "yearly") extra = "";
+    else if (type === "lunarYearly") extra = normalizeLunarExtra(t && t.schedExtra, t);
+    return { type: type, n: n, extra: extra };
   }
   function isRecurring(t) { return taskSchedule(t).type !== "none"; }
 
@@ -158,13 +214,76 @@
     const lim = scheduleLimit(type);
     return lim ? lim.def : 1;
   }
+  /* 写入口：schedExtra 校验（UI 表单 · store.validateDump · MCP 三层共用）。
+   * 返回 null = 放行；否则 { field:"schedExtra", code, message }。
+   * weeklyDays：逗号分隔 1-7（至少 1 个，重复允许归一）；monthlyWeekday：单个 1-7；
+   * lunarYearly：M-D（M 1..12、D 1..30）；其余类型必须为空（传非空报 extra_not_allowed）。 */
+  function scheduleExtraBlock(type, extra) {
+    const R = rules() || {};
+    const types = Array.isArray(R.TASK_SCHEDULES) && R.TASK_SCHEDULES.length ? R.TASK_SCHEDULES : TASK_SCHED_DEFAULTS.schedules;
+    if (types.indexOf(type) < 0) return null; // type 合法性归 scheduleParamBlock
+    const has = extra !== undefined && extra !== null && String(extra).trim() !== "";
+    if (type === "weeklyDays") {
+      if (!has) return { field: "schedExtra", code: "extra_required", message: "schedExtra 非法：每周多选至少选择 1 天（1-7 逗号分隔，如 1,3,5）" };
+      let arr;
+      if (Array.isArray(extra)) arr = extra;
+      else if (typeof extra === "string") arr = extra.split(",");
+      else return { field: "schedExtra", code: "extra_invalid", message: "schedExtra 非法：每周多选应为逗号分隔的 1-7 数字（如 1,3,5）" };
+      const nums = [];
+      for (const tok of arr) {
+        const s = String(tok == null ? "" : tok).trim();
+        if (!/^[1-7]$/.test(s)) return { field: "schedExtra", code: "extra_invalid", message: "schedExtra 非法：每周多选只允许 1-7 数字、逗号分隔（如 1,3,5）" };
+        const n = Number(s);
+        if (nums.indexOf(n) < 0) nums.push(n);
+      }
+      if (!nums.length) return { field: "schedExtra", code: "extra_required", message: "schedExtra 非法：每周多选至少选择 1 天" };
+      return null;
+    }
+    if (type === "monthlyWeekday") {
+      if (!has) return { field: "schedExtra", code: "extra_required", message: "schedExtra 非法：每月第 N 个周几需要指定星期（1-7）" };
+      if (!/^[1-7]$/.test(String(extra).trim())) {
+        return { field: "schedExtra", code: "extra_invalid", message: "schedExtra 非法：星期必须是 1-7（1=周一 … 7=周日）" };
+      }
+      return null;
+    }
+    if (type === "lunarYearly") {
+      if (!has) return { field: "schedExtra", code: "extra_required", message: "schedExtra 非法：每年农历需要指定农历月-日（如 8-15）" };
+      const m = /^(\d{1,2})-(\d{1,2})$/.exec(String(extra).trim());
+      if (!m) return { field: "schedExtra", code: "extra_invalid", message: "schedExtra 非法：农历日期格式应为 M-D（如 8-15）" };
+      const mo = +m[1], da = +m[2];
+      if (mo < 1 || mo > 12 || da < 1 || da > 30) {
+        return { field: "schedExtra", code: "extra_out_of_range", message: "schedExtra 非法：农历月 1-12、日 1-30" };
+      }
+      return null;
+    }
+    /* yearly / none / daily / everyN / weekly / weeklyOn / monthly：不允许 extra */
+    if (has) return { field: "schedExtra", code: "extra_not_allowed", message: "schedExtra 非法：该排程类型不支持额外参数" };
+    return null;
+  }
+  /* 新建 / 换类型时的默认 extra（UI 表单与 MCP 共用）：
+   * weeklyDays "1,3,5"；monthlyWeekday "3"；yearly ""；lunarYearly 从 anchorYmd（缺省今天）农历推导，再不行 "1-1"；其余 ""。 */
+  function scheduleDefaultExtra(type, anchorYmd) {
+    if (type === "weeklyDays") return "1,3,5";
+    if (type === "monthlyWeekday") return "3";
+    if (type === "lunarYearly") {
+      const L = lunar();
+      const ymd = isValidDate(anchorYmd) ? anchorYmd : summaryToday();
+      if (L && typeof L.solar2lunar === "function") {
+        const lu = L.solar2lunar(ymd);
+        if (lu) return lu.month + "-" + lu.day;
+      }
+      return "1-1";
+    }
+    return "";
+  }
   function scheduleParamBlock(type, n) {
     const R = rules() || {};
     const types = Array.isArray(R.TASK_SCHEDULES) && R.TASK_SCHEDULES.length ? R.TASK_SCHEDULES : TASK_SCHED_DEFAULTS.schedules;
     if (types.indexOf(type) < 0) {
-      return { field: "schedType", code: "invalid_type", message: "排程类型非法（应为 none/daily/everyN/weekly/weeklyOn/monthly 之一）" };
+      return { field: "schedType", code: "invalid_type", message: "排程类型非法（应为 none/daily/everyN/weekly/weeklyOn/monthly/weeklyDays/monthlyWeekday/yearly/lunarYearly 之一）" };
     }
-    if (type === "none" || type === "daily") return null;
+    /* weeklyDays / yearly / lunarYearly 的 n 不参与（恒 1，忽略任意 / 缺省值），与 none/daily 同 */
+    if (type === "none" || type === "daily" || type === "weeklyDays" || type === "yearly" || type === "lunarYearly") return null;
     if (n === undefined || n === null) return null;
     let num;
     if (typeof n === "number") {
@@ -221,6 +340,19 @@
       } else if (isRec && rawType !== "daily") {
         const block = scheduleParamBlock(rawType, t.schedN);
         if (block) push("schedN", block.code, "schedN " + block.message);
+      }
+    }
+
+    /* schedExtra：按类型走 scheduleExtraBlock（缺省 / 旧备份无字段兼容；显式非法值必报错） */
+    if (t.schedExtra !== undefined && t.schedExtra !== null) {
+      const eb = scheduleExtraBlock(typeMissing ? "none" : rawType, t.schedExtra);
+      if (eb) push("schedExtra", eb.code, eb.message);
+    }
+
+    /* remindTime：空串（清除）或 HH:MM 24 小时制；缺省兼容 */
+    if (t.remindTime !== undefined && t.remindTime !== null && t.remindTime !== "") {
+      if (typeof t.remindTime !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(t.remindTime)) {
+        push("remindTime", "invalid_time", "remindTime 非法：应为 HH:MM（24 小时制，如 09:30）或空串");
       }
     }
 
@@ -291,7 +423,8 @@
     if (!t || !isRecurring(t)) return null;
     if (!isValidDate(nextValue)) return { code: "empty" };
     const sc = taskSchedule(t);
-    if ((sc.type === "everyN" || sc.type === "weeklyOn" || sc.type === "monthly") && nextValue < today) {
+    if ((sc.type === "everyN" || sc.type === "weeklyOn" || sc.type === "monthly" ||
+      sc.type === "weeklyDays" || sc.type === "monthlyWeekday" || sc.type === "yearly" || sc.type === "lunarYearly") && nextValue < today) {
       return { code: "past" };
     }
     /* 结束日上限：新锚点晚于 endDate 会让重复在结束后仍按新起点排程；past 优先于 past_end */
@@ -324,6 +457,28 @@
     if (sc.type === "everyN") return sc.n === 2 ? "隔天" : "每 " + sc.n + " 天";
     if (sc.type === "weekly") return "每周 " + sc.n + " 次";
     if (sc.type === "weeklyOn") return "每周" + (WEEKDAY_NAMES[sc.n - 1] || "").slice(1);
+    if (sc.type === "weeklyDays") {
+      const days = String(sc.extra || "").split(",").map((s) => Number(s)).filter((n) => n >= 1 && n <= 7).sort((a, b) => a - b);
+      return "每周" + days.map((n) => WEEKDAY_NAMES[n - 1].slice(1)).join("、");
+    }
+    if (sc.type === "monthlyWeekday") {
+      const wd = WEEKDAY_NAMES[Number(sc.extra) - 1] || "";
+      if (sc.n === 5) return "每月最后一个" + wd;
+      const ord = ["一", "二", "三", "四"][sc.n - 1] || String(sc.n);
+      return "每月第" + ord + "个" + wd;
+    }
+    if (sc.type === "yearly") {
+      const ya = parseYmd(anchorOf(t, today));
+      return ya ? "每年 " + ya.m + " 月 " + ya.d + " 日" : "每年";
+    }
+    if (sc.type === "lunarYearly") {
+      const lm = /^(\d{1,2})-(\d{1,2})$/.exec(sc.extra || "");
+      const L = lunar();
+      if (lm && L && typeof L.chinaMonth === "function") {
+        return "每年农历" + L.chinaMonth(+lm[1]) + L.chinaDay(+lm[2]);
+      }
+      return "每年农历";
+    }
     const a = parseYmd(anchorOf(t, today));
     const day = a ? a.d : "?";
     return (sc.n === 1 ? "每月 " : "每 " + sc.n + " 个月 ") + day + " 日";
@@ -364,7 +519,8 @@
     let d = start;
     if (anchor && d < anchor) d = anchor;
     const end = endDateOf(t);
-    for (let guard = 0; guard < 800; guard++) {
+    /* 1500 天 ≈ 4 年：yearly / lunarYearly 间隔最长约 384 天，保证未来 ≥2 年的下一次能扫到 */
+    for (let guard = 0; guard < 1500; guard++) {
       if (end && d > end) return "";
       const v = lg[d];
       if (movedInFrom(lg, d) && !isDoneVal(v) && !isSkipVal(v)) return d;
@@ -471,15 +627,11 @@
       });
     }
 
-    /* everyN / monthly：只在排程日当天出现；错过不补，自动跳到下一个排程日（对齐滴答清单重复任务） */
-    let isOcc = false, nextAfter = "";
-    if (sc.type === "everyN") {
-      isOcc = daysBetween(anchor, today) % sc.n === 0;
-      nextAfter = nextOccurrenceOnOrAfter(t, lg, shiftDateDays(today, 1));
-    } else {
-      isOcc = isMonthlyOccurrence(anchor, sc.n, today);
-      nextAfter = nextOccurrenceOnOrAfter(t, lg, shiftDateDays(today, 1));
-    }
+    /* everyN / monthly / weeklyDays / monthlyWeekday / yearly / lunarYearly 固定日：
+     * 只在排程日当天出现；错过不补，自动跳到下一个排程日（weeklyOn 已在上面分支处理）。
+     * 统一走 isScheduledOn，新类型无需再写一份判定。 */
+    const isOcc = isScheduledOn(t, today, lg);
+    const nextAfter = nextOccurrenceOnOrAfter(t, lg, shiftDateDays(today, 1));
     const doneToday = doneOn(today);
     if (isOcc) {
       return Object.assign({}, base, {
@@ -520,6 +672,43 @@
     if (sc.type === "everyN") return daysBetween(anchor, ymd) % sc.n === 0;
     if (sc.type === "weeklyOn") return weekdayOf(ymd) === sc.n;
     if (sc.type === "monthly") return isMonthlyOccurrence(anchor, sc.n, ymd);
+    /* 每周多选：星期在 extra 集合内（1=周一…7=周日） */
+    if (sc.type === "weeklyDays") {
+      const set = String(sc.extra || "").split(",").map((s) => Number(s));
+      return set.indexOf(weekdayOf(ymd)) >= 0;
+    }
+    /* 每月第 N 个周几：星期匹配 extra；n=1..4 要求序数===n，n=5 要求是当月最后一个该星期 */
+    if (sc.type === "monthlyWeekday") {
+      if (weekdayOf(ymd) !== Number(sc.extra)) return false;
+      const p = parseYmd(ymd);
+      const ordinal = Math.ceil(p.d / 7);
+      if (sc.n >= 1 && sc.n <= 4) return ordinal === sc.n;
+      if (sc.n === 5) return p.d + 7 > daysInMonth(p.y, p.m);
+      return false;
+    }
+    /* 每年：月-日等于锚点月-日；锚点 2/29 在非闰年落 2/28（与 anniversary.js 一致） */
+    if (sc.type === "yearly") {
+      const a = parseYmd(anchor);
+      const p = parseYmd(ymd);
+      if (!a || !p) return false;
+      if (a.m === p.m && a.d === p.d) return true;
+      if (a.m === 2 && a.d === 29 && p.m === 2 && p.d === 28 && !isLeapYear(p.y)) return true;
+      return false;
+    }
+    /* 每年农历：ymd 所在农历年的 M-D 换算成公历日；该农历月只有 29 天时三十落廿九 */
+    if (sc.type === "lunarYearly") {
+      const L = lunar();
+      if (!L || typeof L.solar2lunar !== "function" || typeof L.lunar2solar !== "function") return false;
+      const lm = /^(\d{1,2})-(\d{1,2})$/.exec(sc.extra || "");
+      if (!lm) return false;
+      const lu = L.solar2lunar(ymd);
+      if (!lu) return false;
+      const m = +lm[1], d = +lm[2];
+      let occ = L.lunar2solar(lu.lunarYear, m, d, false);
+      if (!occ && d === 30) occ = L.lunar2solar(lu.lunarYear, m, 29, false);
+      const p = parseYmd(ymd);
+      return !!occ && occ.y === p.y && occ.m === p.m && occ.d === p.d;
+    }
     /* weekly */
     const ws = weekStartMon(ymd);
     let done = 0;
@@ -595,7 +784,10 @@
     if (!t || !isRecurring(t) || !isValidDate(today) || !isFixedDaySchedule(t)) return [];
     if (t.status === "archived" || t.active === false) return [];
     const o = opts || {};
-    const days = Math.max(1, Math.min(366, Number(o.days) || 30));
+    /* yearly / lunarYearly 间隔约一年，默认回看 730 天（2 年）避免跨年错过永远为空；其余固定日默认 30 天 */
+    const ty = taskSchedule(t).type;
+    const defaultDays = (ty === "yearly" || ty === "lunarYearly") ? 730 : 30;
+    const days = Math.max(1, Math.min(3660, Number(o.days) || defaultDays));
     const limit = Math.max(1, Math.min(200, Number(o.limit) || 30));
     const anchor = anchorOf(t, today);
     if (!anchor) return [];
@@ -665,7 +857,7 @@
     if (anchor && today < anchor) d = anchor;
     const end = endDateOf(t);
     const out = [];
-    for (let guard = 0; guard < 800 && out.length < n; guard++) {
+    for (let guard = 0; guard < 1500 && out.length < n; guard++) {
       if (end && d > end) break;
       const v = lg[d];
       if (!isDoneVal(v) && !isSkipVal(v) && !moveTargetOf(v)) {
@@ -895,7 +1087,7 @@
   const api = {
     migrateActions, weekStart, inWeekRange, todayTasks, isOpenStatus, BOARD_COLUMNS, boardColumnOf, boardSource, sortBoardColumn, boardColumns,
     taskSchedule, scheduleLabel, isRecurring, isRecurringActive, anchorOf, anchorChangeBlock, endDateChangeBlock, recurState, isScheduledOn, recurringRest, recurringDoneToday,
-    scheduleParamBlock, scheduleLimit, scheduleDefaultN, taskFieldErrors,
+    scheduleParamBlock, scheduleLimit, scheduleDefaultN, scheduleExtraBlock, scheduleDefaultExtra, taskFieldErrors,
     recurringCompleteBlock,
 isDoneVal, isSkipVal, isExceptionVal, moveTargetOf, movedInFrom, endDateOf, isRecurringEnded, endDateLabel,
     skipOccurrenceBlock, moveOccurrenceBlock, clearExceptionBlock, exceptionsOf, missedOccurrences, occurrenceMark, completionHistory, upcomingOccurrences, recurrenceSummary,
@@ -905,5 +1097,5 @@ isDoneVal, isSkipVal, isExceptionVal, moveTargetOf, movedInFrom, endDateOf, isRe
   };
   global.Tasks = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
-  if (typeof LS !== "undefined" && LS.register) LS.register("domain.tasks", ["core.rules"], api);
+  if (typeof LS !== "undefined" && LS.register) LS.register("domain.tasks", ["core.rules", "domain.lunar"], api);
 })(typeof window !== "undefined" ? window : globalThis);

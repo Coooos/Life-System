@@ -9,7 +9,7 @@
  */
 "use strict";
 
-const SCHEMA_VERSION = 17;
+const SCHEMA_VERSION = 18;
 
 /* 生命周期字段：所有实体表共用的列定义片段 */
 const LIFECYCLE = `
@@ -102,6 +102,7 @@ const TABLES = [
     created_at_user TEXT NOT NULL DEFAULT '', completed_at TEXT NOT NULL DEFAULT '', sort_order INTEGER NOT NULL DEFAULT 0,
     schedule_type TEXT NOT NULL DEFAULT 'none', schedule_n INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1,
     end_date TEXT NOT NULL DEFAULT '',
+    sched_extra TEXT NOT NULL DEFAULT '', remind_time TEXT NOT NULL DEFAULT '',
     ${LIFECYCLE}
   )`,
   `CREATE INDEX IF NOT EXISTS idx_tasks_status_due ON tasks(status, due_date)`,
@@ -413,7 +414,7 @@ const COLLECTIONS = {
     nums: ["sortOrder"]
   },
   taskLists: { table: "task_lists", kind: "rows", cols: ["id", "name", "sortOrder", "archived"], colMap: { sortOrder: "sort_order" }, nums: ["sortOrder"], bools: ["archived"] },
-  tasks: { table: "tasks", kind: "rows", cols: ["id", "title", "listId", "status", "dueDate", "priority", "note", "source", "sourceId", "createdAt", "completedAt", "sortOrder", "schedType", "schedN", "active", "endDate"], colMap: { listId: "list_id", dueDate: "due_date", sourceId: "source_id", createdAt: "created_at_user", completedAt: "completed_at", sortOrder: "sort_order", schedType: "schedule_type", schedN: "schedule_n", endDate: "end_date" }, nums: ["sortOrder", "schedN"], bools: ["active"] },
+  tasks: { table: "tasks", kind: "rows", cols: ["id", "title", "listId", "status", "dueDate", "priority", "note", "source", "sourceId", "createdAt", "completedAt", "sortOrder", "schedType", "schedN", "active", "endDate", "schedExtra", "remindTime"], colMap: { listId: "list_id", dueDate: "due_date", sourceId: "source_id", createdAt: "created_at_user", completedAt: "completed_at", sortOrder: "sort_order", schedType: "schedule_type", schedN: "schedule_n", endDate: "end_date", schedExtra: "sched_extra", remindTime: "remind_time" }, nums: ["sortOrder", "schedN"], bools: ["active"] },
   taskLogs: {
     table: "task_logs", kind: "nested",
     outer: "task_id", inner: "ymd", valueCol: "value",
@@ -558,7 +559,9 @@ const COLUMN_UPGRADES = {
     { col: "schedule_type", ddl: "schedule_type TEXT NOT NULL DEFAULT 'none'" },
     { col: "schedule_n", ddl: "schedule_n INTEGER NOT NULL DEFAULT 0" },
     { col: "active", ddl: "active INTEGER NOT NULL DEFAULT 1" },
-    { col: "end_date", ddl: "end_date TEXT NOT NULL DEFAULT ''" }
+    { col: "end_date", ddl: "end_date TEXT NOT NULL DEFAULT ''" },
+    { col: "sched_extra", ddl: "sched_extra TEXT NOT NULL DEFAULT ''" },
+    { col: "remind_time", ddl: "remind_time TEXT NOT NULL DEFAULT ''" }
   ],
   /* 三围：胸 / 臀补进 body_metrics（腰围本来就有），三个都可空 —— 有人只量腰 */
   body_metrics: [

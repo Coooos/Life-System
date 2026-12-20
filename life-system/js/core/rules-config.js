@@ -31,12 +31,17 @@
 
     // 任务周期排程（今日任务也可像习惯一样按周期重复；none = 普通单次任务，旧数据缺字段按 none）
     // 语义上与习惯同构（每天 / 每 N 天 / 每周 N 次），另加「每月」覆盖理发、房租这类固定日子的事
-    TASK_SCHEDULES: ["none", "daily", "everyN", "weekly", "weeklyOn", "monthly"],
+    // 顺序即 UI 下拉展示顺序（P2-A 起新增 weeklyDays / monthlyWeekday / yearly / lunarYearly）
+    TASK_SCHEDULES: ["none", "daily", "everyN", "weekly", "weeklyOn", "monthly", "weeklyDays", "monthlyWeekday", "yearly", "lunarYearly"],
     TASK_SCHEDULE_LIMITS: {
       everyN: { min: 2, max: 365, def: 2 },  // 「每 N 天」一次；2 = 隔天；只在排程日出现，过期不补
       weekly: { min: 1, max: 7, def: 1 },    // 「每周 N 次」：本周（周一起）任意几天打满 N 次
       weeklyOn: { min: 1, max: 7, def: 3 },  // 「每周几」：1=周一…7=周日（默认周三）；只在当天出现
-      monthly: { min: 1, max: 12, def: 1 }   // 「每月」= 1；按锚点 dueDate 的日号每月重复（月末自动截断），只在当天出现
+      monthly: { min: 1, max: 12, def: 1 },   // 「每月」= 1；按锚点 dueDate 的日号每月重复（月末自动截断），只在当天出现
+      weeklyDays: { min: 1, max: 7, def: 1 },  // 「每周多选」：n 不参与（恒 1），具体星期集合存 schedExtra（"1,3,5"）
+      monthlyWeekday: { min: 1, max: 5, def: 1 }, // 「每月第 N 个周几」：n=1..4 第 1..4 个、5=最后一个；星期存 schedExtra（1..7）
+      yearly: { min: 1, max: 1, def: 1 },     // 「每年」：n 不参与，按锚点 dueDate 的月-日每年重复（2/29 非闰年落 2/28）
+      lunarYearly: { min: 1, max: 1, def: 1 } // 「每年农历」：n 不参与，农历月-日存 schedExtra（"M-D"，如 "8-15"）
     },
 
     // 习惯强度分（Loop Habit Tracker 口径的指数平滑）
@@ -130,7 +135,7 @@
     // 数据库结构版本（导出备份时写进 JSON，导入时据此判断是否需要迁移）。
     // 唯一来源是 db/schema.js 的 SCHEMA_VERSION，这里只是给浏览器端用的镜像，
     // tests/consistency.test.js 会断言两者一致，改 schema 时别忘了同步。
-    SCHEMA_VERSION: 17,
+    SCHEMA_VERSION: 18,
 
     VERSION: "2.4.0"
   };
