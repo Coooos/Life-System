@@ -26,7 +26,7 @@
 ## 下一步
 - 等用户实机验收：P2① 四种排程类型（`dev` 68a1528 起，主库已升 schema v18、8848 新 PID 20768）与 P1 已合入各项（① 结束重复 / 单次例外 / 错过留痕、② 周期任务 × 积分 / 周报 / 统计打通、③ 抽屉完成历史、④ 日历 daily·weekly 降噪、⑤ 级联软删/复活子集合 rev、⑥ 三层校验统一、⑦ 今日页全量任务）。
 - 并行会话进行中（勿清理其 worktree/分支）：`fix/p2-reminder`（提醒，`remind_time` 消费）、`fix/p2-overview`（周期任务总览页）、`fix/p2-engine-unify`（习惯与任务排程引擎统一）——均从 68a1528 出；合入 dev 后需做合并后全量测试 + 副本库浏览器验收（若对方已做则不重复），并清理已合并旧 worktree。
-- 待清理 4 条旧已合并分支/worktree：`fix/p1-cascade-rev`、`fix/p1-ui-history-calendar`、`fix/p1-validation-unify`、`fix/p2-schedule-types`（确认 worktree 干净且 `--merged dev` 后再删，删前先删各自 `mcp/node_modules` junction；见「坑」）。
+- 已清理 4 条旧已合并分支/worktree：`fix/p1-cascade-rev`、`fix/p1-ui-history-calendar`、`fix/p1-validation-unify`、`fix/p2-schedule-types`（已先删各自 `mcp/node_modules` junction 再 `git worktree remove --force` + `git branch -d` + `git worktree prune`，主目录 `life-system\mcp\node_modules\zod` 仍在）；当前 `git worktree list` 只剩主工作区 + 并行会话的 `p2-reminder / p2-overview / p2-engine-unify`。
 - 若要扩展：清单重命名与归档入口 / 2028 年节假日（等国务院公布后补 `SCHEDULES`）/ 任务卡片标签，都先问用户，不要自己加。
 
 ## 已排除
