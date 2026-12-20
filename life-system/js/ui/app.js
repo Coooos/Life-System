@@ -421,6 +421,8 @@
       weekdayName(n) { return Tasks.weekdayName(n); },
       taskSchedLabel(t) { return Tasks.scheduleLabel(t, E.today()); },
       taskRecurState(t) { return Tasks.recurState(t, (this.taskLogs || {})[t && t.id] || {}, E.today()); },
+      /* 周期任务今天能不能记完成：null = 可以；否则 { code: archived | paused | rest, next }（抽屉按钮 / completeAction 共用） */
+      taskCompleteBlock(t) { return Tasks.recurringCompleteBlock(t, (this.taskLogs || {})[t && t.id] || {}, E.today()); },
       taskDoneOn(t, date) {
         if (!t) return false;
         if (Tasks.isRecurring(t)) return E.isDoneVal((this.taskLogs[t.id] || {})[date]);
@@ -713,10 +715,12 @@
         if (!action) return;
         if (Tasks.isRecurring(action)) {
           const today = E.today();
-          const stBefore = Tasks.recurState(action, (this.taskLogs || {})[action.id] || {}, today);
-          /* 固定日任务非排程日 / 每周 N 次已打满：今天无需，不允许写「今日完成」 */
-          if (stBefore.state === "rest") {
-            this.flash("今天无需做：" + action.title + (stBefore.next ? "（下次 " + (stBefore.next.slice(0, 4) === today.slice(0, 4) ? stBefore.next.slice(5) : stBefore.next) + "）" : ""));
+          const block = Tasks.recurringCompleteBlock(action, (this.taskLogs || {})[action.id] || {}, today);
+          /* 已归档 / 已暂停的周期任务不接受新的完成记录（要先恢复 / 启用）；固定日任务非排程日 / 每周 N 次已打满：今天无需 */
+          if (block) {
+            if (block.code === "archived") this.flashErr("已归档的周期任务不能记完成，请先恢复：" + action.title);
+            else if (block.code === "paused") this.flashErr("已暂停的周期任务不能记完成，请先启用：" + action.title);
+            else this.flash("今天无需做：" + action.title + (block.next ? "（下次 " + (block.next.slice(0, 4) === today.slice(0, 4) ? block.next.slice(5) : block.next) + "）" : ""));
             return;
           }
           this.actionUndoRef = action;

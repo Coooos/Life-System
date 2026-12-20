@@ -346,6 +346,68 @@ test('recurring task: status can only be todo or archived (done / inbox / doing 
   assert.equal(conflict.code, 'validation_error', '改成周期后不能再打 done');
 });
 
+test('recurring task: paused / archived cannot be completed; active toggles lifecycle and archived + active=true restores', async () => {
+  const { call, dataOf, client, errorOf } = harness({
+    tasks: [
+      { id: 'rec', title: '每天喝水', status: 'todo', dueDate: today, schedType: 'daily', schedN: 1, active: true, completedAt: '', sortOrder: 0 },
+      { id: 'once', title: '单次', status: 'todo', dueDate: today, completedAt: '', sortOrder: 1 }
+    ],
+    taskLogs: {}
+  });
+  const saves = () => client.calls.filter((c) => c[0] === 'save').length;
+
+  /* 暂停：active=false，status 仍是 todo */
+  const paused = dataOf(await call('life_update_task', { id: 'rec', patch: { active: false } }));
+  assert.equal(paused.active, false);
+  assert.equal(paused.status, 'todo');
+  const savesAfterPause = saves();
+  const errPaused = errorOf(await call('life_complete_task', { id: 'rec' }));
+  assert.equal(errPaused.code, 'validation_error');
+  assert.match(errPaused.message, /已暂停/);
+  assert.match(errPaused.message, /active: true/);
+  assert.equal(client.state.taskLogs.rec, undefined, '已暂停不写 taskLogs');
+  assert.equal(saves(), savesAfterPause, '拒绝时一次都不写库');
+
+  /* 重新启用后才能记完成 */
+  const enabled = dataOf(await call('life_update_task', { id: 'rec', patch: { active: true } }));
+  assert.equal(enabled.active, true);
+  const done = dataOf(await call('life_complete_task', { id: 'rec' }));
+  assert.equal(done.doneToday, today);
+  assert.equal(client.state.taskLogs.rec[today], true);
+
+  /* 归档：即使今天已有完成记录、调用也应被拒（归档后不再接受完成调用） */
+  const archived = dataOf(await call('life_update_task', { id: 'rec', patch: { status: 'archived' } }));
+  assert.equal(archived.status, 'archived');
+  const savesAfterArchive = saves();
+  const errArchived = errorOf(await call('life_complete_task', { id: 'rec' }));
+  assert.equal(errArchived.code, 'validation_error');
+  assert.match(errArchived.message, /已归档/);
+  assert.equal(saves(), savesAfterArchive, '已归档拒绝时一次都不写库');
+
+  /* 归档 + active=true = 恢复并启用（与界面「启用周期任务」一致） */
+  const restored = dataOf(await call('life_update_task', { id: 'rec', patch: { active: true } }));
+  assert.equal(restored.status, 'todo');
+  assert.equal(restored.active, true);
+  const savesAfterRestore = saves();
+  const again = dataOf(await call('life_complete_task', { id: 'rec' }));
+  assert.equal(again.doneToday, today);
+  assert.equal(saves(), savesAfterRestore, '已记录过今天 → 幂等不写库');
+
+  /* 显式 status=archived 优先于 active=true（不静默改回 todo） */
+  client.state.tasks[0].status = 'archived';
+  const kept = dataOf(await call('life_update_task', { id: 'rec', patch: { status: 'archived', active: true } }));
+  assert.equal(kept.status, 'archived');
+  assert.equal(kept.active, true);
+
+  /* 单次任务没有 active，传了就拒、不写库 */
+  const savesBeforeOnce = saves();
+  const onceActive = errorOf(await call('life_update_task', { id: 'once', patch: { active: false } }));
+  assert.equal(onceActive.code, 'validation_error');
+  assert.match(onceActive.message, /不是周期任务/);
+  assert.equal(saves(), savesBeforeOnce);
+  assert.equal(client.state.tasks[1].active, undefined);
+});
+
 test('life_checkin_habit writes the log, awards the checkin point once, and uncheckin only removes the log', async () => {
   const { call, dataOf, client, errorOf } = harness({
     habits: [

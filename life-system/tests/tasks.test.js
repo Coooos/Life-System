@@ -216,6 +216,32 @@ assert.deepEqual(Tasks.todayTasks([dirtyWed], "2026-12-23", {}).map(t => t.id), 
 assert.deepEqual(Tasks.recurringRest([dirtyWed], {}, "2026-12-24").map(t => t.id), ["dw"]);
 assert.equal(Tasks.isScheduledOn(dirtyWed, "2026-12-23", {}), true);
 
+/* 完成闸门 recurringCompleteBlock：已归档 / 已暂停的周期任务不接受新的完成记录；固定日非排程日 / weekly 打满 → rest */
+const gateDaily = { id: "g-daily", schedType: "daily", schedN: 1, dueDate: "2026-12-19", active: true, status: "todo" };
+const gatePaused = { id: "g-paused", schedType: "daily", schedN: 1, dueDate: "2026-12-19", active: false, status: "todo" };
+const gateArchived = { id: "g-arch", schedType: "daily", schedN: 1, dueDate: "2026-12-19", active: true, status: "archived" };
+const gateArchivedPaused = { id: "g-arch-paused", schedType: "daily", schedN: 1, dueDate: "2026-12-19", active: false, status: "archived" };
+const gateMonthly = { id: "g-monthly", schedType: "monthly", schedN: 1, dueDate: "2026-12-19", active: true, status: "todo" };
+const gateWeekly = { id: "g-weekly", schedType: "weekly", schedN: 1, dueDate: "2026-12-15", active: true, status: "todo" };
+assert.equal(Tasks.recurringCompleteBlock(gateDaily, {}, "2026-12-19"), null, "启用中且今天应做 → 可以完成");
+assert.equal(Tasks.recurringCompleteBlock(gateDaily, { "2026-12-19": true }, "2026-12-19"), null, "今天已完成再点（幂等）不拦");
+assert.deepEqual(Tasks.recurringCompleteBlock(gatePaused, {}, "2026-12-19"), { code: "paused", next: "" }, "已暂停 → 不能记完成");
+assert.deepEqual(Tasks.recurringCompleteBlock(gateArchived, {}, "2026-12-19"), { code: "archived", next: "" }, "已归档 → 不能记完成");
+assert.equal(Tasks.recurringCompleteBlock(gateArchivedPaused, {}, "2026-12-19").code, "archived", "又归档又暂停 → 按归档报");
+assert.deepEqual(Tasks.recurringCompleteBlock(gateMonthly, {}, "2026-12-20"), { code: "rest", next: "2027-01-19" }, "固定日非排程日 → rest + 下次日期");
+assert.equal(Tasks.recurringCompleteBlock(gateMonthly, {}, "2026-12-19"), null);
+assert.equal(Tasks.recurringCompleteBlock(gateWeekly, { "2026-12-15": true }, "2026-12-19").code, "rest", "weekly 本周已打满 → rest");
+assert.equal(Tasks.recurringCompleteBlock(gateWeekly, { "2026-12-15": true }, "2026-12-21"), null, "下周一重新可做");
+assert.equal(Tasks.recurringCompleteBlock({ id: "once", status: "todo", schedType: "none" }, {}, "2026-12-19"), null, "单次任务不走这个闸");
+assert.equal(Tasks.recurringCompleteBlock(null, {}, "2026-12-19"), null);
+/* 与今日列表口径一致：暂停 / 归档的任务既不在今日任务里，也不能被记完成 */
+const gateMix = [gateDaily, gatePaused, gateArchived];
+assert.deepEqual(Tasks.todayTasks(gateMix, "2026-12-19", {}).map(t => t.id), ["g-daily"]);
+assert.deepEqual(gateMix.filter(t => Tasks.recurringCompleteBlock(t, {}, "2026-12-19") === null).map(t => t.id), ["g-daily"]);
+/* 暂停 / 归档期间今天的日志不会被「补记」：完成只认启用中的任务，recurState 本身仍是纯排程语义（不看生命周期） */
+assert.equal(Tasks.recurState(gatePaused, {}, "2026-12-19").state, "due", "recurState 只是排程状态，不掺生命周期");
+assert.equal(Tasks.recurringDoneToday([gatePaused, gateArchived], { "g-paused": { "2026-12-19": true }, "g-arch": { "2026-12-19": true } }, "2026-12-19").length, 0, "暂停 / 归档的不进今日已完成");
+
 /* 今日任务：单次到期 + 周期当天合并排序；固定日非排程日 / 今日无需 / 已完成 / 暂停 / 归档不进 */
 const mix = [
   { id: "once-today", title: "今天单次", status: "todo", dueDate: "2026-12-19", sortOrder: 5 },

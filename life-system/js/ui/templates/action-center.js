@@ -456,8 +456,12 @@ T.actionCenter = `
           <label>优先级<select v-model="selectedTask.priority" @change="saveTasks"><option value="none">无</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option></select></label>
           <label>备注<textarea v-model="selectedTask.note" :placeholder="isRecurringTask(selectedTask) ? '固定地点 / 时间 / 注意事项（每个周期沿用）' : ''" rows="5" @change="saveTasks"></textarea></label>
           <div class="ac-drawer-actions">
-            <button v-if="!isRecurringTask(selectedTask) || taskRecurState(selectedTask).state !== 'rest'" class="btn btn-sm" @click="toggleTask(selectedTask)">{{ isRecurringTask(selectedTask) ? (taskRecurState(selectedTask).doneToday ? '取消今日完成' : '标记今日完成') : (selectedTask.status==='done' ? '恢复待办' : '标记完成') }}</button>
-            <span v-else class="btn btn-sm ac-drawer-today-off" aria-disabled="true">今日无需</span>
+            <template v-if="isRecurringTask(selectedTask)">
+              <button v-if="taskRecurState(selectedTask).doneToday" class="btn btn-sm" @click="toggleTask(selectedTask)">取消今日完成</button>
+              <button v-else-if="!taskCompleteBlock(selectedTask)" class="btn btn-sm" @click="toggleTask(selectedTask)">标记今日完成</button>
+              <span v-else class="btn btn-sm ac-drawer-today-off" aria-disabled="true">{{ taskCompleteBlock(selectedTask).code === 'archived' ? '已归档' : taskCompleteBlock(selectedTask).code === 'paused' ? '已暂停' : '今日无需' }}</span>
+            </template>
+            <button v-else class="btn btn-sm" @click="toggleTask(selectedTask)">{{ selectedTask.status==='done' ? '恢复待办' : '标记完成' }}</button>
             <button v-if="isRecurringTask(selectedTask)" class="btn btn-sm btn-ghost" @click="toggleRecurringActive(selectedTask)">{{ (selectedTask.active === false || selectedTask.status === 'archived') ? '启用周期任务' : '暂停周期任务' }}</button>
             <button class="btn btn-sm btn-ghost" @click="archiveTask(selectedTask)">归档任务</button>
           </div>
