@@ -96,6 +96,7 @@
             </select>
             <input v-if="actionDraft.schedType !== 'none' && actionDraft.schedType !== 'daily' && actionDraft.schedType !== 'weeklyOn'" v-model.number="actionDraft.schedN" type="number" min="1" max="365" style="width:72px" aria-label="排程参数" title="每 N 天：2 = 隔天（只在排程日出现）；每周 N 次：1–7；每月几号：每隔 N 个月，按起始日的日号，只在当天出现">
             <select v-if="actionDraft.schedType === 'weeklyOn'" v-model.number="actionDraft.schedN" aria-label="星期几" style="width:86px" title="每周固定星期几：只在当天出现"><option v-for="d in 7" :key="d" :value="d">{{ weekdayName(d) }}</option></select>
+            <input v-if="actionDraft.schedType !== 'none'" v-model="actionDraft.schedEnd" type="date" aria-label="结束重复（可选）" title="结束重复：不填 = 永不结束；到此日为止（含当天）">
             <button class="btn btn-primary btn-sm" @click="addAction">保存</button>
             <button class="btn btn-sm btn-ghost" @click="actionFormOpen=false">取消</button>
           </div>
@@ -105,7 +106,7 @@
               <span class="type-badge type-task">{{ isRecurringTask(a) ? '周期' : '待办' }}</span>
               <div class="action-main">
                 <b>{{ a.title }}</b>
-                <span v-if="isRecurringTask(a)">周期 · {{ taskSchedLabel(a) }} · {{ taskRecurStateText(a) }}<template v-if="a.note"> · {{ a.note }}</template></span>
+                <span v-if="isRecurringTask(a)">周期 · {{ taskSchedLabel(a) }} · {{ taskRecurStateText(a) }}<template v-if="taskEndLabel(a)"> · {{ taskEndLabel(a) }}</template><template v-if="a.note"> · {{ a.note }}</template></span>
                 <span v-else>{{ actionSourceLabel(a) }}<template v-if="a.dueDate"> · <i :class="{overdue:a.dueDate < todayStr}">{{ a.dueDate < todayStr ? '已过期 ' : '截止 ' }}{{ a.dueDate }}</i></template></span>
               </div>
               <div class="action-tools">

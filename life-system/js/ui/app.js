@@ -106,13 +106,15 @@
         reportBusy: false,
         dbStats: null,
         actions: S.load("actions"),
-        actionDraft: { title: "", dueDate: "", status: "next", schedType: "none", schedN: 1 },
+        actionDraft: { title: "", dueDate: "", status: "next", schedType: "none", schedN: 1, schedEnd: "" },
         actionFormOpen: false,
         actionInboxOpen: false,
         actionDoneOpen: false,
         /* 行动中心里的周期任务池（停用 / 归档）折叠态，与习惯的 idleOpen / archiveOpen 对称 */
         recurIdleOpen: false,
         recurArchOpen: false,
+        /* 「已结束重复」周期任务池折叠态（与已暂停 / 已归档池同级；P1①） */
+        recurEndedOpen: false,
         /* 单次任务「已归档任务」折叠池（与周期任务池对称；P0③） */
         oneOffArchOpen: false,
         goalRatingOptions: [
@@ -175,6 +177,8 @@
         const recTodo = [], recDone = [];
         (this.tasks || []).forEach((t) => {
           if (!Tasks.isRecurringActive(t)) return;
+          /* 已结束重复（today > endDate）不上看板：boardSource 只覆盖单次任务，周期分支在这里手动过滤 */
+          if (Tasks.isRecurringEnded(t, today)) return;
           const st = Tasks.recurState(t, logs[t.id] || {}, today);
           (st.state === "done" ? recDone : recTodo).push(t);
         });
@@ -234,9 +238,12 @@
             if (!t || t.status === "archived") return false;
             if (Tasks.isRecurring(t)) {
               if (!Tasks.isRecurringActive(t)) return false;
+              /* endDate 之后的格子不再出 chip；endDate 当天及之前的历史排程 / 例外仍由 occurrenceMark 标记 */
+              if (Tasks.isRecurringEnded(t, date)) return false;
               const lg = (this.taskLogs || {})[t.id] || {};
-              /* 排程日上显示；非排程日补做（完成记录落在当天）也显示，免得补做看不见 */
-              return Tasks.isScheduledOn(t, date, lg) || E.isDoneVal(lg[date]);
+              /* mark 覆盖 done / skip / moved / missed / scheduled，不用再单独判 isScheduledOn / E.isDoneVal */
+              const mark = Tasks.occurrenceMark(t, lg, date, today);
+              return mark !== "";
             }
             return t.dueDate === date;
           }).slice().sort((a, b) => (this.taskDoneOn(a, date) ? 1 : 0) - (this.taskDoneOn(b, date) ? 1 : 0));
@@ -298,8 +305,12 @@
       recurringRestTasks() {
         return Tasks.recurringRest(this.tasks, this.taskLogs, E.today()).filter((t) => Tasks.taskSchedule(t).type === "weekly");
       },
-      /* 周期任务生命周期：停用（不占今日任务、记录保留）/ 归档（封存，可恢复） */
-      idleRecurringTasks() { return (this.tasks || []).filter((t) => t && Tasks.isRecurring(t) && t.status !== "archived" && t.active === false); },
+      /* 周期任务生命周期：停用（不占今日任务、记录保留）/ 归档（封存，可恢复）。
+       * 池优先级：archived → 已归档池；否则 ended → 已结束重复池；否则 active===false → 已暂停池；否则活跃。
+       * 暂停且已结束的任务归「已结束重复」池，避免双池重复或消失；恢复重复清空 endDate 后若仍暂停自然落回已暂停池。 */
+      idleRecurringTasks() { return (this.tasks || []).filter((t) => t && Tasks.isRecurring(t) && t.status !== "archived" && t.active === false && !Tasks.isRecurringEnded(t, E.today())); },
+      /* 已结束重复：周期、未归档、today > endDate（不自动改 status，仍是 todo / active 不变） */
+      endedRecurringTasks() { return (this.tasks || []).filter((t) => t && Tasks.isRecurring(t) && t.status !== "archived" && Tasks.isRecurringEnded(t, E.today())); },
       archivedRecurringTasks() { return (this.tasks || []).filter((t) => t && Tasks.isRecurring(t) && t.status === "archived"); },
       /* 单次任务归档池：非周期且 status=archived（归档后从今日列表消失，在这里可恢复 / 删除） */
       archivedOneOffTasks() { return (this.tasks || []).filter((t) => t && !Tasks.isRecurring(t) && t.status === "archived"); },
@@ -432,9 +443,117 @@
         if (Tasks.isRecurring(t)) return E.isDoneVal((this.taskLogs[t.id] || {})[date]);
         return t.status === "done";
       },
+      /* ---- P1① 结束重复 / 单次例外 / 错过留痕：UI 只转发纯函数结果与守卫，规则全在 js/domain/tasks.js ---- */
+      taskEndLabel(t) { return Tasks.endDateLabel(t, E.today()); },
+      taskUpcoming(t, n) { return Tasks.upcomingOccurrences(t, (this.taskLogs || {})[t && t.id] || {}, E.today(), n || 4); },
+      taskExceptions(t) { return Tasks.exceptionsOf(t, (this.taskLogs || {})[t && t.id] || {}); },
+      taskMissed(t) { return Tasks.missedOccurrences(t, (this.taskLogs || {})[t && t.id] || {}, E.today()); },
+      taskDayMark(t, date) { return Tasks.occurrenceMark(t, (this.taskLogs || {})[t && t.id] || {}, date, E.today()); },
+      /* 抽屉未来排程日期文案：MM-DD 周日 */
+      taskDateLabel(d) {
+        if (!d) return "";
+        const wd = Tasks.weekdayName(Tasks.weekdayOf(d));
+        return d.slice(5) + (wd ? " " + wd : "");
+      },
+      /* 固定日排程（everyN / weeklyOn / monthly）才记录错过；daily / weekly 滚动型不留痕 */
+      isFixedDayTask(t) {
+        const ty = Tasks.taskSchedule(t).type;
+        return ty === "everyN" || ty === "weeklyOn" || ty === "monthly";
+      },
+      /* 抽屉「结束重复」日期：必须走守卫，拒绝时复原输入框、不落库（不能 v-model 直写 endDate） */
+      setTaskEnd(task, event) {
+        if (!task || !event || !event.target) return;
+        const val = String(event.target.value || "");
+        const block = Tasks.endDateChangeBlock(task, val, E.today());
+        if (block) {
+          if (block.code === "invalid") this.flashErr("结束重复日期格式不正确");
+          else if (block.code === "before_anchor") this.flashErr("结束重复日期不能早于周期起始日，请重新选择");
+          else if (block.code === "single") this.flashErr("单次任务没有重复，不能设置结束日期");
+          else this.flashErr("结束重复日期不合法");
+          event.target.value = task.endDate || "";
+          return;
+        }
+        task.endDate = val;
+        this.saveTasks();
+        this.flash(val ? "已设置结束重复：" + val + "：" + task.title : "已设为永不结束：" + task.title);
+      },
+      clearTaskEnd(task) {
+        if (!task) return;
+        task.endDate = "";
+        this.saveTasks();
+        this.flash("已设为永不结束：" + task.title);
+      },
+      /* 已结束重复池「恢复重复」：清空 endDate；若任务仍暂停，提示去已暂停池启用 */
+      resumeEndedRecurring(t) {
+        if (!t) return;
+        t.endDate = "";
+        this.saveTasks();
+        this.flash("已恢复重复：" + t.title + (t.active === false ? "（当前为暂停，可在「已暂停」里启用）" : ""));
+      },
+      /* 例外守卫返回码 → 中文提示（skip / move 共用，action 为「跳过」或「改期」） */
+      occurrenceBlockText(block, action) {
+        const map = {
+          not_recurring: "只有周期任务才能" + action + "单次排程",
+          archived: "已归档的周期任务不能" + action + "，请先恢复",
+          paused: "已暂停的周期任务不能" + action + "，请先启用",
+          invalid_date: "日期格式应为 YYYY-MM-DD",
+          past: "不能" + action + "今天之前的排程",
+          invalid_target: "改期目标不能早于今天",
+          same_date: "改期目标不能与原日期相同",
+          after_end: "该日期超出结束重复日期",
+          done: "这一次已完成，不能" + action,
+          already: "这一次已经是跳过状态",
+          moved_in: "这一天是改期移入的目标日，请先取消源日期的改期",
+          not_scheduled: "这一天不是排程日",
+          target_done: "目标日期已完成，不能再改期进去"
+        };
+        return map[block.code] || ("当前不能" + action + "这一次");
+      },
+      skipTaskOccurrence(t, date) {
+        if (!t) return;
+        const logs = (this.taskLogs || {})[t.id] || {};
+        const block = Tasks.skipOccurrenceBlock(t, logs, date, E.today());
+        if (block) { this.flashErr(this.occurrenceBlockText(block, "跳过")); return; }
+        if (!this.taskLogs[t.id]) this.taskLogs[t.id] = {};
+        this.taskLogs[t.id][date] = "skip";
+        this.saveTaskLogs();
+        this.flash("已跳过 " + date.slice(5) + " 这一次：" + t.title);
+      },
+      async moveTaskOccurrence(t, date) {
+        if (!t) return;
+        const to = await this.askPrompt("把 " + date.slice(5) + " 这一次改期到哪一天？（YYYY-MM-DD）", { placeholder: "YYYY-MM-DD", value: date, confirmText: "改期" });
+        if (!to) return;
+        const val = String(to).trim();
+        const logs = (this.taskLogs || {})[t.id] || {};
+        const block = Tasks.moveOccurrenceBlock(t, logs, date, val, E.today());
+        if (block) { this.flashErr(this.occurrenceBlockText(block, "改期")); return; }
+        if (!this.taskLogs[t.id]) this.taskLogs[t.id] = {};
+        this.taskLogs[t.id][date] = "moved:" + val;
+        this.saveTaskLogs();
+        this.flash("已把 " + date.slice(5) + " 这一次改期到 " + val + "：" + t.title);
+      },
+      clearTaskOccurrenceException(t, date) {
+        if (!t) return;
+        const logs = (this.taskLogs || {})[t.id] || {};
+        const block = Tasks.clearExceptionBlock(t, logs, date);
+        if (block) {
+          if (block.code === "none") this.flashErr("该日期没有可清除的例外");
+          else if (block.code === "invalid_date") this.flashErr("日期不合法");
+          else this.flashErr("无法清除该例外");
+          return;
+        }
+        if (this.taskLogs[t.id]) {
+          delete this.taskLogs[t.id][date];
+          if (!Object.keys(this.taskLogs[t.id]).length) delete this.taskLogs[t.id];
+        }
+        this.saveTaskLogs();
+        this.flash("已取消例外：" + date.slice(5) + "：" + t.title);
+      },
       /* 周期任务行上的状态短句：已过期 N 天 / 今天 / 下次 MM-DD / 本周 1/3 / 今日已完成 */
       taskRecurStateText(t) {
         const st = this.taskRecurState(t);
+        /* 已结束重复：today > endDate，recurState 返回 ended + state:"none"（不自动改 status） */
+        if (st.ended) return "已结束重复（" + st.endDate + "）";
         if (st.state === "overdue") {
           const days = Math.max(1, Tasks.daysBetween(st.dueSince, E.today()));
           return "已过期 " + days + " 天";
@@ -446,6 +565,10 @@
         if (st.state === "done") {
           if (st.type === "weekly" && st.weekDone < st.weekTarget) return "今日已完成 · 本周 " + st.weekDone + "/" + st.weekTarget;
           return "今日已完成";
+        }
+        /* 今天被跳过 / 改期移出：不进今日任务，抽屉与看板显示「本次已跳过 · 下次 …」 */
+        if (st.state === "skip") {
+          return "本次已跳过" + (st.next ? " · 下次 " + (st.next.slice(0, 4) === E.today().slice(0, 4) ? st.next.slice(5) : st.next) : "");
         }
         if (st.state === "rest") {
           if (st.type === "weekly" && st.weekTarget) return "本周已达成 " + st.weekDone + "/" + st.weekTarget;
@@ -459,6 +582,8 @@
       onActionSchedTypeChange() {
         const lim = (R.TASK_SCHEDULE_LIMITS || {})[this.actionDraft.schedType];
         this.actionDraft.schedN = lim ? lim.def : 1;
+        /* 切回单次：结束重复日期无意义，一并清空（单次恒为 ""） */
+        if (this.actionDraft.schedType === "none") this.actionDraft.schedEnd = "";
       },
       /* 改周期排程：换类型用该类型默认 N（避免「每周 1 次」悄悄变成「每 1 天」），同类型只改次数。
        * 完成记录 taskLogs 属于「当前这套有效排程（type+n）」：有效排程实际变化时整桶清除旧记录，
@@ -484,8 +609,12 @@
           if (!E.isValidDate(String(t.dueDate || ""))) t.dueDate = E.today();
           /* 单次任务（完成 / 收集箱 / 进行中）改成周期：回到待办态，从今天/锚点重新开始 */
           if (!Tasks.isRecurringStatusValid(t)) { t.status = "todo"; t.completedAt = ""; }
-        } else if (t.status === "archived") {
-          t.active = true;
+        } else {
+          /* 周期切回单次：结束重复日无意义，清空；锚点 / endDate 之外的字段不动 */
+          t.endDate = "";
+          if (t.status === "archived") {
+            t.active = true;
+          }
         }
         this.saveTasks();
         this.flash("排程已改为「" + Tasks.scheduleLabel(t, E.today()) + "」：" + t.title + (cleared ? "（旧完成记录已清空）" : ""));
@@ -507,6 +636,11 @@
           }
           if (block && block.code === "past") {
             this.flashErr("固定日排程（每 N 天 / 每周几 / 每月几号）的起始日不能改到过去，否则会按新锚点改写历史排程；请选今天或之后的日期");
+            event.target.value = task.dueDate || E.today();
+            return;
+          }
+          if (block && block.code === "past_end") {
+            this.flashErr("周期起始日不能晚于「结束重复」日期，请先改结束日期或设为永不结束");
             event.target.value = task.dueDate || E.today();
             return;
           }
@@ -573,7 +707,23 @@
         /* 周期任务没填日期时以今天为锚点（今天 = 首次 / 固定日，如每月 19 日）；单次任务保持可无日期 */
         let dueDate = options.dueDate || "";
         if (sc.type !== "none" && !E.isValidDate(dueDate)) dueDate = E.today();
-        const task = { id: S.uid(), title, listId: options.listId || "default", status: sc.type !== "none" ? "todo" : (options.status || "todo"), dueDate, priority: options.priority || "none", note: options.note || "", source: options.source || "manual", sourceId: options.sourceId || "", createdAt: E.today(), completedAt: "", sortOrder: this.tasks.length, schedType: sc.type, schedN: sc.n, active: true };
+        /* 结束重复：仅周期任务可带；单次恒为 ""。非空先过守卫（早于锚点 / 非法 → 拒绝，不 push 不保存） */
+        let endDate = "";
+        if (sc.type !== "none") {
+          const end = String(options.endDate || "");
+          if (end) {
+            const probe = { schedType: sc.type, schedN: sc.n, dueDate, createdAt: E.today(), endDate: "" };
+            const block = Tasks.endDateChangeBlock(probe, end, E.today());
+            if (block) {
+              if (block.code === "before_anchor") this.flashErr("结束重复日期不能早于周期起始日");
+              else if (block.code === "invalid") this.flashErr("结束重复日期格式不正确");
+              else this.flashErr("结束重复日期不合法");
+              return null;
+            }
+            endDate = end;
+          }
+        }
+        const task = { id: S.uid(), title, listId: options.listId || "default", status: sc.type !== "none" ? "todo" : (options.status || "todo"), dueDate, endDate, priority: options.priority || "none", note: options.note || "", source: options.source || "manual", sourceId: options.sourceId || "", createdAt: E.today(), completedAt: "", sortOrder: this.tasks.length, schedType: sc.type, schedN: sc.n, active: true };
         this.tasks.push(task); this.saveTasks(); return task;
       },
       addTask() {
@@ -687,15 +837,18 @@
         title = String(title || "").trim();
         if (!title) { this.flashErr("任务内容不能为空"); return; }
         options = options || {};
-        return this.createTask(title, { dueDate: options.dueDate, status: options.status === "inbox" ? "inbox" : "todo", source: options.source, sourceId: options.sourceId, schedType: options.schedType, schedN: options.schedN });
+        return this.createTask(title, { dueDate: options.dueDate, status: options.status === "inbox" ? "inbox" : "todo", source: options.source, sourceId: options.sourceId, schedType: options.schedType, schedN: options.schedN, endDate: options.endDate });
       },
       addAction() {
         const title = String(this.actionDraft.title || "").trim();
-        const task = this.createAction(title, { dueDate: this.actionDraft.dueDate, status: this.actionDraft.status, schedType: this.actionDraft.schedType, schedN: this.actionDraft.schedN });
+        const task = this.createAction(title, { dueDate: this.actionDraft.dueDate, status: this.actionDraft.status, schedType: this.actionDraft.schedType, schedN: this.actionDraft.schedN, endDate: this.actionDraft.schedEnd });
         if (!task) return;
-        this.actionDraft = { title: "", dueDate: "", status: "next", schedType: "none", schedN: 1 };
+        this.actionDraft = { title: "", dueDate: "", status: "next", schedType: "none", schedN: 1, schedEnd: "" };
         this.actionFormOpen = false;
-        this.flash("已添加任务：" + title + (Tasks.isRecurring(task) ? "（" + Tasks.scheduleLabel(task, E.today()) + "）" : ""));
+        const endInfo = Tasks.isRecurring(task)
+          ? "（" + Tasks.scheduleLabel(task, E.today()) + (task.endDate ? " · 至 " + task.endDate : "") + "）"
+          : "";
+        this.flash("已添加任务：" + title + endInfo);
       },
       actionSourceLabel(action) {
         const labels = { manual: "手动添加", goal: "目标", review: "周复盘", finance: "财务", wealth: "理财" };
@@ -767,6 +920,8 @@
           if (block) {
             if (block.code === "archived") this.flashErr("已归档的周期任务不能记完成，请先恢复：" + action.title);
             else if (block.code === "paused") this.flashErr("已暂停的周期任务不能记完成，请先启用：" + action.title);
+            else if (block.code === "ended") this.flashErr("已结束重复的周期任务不能记完成：" + action.title);
+            else if (block.code === "skipped") this.flashErr("这一次已跳过/改期，不能记完成；先在抽屉里取消例外：" + action.title);
             else this.flash("今天无需做：" + action.title + (block.next ? "（下次 " + (block.next.slice(0, 4) === today.slice(0, 4) ? block.next.slice(5) : block.next) + "）" : ""));
             return;
           }

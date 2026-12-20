@@ -180,5 +180,49 @@ ok(appSrc.includes('askConfirm("删除任务 [" + task.title + "]？"') && appSr
 const removeBlock = (appSrc.match(/removeAction\(action\)\s*\{([\s\S]*?)\n\s{6}\},/) || [])[1] || "";
 ok(removeBlock.includes("this.tasks = (this.tasks || []).filter") && removeBlock.includes("delete this.taskLogs[action.id]") && removeBlock.includes("this.selectedTaskId === action.id") && removeBlock.includes("this.saveActions()"), "removeAction 保留同步删除语义（tasks / taskLogs / saveActions）并清空选中态关闭抽屉");
 
+/* ---- 12. P1① 结束重复 + 单次例外（skip/move）+ 错过留痕：UI 层 ---- */
+/* 行动中心模板：已结束重复池 / 折叠态 / 恢复入口 / 抽屉结束日期编辑 */
+ok(acTpl.includes("endedRecurringTasks"), "行动中心模板引用 endedRecurringTasks（已结束重复池）");
+ok(acTpl.includes("recurEndedOpen"), "已结束重复池折叠态 recurEndedOpen 已绑定");
+ok(acTpl.includes("resumeEndedRecurring(t)"), "结束池行内有「恢复重复」入口");
+ok(acTpl.includes("已结束重复"), "列表底部有「已结束重复」池标题");
+ok(acTpl.includes("setTaskEnd(selectedTask"), "抽屉结束重复输入走 setTaskEnd 守卫（不 v-model 直写）");
+ok(acTpl.includes("clearTaskEnd(selectedTask"), "抽屉有「永不结束」清除入口 clearTaskEnd");
+ok(!acTpl.includes('v-model="selectedTask.endDate"'), "抽屉结束日期不用 v-model 直接写 selectedTask.endDate");
+ok(acTpl.includes("actionDraft.schedEnd"), "行动中心快捷添加表单绑定 actionDraft.schedEnd");
+/* 抽屉单次例外区：未来排程跳过 / 改期、已设例外取消、错过留痕 */
+ok(acTpl.includes("skipTaskOccurrence(selectedTask"), "抽屉未来排程有「跳过这次」skipTaskOccurrence");
+ok(acTpl.includes("moveTaskOccurrence(selectedTask"), "抽屉未来排程有「改期…」moveTaskOccurrence");
+ok(acTpl.includes("clearTaskOccurrenceException(selectedTask"), "已设例外有「取消」clearTaskOccurrenceException");
+ok(acTpl.includes("taskMissed(selectedTask"), "抽屉展示错过留痕 taskMissed");
+ok(acTpl.includes("taskExceptions(selectedTask"), "抽屉展示已设例外 taskExceptions");
+ok(acTpl.includes("taskUpcoming(selectedTask"), "抽屉展示未来排程 taskUpcoming");
+ok(acTpl.includes("结束重复"), "抽屉有「结束重复」标签");
+ok(acTpl.includes("ac-recur-ex"), "抽屉例外区使用 ac-recur-ex 样式容器");
+/* 日历 chip 例外态类名与 title 后缀 */
+ok(acTpl.includes("taskDayMark(t, day.date)==='skip'") && acTpl.includes("taskDayMark(t, day.date)==='moved'") && acTpl.includes("taskDayMark(t, day.date)==='missed'"), "日历 chip 按 occurrenceMark 加 skip/moved/missed 类");
+ok(acTpl.includes("已跳过这次") && acTpl.includes("已改期") && acTpl.includes("已错过"), "日历 chip title 追加跳过 / 改期 / 错过后缀");
+/* 抽屉禁态按钮覆盖 ended / skipped */
+ok(acTpl.includes("code === 'ended' ? '已结束重复'") && acTpl.includes("code === 'skipped' ? '本次已跳过'"), "抽屉禁态文案覆盖「已结束重复」「本次已跳过」");
+/* 看板周期卡显示结束标签 */
+ok(acTpl.includes("taskEndLabel(task)"), "看板周期卡 meta 显示 taskEndLabel");
+/* app.js：computed / 守卫转发 / 新方法 / 锚点 past_end */
+ok(appSrc.includes("endedRecurringTasks()"), "app.js 定义 endedRecurringTasks computed");
+ok(appSrc.includes("!Tasks.isRecurringEnded(t, E.today())"), "idleRecurringTasks 排除已结束任务（暂停且结束归结束池）");
+ok(appSrc.includes("Tasks.isRecurringEnded(t, today)"), "boardCols 周期分支排除 ended（boardSource 只覆盖单次，周期手动循环需补守卫）");
+ok(appSrc.includes("Tasks.occurrenceMark(t, lg, date, today)"), "calendarDays 用 occurrenceMark 统一标记");
+ok(appSrc.includes("Tasks.endDateChangeBlock("), "setTaskEnd / createTask 走 endDateChangeBlock 守卫");
+ok(appSrc.includes("Tasks.moveOccurrenceBlock(") && appSrc.includes("Tasks.skipOccurrenceBlock("), "跳过 / 改期走领域守卫");
+ok(appSrc.includes('block.code === "past_end"'), "setTaskAnchor 处理 past_end（新锚点晚于结束日）");
+ok(appSrc.includes("resumeEndedRecurring(t)"), "app.js 定义 resumeEndedRecurring");
+ok(appSrc.includes("skipTaskOccurrence(t, date)") && appSrc.includes("moveTaskOccurrence(t, date)") && appSrc.includes("clearTaskOccurrenceException(t, date)"), "app.js 定义跳过 / 改期 / 取消例外方法");
+ok(appSrc.includes('task.endDate = val') && appSrc.includes('task.endDate = ""'), "setTaskEnd 落库 / clearTaskEnd 清空 endDate");
+ok(appSrc.includes("endDate: options.endDate"), "createAction 透传 endDate 到 createTask");
+ok(appSrc.includes("schedEnd: \"\""), "addAction 成功后重置 actionDraft.schedEnd");
+ok(appSrc.includes('block.code === "ended"') && appSrc.includes('block.code === "skipped"'), "completeAction 拦截 ended / skipped");
+/* 今日页模板：表单结束日期 + 行内结束标签 */
+ok(todayTpl.includes("actionDraft.schedEnd"), "今日页添加表单绑定 actionDraft.schedEnd");
+ok(todayTpl.includes("taskEndLabel(a)"), "今日页周期行 meta 显示 taskEndLabel");
+
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);
