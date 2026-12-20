@@ -158,5 +158,24 @@ const wdTokDefs = [...wealthCss.matchAll(/^\s*(--[a-z0-9-]+)\s*:/gm)].map((m) =>
 const wdTokAllowed = ["--bg", "--border", "--border-strong", "--danger-bg", "--down", "--font", "--ok-bg", "--radius-md", "--shadow", "--up", "--warn", "--warn-bg"];
 ok(JSON.stringify(wdTokDefs) === JSON.stringify(wdTokAllowed), "wealth.css 只在 .wd-page 里定义理财专属 / 别名 token（其余继承 tokens.css）", wdTokDefs);
 
+/* ---- 11. P0③ 单次任务归档生命周期：列表归档池可见 / 可恢复 / 可删除，抽屉有恢复与删除入口 ---- */
+ok(acTpl.includes("archivedOneOffTasks"), "行动中心模板引用 archivedOneOffTasks（已归档单次任务池）");
+ok(acTpl.includes("oneOffArchOpen"), "已归档任务池折叠态 oneOffArchOpen 已绑定");
+ok(acTpl.includes("restoreArchivedTask"), "模板引用 restoreArchivedTask（池内 / 抽屉恢复）");
+ok(acTpl.includes("confirmRemoveAction"), "模板引用 confirmRemoveAction（删除先走确认）");
+ok(/async confirmRemoveAction\(task\)\s*\{[\s\S]*?this\.removeAction\(task\)/.test(appSrc), "confirmRemoveAction 确认后调用 removeAction（模板删除入口 → 确认 → removeAction 调用链，P0③ 回归点）");
+ok(acTpl.includes("已归档任务"), "列表底部有「已归档任务」折叠池标题");
+ok(acTpl.includes("封存 · 可恢复或删除"), "已归档任务池说明文案");
+ok(acTpl.includes('<option value="archived">已归档</option>'), "抽屉单次任务状态下拉含「已归档」选项（归档后不再显示错位）");
+ok(count(acTpl, /删除任务/g) === 1 && acTpl.includes('<button class="btn btn-sm btn-danger" @click="confirmRemoveAction(selectedTask)">删除任务</button>'), "抽屉操作区有共享「删除任务」按钮（位于周期/单次分支之外，两类任务抽屉都渲染，走 confirmRemoveAction）", count(acTpl, /删除任务/g));
+ok(acTpl.includes('@click.stop="restoreArchivedTask(t)"') && acTpl.includes('@click.stop="confirmRemoveAction(t)"'), "归档池行内有「恢复」「删除」操作且阻止冒泡");
+ok(appSrc.includes("archivedOneOffTasks()"), "app.js 定义 archivedOneOffTasks computed");
+ok(appSrc.includes("oneOffArchOpen: false"), "app.js data 新增 oneOffArchOpen 折叠态");
+const restoreBlock = (appSrc.match(/restoreArchivedTask\(task\)\s*\{([\s\S]*?)\n\s{6}\},/) || [])[1] || "";
+ok(restoreBlock.includes('task.status = "todo"') && restoreBlock.includes('task.completedAt = ""') && restoreBlock.includes("this.saveTasks()") && restoreBlock.includes("已恢复任务："), "restoreArchivedTask 置 todo、清 completedAt、落库并提示");
+ok(appSrc.includes('askConfirm("删除任务 [" + task.title + "]？"') && appSrc.includes("删除后任务及其完成记录将被移除，无法恢复。") && appSrc.includes('{ confirmText: "删除", danger: true }'), "confirmRemoveAction 走危险确认弹窗（标题 / 文案 / 危险按钮）");
+const removeBlock = (appSrc.match(/removeAction\(action\)\s*\{([\s\S]*?)\n\s{6}\},/) || [])[1] || "";
+ok(removeBlock.includes("this.tasks = (this.tasks || []).filter") && removeBlock.includes("delete this.taskLogs[action.id]") && removeBlock.includes("this.selectedTaskId === action.id") && removeBlock.includes("this.saveActions()"), "removeAction 保留同步删除语义（tasks / taskLogs / saveActions）并清空选中态关闭抽屉");
+
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);
