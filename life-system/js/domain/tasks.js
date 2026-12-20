@@ -613,7 +613,11 @@
     }
     return out.slice(-limit);
   }
-  /* 日历/展示用：某天的出现标记 done/skip/moved/missed/scheduled/"" */
+  /* 日历/展示用：某天的出现标记 done/skip/moved/missed/scheduled/""。
+   * 固定日排程（everyN/weeklyOn/monthly）：排程日保持 scheduled/missed（过去未做=missed）；
+   * daily/weekly 滚动型：过去无记录、未来未完成的日子一律 ""（不再每天出 chip），
+   *   只有日志信号（done/skip/moved 源日/moved-in 日）或当天仍 due（scheduled）才非空；
+   *   weekly 本周打满后的当天 isScheduledOn=false → ""（rest），endDate 之后 / 锚点之前已在前面拦截。 */
   function occurrenceMark(t, logs, ymd, today) {
     if (!t || !isRecurring(t) || !isValidDate(ymd)) return "";
     const end = endDateOf(t);
@@ -625,11 +629,31 @@
     if (isSkipVal(lg[ymd])) return "skip";
     if (moveTargetOf(lg[ymd])) return "moved";
     if (movedInFrom(lg, ymd)) return ymd < today ? "missed" : "scheduled";
-    if (isScheduledOn(t, ymd, lg)) {
-      if (isFixedDaySchedule(t) && ymd < today) return "missed";
-      return "scheduled";
+    if (isFixedDaySchedule(t)) {
+      if (isScheduledOn(t, ymd, lg)) return ymd < today ? "missed" : "scheduled";
+      return "";
     }
+    /* daily / weekly：仅当天仍应做时给 scheduled；过去无记录与未来未完成都不显示 */
+    if (ymd === today && isScheduledOn(t, ymd, lg)) return "scheduled";
     return "";
+  }
+  /* 周期任务完成历史（③ 抽屉）：仅周期任务，按日期倒序返回 isDoneVal 为真的日期（true / "done"）。
+   * 默认最多 12 条；limit 可传（正整数，上限 10000），非法 limit 或非周期任务返回 []；不改入参。
+   * "skip" / "moved:..." 是例外，不计入完成。 */
+  function completionHistory(t, logs, limit) {
+    if (!t || !isRecurring(t)) return [];
+    const lg = (logs && typeof logs === "object") ? logs : {};
+    let max = 12;
+    if (limit !== undefined && limit !== null && limit !== "") {
+      const n = Number(limit);
+      if (!Number.isFinite(n) || n <= 0) return [];
+      max = Math.min(10000, Math.floor(n));
+    }
+    return Object.keys(lg)
+      .filter((d) => isValidDate(d) && isDoneVal(lg[d]))
+      .sort()
+      .reverse()
+      .slice(0, max);
   }
   /* 未来排程：从今天（或锚点）起向后扫，跳过 done/skip/moved，收进 moved-in 或排程日，最多 count 条 */
   function upcomingOccurrences(t, logs, today, count) {
@@ -873,8 +897,8 @@
     taskSchedule, scheduleLabel, isRecurring, isRecurringActive, anchorOf, anchorChangeBlock, endDateChangeBlock, recurState, isScheduledOn, recurringRest, recurringDoneToday,
     scheduleParamBlock, scheduleLimit, scheduleDefaultN, taskFieldErrors,
     recurringCompleteBlock,
-    isDoneVal, isSkipVal, isExceptionVal, moveTargetOf, movedInFrom, endDateOf, isRecurringEnded, endDateLabel,
-    skipOccurrenceBlock, moveOccurrenceBlock, clearExceptionBlock, exceptionsOf, missedOccurrences, occurrenceMark, upcomingOccurrences, recurrenceSummary,
+isDoneVal, isSkipVal, isExceptionVal, moveTargetOf, movedInFrom, endDateOf, isRecurringEnded, endDateLabel,
+    skipOccurrenceBlock, moveOccurrenceBlock, clearExceptionBlock, exceptionsOf, missedOccurrences, occurrenceMark, completionHistory, upcomingOccurrences, recurrenceSummary,
     taskCompletionSummary, weeklyGoalProgress,
     RECURRING_STATUSES, isRecurringStatusValid, normalizeRecurringStatus,
     daysBetween, weekStartMon, shiftDateDays, weekdayOf, weekdayName

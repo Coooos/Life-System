@@ -539,6 +539,18 @@ T.actionCenter = `
               </template>
               <div v-else class="ac-meta-plain">此排程不记录错过（仅固定日排程留痕）</div>
             </div>
+            <div class="ac-recur-ex-sec">
+              <div class="ac-recur-ex-title">完成历史</div>
+              <template v-if="taskHistory(selectedTask).length">
+                <div class="ac-meta-plain">共 {{ taskHistory(selectedTask, 9999).length }} 次完成 · 最近 {{ taskHistory(selectedTask).length }} 次：</div>
+                <div v-for="d in taskHistory(selectedTask)" :key="'hist-' + d" class="ac-recur-ex-row">
+                  <span class="ac-recur-ex-date">{{ taskDateLabel(d) }}</span>
+                  <span class="ac-recur-ex-kind">已完成</span>
+                </div>
+                <div v-if="taskHistory(selectedTask, 9999).length > 12" class="ac-meta-plain">… 仅展示最近 12 次</div>
+              </template>
+              <div v-else class="ac-meta-plain">暂无完成记录</div>
+            </div>
           </div>
           <div class="ac-drawer-actions">
             <template v-if="isRecurringTask(selectedTask)">

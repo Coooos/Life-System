@@ -122,9 +122,8 @@
                 </template>
               </div>
             </div>
-            <div v-if="moreActionCount" class="action-more">还有 {{ moreActionCount }} 个待办 · <button class="btn btn-sm btn-ghost" @click="goPage('action-center')">打开任务</button></div>
           </div>
-          <div v-else class="action-empty">把目标或复盘里的下一步写在这里，今天只看最重要的三件事。</div>
+          <div v-else class="action-empty">把目标或复盘里的下一步写在这里，今天的待办都会显示。</div>
         </div>
         <div class="action-section">
           <div class="action-sec-head sec-habit">

@@ -235,6 +235,23 @@ ok(appSrc.includes("event.target.value = typeChanged ? t.schedType : t.schedN"),
 const schedCalls = acTpl.match(/setTaskSchedule\([^)]*\)/g) || [];
 ok(schedCalls.length >= 6 && schedCalls.every((c) => c.includes("$event")), "行动中心所有 setTaskSchedule 调用都传 $event（拒绝后可复原）", { count: schedCalls.length });
 ok(appSrc.includes("Tasks.scheduleDefaultN(this.actionDraft.schedType)"), "onActionSchedTypeChange 默认 N 走 domain scheduleDefaultN");
+/* ---- 13. P1③ 抽屉完成历史 / ④ 日历 daily·weekly 降噪 / ⑦ 今日页全量任务 ---- */
+/* ③ 抽屉「完成历史」小节 + taskHistory 方法绑定（只读派生，不写库） */
+ok(acTpl.includes("完成历史"), "抽屉包含「完成历史」小节");
+ok(acTpl.includes("taskHistory(selectedTask)"), "抽屉完成历史绑定 taskHistory(selectedTask)");
+ok(acTpl.includes("暂无完成记录"), "无完成记录时显示「暂无完成记录」");
+ok(acTpl.includes("共 {{ taskHistory(selectedTask, 9999).length }} 次完成"), "完成历史显示总次数");
+ok(acTpl.includes("taskDateLabel(d)"), "完成历史日期复用 taskDateLabel（MM-DD 周X）");
+ok(appSrc.includes("taskHistory(t, limit)") && appSrc.includes("Tasks.completionHistory("), "app.js 转发 taskHistory 到 Tasks.completionHistory");
+/* ④ 日历降噪：occurrenceMark 是唯一标记来源，calendarDays 不另写 daily/weekly 过滤规则 */
+ok(appSrc.includes("Tasks.occurrenceMark(t, lg, date, today)"), "calendarDays 统一走 occurrenceMark（④ 降噪规则在 domain，UI 不复制）");
+/* ⑦ 今日页：去掉 slice(0,3) 截断与「还有 N 个待办」行，全部任务渲染，保留计数与查看全部 */
+ok(appSrc.includes("todayActions() { return this.actionList; }") && !appSrc.includes("this.actionList.slice(0, 3)"), "todayActions 返回全部 actionList（去掉 slice(0,3) 截断）");
+ok(!appSrc.includes("moreActionCount"), "moreActionCount 已删除（无死引用）");
+ok(todayTpl.includes('v-for="a in todayActions"') && todayTpl.includes('v-if="todayActions.length"'), "今日页遍历 todayActions 渲染全部任务行");
+ok(!todayTpl.includes(".slice(0, 3)"), "今日页模板无 slice(0,3) 截断");
+ok(!todayTpl.includes("moreActionCount") && !todayTpl.includes("个待办"), "今日页移除「还有 N 个待办」截断行");
+ok(todayTpl.includes("{{ actionList.length }}") && todayTpl.includes("goPage('action-center')"), "今日页保留 sec-count 计数与「查看全部」入口");
 
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);
