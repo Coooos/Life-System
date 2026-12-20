@@ -290,4 +290,216 @@ assert.equal(Tasks.anchorChangeBlock({ id: "d", schedType: "daily", dueDate: "20
 assert.equal(Tasks.anchorChangeBlock({ id: "w", schedType: "weekly", schedN: 2, dueDate: "2026-12-19" }, "2026-12-01", anchorToday), null, "weekly 改到过去允许");
 assert.equal(Tasks.anchorChangeBlock({ id: "d", schedType: "daily", dueDate: "2026-12-19" }, anchorToday, anchorToday), null, "daily 改到今天允许");
 
+/* ================= P1① 结束重复：endDate + 例外（skip/move）+ 错过/未来/汇总 ================= */
+const P1_TODAY = "2026-12-20";
+function p1Rec(over) {
+  return Object.assign({ id: "p1r", title: "周期", status: "todo", schedType: "daily", schedN: 1, dueDate: "2026-12-19", active: true }, over);
+}
+
+/* 1. endDateOf / isRecurringEnded / endDateLabel */
+assert.equal(Tasks.endDateOf({ schedType: "daily", endDate: "2026-12-31" }), "2026-12-31");
+assert.equal(Tasks.endDateOf({ schedType: "daily" }), "");
+assert.equal(Tasks.endDateOf({ schedType: "daily", endDate: "" }), "");
+assert.equal(Tasks.endDateOf({ schedType: "daily", endDate: "2026-13-01" }), "");
+assert.equal(Tasks.endDateOf({ schedType: "none", endDate: "2026-12-31" }), "", "单次任务 endDate 被忽略");
+assert.equal(Tasks.isRecurringEnded({ schedType: "daily", endDate: "2026-12-20" }, "2026-12-20"), false, "endDate 当天不算 ended");
+assert.equal(Tasks.isRecurringEnded({ schedType: "daily", endDate: "2026-12-19" }, "2026-12-20"), true);
+assert.equal(Tasks.isRecurringEnded({ schedType: "daily" }, "2026-12-20"), false);
+assert.equal(Tasks.isRecurringEnded({ schedType: "none", endDate: "2026-12-19" }, "2026-12-20"), false);
+assert.equal(Tasks.endDateLabel({ schedType: "daily", endDate: "2026-12-31" }, "2026-12-20"), "至 2026-12-31");
+assert.equal(Tasks.endDateLabel({ schedType: "daily", endDate: "2026-12-31" }, "2027-01-01"), "已于 2026-12-31 结束");
+assert.equal(Tasks.endDateLabel({ schedType: "daily" }, "2026-12-20"), "");
+assert.equal(Tasks.endDateLabel({ schedType: "none", endDate: "2026-12-31" }, "2026-12-20"), "");
+assert.equal(Tasks.endDateLabel({ schedType: "daily", endDate: "2026-12-31" }, "bad-date"), "至 2026-12-31", "today 非法按「至 ...」");
+
+/* 2. endDateChangeBlock */
+assert.deepEqual(Tasks.endDateChangeBlock({ schedType: "none" }, "2026-12-31", P1_TODAY), { code: "single" });
+assert.equal(Tasks.endDateChangeBlock({ schedType: "none" }, "", P1_TODAY), null);
+assert.equal(Tasks.endDateChangeBlock({ schedType: "none" }, null, P1_TODAY), null);
+assert.equal(Tasks.endDateChangeBlock(p1Rec(), "", P1_TODAY), null);
+assert.equal(Tasks.endDateChangeBlock(p1Rec(), null, P1_TODAY), null);
+assert.deepEqual(Tasks.endDateChangeBlock(p1Rec(), "2026-13-01", P1_TODAY), { code: "invalid" });
+assert.deepEqual(Tasks.endDateChangeBlock(p1Rec({ dueDate: "2026-12-19" }), "2026-12-10", P1_TODAY), { code: "before_anchor" });
+assert.equal(Tasks.endDateChangeBlock(p1Rec({ dueDate: "2026-12-19" }), "2026-12-19", P1_TODAY), null, "等于 anchor 放行");
+assert.equal(Tasks.endDateChangeBlock(p1Rec({ dueDate: "2026-12-19" }), "2026-12-25", P1_TODAY), null, "晚于 anchor 放行");
+assert.deepEqual(Tasks.endDateChangeBlock(p1Rec({ dueDate: "", createdAt: "2026-12-15" }), "2026-12-10", P1_TODAY), { code: "before_anchor" }, "anchor 回退 createdAt");
+assert.equal(Tasks.endDateChangeBlock(p1Rec({ dueDate: "", createdAt: "2026-12-15" }), "2026-12-15", P1_TODAY), null);
+assert.equal(Tasks.endDateChangeBlock(p1Rec({ dueDate: "", createdAt: "" }), "2026-12-31", "bad"), null, "无 anchor 不拦");
+
+/* 3. anchorChangeBlock 追加 past_end（past 优先） */
+assert.deepEqual(Tasks.anchorChangeBlock(p1Rec({ schedType: "monthly", schedN: 1, dueDate: "2026-12-19", endDate: "2026-12-25" }), "2026-12-31", P1_TODAY), { code: "past_end" });
+assert.deepEqual(Tasks.anchorChangeBlock(p1Rec({ schedType: "monthly", dueDate: "2026-12-19", endDate: "2026-12-31" }), "2026-12-01", P1_TODAY), { code: "past" }, "固定日 past 优先于 past_end");
+assert.deepEqual(Tasks.anchorChangeBlock(p1Rec({ schedType: "daily", dueDate: "2026-12-19", endDate: "2026-12-25" }), "2026-12-31", P1_TODAY), { code: "past_end" });
+assert.deepEqual(Tasks.anchorChangeBlock(p1Rec({ schedType: "weekly", schedN: 2, dueDate: "2026-12-14", endDate: "2026-12-25" }), "2026-12-31", P1_TODAY), { code: "past_end" });
+assert.equal(Tasks.anchorChangeBlock(p1Rec({ schedType: "daily", dueDate: "2026-12-19", endDate: "2026-12-31" }), "2026-12-31", P1_TODAY), null, "等于 endDate 放行");
+assert.equal(Tasks.anchorChangeBlock(p1Rec({ schedType: "daily", dueDate: "2026-12-19" }), "2026-12-01", P1_TODAY), null, "无 endDate 行为不变");
+assert.equal(Tasks.anchorChangeBlock(p1Rec({ schedType: "monthly", dueDate: "2026-12-19" }), "2026-12-25", P1_TODAY), null);
+
+/* 4. isScheduledOn 尊重 endDate */
+assert.equal(Tasks.isScheduledOn(p1Rec({ endDate: "2026-12-20" }), "2026-12-20", {}), true, "endDate 当天仍排程");
+assert.equal(Tasks.isScheduledOn(p1Rec({ endDate: "2026-12-20" }), "2026-12-21", {}), false, "endDate 之后 false");
+assert.equal(Tasks.isScheduledOn(p1Rec({ endDate: "2026-12-20" }), "2026-12-19", {}), true);
+assert.equal(Tasks.isScheduledOn(p1Rec({ schedType: "weeklyOn", schedN: 3, dueDate: "2026-12-16", endDate: "2026-12-23" }), "2026-12-23", {}), true);
+assert.equal(Tasks.isScheduledOn(p1Rec({ schedType: "weeklyOn", schedN: 3, dueDate: "2026-12-16", endDate: "2026-12-23" }), "2026-12-30", {}), false);
+assert.equal(Tasks.isScheduledOn(p1Rec({ schedType: "daily" }), "2027-01-01", {}), true, "无 endDate 不变");
+
+/* 5. recurState：ended / 当天边界 / skip / moved / movedIn / 各排程 next 不越 endDate */
+const p1EndedSt = Tasks.recurState(p1Rec({ endDate: "2026-12-19" }), {}, P1_TODAY);
+assert.equal(p1EndedSt.ended, true); assert.equal(p1EndedSt.state, "none"); assert.equal(p1EndedSt.due, false); assert.equal(p1EndedSt.next, "");
+const p1SameDay = Tasks.recurState(p1Rec({ endDate: "2026-12-20" }), {}, P1_TODAY);
+assert.equal(p1SameDay.state, "due"); assert.equal(p1SameDay.due, true); assert.equal(p1SameDay.ended, false);
+const p1SameDone = Tasks.recurState(p1Rec({ endDate: "2026-12-20" }), { "2026-12-20": true }, P1_TODAY);
+assert.equal(p1SameDone.state, "done"); assert.equal(p1SameDone.next, "");
+const p1SkipDaily = Tasks.recurState(p1Rec(), { "2026-12-20": "skip" }, P1_TODAY);
+assert.equal(p1SkipDaily.state, "skip"); assert.equal(p1SkipDaily.skippedToday, true); assert.equal(p1SkipDaily.due, false); assert.equal(p1SkipDaily.next, "2026-12-21");
+const p1MovedOut = Tasks.recurState(p1Rec(), { "2026-12-20": "moved:2026-12-22" }, P1_TODAY);
+assert.equal(p1MovedOut.state, "skip"); assert.equal(p1MovedOut.skippedToday, true); assert.equal(p1MovedOut.next, "2026-12-21");
+const p1MiDue = Tasks.recurState(p1Rec(), { "2026-12-18": "moved:2026-12-20" }, P1_TODAY);
+assert.equal(p1MiDue.state, "due"); assert.equal(p1MiDue.due, true); assert.equal(p1MiDue.doneToday, false); assert.equal(p1MiDue.dueSince, "2026-12-20"); assert.equal(p1MiDue.next, "2026-12-20");
+const p1MiDone = Tasks.recurState(p1Rec(), { "2026-12-18": "moved:2026-12-20", "2026-12-20": true }, P1_TODAY);
+assert.equal(p1MiDone.state, "done"); assert.equal(p1MiDone.doneToday, true); assert.equal(p1MiDone.due, false); assert.equal(p1MiDone.next, "2026-12-21");
+const p1WoSkip = Tasks.recurState(p1Rec({ schedType: "weeklyOn", schedN: 3, dueDate: "2026-12-16" }), { "2026-12-23": "skip" }, "2026-12-23");
+assert.equal(p1WoSkip.state, "skip"); assert.equal(p1WoSkip.next, "2026-12-30", "weeklyOn 跳过本周三 → 下周三");
+const p1EnSkip = Tasks.recurState(p1Rec({ schedType: "everyN", schedN: 7, dueDate: "2026-12-13" }), { "2026-12-20": "skip" }, P1_TODAY);
+assert.equal(p1EnSkip.state, "skip"); assert.equal(p1EnSkip.next, "2026-12-27", "everyN 跳过排程日 → 下下次");
+const p1WkSkip = Tasks.recurState(p1Rec({ schedType: "weekly", schedN: 2, dueDate: "2026-12-14" }), { "2026-12-15": true, "2026-12-20": "skip" }, P1_TODAY);
+assert.equal(p1WkSkip.state, "skip"); assert.equal(p1WkSkip.weekDone, 1); assert.equal(p1WkSkip.weekTarget, 2);
+assert.equal(Tasks.recurState(p1Rec({ endDate: "2026-12-21" }), { "2026-12-20": true }, P1_TODAY).next, "2026-12-21");
+assert.equal(Tasks.recurState(p1Rec({ endDate: "2026-12-21" }), { "2026-12-21": true }, "2026-12-21").next, "");
+assert.equal(Tasks.recurState(p1Rec({ schedType: "weekly", schedN: 1, dueDate: "2026-12-14", endDate: "2026-12-20" }), { "2026-12-20": true }, P1_TODAY).next, "", "weekly 打满后扫到 endDate 之后 → 空");
+assert.equal(Tasks.recurState(p1Rec({ schedType: "weekly", schedN: 2, dueDate: "2026-12-14", endDate: "2026-12-20" }), { "2026-12-20": true }, P1_TODAY).next, "2026-12-20", "weekly 未打满 next=today（等于 endDate，不越过）");
+assert.equal(Tasks.recurState(p1Rec({ schedType: "weeklyOn", schedN: 3, dueDate: "2026-12-16", endDate: "2026-12-23" }), { "2026-12-23": true }, "2026-12-23").next, "");
+assert.equal(Tasks.recurState(p1Rec({ schedType: "everyN", schedN: 7, dueDate: "2026-12-13", endDate: "2026-12-20" }), { "2026-12-20": true }, P1_TODAY).next, "");
+assert.equal(Tasks.recurState(p1Rec({ schedType: "monthly", schedN: 1, dueDate: "2026-12-19", endDate: "2026-12-19" }), { "2026-12-19": true }, "2026-12-19").next, "");
+assert.equal(Tasks.recurState(p1Rec(), { "2026-12-20": true }, P1_TODAY).next, "2026-12-21", "无 endDate 旧行为");
+assert.equal(Tasks.recurState(p1Rec({ schedType: "weeklyOn", schedN: 3, dueDate: "2026-12-16" }), {}, "2026-12-22").next, "2026-12-23");
+
+/* 6. recurringCompleteBlock 新顺序 */
+assert.deepEqual(Tasks.recurringCompleteBlock(p1Rec({ endDate: "2026-12-19" }), {}, P1_TODAY), { code: "ended", next: "" });
+assert.equal(Tasks.recurringCompleteBlock(p1Rec({ status: "archived", endDate: "2026-12-19" }), {}, P1_TODAY).code, "archived", "archived 优先于 ended");
+assert.deepEqual(Tasks.recurringCompleteBlock(p1Rec({ active: false }), {}, P1_TODAY), { code: "paused", next: "" });
+assert.deepEqual(Tasks.recurringCompleteBlock(p1Rec(), { "2026-12-20": "skip" }, P1_TODAY), { code: "skipped", next: "2026-12-21" });
+assert.deepEqual(Tasks.recurringCompleteBlock(p1Rec({ schedType: "monthly", schedN: 1, dueDate: "2026-12-19" }), {}, P1_TODAY), { code: "rest", next: "2027-01-19" });
+assert.equal(Tasks.recurringCompleteBlock(p1Rec(), {}, P1_TODAY), null);
+
+/* 7. todayTasks / recurringRest / recurringDoneToday */
+assert.deepEqual(Tasks.todayTasks([p1Rec({ endDate: "2026-12-19" })], P1_TODAY, {}).map(t => t.id), [], "ended 不进 todayTasks");
+const p1SkipT = p1Rec();
+assert.deepEqual(Tasks.todayTasks([p1SkipT], P1_TODAY, { p1r: { "2026-12-20": "skip" } }).map(t => t.id), [], "skip 今天不进 todayTasks");
+assert.deepEqual(Tasks.recurringRest([p1SkipT], { p1r: { "2026-12-20": "skip" } }, P1_TODAY).map(t => t.id), [], "skip 不进 rest");
+assert.deepEqual(Tasks.recurringDoneToday([p1SkipT], { p1r: { "2026-12-20": "skip" } }, P1_TODAY).map(t => t.id), [], "skip 不进 done");
+assert.deepEqual(Tasks.todayTasks([p1SkipT], P1_TODAY, { p1r: { "2026-12-20": "moved:2026-12-22" } }).map(t => t.id), [], "moved-out 今天不进 todayTasks");
+assert.deepEqual(Tasks.todayTasks([p1SkipT], P1_TODAY, { p1r: { "2026-12-18": "moved:2026-12-20" } }).map(t => t.id), ["p1r"], "movedIn 今天未完成进入 todayTasks");
+assert.deepEqual(Tasks.recurringRest([p1Rec({ endDate: "2026-12-19" })], {}, P1_TODAY).map(t => t.id), []);
+assert.deepEqual(Tasks.recurringDoneToday([p1Rec({ endDate: "2026-12-19" })], {}, P1_TODAY).map(t => t.id), []);
+
+/* 8. boardSource：ended 所有视图不上看板 */
+const p1EndedBoard = p1Rec({ endDate: "2026-12-19", dueDate: "2026-12-25" });
+for (const p1View of ["all", "today", "upcoming", "L1"]) {
+  assert.equal(Tasks.boardSource([p1EndedBoard], p1View, P1_TODAY).length, 0, "ended 周期任务在 " + p1View + " 视图不上看板");
+}
+assert.equal(Tasks.boardSource([p1Rec()], "all", P1_TODAY).length, 1, "未结束周期任务照旧上 all");
+assert.equal(Tasks.boardSource([{ id: "once-arch", status: "archived" }], "all", P1_TODAY).length, 0, "单次 archived 排除照旧");
+
+/* 9. skip / move / clear 守卫返回码 */
+const p1G = p1Rec();
+assert.deepEqual(Tasks.skipOccurrenceBlock({ id: "x", schedType: "none" }, {}, "2026-12-21", P1_TODAY), { code: "not_recurring" });
+assert.deepEqual(Tasks.skipOccurrenceBlock(p1Rec({ status: "archived" }), {}, "2026-12-21", P1_TODAY), { code: "archived" });
+assert.deepEqual(Tasks.skipOccurrenceBlock(p1Rec({ active: false }), {}, "2026-12-21", P1_TODAY), { code: "paused" });
+assert.deepEqual(Tasks.skipOccurrenceBlock(p1G, {}, "bad", P1_TODAY), { code: "invalid_date" });
+assert.deepEqual(Tasks.skipOccurrenceBlock(p1G, {}, "2026-12-19", P1_TODAY), { code: "past" });
+assert.deepEqual(Tasks.skipOccurrenceBlock(p1Rec({ endDate: "2026-12-21" }), {}, "2026-12-22", P1_TODAY), { code: "after_end" });
+assert.deepEqual(Tasks.skipOccurrenceBlock(p1G, { "2026-12-21": true }, "2026-12-21", P1_TODAY), { code: "done" });
+assert.deepEqual(Tasks.skipOccurrenceBlock(p1G, { "2026-12-21": "skip" }, "2026-12-21", P1_TODAY), { code: "already" });
+assert.deepEqual(Tasks.skipOccurrenceBlock(p1G, { "2026-12-18": "moved:2026-12-21" }, "2026-12-21", P1_TODAY), { code: "moved_in" });
+assert.deepEqual(Tasks.skipOccurrenceBlock(p1Rec({ schedType: "weeklyOn", schedN: 3, dueDate: "2026-12-16" }), {}, "2026-12-21", P1_TODAY), { code: "not_scheduled" });
+assert.equal(Tasks.skipOccurrenceBlock(p1G, {}, "2026-12-21", P1_TODAY), null, "未来排程日可跳过");
+assert.equal(Tasks.skipOccurrenceBlock(p1G, { "2026-12-21": "moved:2026-12-23" }, "2026-12-21", P1_TODAY), null, "已有 moved 允许改成 skip");
+
+assert.deepEqual(Tasks.moveOccurrenceBlock({ id: "x", schedType: "none" }, {}, "2026-12-21", "2026-12-22", P1_TODAY), { code: "not_recurring" });
+assert.deepEqual(Tasks.moveOccurrenceBlock(p1Rec({ status: "archived" }), {}, "2026-12-21", "2026-12-22", P1_TODAY), { code: "archived" });
+assert.deepEqual(Tasks.moveOccurrenceBlock(p1Rec({ active: false }), {}, "2026-12-21", "2026-12-22", P1_TODAY), { code: "paused" });
+assert.deepEqual(Tasks.moveOccurrenceBlock(p1G, {}, "bad", "2026-12-22", P1_TODAY), { code: "invalid_date" });
+assert.deepEqual(Tasks.moveOccurrenceBlock(p1G, {}, "2026-12-21", "bad", P1_TODAY), { code: "invalid_date" });
+assert.deepEqual(Tasks.moveOccurrenceBlock(p1G, {}, "2026-12-19", "2026-12-22", P1_TODAY), { code: "past" });
+assert.deepEqual(Tasks.moveOccurrenceBlock(p1G, {}, "2026-12-21", "2026-12-19", P1_TODAY), { code: "invalid_target" });
+assert.deepEqual(Tasks.moveOccurrenceBlock(p1G, {}, "2026-12-21", "2026-12-21", P1_TODAY), { code: "same_date" });
+assert.deepEqual(Tasks.moveOccurrenceBlock(p1Rec({ endDate: "2026-12-22" }), {}, "2026-12-23", "2026-12-24", P1_TODAY), { code: "after_end" });
+assert.deepEqual(Tasks.moveOccurrenceBlock(p1Rec({ endDate: "2026-12-22" }), {}, "2026-12-21", "2026-12-23", P1_TODAY), { code: "after_end" });
+assert.deepEqual(Tasks.moveOccurrenceBlock(p1G, { "2026-12-21": true }, "2026-12-21", "2026-12-22", P1_TODAY), { code: "done" });
+assert.deepEqual(Tasks.moveOccurrenceBlock(p1G, { "2026-12-18": "moved:2026-12-21" }, "2026-12-21", "2026-12-22", P1_TODAY), { code: "moved_in" });
+assert.deepEqual(Tasks.moveOccurrenceBlock(p1Rec({ schedType: "weeklyOn", schedN: 3, dueDate: "2026-12-16" }), {}, "2026-12-21", "2026-12-23", P1_TODAY), { code: "not_scheduled" });
+assert.deepEqual(Tasks.moveOccurrenceBlock(p1G, { "2026-12-22": true }, "2026-12-21", "2026-12-22", P1_TODAY), { code: "target_done" });
+assert.equal(Tasks.moveOccurrenceBlock(p1G, {}, "2026-12-21", "2026-12-22", P1_TODAY), null, "正常改期放行");
+assert.equal(Tasks.moveOccurrenceBlock(p1G, { "2026-12-21": "skip" }, "2026-12-21", "2026-12-22", P1_TODAY), null, "源已有 skip 允许覆盖");
+
+assert.deepEqual(Tasks.clearExceptionBlock({ id: "x", schedType: "none" }, {}, "2026-12-21"), { code: "not_recurring" });
+assert.deepEqual(Tasks.clearExceptionBlock(p1G, {}, "bad"), { code: "invalid_date" });
+assert.deepEqual(Tasks.clearExceptionBlock(p1G, { "2026-12-21": true }, "2026-12-21"), { code: "none" });
+assert.deepEqual(Tasks.clearExceptionBlock(p1G, {}, "2026-12-21"), { code: "none" });
+assert.equal(Tasks.clearExceptionBlock(p1G, { "2026-12-21": "skip" }, "2026-12-21"), null);
+assert.equal(Tasks.clearExceptionBlock(p1G, { "2026-12-21": "moved:2026-12-25" }, "2026-12-21"), null);
+assert.equal(Tasks.clearExceptionBlock(p1G, { "2026-12-19": "skip" }, "2026-12-19"), null, "过去日期的例外也允许清除");
+
+/* 10. exceptionsOf / missedOccurrences / occurrenceMark / upcomingOccurrences / recurrenceSummary */
+assert.deepEqual(Tasks.exceptionsOf(p1Rec(), {
+  "2026-12-21": "skip", "2026-12-19": true, "2026-12-22": "moved:2026-12-25", "2026-12-20": "done"
+}), [
+  { date: "2026-12-21", kind: "skip", to: "" },
+  { date: "2026-12-22", kind: "move", to: "2026-12-25" }
+]);
+assert.deepEqual(Tasks.exceptionsOf({ schedType: "none" }, { "2026-12-21": "skip" }), []);
+
+const p1Wo = p1Rec({ schedType: "weeklyOn", schedN: 3, dueDate: "2026-12-09" });
+assert.deepEqual(Tasks.missedOccurrences(p1Wo, {}, P1_TODAY), ["2026-12-09", "2026-12-16"]);
+assert.deepEqual(Tasks.missedOccurrences(p1Wo, { "2026-12-16": true }, P1_TODAY), ["2026-12-09"]);
+assert.deepEqual(Tasks.missedOccurrences(p1Wo, { "2026-12-16": "skip" }, P1_TODAY), ["2026-12-09"]);
+assert.deepEqual(Tasks.missedOccurrences(p1Wo, { "2026-12-16": "moved:2026-12-23" }, P1_TODAY), ["2026-12-09"]);
+assert.deepEqual(Tasks.missedOccurrences(p1Wo, { "2026-12-15": "moved:2026-12-16" }, P1_TODAY), ["2026-12-09", "2026-12-16"], "被改期进入但未完成也算错过");
+assert.deepEqual(Tasks.missedOccurrences(p1Rec({ schedType: "weeklyOn", schedN: 3, dueDate: "2026-12-09", endDate: "2026-12-15" }), {}, P1_TODAY), ["2026-12-09"]);
+assert.deepEqual(Tasks.missedOccurrences(p1Rec({ schedType: "weeklyOn", schedN: 3, dueDate: "2026-12-09", active: false }), {}, P1_TODAY), []);
+assert.deepEqual(Tasks.missedOccurrences(p1Rec({ schedType: "weeklyOn", schedN: 3, dueDate: "2026-12-09", status: "archived" }), {}, P1_TODAY), []);
+assert.deepEqual(Tasks.missedOccurrences(p1Rec({ schedType: "daily" }), {}, P1_TODAY), [], "daily 不做错过留痕");
+assert.deepEqual(Tasks.missedOccurrences(p1Rec({ schedType: "weekly", schedN: 2, dueDate: "2026-12-14" }), {}, P1_TODAY), [], "weekly 不做错过留痕");
+assert.deepEqual(Tasks.missedOccurrences(p1Rec({ schedType: "everyN", schedN: 7, dueDate: "2026-12-13" }), {}, P1_TODAY), ["2026-12-13"]);
+assert.deepEqual(Tasks.missedOccurrences(p1Rec({ schedType: "monthly", schedN: 1, dueDate: "2026-12-19" }), {}, P1_TODAY), ["2026-12-19"]);
+assert.deepEqual(Tasks.missedOccurrences(p1Wo, {}, P1_TODAY, { days: 7 }), ["2026-12-16"]);
+assert.deepEqual(Tasks.missedOccurrences(p1Wo, {}, P1_TODAY, { limit: 1 }), ["2026-12-16"]);
+assert.deepEqual(Tasks.missedOccurrences(p1Wo, {}, "bad"), []);
+
+const p1WoMark = p1Rec({ schedType: "weeklyOn", schedN: 3, dueDate: "2026-12-09" });
+assert.equal(Tasks.occurrenceMark(p1WoMark, { "2026-12-16": true }, "2026-12-16", P1_TODAY), "done");
+assert.equal(Tasks.occurrenceMark(p1WoMark, { "2026-12-16": "skip" }, "2026-12-16", P1_TODAY), "skip");
+assert.equal(Tasks.occurrenceMark(p1WoMark, { "2026-12-16": "moved:2026-12-23" }, "2026-12-16", P1_TODAY), "moved");
+assert.equal(Tasks.occurrenceMark(p1WoMark, { "2026-12-15": "moved:2026-12-16" }, "2026-12-16", P1_TODAY), "missed");
+assert.equal(Tasks.occurrenceMark(p1WoMark, { "2026-12-15": "moved:2026-12-23" }, "2026-12-23", P1_TODAY), "scheduled");
+assert.equal(Tasks.occurrenceMark(p1WoMark, {}, "2026-12-16", P1_TODAY), "missed", "固定日过去未做 → missed");
+assert.equal(Tasks.occurrenceMark(p1WoMark, {}, "2026-12-23", P1_TODAY), "scheduled");
+assert.equal(Tasks.occurrenceMark(p1Rec({ endDate: "2026-12-20" }), {}, "2026-12-21", P1_TODAY), "");
+assert.equal(Tasks.occurrenceMark(p1WoMark, {}, "2026-12-08", P1_TODAY), "", "锚点之前");
+assert.equal(Tasks.occurrenceMark({ schedType: "none" }, {}, "2026-12-21", P1_TODAY), "");
+
+assert.deepEqual(Tasks.upcomingOccurrences(p1Rec(), {}, P1_TODAY, 3), ["2026-12-20", "2026-12-21", "2026-12-22"]);
+assert.deepEqual(Tasks.upcomingOccurrences(p1Rec(), { "2026-12-20": "skip" }, P1_TODAY, 3), ["2026-12-21", "2026-12-22", "2026-12-23"]);
+assert.deepEqual(Tasks.upcomingOccurrences(p1Rec(), { "2026-12-19": "moved:2026-12-22" }, P1_TODAY, 3), ["2026-12-20", "2026-12-21", "2026-12-22"]);
+assert.deepEqual(Tasks.upcomingOccurrences(p1Rec({ endDate: "2026-12-21" }), {}, P1_TODAY, 5), ["2026-12-20", "2026-12-21"]);
+assert.deepEqual(Tasks.upcomingOccurrences({ schedType: "none" }, {}, P1_TODAY, 5), []);
+assert.equal(Tasks.upcomingOccurrences(p1Rec(), {}, P1_TODAY, 999).length <= 20, true, "count 上限 20");
+
+assert.equal(Tasks.recurrenceSummary({ schedType: "none" }, {}, P1_TODAY), null);
+const p1Sum = Tasks.recurrenceSummary(p1Rec({ endDate: "2026-12-31" }), { "2026-12-20": "skip" }, P1_TODAY);
+assert.deepEqual(Object.keys(p1Sum), ["endDate", "endLabel", "ended", "state", "next", "label", "exceptions", "missed", "upcoming"]);
+assert.equal(p1Sum.endDate, "2026-12-31"); assert.equal(p1Sum.endLabel, "至 2026-12-31"); assert.equal(p1Sum.ended, false);
+assert.equal(p1Sum.state, "skip"); assert.equal(p1Sum.next, "2026-12-21"); assert.equal(p1Sum.label, "每天");
+assert.deepEqual(p1Sum.exceptions, [{ date: "2026-12-20", kind: "skip", to: "" }]);
+assert.deepEqual(p1Sum.missed, []); assert.equal(p1Sum.upcoming.length, 5);
+const p1SumEnded = Tasks.recurrenceSummary(p1Rec({ endDate: "2026-12-19" }), {}, P1_TODAY);
+assert.equal(p1SumEnded.ended, true); assert.equal(p1SumEnded.state, "none"); assert.equal(p1SumEnded.next, "");
+
+/* 11. P0 既有不变量回归 */
+assert.deepEqual(Tasks.normalizeRecurringStatus([{ id: "d", schedType: "daily", status: "done" }]).fixed, ["d"]);
+assert.deepEqual(Tasks.anchorChangeBlock(p1Rec(), "", P1_TODAY), { code: "empty" });
+assert.deepEqual(Tasks.anchorChangeBlock(p1Rec({ schedType: "monthly", dueDate: "2026-12-19" }), "2026-12-01", P1_TODAY), { code: "past" });
+assert.equal(Tasks.recurringCompleteBlock(p1Rec({ status: "archived" }), {}, P1_TODAY).code, "archived");
+
 console.log("tasks tests passed");
