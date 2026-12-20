@@ -21,6 +21,7 @@ const crypto = require("node:crypto");
 
 const RULES = require("../js/core/rules-config.js");   // 必须先于 engine（engine 读 global.RULES）
 const Engine = require("../js/domain/engine.js");
+const Tasks = require("../js/domain/tasks.js");
 const { LifeDb, DEFAULT_FILE } = require("../db");
 const { createProvider, loadConfig, ProviderError } = require("./ai-providers.js");
 
@@ -164,8 +165,11 @@ function tasksInRange(store, since, until) {
     .map((t) => ({ title: t.title, completedAt: String(t.completedAt).slice(0, 10) }))
     .filter((t) => t.completedAt >= since && t.completedAt <= until)
     .sort((a, b) => (a.completedAt < b.completedAt ? -1 : 1));
+  /* 已结束重复（endDate < 区间终点 until；endDate === until 当天仍有效，保留）不进 openDue；
+   * 单次任务 isRecurringEnded 恒 false，不受影响。completed 统计不看 endDate。 */
   const openDue = tasks
-    .filter((t) => (t.status === "todo" || t.status === "doing" || t.status === "inbox") && t.dueDate && t.dueDate <= until)
+    .filter((t) => (t.status === "todo" || t.status === "doing" || t.status === "inbox")
+      && t.dueDate && t.dueDate <= until && !Tasks.isRecurringEnded(t, until))
     .map((t) => ({ title: t.title, dueDate: t.dueDate, priority: t.priority || "none" }))
     .sort((a, b) => (a.dueDate > b.dueDate ? 1 : -1))
     .slice(0, 10);

@@ -32,6 +32,14 @@ function harness(initial) {
 
 const today = Engine.today();
 const month = today.slice(0, 7);
+const off = (n) => Engine.shiftDateDays(today, n);
+const defaultLists = [{ id: 'default', name: '默认清单' }];
+const dailyTask = (over = {}) => Object.assign({
+  id: 'rec-daily', title: '每天喝水', listId: 'default', status: 'todo',
+  dueDate: today, priority: 'none', note: '', source: 'manual',
+  createdAt: today, completedAt: '', sortOrder: 0,
+  schedType: 'daily', schedN: 1, active: true
+}, over);
 
 test('stable tool list, schemas and annotations', () => {
   const { tools } = harness({});
@@ -642,4 +650,250 @@ test('recurring anchor: due_date cannot be cleared or moved to the past for fixe
     assert.equal(data.dueDate, '');
     assert.equal(h.client.state.tasks[0].dueDate, '');
   }
+});
+
+/* ===================== P1① 结束重复 end_date + 单次例外 exception（MCP 层） ===================== */
+
+test('life_create_task: 周期任务可带 end_date，不传为空；单次带 end_date 拒绝且不写库', async () => {
+  const h = harness({ tasks: [], taskLists: defaultLists });
+  const created = h.dataOf(await h.call('life_create_task', { title: '每天运动', schedule_type: 'daily', due_date: today, end_date: off(10) }));
+  assert.equal(created.endDate, off(10));
+  assert.equal(h.client.state.tasks[0].endDate, off(10));
+
+  const noEnd = h.dataOf(await h.call('life_create_task', { title: '每天阅读', schedule_type: 'daily' }));
+  assert.equal(noEnd.endDate, '');
+
+  const savesBefore = h.client.calls.filter((c) => c[0] === 'save').length;
+  const err = h.errorOf(await h.call('life_create_task', { title: '单次却带结束日', end_date: off(5) }));
+  assert.equal(err.code, 'validation_error');
+  assert.match(err.message, /单次任务/);
+  assert.equal(h.client.calls.filter((c) => c[0] === 'save').length, savesBefore);
+  assert.equal(h.client.state.tasks.length, 2);
+});
+
+test('life_create_task: end_date 早于周期起始日拒绝且不写库', async () => {
+  const h = harness({ tasks: [], taskLists: defaultLists });
+  const err = h.errorOf(await h.call('life_create_task', { title: 'x', schedule_type: 'daily', due_date: today, end_date: off(-1) }));
+  assert.equal(err.code, 'validation_error');
+  assert.match(err.message, /不能早于周期起始日/);
+  assert.equal(h.client.calls.filter((c) => c[0] === 'save').length, 0);
+  assert.equal(h.client.state.tasks.length, 0);
+});
+
+test('life_update_task: 周期任务 end_date 可设置与清空', async () => {
+  const h = harness({ tasks: [dailyTask()], taskLists: defaultLists });
+  const set = h.dataOf(await h.call('life_update_task', { id: 'rec-daily', patch: { end_date: off(10) } }));
+  assert.equal(set.endDate, off(10));
+  const clear = h.dataOf(await h.call('life_update_task', { id: 'rec-daily', patch: { end_date: '' } }));
+  assert.equal(clear.endDate, '');
+});
+
+test('life_update_task: 单次任务设非空 end_date 拒绝且不写库', async () => {
+  const once = { id: 'once', title: '单次', listId: 'default', status: 'todo', dueDate: today, priority: 'none', note: '', source: 'manual', createdAt: today, completedAt: '', sortOrder: 0 };
+  const h = harness({ tasks: [once], taskLists: defaultLists });
+  const err = h.errorOf(await h.call('life_update_task', { id: 'once', patch: { end_date: off(3) } }));
+  assert.equal(err.code, 'validation_error');
+  assert.match(err.message, /单次任务/);
+  assert.equal(h.client.calls.filter((c) => c[0] === 'save').length, 0);
+  assert.equal(h.client.state.tasks[0].endDate, undefined);
+});
+
+test('life_update_task: 周期 end_date 早于 dueDate 拒绝', async () => {
+  const h = harness({ tasks: [dailyTask({ dueDate: today })], taskLists: defaultLists });
+  const err = h.errorOf(await h.call('life_update_task', { id: 'rec-daily', patch: { end_date: off(-1) } }));
+  assert.equal(err.code, 'validation_error');
+  assert.match(err.message, /不能早于周期起始日/);
+  assert.equal(h.client.calls.filter((c) => c[0] === 'save').length, 0);
+});
+
+test('life_update_task: due_date 改到 end_date 之后报 past_end；更早/同日可过', async () => {
+  const h = harness({ tasks: [dailyTask({ endDate: off(5) })], taskLists: defaultLists });
+  const err = h.errorOf(await h.call('life_update_task', { id: 'rec-daily', patch: { due_date: off(10) } }));
+  assert.equal(err.code, 'validation_error');
+  assert.match(err.message, /不能晚于结束重复日期/);
+  assert.equal(h.client.state.tasks[0].dueDate, today, '被拒后锚点不变');
+
+  const earlier = h.dataOf(await h.call('life_update_task', { id: 'rec-daily', patch: { due_date: off(-3) } }));
+  assert.equal(earlier.dueDate, off(-3));
+  const same = h.dataOf(await h.call('life_update_task', { id: 'rec-daily', patch: { due_date: off(-3) } }));
+  assert.equal(same.dueDate, off(-3));
+});
+
+test('life_update_task: schedule_type 改 none 自动清空 endDate；同 patch 空串允许、非空拒绝', async () => {
+  const h1 = harness({ tasks: [dailyTask({ endDate: off(10) })], taskLists: defaultLists });
+  const toNone = h1.dataOf(await h1.call('life_update_task', { id: 'rec-daily', patch: { schedule_type: 'none' } }));
+  assert.equal(toNone.schedType, 'none');
+  assert.equal(toNone.endDate, '');
+
+  const h2 = harness({ tasks: [dailyTask({ endDate: off(10) })], taskLists: defaultLists });
+  const withEmpty = h2.dataOf(await h2.call('life_update_task', { id: 'rec-daily', patch: { schedule_type: 'none', end_date: '' } }));
+  assert.equal(withEmpty.endDate, '');
+
+  const h3 = harness({ tasks: [dailyTask({ endDate: off(10) })], taskLists: defaultLists });
+  const err = h3.errorOf(await h3.call('life_update_task', { id: 'rec-daily', patch: { schedule_type: 'none', end_date: off(3) } }));
+  assert.equal(err.code, 'validation_error');
+  assert.equal(h3.client.calls.filter((c) => c[0] === 'save').length, 0);
+});
+
+test('life_update_task: exception skip/clear/move 写 taskLogs 并可清除', async () => {
+  const h = harness({ tasks: [dailyTask()], taskLogs: {}, taskLists: defaultLists });
+  const skip = h.dataOf(await h.call('life_update_task', { id: 'rec-daily', patch: { exception: { date: today, action: 'skip' } } }));
+  assert.equal(skip.id, 'rec-daily');
+  assert.equal(h.client.state.taskLogs['rec-daily'][today], 'skip');
+
+  h.dataOf(await h.call('life_update_task', { id: 'rec-daily', patch: { exception: { date: today, action: 'clear' } } }));
+  assert.equal(h.client.state.taskLogs['rec-daily'], undefined, '桶空时整桶删除');
+
+  h.dataOf(await h.call('life_update_task', { id: 'rec-daily', patch: { exception: { date: today, action: 'move', to_date: off(1) } } }));
+  assert.equal(h.client.state.taskLogs['rec-daily'][today], 'moved:' + off(1));
+
+  h.dataOf(await h.call('life_update_task', { id: 'rec-daily', patch: { exception: { date: today, action: 'clear' } } }));
+  assert.equal(h.client.state.taskLogs['rec-daily'], undefined);
+});
+
+test('life_update_task: exception move 缺 to_date / 目标过去 / 同日均拒绝且不写库', async () => {
+  const mk = () => harness({ tasks: [dailyTask()], taskLogs: {}, taskLists: defaultLists });
+  const h1 = mk();
+  assert.equal(h1.errorOf(await h1.call('life_update_task', { id: 'rec-daily', patch: { exception: { date: today, action: 'move' } } })).code, 'validation_error');
+  const h2 = mk();
+  assert.equal(h2.errorOf(await h2.call('life_update_task', { id: 'rec-daily', patch: { exception: { date: today, action: 'move', to_date: off(-1) } } })).code, 'validation_error');
+  const h3 = mk();
+  assert.equal(h3.errorOf(await h3.call('life_update_task', { id: 'rec-daily', patch: { exception: { date: today, action: 'move', to_date: today } } })).code, 'validation_error');
+  for (const h of [h1, h2, h3]) assert.equal(h.client.calls.filter((c) => c[0] === 'save').length, 0);
+});
+
+test('life_update_task: exception 守卫——单次/归档/暂停/非排程日/超end/过去/目标已完成/无例外/重复skip', async () => {
+  const wd = ((new Date(today + 'T00:00:00').getDay() + 6) % 7) + 1;
+  const otherWd = (wd % 7) + 1;
+  const once = { id: 'once', title: '单次', listId: 'default', status: 'todo', dueDate: today, priority: 'none', note: '', source: 'manual', createdAt: today, completedAt: '', sortOrder: 0 };
+  const cases = [
+    ['单次任务', { tasks: [once], taskLogs: {} }, 'once', { date: today, action: 'skip' }],
+    ['已归档', { tasks: [dailyTask({ status: 'archived' })], taskLogs: {} }, 'rec-daily', { date: today, action: 'skip' }],
+    ['已暂停', { tasks: [dailyTask({ active: false })], taskLogs: {} }, 'rec-daily', { date: today, action: 'skip' }],
+    ['非排程日', { tasks: [dailyTask({ schedType: 'weeklyOn', schedN: otherWd, dueDate: today })], taskLogs: {} }, 'rec-daily', { date: today, action: 'skip' }],
+    ['超结束日', { tasks: [dailyTask({ endDate: off(2) })], taskLogs: {} }, 'rec-daily', { date: off(5), action: 'skip' }],
+    ['过去日期', { tasks: [dailyTask()], taskLogs: {} }, 'rec-daily', { date: off(-1), action: 'skip' }],
+    ['目标已完成', { tasks: [dailyTask()], taskLogs: { 'rec-daily': { [off(1)]: true } } }, 'rec-daily', { date: today, action: 'move', to_date: off(1) }],
+    ['无例外可清', { tasks: [dailyTask()], taskLogs: {} }, 'rec-daily', { date: today, action: 'clear' }]
+  ];
+  for (const [name, seed, id, ex] of cases) {
+    const h = harness(Object.assign({ taskLists: defaultLists }, seed));
+    const err = h.errorOf(await h.call('life_update_task', { id, patch: { exception: ex } }));
+    assert.equal(err.code, 'validation_error', name);
+    assert.equal(h.client.calls.filter((c) => c[0] === 'save').length, 0, name + ' 拒绝时不写库');
+  }
+
+  const h = harness({ tasks: [dailyTask()], taskLogs: { 'rec-daily': { [today]: 'skip' } }, taskLists: defaultLists });
+  const err = h.errorOf(await h.call('life_update_task', { id: 'rec-daily', patch: { exception: { date: today, action: 'skip' } } }));
+  assert.equal(err.code, 'validation_error');
+  assert.match(err.message, /已经是跳过/);
+  assert.equal(h.client.calls.filter((c) => c[0] === 'save').length, 0);
+});
+
+test('life_update_task: 同 patch 改排程 + exception：旧日志整桶清空后再写 skip', async () => {
+  const h = harness({ tasks: [dailyTask()], taskLogs: { 'rec-daily': { [today]: true } }, taskLists: defaultLists });
+  const data = h.dataOf(await h.call('life_update_task', {
+    id: 'rec-daily',
+    patch: { schedule_type: 'weekly', schedule_n: 1, exception: { date: today, action: 'skip' } }
+  }));
+  assert.equal(data.schedType, 'weekly');
+  assert.deepEqual(h.client.state.taskLogs['rec-daily'], { [today]: 'skip' });
+});
+
+test('life_update_task: 排程未变 + exception 保留旧完成记录并加例外', async () => {
+  const oldDate = off(-2);
+  const h = harness({ tasks: [dailyTask()], taskLogs: { 'rec-daily': { [oldDate]: true } }, taskLists: defaultLists });
+  h.dataOf(await h.call('life_update_task', { id: 'rec-daily', patch: { exception: { date: today, action: 'skip' } } }));
+  assert.deepEqual(h.client.state.taskLogs['rec-daily'], { [oldDate]: true, [today]: 'skip' });
+});
+
+test('life_query task: 周期任务附 recurrence 摘要字段；单次任务不附', async () => {
+  const h = harness({
+    tasks: [dailyTask({ endDate: off(10) }), { id: 'once', title: '单次', status: 'todo', dueDate: today }],
+    taskLogs: {}
+  });
+  const rec = h.dataOf(await h.call('life_query', { type: 'task', id: 'rec-daily' }));
+  for (const k of ['endDate', 'endLabel', 'ended', 'state', 'next', 'label', 'exceptions', 'missed', 'upcoming']) {
+    assert.ok(k in rec.recurrence, '缺字段 ' + k);
+  }
+  assert.equal(rec.recurrence.endDate, off(10));
+  assert.equal(rec.recurrence.ended, false);
+  assert.equal(rec.recurrence.state, 'due');
+  const once = h.dataOf(await h.call('life_query', { type: 'task', id: 'once' }));
+  assert.equal('recurrence' in once, false);
+});
+
+test('life_query task: ended 周期 state=none；skip 今天 state=skip 且 exceptions 含记录；weeklyOn missed 含上周排程日', async () => {
+  const wd = ((new Date(today + 'T00:00:00').getDay() + 6) % 7) + 1;
+  const h = harness({
+    tasks: [
+      dailyTask({ id: 'ended', endDate: off(-1) }),
+      dailyTask({ id: 'skipped' }),
+      dailyTask({ id: 'missed', schedType: 'weeklyOn', schedN: wd, dueDate: off(-7) })
+    ],
+    taskLogs: { skipped: { [today]: 'skip' } }
+  });
+  const ended = h.dataOf(await h.call('life_query', { type: 'task', id: 'ended' }));
+  assert.equal(ended.recurrence.ended, true);
+  assert.equal(ended.recurrence.state, 'none');
+
+  const skipped = h.dataOf(await h.call('life_query', { type: 'task', id: 'skipped' }));
+  assert.equal(skipped.recurrence.state, 'skip');
+  assert.deepEqual(skipped.recurrence.exceptions, [{ date: today, kind: 'skip', to: '' }]);
+
+  const missed = h.dataOf(await h.call('life_query', { type: 'task', id: 'missed' }));
+  assert.ok(missed.recurrence.missed.includes(off(-7)), JSON.stringify(missed.recurrence.missed));
+});
+
+test('life_query tasks: open 排除 ended 与 archived；all 含 ended 且 recurrence.ended；archived/todo 过滤正确', async () => {
+  const h = harness({
+    tasks: [
+      dailyTask({ id: 'ended', status: 'todo', endDate: off(-1) }),
+      dailyTask({ id: 'active', status: 'todo', endDate: off(10) }),
+      { id: 'archived', title: '归档', status: 'archived', dueDate: today },
+      { id: 'once', title: '单次', status: 'todo', dueDate: today }
+    ],
+    taskLogs: {}
+  });
+  const open = h.dataOf(await h.call('life_query', { type: 'tasks' }));
+  assert.deepEqual(open.items.map((t) => t.id).sort(), ['active', 'once']);
+  assert.equal(open.total, 2);
+
+  const all = h.dataOf(await h.call('life_query', { type: 'tasks', status: 'all' }));
+  assert.equal(all.total, 4);
+  const endedRow = all.items.find((t) => t.id === 'ended');
+  assert.equal(endedRow.recurrence.ended, true);
+
+  const archived = h.dataOf(await h.call('life_query', { type: 'tasks', status: 'archived' }));
+  assert.deepEqual(archived.items.map((t) => t.id), ['archived']);
+
+  const todo = h.dataOf(await h.call('life_query', { type: 'tasks', status: 'todo' }));
+  assert.deepEqual(todo.items.map((t) => t.id).sort(), ['active', 'once']);
+});
+
+test('life_complete_task: ended / 今天 skipped 拒绝；clear 后可完成；正常与归档暂停不回归', async () => {
+  const h1 = harness({ tasks: [dailyTask({ id: 'ended', endDate: off(-1) })], taskLogs: {} });
+  const e1 = h1.errorOf(await h1.call('life_complete_task', { id: 'ended' }));
+  assert.equal(e1.code, 'validation_error');
+  assert.match(e1.message, /已结束重复/);
+
+  const h2 = harness({ tasks: [dailyTask({ id: 'skipped' })], taskLogs: { skipped: { [today]: 'skip' } } });
+  const e2 = h2.errorOf(await h2.call('life_complete_task', { id: 'skipped' }));
+  assert.equal(e2.code, 'validation_error');
+  assert.match(e2.message, /已跳过或已改期/);
+
+  const h3 = harness({ tasks: [dailyTask({ id: 'done-after-clear' })], taskLogs: { 'done-after-clear': { [today]: 'skip' } }, taskLists: defaultLists });
+  await h3.call('life_update_task', { id: 'done-after-clear', patch: { exception: { date: today, action: 'clear' } } });
+  const done = h3.dataOf(await h3.call('life_complete_task', { id: 'done-after-clear' }));
+  assert.equal(done.doneToday, today);
+  assert.equal(h3.client.state.taskLogs['done-after-clear'][today], true);
+
+  const h4 = harness({ tasks: [dailyTask({ id: 'normal' })], taskLogs: {} });
+  const ok = h4.dataOf(await h4.call('life_complete_task', { id: 'normal' }));
+  assert.equal(ok.doneToday, today);
+
+  const h5 = harness({ tasks: [dailyTask({ id: 'arch', status: 'archived' })], taskLogs: {} });
+  assert.match(h5.errorOf(await h5.call('life_complete_task', { id: 'arch' })).message, /已归档/);
+  const h6 = harness({ tasks: [dailyTask({ id: 'paused', active: false })], taskLogs: {} });
+  assert.match(h6.errorOf(await h6.call('life_complete_task', { id: 'paused' })).message, /已暂停/);
 });

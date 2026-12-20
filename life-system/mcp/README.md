@@ -57,8 +57,8 @@ npx @modelcontextprotocol/inspector node src/index.js
 | type | 读什么 | 可用参数 |
 |---|---|---|
 | `overview` | 今日概览：今日待办、今日应打卡习惯及完成状态、本月目标、本月收支/预算、最新体重、本周训练、积分余额 | — |
-| `tasks` | 任务列表（默认 `open` = todo + doing，按截止日/优先级/sortOrder 排） | `status`（open/todo/doing/done/inbox/archived/all）、`list_id`、`q`、`limit` |
-| `task` | 单条任务 | `id`（必填） |
+| `tasks` | 任务列表（默认 `open` = todo + doing，不含已结束重复；按截止日/优先级/sortOrder 排）；周期任务条目附 `recurrence` 摘要（endDate/endLabel/ended/state/next/label/exceptions/missed/upcoming） | `status`（open/todo/doing/done/inbox/archived/all；`all` 含已结束重复，看 `recurrence.ended`）、`list_id`、`q`、`limit` |
+| `task` | 单条任务；周期任务同样附 `recurrence` 摘要，单次任务原样返回 | `id`（必填） |
 | `task_lists` | 未归档的任务清单（id/name） | — |
 | `habits` | 习惯列表 + 今日是否应做/已打卡 + 排程标签 | `include_archived` |
 | `habit_logs` | 某习惯某月已打卡 / 漏打卡日期 | `habit_id`（必填）、`month` |
@@ -75,9 +75,9 @@ npx @modelcontextprotocol/inspector node src/index.js
 
 | 工具 | 作用 | 说明 |
 |---|---|---|
-| `life_create_task` | 新建任务 | `title` 必填；可 `due_date` / `priority` / `note` / `list_id` / `status`；周期任务可加 `schedule_type`（none/daily/everyN/weekly/weeklyOn/monthly）+ `schedule_n`（weeklyOn 为 1=周一…7=周日）；`source` 记为 `mcp` |
-| `life_update_task` | 改任务字段 | `id` + `patch`（`title` / `due_date` / `priority` / `note` / `list_id` / `status` / `schedule_type` / `schedule_n` / `active`）；`status=done` 自动补 `completedAt`，改回非 done 清空；**周期任务的 `status` 只能是 `todo` 或 `archived`**，设成 `done` / `inbox` / `doing` 会被拒绝（`validation_error`，不写库）——完成请用 `life_complete_task`；周期任务可用 `active=true/false` 启用 / 暂停（对已归档任务传 `active=true` 且不传 `status` = 恢复并启用；单次任务传 `active` 会被拒绝） |
-| `life_complete_task` | 完成一条任务 | 幂等（已完成再调无副作用）；周期任务写 `taskLogs` 记今天完成，不改 status；只有**启用中且今天应做**才能记——已归档 / 已暂停 / 固定日任务（everyN / weeklyOn / monthly）非排程日 / weekly N 次打满都返回 validation_error（先 `life_update_task` patch `active=true` 启用） |
+| `life_create_task` | 新建任务 | `title` 必填；可 `due_date` / `priority` / `note` / `list_id` / `status`；周期任务可加 `schedule_type`（none/daily/everyN/weekly/weeklyOn/monthly）+ `schedule_n`（weeklyOn 为 1=周一…7=周日）+ `end_date`（结束重复 YYYY-MM-DD，含当天，次日起结束、不自动归档；单次任务传会被拒）；`source` 记为 `mcp` |
+| `life_update_task` | 改任务字段 | `id` + `patch`（`title` / `due_date` / `priority` / `note` / `list_id` / `status` / `schedule_type` / `schedule_n` / `active` / `end_date` / `exception`）；`status=done` 自动补 `completedAt`，改回非 done 清空；**周期任务的 `status` 只能是 `todo` 或 `archived`**，设成 `done` / `inbox` / `doing` 会被拒绝（`validation_error`，不写库）——完成请用 `life_complete_task`；周期任务可用 `active=true/false` 启用 / 暂停（对已归档任务传 `active=true` 且不传 `status` = 恢复并启用；单次任务传 `active` 会被拒绝）；`end_date` 设结束重复（空串恢复永不结束，单次传非空被拒，改 `schedule_type=none` 自动清空）；`exception` 做单次例外 `{date, action: skip\|move\|clear, to_date?}`（写 `taskLogs` 单次标记，不改整体排程；与排程变更同传时先清旧桶再应用）；所有校验通过后才写库 |
+| `life_complete_task` | 完成一条任务 | 幂等（已完成再调无副作用）；周期任务写 `taskLogs` 记今天完成，不改 status；只有**启用中且今天应做**才能记——已归档 / 已结束重复（`end_date` 已过）/ 已暂停 / 今天已跳过或已改期 / 固定日任务（everyN / weeklyOn / monthly）非排程日 / weekly N 次打满都返回 validation_error（归档先恢复启用；结束重复改 `end_date` 为空串或未来日期；跳过/改期用 `exception` clear 恢复） |
 | `life_delete_task` | 删除任务（**危险**） | 从集合移除 → 数据库软删，和界面删除同语义 |
 | `life_checkin_habit` | 习惯打卡 | `habit_id` + 可选 `date`（默认今天，不能未来）；幂等；同步补「每日打卡」积分 |
 | `life_uncheckin_habit` | 取消打卡 | 只删打卡记录，不回收已发积分（与界面一致） |
