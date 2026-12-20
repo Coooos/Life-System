@@ -314,8 +314,8 @@
       archivedRecurringTasks() { return (this.tasks || []).filter((t) => t && Tasks.isRecurring(t) && t.status === "archived"); },
       /* 单次任务归档池：非周期且 status=archived（归档后从今日列表消失，在这里可恢复 / 删除） */
       archivedOneOffTasks() { return (this.tasks || []).filter((t) => t && !Tasks.isRecurring(t) && t.status === "archived"); },
-      todayActions() { return this.actionList.slice(0, 3); },
-      moreActionCount() { return Math.max(0, this.actionList.length - this.todayActions.length); },
+      /* 今日页任务段直接展示全部 actionList（不再 slice(0,3) 截断；段标题计数用 sec-count 的 actionList.length） */
+      todayActions() { return this.actionList; },
       /* 行动中心习惯列表：今天不该做的沉底，其次已打卡沉底（不改动全局 activeHabits 顺序） */
       centerHabits() {
         const rank = (h) => (this.habitDueOn(h.id) ? (this.isDone(h.id) ? 1 : 0) : 2);
@@ -449,6 +449,8 @@
       taskExceptions(t) { return Tasks.exceptionsOf(t, (this.taskLogs || {})[t && t.id] || {}); },
       taskMissed(t) { return Tasks.missedOccurrences(t, (this.taskLogs || {})[t && t.id] || {}, E.today()); },
       taskDayMark(t, date) { return Tasks.occurrenceMark(t, (this.taskLogs || {})[t && t.id] || {}, date, E.today()); },
+      /* 抽屉「完成历史」：只读转发 completionHistory（默认最近 12 条；传大 limit 取总次数） */
+      taskHistory(t, limit) { return Tasks.completionHistory(t, (this.taskLogs || {})[t && t.id] || {}, limit); },
       /* 抽屉未来排程日期文案：MM-DD 周日 */
       taskDateLabel(d) {
         if (!d) return "";

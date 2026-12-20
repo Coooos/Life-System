@@ -496,6 +496,66 @@ assert.deepEqual(p1Sum.missed, []); assert.equal(p1Sum.upcoming.length, 5);
 const p1SumEnded = Tasks.recurrenceSummary(p1Rec({ endDate: "2026-12-19" }), {}, P1_TODAY);
 assert.equal(p1SumEnded.ended, true); assert.equal(p1SumEnded.state, "none"); assert.equal(p1SumEnded.next, "");
 
+/* 10b. completionHistory 完成历史（P1③ 抽屉）：倒序、只收 true/"done"、过滤 skip/moved、limit、非周期空、不改入参 */
+const histT = p1Rec({ schedType: "daily", dueDate: "2026-12-01" });
+const histLogs = {
+  "2026-12-20": true,
+  "2026-12-19": "done",
+  "2026-12-18": "skip",
+  "2026-12-17": "moved:2026-12-22",
+  "2026-12-16": true,
+  "2026-12-15": "done"
+};
+assert.deepEqual(Tasks.completionHistory(histT, histLogs), ["2026-12-20", "2026-12-19", "2026-12-16", "2026-12-15"], "倒序且只收 true/done，过滤 skip/moved");
+assert.deepEqual(Tasks.completionHistory(histT, histLogs, 2), ["2026-12-20", "2026-12-19"], "limit 截断");
+assert.deepEqual(Tasks.completionHistory(histT, histLogs, 0), [], "非法 limit（0）→ []");
+assert.deepEqual(Tasks.completionHistory(histT, histLogs, NaN), [], "非法 limit（NaN）→ []");
+assert.deepEqual(Tasks.completionHistory({ schedType: "none" }, histLogs), [], "非周期任务 → []");
+assert.deepEqual(Tasks.completionHistory(null, histLogs), [], "空任务 → []");
+assert.deepEqual(Tasks.completionHistory(histT, null), [], "无 logs → []");
+const histLogsCopy = JSON.parse(JSON.stringify(histLogs));
+Tasks.completionHistory(histT, histLogs);
+assert.deepEqual(histLogs, histLogsCopy, "不改入参 logs");
+const manyLogs = {};
+for (let i = 1; i <= 15; i++) manyLogs["2026-12-" + String(i).padStart(2, "0")] = true;
+assert.equal(Tasks.completionHistory(histT, manyLogs).length, 12, "默认最多 12 条");
+assert.equal(Tasks.completionHistory(histT, manyLogs, 100).length, 15, "limit 可放大到全部");
+
+/* 10c. occurrenceMark daily/weekly 降噪（P1④ 日历）：滚动型仅信号日 / 当天 due 非空，固定日不回归 */
+const mkDaily = p1Rec({ schedType: "daily", dueDate: "2026-12-14" });
+assert.equal(Tasks.occurrenceMark(mkDaily, {}, "2026-12-13", P1_TODAY), "", "daily 锚点前 → ''");
+assert.equal(Tasks.occurrenceMark(mkDaily, {}, "2026-12-15", P1_TODAY), "", "daily 过去无记录 → ''（不再每天出 chip）");
+assert.equal(Tasks.occurrenceMark(mkDaily, {}, "2026-12-25", P1_TODAY), "", "daily 未来无记录 → ''");
+assert.equal(Tasks.occurrenceMark(mkDaily, {}, P1_TODAY, P1_TODAY), "scheduled", "daily 今天 due → scheduled");
+assert.equal(Tasks.occurrenceMark(mkDaily, { [P1_TODAY]: true }, P1_TODAY, P1_TODAY), "done", "daily 今天 done → done");
+assert.equal(Tasks.occurrenceMark(mkDaily, { [P1_TODAY]: "skip" }, P1_TODAY, P1_TODAY), "skip", "daily 今天 skip → skip");
+assert.equal(Tasks.occurrenceMark(mkDaily, { "2026-12-15": true }, "2026-12-15", P1_TODAY), "done", "daily 过去 done 仍显示");
+assert.equal(Tasks.occurrenceMark(mkDaily, { "2026-12-15": "skip" }, "2026-12-15", P1_TODAY), "skip", "daily 过去 skip 仍显示");
+assert.equal(Tasks.occurrenceMark(mkDaily, { "2026-12-15": "moved:2026-12-18" }, "2026-12-15", P1_TODAY), "moved", "daily 过去 moved 源日仍显示");
+assert.equal(Tasks.occurrenceMark(p1Rec({ schedType: "daily", endDate: "2026-12-19" }), {}, P1_TODAY, P1_TODAY), "", "daily endDate 已过 → ''");
+
+const mkWeekly = p1Rec({ schedType: "weekly", schedN: 1, dueDate: "2026-12-14" });
+assert.equal(Tasks.occurrenceMark(mkWeekly, {}, P1_TODAY, P1_TODAY), "scheduled", "weekly 本周未打满、今天 due → scheduled");
+assert.equal(Tasks.occurrenceMark(mkWeekly, {}, "2026-12-15", P1_TODAY), "", "weekly 过去无记录 → ''（滚动型不留痕）");
+assert.equal(Tasks.occurrenceMark(mkWeekly, {}, "2026-12-23", P1_TODAY), "", "weekly 未来无记录 → ''");
+assert.equal(Tasks.occurrenceMark(mkWeekly, { "2026-12-15": true }, "2026-12-15", P1_TODAY), "done", "weekly 过去 done 显示");
+assert.equal(Tasks.occurrenceMark(mkWeekly, { "2026-12-15": "skip" }, "2026-12-15", P1_TODAY), "skip", "weekly 过去 skip 显示");
+assert.equal(Tasks.occurrenceMark(mkWeekly, { "2026-12-15": "moved:2026-12-18" }, "2026-12-15", P1_TODAY), "moved", "weekly 过去 moved 源日显示");
+/* 本周打满（n=1，周一 12-14 已完成）后今天 12-20（周日）rest → ''；当天若另有 done 仍优先 done */
+assert.equal(Tasks.occurrenceMark(mkWeekly, { "2026-12-14": true }, P1_TODAY, P1_TODAY), "", "weekly 本周打满后的今天 rest → ''");
+assert.equal(Tasks.occurrenceMark(mkWeekly, { "2026-12-14": true, [P1_TODAY]: true }, P1_TODAY, P1_TODAY), "done", "weekly 打满后今天有 done 记录 → done");
+
+/* 固定日排程不回归：weeklyOn / monthly / everyN 排程日仍 scheduled/missed，非排程日 '' */
+assert.equal(Tasks.occurrenceMark(p1WoMark, {}, "2026-12-23", P1_TODAY), "scheduled", "weeklyOn 未来排程日 scheduled");
+assert.equal(Tasks.occurrenceMark(p1WoMark, {}, "2026-12-24", P1_TODAY), "", "weeklyOn 非排程日 ''");
+const mkMonthly = p1Rec({ schedType: "monthly", schedN: 1, dueDate: "2026-12-19" });
+assert.equal(Tasks.occurrenceMark(mkMonthly, {}, "2026-12-19", P1_TODAY), "missed", "monthly 过去排程日未做 → missed");
+assert.equal(Tasks.occurrenceMark(mkMonthly, {}, "2027-01-19", P1_TODAY), "scheduled", "monthly 未来排程日 scheduled");
+assert.equal(Tasks.occurrenceMark(mkMonthly, {}, "2026-12-20", P1_TODAY), "", "monthly 非排程日 ''");
+const mkEveryN = p1Rec({ schedType: "everyN", schedN: 7, dueDate: "2026-12-13" });
+assert.equal(Tasks.occurrenceMark(mkEveryN, {}, "2026-12-13", P1_TODAY), "missed", "everyN 过去排程日 missed");
+assert.equal(Tasks.occurrenceMark(mkEveryN, {}, "2026-12-27", P1_TODAY), "scheduled", "everyN 未来排程日 scheduled");
+
 /* 11. P0 既有不变量回归 */
 assert.deepEqual(Tasks.normalizeRecurringStatus([{ id: "d", schedType: "daily", status: "done" }]).fixed, ["d"]);
 assert.deepEqual(Tasks.anchorChangeBlock(p1Rec(), "", P1_TODAY), { code: "empty" });
