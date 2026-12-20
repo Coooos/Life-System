@@ -300,6 +300,131 @@ function seed(db) {
     ok(packet.facts.tasks.completed.some((t) => t.title === "已完成的周期任务"), "已完成周期任务仍进 completed");
   }
 
+  /* ---- 11. P1② 任务事实源：completed 合并 / skip·moved·missed 隔离 / 闭区间边界 / 渲染 ---- */
+  console.log("P1② 任务事实源");
+  {
+    const T11 = "2026-12-21";
+    const S11 = "2026-12-07";
+    const U11 = "2026-12-20";
+    const d11 = (n) => Engine.shiftDateDays(S11, n); // 0=12-07 周一 … 13=12-20 周日
+    const R11 = WB.resolveRange({ since: S11, until: U11 }, T11);
+
+    /* 11a 综合夹具：单次 done + 周期 true/"done" + moved-in 完成；skip/move 隔离；固定日 missed */
+    const store11 = {
+      tasks: [
+        { id: "once-in-start", title: "单次区间起点完成", status: "done", completedAt: S11 },
+        { id: "once-in-end", title: "单次区间终点完成", status: "done", completedAt: U11 },
+        { id: "once-out-before", title: "单次区间外之前", status: "done", completedAt: "2026-12-06" },
+        { id: "once-out-after", title: "单次区间外之后", status: "done", completedAt: "2026-12-21" },
+        { id: "once-mid", title: "单次周中完成", status: "done", completedAt: d11(3) },
+        { id: "rec-bool", title: "周期旧布尔日志", status: "todo", schedType: "daily", schedN: 1, active: true, dueDate: S11 },
+        { id: "rec-str", title: "周期done字符串", status: "todo", schedType: "daily", schedN: 1, active: true, dueDate: S11 },
+        { id: "rec-moved-in", title: "改期移入后完成", status: "todo", schedType: "daily", schedN: 1, active: true, dueDate: S11 },
+        { id: "rec-skip", title: "周期跳过", status: "todo", schedType: "daily", schedN: 1, active: true, dueDate: S11 },
+        { id: "rec-move", title: "周期改期", status: "todo", schedType: "daily", schedN: 1, active: true, dueDate: S11 },
+        { id: "rec-miss-fixed", title: "每周三固定日", status: "todo", schedType: "weeklyOn", schedN: 3, active: true, dueDate: "2026-12-02" },
+        { id: "rec-miss-movedin", title: "改期移入未完成", status: "todo", schedType: "weeklyOn", schedN: 3, active: true, dueDate: "2026-12-02" },
+        { id: "rec-daily-roll", title: "每日滚动不判错过", status: "todo", schedType: "daily", schedN: 1, active: true, dueDate: S11 },
+        { id: "rec-weekly-roll", title: "每周N次滚动不判错过", status: "todo", schedType: "weekly", schedN: 3, active: true, dueDate: S11 }
+      ],
+      taskLogs: {
+        "rec-bool": { [d11(1)]: true },
+        "rec-str": { [d11(2)]: "done" },
+        "rec-moved-in": { [d11(3)]: "moved:" + d11(5), [d11(5)]: true },
+        "rec-skip": { [d11(4)]: "skip" },
+        "rec-move": { [d11(7)]: "moved:" + d11(9) },
+        "rec-miss-fixed": {},
+        "rec-miss-movedin": { [d11(2)]: "moved:" + d11(9) },
+        "rec-daily-roll": {},
+        "rec-weekly-roll": {}
+      }
+    };
+    const p11 = WB.buildPacket(store11, R11, { today: T11 });
+    const t11 = p11.facts.tasks;
+
+    /* completed：6 条，日期升序，每条带 taskId/completedAt/kind */
+    const doneDates = t11.completed.map((c) => c.completedAt);
+    ok(JSON.stringify(doneDates) === JSON.stringify([S11, d11(1), d11(2), d11(3), d11(5), U11]),
+      "completed 合并单次+周期日志+moved-in，按 completedAt 升序", doneDates);
+    ok(t11.completed.every((c) => c.taskId && /^\d{4}-\d{2}-\d{2}$/.test(c.completedAt) && (c.kind === "once" || c.kind === "recurring")),
+      "completed 每条带 taskId/completedAt/kind", t11.completed);
+    ok(!!t11.completed.find((c) => c.taskId === "rec-bool" && c.kind === "recurring"), "旧布尔 true 日志按周期完成统计");
+    ok(!!t11.completed.find((c) => c.taskId === "rec-str" && c.kind === "recurring"), '"done" 字符串日志按周期完成统计');
+    ok(!!t11.completed.find((c) => c.taskId === "rec-moved-in" && c.completedAt === d11(5)), "moved-in 目标日 done 合并入 completed");
+    ok(!t11.completed.some((c) => c.taskId === "rec-moved-in" && c.completedAt === d11(3)), "moved 源日不算完成");
+    ok(!t11.completed.some((c) => c.taskId === "rec-skip"), "skip 不进 completed");
+    ok(!t11.completed.some((c) => c.taskId === "rec-move"), "moved 不进 completed");
+    ok(!t11.completed.some((c) => c.completedAt === "2026-12-06" || c.completedAt === "2026-12-21"), "区间外完成不计（闭区间边界）", doneDates);
+    ok(t11.completed.some((c) => c.completedAt === S11) && t11.completed.some((c) => c.completedAt === U11), "since/until 当天计入");
+
+    /* skipped / moved / missed */
+    ok(t11.skipped.length === 1 && t11.skipped[0].taskId === "rec-skip" && t11.skipped[0].date === d11(4) && t11.skipped[0].title === "周期跳过",
+      "skipped 收 skip 日志", t11.skipped);
+    const movedMap = {};
+    t11.moved.forEach((m) => { movedMap[m.taskId] = m; });
+    ok(t11.moved.length === 3 && !!movedMap["rec-move"] && movedMap["rec-move"].to === d11(9) && movedMap["rec-move"].date === d11(7),
+      "moved 带源日 date 与目标日 to", t11.moved);
+    ok(!!movedMap["rec-moved-in"] && movedMap["rec-moved-in"].to === d11(5), "moved-in 源日也进 moved");
+    ok(!!movedMap["rec-miss-movedin"] && movedMap["rec-miss-movedin"].to === d11(9), "固定日改期源日进 moved");
+    const missedKeys = t11.missed.map((m) => m.taskId + "@" + m.date).sort();
+    ok(JSON.stringify(missedKeys) === JSON.stringify([
+      "rec-miss-fixed@" + d11(2), "rec-miss-fixed@" + d11(9),
+      "rec-miss-movedin@" + d11(9), "rec-move@" + d11(9)
+    ].sort()),
+      "missed：固定日排程过期未做 + moved-in 目标日未完成（含滚动排程的移入日）", missedKeys);
+    ok(!t11.missed.some((m) => m.taskId === "rec-daily-roll" || m.taskId === "rec-weekly-roll"), "daily/weekly 普通滚动排程不判 missed");
+    ok(t11.counts.done === 6 && t11.counts.skipped === 1 && t11.counts.moved === 3 && t11.counts.missed === 4,
+      "counts 与各列表长度一致", t11.counts);
+
+    /* 11b openDue 排序 + 上限 10 不回归（独立夹具，避免周期任务污染） */
+    const openTasks = [];
+    for (let i = 1; i <= 12; i++) {
+      openTasks.push({ id: "o" + i, title: "待办" + i, status: "todo", dueDate: Engine.shiftDateDays("2026-12-01", i - 1) });
+    }
+    openTasks.push({ id: "o-done", title: "已完成", status: "done", dueDate: "2026-12-05", completedAt: "2026-12-05" });
+    openTasks.push({ id: "o-future", title: "未来到期", status: "todo", dueDate: "2026-12-25" });
+    const p11b = WB.buildPacket({ tasks: openTasks }, R11, { today: T11 });
+    const od = p11b.facts.tasks.openDue;
+    ok(od.length === 10, "openDue 最多 10 条", od.length);
+    ok(od[0].dueDate === "2026-12-01" && od[9].dueDate === "2026-12-10", "openDue 按 dueDate 升序取最早 10 条", od.map((x) => x.dueDate));
+    ok(!od.some((x) => x.title === "已完成" || x.title === "未来到期"), "done 与超区间到期不进 openDue");
+
+    /* 11c renderFacts 新三行 + 周期标注 + 空列表「无」 */
+    const storeR = {
+      tasks: [
+        { id: "r-done", title: "周期完成任务", status: "todo", schedType: "daily", schedN: 1, active: true, dueDate: S11 },
+        { id: "r-skip", title: "跳过任务", status: "todo", schedType: "daily", schedN: 1, active: true, dueDate: S11 },
+        { id: "r-move", title: "改期任务", status: "todo", schedType: "daily", schedN: 1, active: true, dueDate: S11 },
+        { id: "r-miss", title: "错过任务", status: "todo", schedType: "weeklyOn", schedN: 3, active: true, dueDate: "2026-12-16" }
+      ],
+      taskLogs: {
+        "r-done": { [d11(1)]: true },
+        "r-skip": { [d11(2)]: "skip" },
+        "r-move": { [d11(3)]: "moved:2026-12-22" },
+        "r-miss": {}
+      }
+    };
+    const factsR = WB.renderFacts(WB.buildPacket(storeR, R11, { today: T11 }));
+    ok(factsR.includes("已完成（1）") && factsR.includes(d11(1) + " 周期完成任务（周期）"), "已完成行：周期任务标（周期）", factsR);
+    ok(factsR.includes("跳过（1）：" + d11(2) + " 跳过任务"), "跳过行渲染日期+标题", factsR);
+    ok(factsR.includes("改期（1）：" + d11(3) + " → 2026-12-22 改期任务"), "改期行渲染 源日 → 目标日", factsR);
+    ok(factsR.includes("错过（1）：2026-12-16 错过任务"), "错过行渲染日期+标题", factsR);
+    const dbEmpty = freshDb();
+    const factsEmpty = WB.renderFacts(WB.buildPacket(dbEmpty.all(), R11, { today: T11 }));
+    ok(factsEmpty.includes("跳过（0）：无") && factsEmpty.includes("改期（0）：无") && factsEmpty.includes("错过（0）：无"),
+      "空列表三行显示「无」", factsEmpty);
+    dbEmpty.close();
+
+    /* 11d 仅 skip/moved 不算完成：missing 仍提示 */
+    const storeSkipOnly = {
+      tasks: [{ id: "s-only", title: "只跳过的周期", status: "todo", schedType: "daily", schedN: 1, active: true, dueDate: S11 }],
+      taskLogs: { "s-only": { [d11(1)]: "skip" } }
+    };
+    const pSkip = WB.buildPacket(storeSkipOnly, R11, { today: T11 });
+    ok(pSkip.facts.tasks.completed.length === 0 && pSkip.facts.tasks.skipped.length === 1, "仅 skip 时 completed 为空、skipped 有 1");
+    ok(pSkip.missing.some((m) => /区间内没有已完成的任务/.test(m)), "仅 skip 仍写 missing 任务提示", pSkip.missing);
+  }
+
   console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
   try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (e) { /* 临时目录清理失败不影响结论 */ }
   process.exit(fail ? 1 : 0);
