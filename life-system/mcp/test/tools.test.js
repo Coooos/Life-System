@@ -570,3 +570,76 @@ test('life_log_workout appends workouts and awards weekly-target points when the
   assert.equal(client.state.workouts[0].type, '推');
   assert.equal(client.state.workouts[0].rpe, 8);
 });
+
+test('recurring anchor: due_date cannot be cleared or moved to the past for fixed-day schedules', async () => {
+  const yesterday = Engine.shiftDateDays(today, -1);
+  const future = Engine.shiftDateDays(today, 5);
+  const oldPast = Engine.shiftDateDays(today, -40);
+  const monthly = (over = {}) => Object.assign({
+    id: 'rec-monthly', title: '每月锚点', listId: 'default', status: 'todo',
+    dueDate: oldPast, priority: 'none', note: '', source: 'manual',
+    createdAt: Engine.shiftDateDays(oldPast, -34), completedAt: '', sortOrder: 1,
+    schedType: 'monthly', schedN: 1, active: true
+  }, over);
+  const lists = [{ id: 'default', name: '默认清单' }];
+  const saves = (h) => h.client.calls.filter((c) => c[0] === 'save').length;
+
+  /* 1. 周期任务 due_date:'' → validation_error，无 save、原值不变 */
+  {
+    const h = harness({ tasks: [monthly()], taskLists: lists });
+    const before = h.client.state.tasks[0].dueDate;
+    const err = h.errorOf(await h.call('life_update_task', { id: 'rec-monthly', patch: { due_date: '' } }));
+    assert.equal(err.code, 'validation_error');
+    assert.match(err.message, /不能为空/);
+    assert.equal(saves(h), 0, '拒绝时一次都不写库');
+    assert.equal(h.client.state.tasks[0].dueDate, before, '原锚点不变');
+  }
+
+  /* 2. 既有 monthly（旧锚点在过去）改到昨天 → past 拒绝，不写库 */
+  {
+    const h = harness({ tasks: [monthly()], taskLists: lists });
+    const before = h.client.state.tasks[0].dueDate;
+    const err = h.errorOf(await h.call('life_update_task', { id: 'rec-monthly', patch: { due_date: yesterday } }));
+    assert.equal(err.code, 'validation_error');
+    assert.match(err.message, /过去/);
+    assert.equal(saves(h), 0);
+    assert.equal(h.client.state.tasks[0].dueDate, before);
+  }
+
+  /* 3. 改到今天（边界）与未来 → 允许并落库 */
+  {
+    const hToday = harness({ tasks: [monthly()], taskLists: lists });
+    const dToday = hToday.dataOf(await hToday.call('life_update_task', { id: 'rec-monthly', patch: { due_date: today } }));
+    assert.equal(dToday.dueDate, today);
+    assert.equal(hToday.client.state.tasks[0].dueDate, today);
+
+    const hFuture = harness({ tasks: [monthly()], taskLists: lists });
+    const dFuture = hFuture.dataOf(await hFuture.call('life_update_task', { id: 'rec-monthly', patch: { due_date: future } }));
+    assert.equal(dFuture.dueDate, future);
+    assert.equal(hFuture.client.state.tasks[0].dueDate, future);
+  }
+
+  /* 4. 传入与当前相同的旧锚点日期（即使在过去）→ 视为无变化，不拦 */
+  {
+    const h = harness({ tasks: [monthly({ dueDate: oldPast })], taskLists: lists });
+    const data = h.dataOf(await h.call('life_update_task', { id: 'rec-monthly', patch: { due_date: oldPast } }));
+    assert.equal(data.dueDate, oldPast);
+    assert.equal(h.client.state.tasks[0].dueDate, oldPast);
+  }
+
+  /* 5. daily 滚动型改到过去允许（固定日守卫不误伤 daily / weekly） */
+  {
+    const h = harness({ tasks: [monthly({ id: 'rec-daily', schedType: 'daily', schedN: 1, dueDate: today })], taskLists: lists });
+    const data = h.dataOf(await h.call('life_update_task', { id: 'rec-daily', patch: { due_date: oldPast } }));
+    assert.equal(data.dueDate, oldPast);
+  }
+
+  /* 6. 单次任务清空日期仍允许 */
+  {
+    const once = { id: 'once', title: '单次', listId: 'default', status: 'todo', dueDate: today, priority: 'none', note: '', source: 'manual', createdAt: today, completedAt: '', sortOrder: 0 };
+    const h = harness({ tasks: [once], taskLists: lists });
+    const data = h.dataOf(await h.call('life_update_task', { id: 'once', patch: { due_date: '' } }));
+    assert.equal(data.dueDate, '');
+    assert.equal(h.client.state.tasks[0].dueDate, '');
+  }
+});
