@@ -1,7 +1,9 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+require("../js/core/rules-config.js");
 const Tasks = require("../js/domain/tasks.js");
+const SE = require("../js/domain/schedule-engine.js");
 
 const legacy = [
   { id: "a-inbox", title: "收件", status: "inbox", source: "manual", note: "n" },
@@ -885,5 +887,77 @@ assert.deepEqual(Tasks.missedOccurrences(yrOld, {}, "2026-12-21"), ["2025-12-21"
 assert.deepEqual(Tasks.anchorChangeBlock(wdT, "2026-12-20", "2026-12-21"), { code: "past" });
 assert.deepEqual(Tasks.anchorChangeBlock(yrT, "2026-12-20", "2026-12-21"), { code: "past" });
 assert.deepEqual(Tasks.anchorChangeBlock(luT, "2026-12-20", "2026-12-21"), { code: "past" });
+
+/* ============ P2-D 共享排程引擎 domain.schedule（tasks 委托层对照） ============ */
+assert.ok(SE && typeof SE.isBaseDue === "function" && typeof SE.normalizeBaseSchedule === "function", "ScheduleEngine 共享模块导出");
+
+/* 日期工具：Tasks 导出与共享实现一致，且保留任务侧非法输入约定（返回 ""） */
+assert.strictEqual(Tasks.daysBetween("2026-12-21", "2026-12-28"), 7);
+assert.strictEqual(Tasks.weekStartMon("2026-12-20"), "2026-12-14");
+assert.strictEqual(Tasks.shiftDateDays("2026-12-31", 1), "2027-01-01");
+assert.strictEqual(Tasks.weekdayOf("2026-12-21"), 1);
+assert.strictEqual(Tasks.weekdayOf("2026-12-20"), 7);
+assert.strictEqual(Tasks.weekdayName(3), "周三");
+assert.strictEqual(Tasks.weekdayName(7), "周日");
+assert.strictEqual(Tasks.shiftDateDays("bad", 1), "", "任务侧 shiftDateDays 非法输入返回空串");
+assert.strictEqual(Tasks.weekStartMon("bad"), "", "任务侧 weekStartMon 非法输入返回空串");
+
+/* common 类型：taskSchedule 归一与共享 normalizeBaseSchedule 同输入同输出（任务 limits） */
+const taskLim = (global.RULES && global.RULES.TASK_SCHEDULE_LIMITS) || { everyN: { min: 2, max: 365, def: 2 }, weekly: { min: 1, max: 7, def: 1 } };
+const taskCommonCases = [
+  { t: { schedType: "daily" }, want: { type: "daily", n: 1, extra: "" } },
+  { t: { schedType: "everyN", schedN: 2 }, want: { type: "everyN", n: 2, extra: "" } },
+  { t: { schedType: "everyN", schedN: 1 }, want: { type: "everyN", n: 2, extra: "" } },
+  { t: { schedType: "everyN", schedN: 999 }, want: { type: "everyN", n: 365, extra: "" } },
+  { t: { schedType: "weekly", schedN: 3 }, want: { type: "weekly", n: 3, extra: "" } },
+  { t: { schedType: "weekly", schedN: 9 }, want: { type: "weekly", n: 7, extra: "" } },
+  { t: { schedType: "weekly", schedN: 0 }, want: { type: "weekly", n: 1, extra: "" } },
+  { t: { schedType: "everyN" }, want: { type: "everyN", n: 2, extra: "" } },
+  { t: { schedType: "weekly" }, want: { type: "weekly", n: 1, extra: "" } }
+];
+taskCommonCases.forEach((c, i) => {
+  const got = Tasks.taskSchedule(c.t);
+  assert.deepStrictEqual(got, c.want, "taskSchedule common #" + i);
+  if (got.type === "everyN" || got.type === "weekly") {
+    const shared = SE.normalizeBaseSchedule(got.type, c.t.schedN, taskLim, "none");
+    assert.deepStrictEqual({ type: shared.type, n: shared.n }, { type: got.type, n: got.n }, "共享归一一致 #" + i);
+  }
+  assert.strictEqual(Tasks.scheduleLabel(c.t), SE.baseScheduleLabel(got), "任务标签与共享层一致 #" + i);
+});
+
+/* common 类型应做判定：Tasks.isScheduledOn 与共享 isBaseDue 一致（锚点=dueDate） */
+const taskDueCases = [
+  { t: { schedType: "daily", dueDate: "2026-12-01" }, ymd: "2026-12-21", logs: {} },
+  { t: { schedType: "everyN", schedN: 2, dueDate: "2026-12-19" }, ymd: "2026-12-21", logs: {} },
+  { t: { schedType: "everyN", schedN: 2, dueDate: "2026-12-19" }, ymd: "2026-12-20", logs: {} },
+  { t: { schedType: "everyN", schedN: 3, dueDate: "2026-12-21" }, ymd: "2026-12-24", logs: {} },
+  { t: { schedType: "weekly", schedN: 2, dueDate: "2026-12-14" }, ymd: "2026-12-21", logs: {} },
+  { t: { schedType: "weekly", schedN: 2, dueDate: "2026-12-14" }, ymd: "2026-12-23", logs: { "2026-12-21": true } },
+  { t: { schedType: "weekly", schedN: 2, dueDate: "2026-12-14" }, ymd: "2026-12-23", logs: { "2026-12-21": true, "2026-12-22": true } }
+];
+taskDueCases.forEach((c, i) => {
+  const sc = Tasks.taskSchedule(c.t);
+  const tDue = Tasks.isScheduledOn(c.t, c.ymd, c.logs);
+  const sDue = SE.isBaseDue(sc, c.ymd, { from: c.t.dueDate, logs: c.logs, isDoneVal: SE.defaultIsDone });
+  assert.strictEqual(tDue, sDue, "任务应做判定与共享层一致 #" + i);
+});
+
+/* 任务特有类型（P2-A）不经过共享 common 分支，行为不回归 */
+assert.strictEqual(Tasks.taskSchedule({ schedType: "weeklyOn", schedN: 3 }).type, "weeklyOn");
+assert.strictEqual(Tasks.scheduleLabel({ schedType: "weeklyOn", schedN: 3 }), "每周三");
+const wd = Tasks.taskSchedule({ schedType: "weeklyDays", schedExtra: "1,3,5" });
+assert.strictEqual(wd.type, "weeklyDays");
+assert.strictEqual(wd.extra, "1,3,5");
+assert.strictEqual(Tasks.scheduleLabel({ schedType: "weeklyDays", schedExtra: "1,3,5" }), "每周一、三、五");
+assert.strictEqual(Tasks.taskSchedule({ schedType: "monthlyWeekday", schedN: 3, schedExtra: "1" }).type, "monthlyWeekday");
+assert.strictEqual(Tasks.scheduleLabel({ schedType: "monthlyWeekday", schedN: 3, schedExtra: "1" }), "每月第三个周一");
+assert.strictEqual(Tasks.taskSchedule({ schedType: "yearly", schedN: 1 }).type, "yearly");
+assert.strictEqual(Tasks.taskSchedule({ schedType: "lunarYearly", schedExtra: "1-15" }).type, "lunarYearly");
+assert.strictEqual(Tasks.taskSchedule({ schedType: "monthly", schedN: 2 }).type, "monthly");
+assert.strictEqual(Tasks.taskSchedule({ schedType: "none" }).type, "none");
+assert.strictEqual(Tasks.scheduleLabel({ schedType: "none" }), "单次");
+/* weeklyOn 固定日判定仍走 tasks 自身（周三=3） */
+assert.strictEqual(Tasks.isScheduledOn({ schedType: "weeklyOn", schedN: 3, dueDate: "2026-12-01" }, "2026-12-23", {}), true);
+assert.strictEqual(Tasks.isScheduledOn({ schedType: "weeklyOn", schedN: 3, dueDate: "2026-12-01" }, "2026-12-22", {}), false);
 
 console.log("tasks tests passed");

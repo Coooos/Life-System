@@ -4,14 +4,16 @@
 (function (global) {
   "use strict";
   const R = global.RULES;
+  /* 共享排程引擎（浏览器 index.html 先加载；node 测试 / MCP 经 require 兜底） */
+  let ScheduleEngine = global.ScheduleEngine;
+  if (!ScheduleEngine && typeof require === "function") {
+    try { ScheduleEngine = require("./schedule-engine.js"); } catch (e) { /* ignore */ }
+  }
 
   const Engine = {
     /* ============ 日期 / ISO 周（与 C++ 版口径一致） ============ */
-    today() { const d = new Date(); return Engine.ymd(d); },
-    ymd(d) {
-      const p = (n) => String(n).padStart(2, "0");
-      return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
-    },
+    today() { return ScheduleEngine.todayYmd(); },
+    ymd(d) { return ScheduleEngine.ymdOfDate(d); },
     monthKey(y, m) { return y + "-" + String(m).padStart(2, "0"); },
     currentMonthKey() { const d = new Date(); return Engine.monthKey(d.getFullYear(), d.getMonth() + 1); },
     parseMonth(ym) {
@@ -23,14 +25,8 @@
       const dt = new Date(p.y, p.m - 1 + delta, 1);
       return Engine.monthKey(dt.getFullYear(), dt.getMonth() + 1);
     },
-    daysInMonth(y, m) { return new Date(y, m, 0).getDate(); },
-    isValidDate(s) {
-      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || "");
-      if (!m) return false;
-      const y = +m[1], mo = +m[2], d = +m[3];
-      if (y < 1970 || mo < 1 || mo > 12 || d < 1) return false;
-      return d <= Engine.daysInMonth(y, mo);
-    },
+    daysInMonth(y, m) { return ScheduleEngine.daysInMonth(y, m); },
+    isValidDate(s) { return ScheduleEngine.isValidYmd(s); },
     isoWeekKey(y, m, d) {
       // 标准 ISO-8601：周四所在周；UTC 计算避免时区/夏令时干扰
       const dt = new Date(Date.UTC(y, m - 1, d));
@@ -62,12 +58,7 @@
       return m ? Engine.isoWeekKey(+m[1], +m[2], +m[3]) : null;
     },
     /* 日期字符串 → 中文星期（如 2026-12-08 → 周二）；非法日期返回空串 */
-    weekdayLabel(date) {
-      if (!Engine.isValidDate(date)) return "";
-      const LAB = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
-      const d = new Date(date + "T00:00:00").getDay(); // 0=周日…6=周六
-      return LAB[(d + 6) % 7];
-    },
+    weekdayLabel(date) { return ScheduleEngine.weekdayLabel(date); },
     /* 日期字符串平移月：保持日号不变（超限取月末），跨年自动处理 */
     shiftMonthDate(date, delta) {
       if (!Engine.isValidDate(date)) return date;
@@ -78,27 +69,17 @@
       dt.setDate(Math.min(d, dim));
       return Engine.ymd(dt);
     },
-    /* 日期字符串平移 N 天 */
+    /* 日期字符串平移 N 天（共享原语非法输入返回 ""；Engine 旧行为原样返回入参，兜底保持） */
     shiftDateDays(date, n) {
-      if (!Engine.isValidDate(date)) return date;
-      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-      const dt = new Date(+m[1], +m[2] - 1, +m[3] + n);
-      return Engine.ymd(dt);
+      const r = ScheduleEngine.shiftDateDays(date, n);
+      return r === "" ? date : r;
     },
     /* 两个日期字符串相差多少天（b - a，按 UTC 算，避免时区/夏令时干扰） */
-    daysBetween(a, b) {
-      const ms = (s) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
-      return Math.round((ms(b) - ms(a)) / 864e5);
-    },
-    /* 某天所在 ISO 周的周一（排程「每周 N 次」按周一起算） */
+    daysBetween(a, b) { return ScheduleEngine.daysBetween(a, b); },
+    /* 某天所在 ISO 周的周一（排程「每周 N 次」按周一起算；非法输入旧行为原样返回入参） */
     weekStartOf(date) {
-      if (!Engine.isValidDate(date)) return date;
-      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-      const dt = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
-      const dow = (dt.getUTCDay() + 6) % 7; // 0=周一
-      dt.setUTCDate(dt.getUTCDate() - dow);
-      const p = (n) => String(n).padStart(2, "0");
-      return dt.getUTCFullYear() + "-" + p(dt.getUTCMonth() + 1) + "-" + p(dt.getUTCDate());
+      const r = ScheduleEngine.weekStartOf(date);
+      return r === "" ? date : r;
     },
 
     /* ============ 打卡状态（三态） ============
@@ -229,18 +210,13 @@
       const raw = h && (h.schedType || (h.schedule && h.schedule.type));
       const type = types.indexOf(raw) >= 0 ? raw : def.type;
       if (type === "daily") return { type: "daily", n: 1 };
-      const lim = (R.HABIT_SCHEDULE_LIMITS || {})[type] || { min: 1, max: 7, def: 1 };
-      let n = Number(h && h.schedN !== undefined ? h.schedN : (h && h.schedule && h.schedule.n));
-      if (!Number.isFinite(n)) n = lim.def;
-      n = Math.max(lim.min, Math.min(lim.max, Math.round(n)));
-      return { type, n };
+      const rawN = h && h.schedN !== undefined ? h.schedN : (h && h.schedule && h.schedule.n);
+      /* clamp / 取整 / 默认值走共享归一，limits 仍以 RULES 为唯一来源 */
+      return ScheduleEngine.normalizeBaseSchedule(type, rawN, R.HABIT_SCHEDULE_LIMITS || {}, def.type);
     },
-    /* 排程的中文标签，界面直接用 */
+    /* 排程的中文标签，界面直接用（公共类型文案与任务共用共享层） */
     scheduleLabel(h) {
-      const sc = Engine.habitSchedule(h);
-      if (sc.type === "daily") return "每天";
-      if (sc.type === "everyN") return sc.n === 2 ? "隔天" : "每 " + sc.n + " 天";
-      return "每周 " + sc.n + " 次";
+      return ScheduleEngine.baseScheduleLabel(Engine.habitSchedule(h));
     },
     /* 某天这个习惯「应不应该做」。
      *  daily  —— 每天都算
@@ -252,16 +228,8 @@
       const sc = Engine.habitSchedule(h);
       if (sc.type === "daily") return true;
       if (!from || ymd < from) return false;
-      if (sc.type === "everyN") {
-        const diff = Engine.daysBetween(from, ymd);
-        return diff >= 0 && diff % sc.n === 0;
-      }
-      const start = Engine.weekStartOf(ymd);
-      let done = 0;
-      for (let d = start; d < ymd; d = Engine.shiftDateDays(d, 1)) {
-        if (Engine.isDoneVal(logs && logs[d])) done++;
-      }
-      return done < sc.n;
+      /* everyN 从 from 起算；weekly 统计本周一到 ymd 前的完成数，均走共享判定 */
+      return ScheduleEngine.isBaseDue(sc, ymd, { from: from, logs: logs, isDoneVal: Engine.isDoneVal });
     },
     /* 某天「应做」的习惯（在场的习惯里再按排程筛一层）。 */
     dueHabitsOn(store, ymd, ctx) {
@@ -647,5 +615,5 @@
   global.Engine = Engine;
   // node 端复用（server 一致性测试等）
   if (typeof module !== "undefined" && module.exports) module.exports = Engine;
-  if (typeof LS !== "undefined" && LS.register) LS.register("domain.engine", ["core.rules"], Engine);
+  if (typeof LS !== "undefined" && LS.register) LS.register("domain.engine", ["core.rules", "domain.schedule"], Engine);
 })(typeof window !== "undefined" ? window : global);

@@ -16,6 +16,14 @@
     }
     return global.Lunar || null;
   }
+  /* 共享排程引擎（浏览器 index.html 先加载 schedule-engine.js；node 经 require 兜底） */
+  function scheduleEngine() {
+    if (global.ScheduleEngine) return global.ScheduleEngine;
+    if (typeof require === "function") {
+      try { require("./schedule-engine.js"); } catch (e) { /* ignore */ }
+    }
+    return global.ScheduleEngine || null;
+  }
   const TASK_SCHED_DEFAULTS = {
     schedules: ["none", "daily", "everyN", "weekly", "weeklyOn", "monthly", "weeklyDays", "monthlyWeekday", "yearly", "lunarYearly"],
     limits: {
@@ -30,47 +38,22 @@
     }
   };
 
-  /* ---------- 日期小工具（纯字符串 YYYY-MM-DD，UTC 计算避开时区/夏令时） ---------- */
+  /* ---------- 日期小工具：收敛到共享 schedule-engine（UTC 纯函数） ----------
+   * 任务侧历史约定：weekdayOf 周一=1…周日=7；shiftDateDays/weekStartMon 非法输入返回 ""。
+   * 本地函数名保留（内部大量调用 + api 导出），全部转发到共享实现，行为不变。 */
   function pad2(n) { return String(n).padStart(2, "0"); }
-  function isValidDate(s) {
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || "");
-    if (!m) return false;
-    const y = +m[1], mo = +m[2], d = +m[3];
-    if (y < 1970 || mo < 1 || mo > 12 || d < 1) return false;
-    return d <= new Date(Date.UTC(y, mo, 0)).getUTCDate();
-  }
-  function parseYmd(s) {
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || "");
-    return m ? { y: +m[1], m: +m[2], d: +m[3] } : null;
-  }
-  function daysInMonth(y, m) { return new Date(Date.UTC(y, m, 0)).getUTCDate(); }
-  function isLeapYear(y) { return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0; }
-  function dayNumber(ymd) {
-    const p = parseYmd(ymd);
-    return p ? Math.floor(Date.UTC(p.y, p.m - 1, p.d) / 86400000) : NaN;
-  }
-  function daysBetween(a, b) { return dayNumber(b) - dayNumber(a); }
-  function shiftDateDays(ymd, n) {
-    const p = parseYmd(ymd); if (!p) return "";
-    const d = new Date(Date.UTC(p.y, p.m - 1, p.d + Number(n || 0)));
-    return d.getUTCFullYear() + "-" + pad2(d.getUTCMonth() + 1) + "-" + pad2(d.getUTCDate());
-  }
+  function isValidDate(s) { return scheduleEngine().isValidYmd(s); }
+  function parseYmd(s) { return scheduleEngine().parseYmd(s); }
+  function daysInMonth(y, m) { return scheduleEngine().daysInMonth(y, m); }
+  function isLeapYear(y) { return scheduleEngine().isLeapYear(y); }
+  function daysBetween(a, b) { return scheduleEngine().daysBetween(a, b); }
+  function shiftDateDays(ymd, n) { return scheduleEngine().shiftDateDays(ymd, n); }
   /* 周一为一周第一天（与习惯排程的「每周 N 次」口径一致） */
-  function weekStartMon(ymd) {
-    const p = parseYmd(ymd); if (!p) return "";
-    const d = new Date(Date.UTC(p.y, p.m - 1, p.d));
-    const dow = d.getUTCDay() || 7; // 周一=1 ... 周日=7
-    d.setUTCDate(d.getUTCDate() - (dow - 1));
-    return d.getUTCFullYear() + "-" + pad2(d.getUTCMonth() + 1) + "-" + pad2(d.getUTCDate());
-  }
+  function weekStartMon(ymd) { return scheduleEngine().weekStartOf(ymd); }
   const WEEKDAY_NAMES = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
   /* 星期几：1=周一 … 7=周日 */
-  function weekdayOf(ymd) {
-    const p = parseYmd(ymd); if (!p) return 0;
-    const d = new Date(Date.UTC(p.y, p.m - 1, p.d));
-    return d.getUTCDay() || 7;
-  }
-  function weekdayName(n) { return WEEKDAY_NAMES[Math.round(Number(n)) - 1] || ""; }
+  function weekdayOf(ymd) { return scheduleEngine().weekdayMon1(ymd); }
+  function weekdayName(n) { return scheduleEngine().weekdayName(n); }
   /* 从 ymd 起（含当天）第一个星期 wd 的日期 */
   function nextWeekdayOnOrAfter(ymd, wd) {
     const cur = weekdayOf(ymd); if (!cur) return "";
@@ -182,6 +165,12 @@
     if (type === "none") return { type: "none", n: 0, extra: "" };
     if (type === "daily") return { type: "daily", n: 1, extra: "" };
     const lims = (R.TASK_SCHEDULE_LIMITS && typeof R.TASK_SCHEDULE_LIMITS === "object") ? R.TASK_SCHEDULE_LIMITS : TASK_SCHED_DEFAULTS.limits;
+    /* 公共滚动型 everyN / weekly：归一与 clamp 走共享层（任务口径 everyN min2、weekly 1..7） */
+    if (type === "everyN" || type === "weekly") {
+      const base = scheduleEngine().normalizeBaseSchedule(type, t && t.schedN, lims, "none");
+      return { type: base.type, n: base.n, extra: "" };
+    }
+    /* 任务特有固定日 / 年度类型：保留本文件 extra 归一与各自 clamp */
     const lim = lims[type] || TASK_SCHED_DEFAULTS.limits[type] || { min: 1, max: 1, def: 1 };
     let n = Number(t && t.schedN);
     if (!Number.isFinite(n)) n = lim.def;
@@ -453,9 +442,9 @@
   function scheduleLabel(t, today) {
     const sc = taskSchedule(t);
     if (sc.type === "none") return "单次";
-    if (sc.type === "daily") return "每天";
-    if (sc.type === "everyN") return sc.n === 2 ? "隔天" : "每 " + sc.n + " 天";
-    if (sc.type === "weekly") return "每周 " + sc.n + " 次";
+    if (sc.type === "daily" || sc.type === "everyN" || sc.type === "weekly") {
+      return scheduleEngine().baseScheduleLabel(sc);
+    }
     if (sc.type === "weeklyOn") return "每周" + (WEEKDAY_NAMES[sc.n - 1] || "").slice(1);
     if (sc.type === "weeklyDays") {
       const days = String(sc.extra || "").split(",").map((s) => Number(s)).filter((n) => n >= 1 && n <= 7).sort((a, b) => a - b);
@@ -668,8 +657,9 @@
     if (end && ymd > end) return false;
     const anchor = anchorOf(t, ymd);
     if (!anchor || ymd < anchor) return false;
-    if (sc.type === "daily") return true;
-    if (sc.type === "everyN") return daysBetween(anchor, ymd) % sc.n === 0;
+    const lg = (logs && typeof logs === "object") ? logs : {};
+    if (sc.type === "daily") return scheduleEngine().isBaseDue(sc, ymd, { logs: lg, isDoneVal: isDoneVal });
+    if (sc.type === "everyN") return scheduleEngine().isBaseDue(sc, ymd, { from: anchor, logs: lg, isDoneVal: isDoneVal });
     if (sc.type === "weeklyOn") return weekdayOf(ymd) === sc.n;
     if (sc.type === "monthly") return isMonthlyOccurrence(anchor, sc.n, ymd);
     /* 每周多选：星期在 extra 集合内（1=周一…7=周日） */
@@ -709,12 +699,8 @@
       const p = parseYmd(ymd);
       return !!occ && occ.y === p.y && occ.m === p.m && occ.d === p.d;
     }
-    /* weekly */
-    const ws = weekStartMon(ymd);
-    let done = 0;
-    const lg = (logs && typeof logs === "object") ? logs : {};
-    for (let d = ws; d < ymd; d = shiftDateDays(d, 1)) if (isDoneVal(lg[d])) done++;
-    return done < sc.n;
+    /* weekly 每周 N 次预算型：[本周一, ymd) 已完成 < N 即应做（共享判定；打满后 rest 逻辑不变） */
+    return scheduleEngine().isBaseDue(sc, ymd, { logs: lg, isDoneVal: isDoneVal });
   }
 
   /* 改期移入：lg 中是否有别的日期把这次改期到 date，返回来源键（第一个），否则 "" */
@@ -1097,5 +1083,5 @@ isDoneVal, isSkipVal, isExceptionVal, moveTargetOf, movedInFrom, endDateOf, isRe
   };
   global.Tasks = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
-  if (typeof LS !== "undefined" && LS.register) LS.register("domain.tasks", ["core.rules", "domain.lunar"], api);
+  if (typeof LS !== "undefined" && LS.register) LS.register("domain.tasks", ["core.rules", "domain.schedule", "domain.lunar"], api);
 })(typeof window !== "undefined" ? window : globalThis);

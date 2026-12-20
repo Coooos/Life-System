@@ -7,6 +7,7 @@ require("../js/core/rules-config.js");
 require("../js/domain/engine.js");
 
 const E = global.Engine, R = global.RULES;
+const SE = require("../js/domain/schedule-engine.js");
 let pass = 0, fail = 0;
 function ok(cond, name, extra) {
   if (cond) { pass++; console.log("✓ " + name); }
@@ -435,6 +436,84 @@ ok(E.habitStrengthMonth(mkRun(30), "2026-01").habits.length === 1, "habitStrengt
   const run2 = E.habitStrengthRun(pending, "p1", today);
   ok(run2.due === 4 && run2.done === 1 && run2.value > 0, "今天打卡后立即加分", run2);
 }
+
+/* ============ P2-D 共享排程引擎 domain.schedule（engine 委托层对照） ============ */
+ok(!!SE && typeof SE.normalizeBaseSchedule === "function" && typeof SE.isBaseDue === "function" && typeof SE.baseScheduleLabel === "function",
+  "ScheduleEngine 共享模块已挂载，核心函数齐全");
+
+/* 日期基础工具：闰年 / 跨周跨年 / 周一起算 / 星期约定 */
+ok(SE.isValidYmd("2024-02-29") === true && SE.isValidYmd("2026-02-29") === false && SE.isValidYmd("2026-13-01") === false, "共享 isValidYmd 闰年与非法月日");
+ok(SE.daysBetween("2026-12-21", "2026-12-28") === 7 && SE.daysBetween("2026-12-31", "2027-01-01") === 1, "共享 daysBetween 跨周/跨年");
+ok(SE.shiftDateDays("2026-12-31", 1) === "2027-01-01" && SE.shiftDateDays("2026-03-01", -1) === "2026-02-28", "共享 shiftDateDays 跨年/跨月");
+ok(SE.weekStartOf("2026-12-21") === "2026-12-21" && SE.weekStartOf("2026-12-20") === "2026-12-14", "共享 weekStartOf 周一为一周起点（周日归上一周）");
+ok(SE.weekdayMon1("2026-12-21") === 1 && SE.weekdayMon1("2026-12-20") === 7, "共享 weekdayMon1 周一=1…周日=7");
+ok(SE.weekdayMon0("2026-12-21") === 0 && SE.weekdayMon0("2026-12-20") === 6, "共享 weekdayMon0 周一=0…周日=6");
+ok(SE.weekdayName(3) === "周三" && SE.weekdayName(7) === "周日" && SE.weekdayName(0) === "", "共享 weekdayName 1..7 与越界空串");
+ok(SE.daysInMonth(2024, 2) === 29 && SE.daysInMonth(2026, 2) === 28 && SE.isLeapYear(2000) === true && SE.isLeapYear(1900) === false, "共享 daysInMonth/isLeapYear");
+ok(SE.weekdayLabel("2026-12-21") === "周一" && SE.weekdayLabel("bad") === "", "共享 weekdayLabel 中文星期与非法空串");
+/* 非法输入语义差异：共享原语统一返回 ""；Engine 对外包装层保留旧行为（原样返回入参） */
+ok(SE.shiftDateDays("bad", 1) === "" && SE.weekStartOf("bad") === "", "共享日期原语非法输入返回空串");
+ok(E.shiftDateDays("bad", 1) === "bad" && E.weekStartOf("bad") === "bad", "Engine 日期包装层非法输入原样返回（旧行为不变）");
+ok(E.daysBetween("2026-12-21", "2026-12-28") === 7 && E.weekdayLabel("2026-12-21") === "周一", "Engine 日期工具委托后结果不变");
+
+/* 归一：Engine.habitSchedule 与共享 normalizeBaseSchedule 同输入同输出（limits 以 RULES 为准） */
+const habitParity = [
+  { schedType: "daily" },
+  { schedType: "everyN", schedN: 2 },
+  { schedType: "everyN", schedN: 3 },
+  { schedType: "everyN", schedN: 1 },     // 习惯 everyN min=2
+  { schedType: "everyN", schedN: 99 },    // 习惯 everyN max=30（与任务 365 不同，参数化保留）
+  { schedType: "weekly", schedN: 3 },
+  { schedType: "weekly", schedN: 9 },      // weekly max=7
+  { schedType: "weekly", schedN: 0 },      // weekly min=1
+  { schedType: "everyN" },                 // 缺省 → def=2
+  { schedType: "weekly" },                 // 缺省 → 习惯 def=3（与任务 def=1 不同）
+  { schedType: "unknown" },                // 未知类型回退默认 daily
+  { schedule: { type: "everyN", n: 4 } }   // 旧字段 schedule.n 兜底
+];
+habitParity.forEach((h0, i) => {
+  const h = Object.assign({ id: "hp" + i, name: "对照", active: true }, h0);
+  const sc = E.habitSchedule(h);
+  const types = R.HABIT_SCHEDULES || ["daily", "everyN", "weekly"];
+  const def = R.HABIT_SCHEDULE_DEFAULT || { type: "daily", n: 1 };
+  const raw = h.schedType || (h.schedule && h.schedule.type);
+  const type = types.indexOf(raw) >= 0 ? raw : def.type;
+  const rawN = h.schedN !== undefined ? h.schedN : (h.schedule && h.schedule.n);
+  const shared = SE.normalizeBaseSchedule(type, rawN, R.HABIT_SCHEDULE_LIMITS || {}, def.type);
+  ok(JSON.stringify(sc) === JSON.stringify(shared), "习惯归一与共享层一致 #" + i, { engine: sc, shared: shared });
+  ok(E.scheduleLabel(h) === SE.baseScheduleLabel(sc), "习惯标签与共享层一致 #" + i, { engine: E.scheduleLabel(h), shared: SE.baseScheduleLabel(sc) });
+});
+/* 习惯与任务的 limits / 缺省差异被参数化保留（不得悄悄统一） */
+ok(E.habitSchedule({ schedType: "everyN", schedN: 99 }).n === 30, "习惯 everyN 上限 30");
+ok(E.habitSchedule({ schedType: "weekly" }).n === 3, "习惯 weekly 缺省 3");
+
+/* 应做判定：Engine.isHabitDue 与共享 isBaseDue 同输入同输出（engine 包装层保留 from 闸门） */
+const habitDueParity = [
+  { h: { schedType: "daily" }, ymd: "2026-12-21", from: "2026-12-01", logs: {} },
+  { h: { schedType: "everyN", schedN: 2 }, ymd: "2026-12-21", from: "2026-12-19", logs: {} },  // diff=2 应做
+  { h: { schedType: "everyN", schedN: 2 }, ymd: "2026-12-20", from: "2026-12-19", logs: {} },  // diff=1 不应做
+  { h: { schedType: "everyN", schedN: 3 }, ymd: "2026-12-24", from: "2026-12-21", logs: {} },  // diff=3 应做
+  { h: { schedType: "everyN", schedN: 3 }, ymd: "2026-12-23", from: "2026-12-21", logs: {} },  // diff=2 不应做
+  { h: { schedType: "weekly", schedN: 2 }, ymd: "2026-12-21", from: "2026-12-14", logs: {} }, // 周一 0 次 <2 应做
+  { h: { schedType: "weekly", schedN: 2 }, ymd: "2026-12-23", from: "2026-12-14", logs: { "2026-12-21": true } }, // 1 次 <2 应做
+  { h: { schedType: "weekly", schedN: 2 }, ymd: "2026-12-23", from: "2026-12-14", logs: { "2026-12-21": true, "2026-12-22": true } }, // 打满 2 不应做
+  { h: { schedType: "weekly", schedN: 2 }, ymd: "2026-12-20", from: "2026-12-21", logs: {} }    // 起点之前不应做
+];
+habitDueParity.forEach((c, i) => {
+  const sc = E.habitSchedule(c.h);
+  const eDue = E.isHabitDue(c.h, c.ymd, c.logs, c.from);
+  /* 复刻 engine.isHabitDue 的包装顺序：daily 直通；非 daily 先过 from 闸门，再委托共享判定 */
+  let sDue;
+  if (sc.type === "daily") sDue = SE.isBaseDue(sc, c.ymd, { logs: c.logs, isDoneVal: E.isDoneVal });
+  else if (!c.from || c.ymd < c.from) sDue = false;
+  else sDue = SE.isBaseDue(sc, c.ymd, { from: c.from, logs: c.logs, isDoneVal: E.isDoneVal });
+  ok(eDue === sDue, "习惯应做判定与共享层一致 #" + i, { engine: eDue, shared: sDue });
+});
+/* 共享标签文案逐字对齐 */
+ok(SE.baseScheduleLabel({ type: "daily", n: 1 }) === "每天", "共享标签 daily=每天");
+ok(SE.baseScheduleLabel({ type: "everyN", n: 2 }) === "隔天", "共享标签 everyN2=隔天");
+ok(SE.baseScheduleLabel({ type: "everyN", n: 3 }) === "每 3 天", "共享标签 everyN3=每 3 天");
+ok(SE.baseScheduleLabel({ type: "weekly", n: 3 }) === "每周 3 次", "共享标签 weekly3=每周 3 次");
 
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);
