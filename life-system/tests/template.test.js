@@ -302,5 +302,48 @@ ok(acTpl.includes("按起始日的月-日每年重复") && todayTpl.includes("�
 ok(acTpl.includes("hl-sched-label") && acTpl.includes("taskSchedLabel(a)") && acTpl.includes("taskSchedLabel(t)"), "列表行新类型显示只读排程 label（详细参数进抽屉）");
 ok(appSrc.includes("cur.extra !== sc.extra") && appSrc.includes("t.schedExtra = sc.extra"), "setTaskSchedule 变化比较含 extra 并持久化");
 
+/* ---- 15. P2-C 周期任务总览页（page='recurring'）：模板挂载 + 汇总分组 + 行操作 + app.js 包装方法 ---- */
+const recurringSrc = fs.readFileSync(path.join(ROOT, "js/ui/templates/recurring.js"), "utf8");
+ok(typeof TPL.recurring === "string" && TPL.recurring.length > 200, "recurring 模板存在且非空");
+ok(TPL.full.includes("page==='recurring'") && TPL.full.includes("recurringOverview"), "T.full 已并入 recurring 页（主壳渲染）");
+ok(indexHtml.includes('js/ui/templates/recurring.js'), "index.html 模板脚本区引入 recurring.js");
+ok(indexHtml.indexOf("templates/countdown.js") < indexHtml.indexOf("templates/recurring.js") && indexHtml.indexOf("templates/recurring.js") < indexHtml.indexOf("templates/_full.js"), "recurring.js 位于 countdown.js 之后、_full.js 之前");
+ok(recurringSrc.includes('LS.register("ui.templates.recurring", ["ui.templates"], T.recurring)'), "recurring 模板按约定 LS.register 依赖 ui.templates");
+ok(TPL.recurring.includes("page==='recurring'") && TPL.recurring.includes("recurringOverview.groups"), "recurring 页根 section 条件与分组 v-for");
+ok(TPL.recurring.includes("v-if=\"recurringOverview.summary.total\""), "汇总卡/分组块按 recurringOverview.summary.total 显隐（total 在 summary 内）");
+ok(TPL.recurring.includes("返回行动中心") && TPL.recurring.includes("goPage('action-center')"), "页头返回按钮回行动中心");
+ok(acTpl.includes("rec-entry-btn") && acTpl.includes("goPage('recurring')"), "行动中心列表工具区有「周期总览」入口按钮");
+["启用中", "已暂停", "已结束重复", "已归档", "今日应做"].forEach((label) => {
+  ok(TPL.recurring.includes(label), "总览页汇总/分组含文案：" + label);
+});
+["summary.active", "summary.paused", "summary.ended", "summary.archived", "summary.dueToday"].forEach((f) => {
+  ok(TPL.recurring.includes(f), "汇总卡绑定 recurringOverview." + f);
+});
+["item.label", "item.stateText", "item.nextText", "item.endLabel", "item.doneCount", "item.missedCount", "item.exceptionCount"].forEach((f) => {
+  ok(TPL.recurring.includes(f), "总览行展示字段：" + f);
+});
+["openTaskFromOverview", "pauseRecurringFromOverview", "resumeRecurringFromOverview", "archiveRecurringFromOverview", "restoreRecurringFromOverview"].forEach((m) => {
+  ok(TPL.recurring.includes(m), "总览行操作绑定方法：" + m);
+});
+[["详情", "openTaskFromOverview(item.task)"], ["暂停", "pauseRecurringFromOverview(item.task)"], ["启用", "resumeRecurringFromOverview(item.task)"], ["归档", "archiveRecurringFromOverview(item.task)"], ["恢复重复", "resumeRecurringFromOverview(item.task)"], ["恢复", "restoreRecurringFromOverview(item.task)"]].forEach(([label, binding]) => {
+  ok(TPL.recurring.includes(">" + label + "<") && TPL.recurring.includes(binding), "操作按钮「" + label + "」绑定 " + binding);
+});
+ok(TPL.recurring.includes("还没有周期任务") && TPL.recurring.includes("rec-empty"), "全部为空时显示空态「还没有周期任务」");
+ok(TPL.recurring.includes("v-if=\"item.missedCount > 0\""), "错过数仅 >0 时显示");
+/* app.js computed：四分组顺序 + 纯函数复用 */
+ok(appSrc.includes("recurringOverview()"), "app.js 定义 recurringOverview computed");
+const gOrder = ["active", "paused", "ended", "archived"].map((k) => appSrc.indexOf('key: "' + k + '"'));
+ok(gOrder.every((i) => i >= 0) && gOrder[0] < gOrder[1] && gOrder[1] < gOrder[2] && gOrder[2] < gOrder[3], "分组顺序固定为 启用中/已暂停/已结束重复/已归档", gOrder);
+ok(appSrc.includes("Tasks.isRecurring(t)") && appSrc.includes("Tasks.scheduleLabel(t, today)") && appSrc.includes("Tasks.recurState(t, tlogs, today)"), "overview 复用 isRecurring/scheduleLabel/recurState");
+ok(appSrc.includes("Tasks.completionHistory(t, tlogs, 100000).length") && appSrc.includes("Tasks.missedOccurrences(t, tlogs, today).length") && appSrc.includes("Tasks.exceptionsOf(t, tlogs)"), "overview 完成次数/错过数/例外数走 domain 纯函数");
+ok(appSrc.includes("Tasks.isRecurringEnded(t, today)") && appSrc.includes('t.status === "archived"'), "分类优先级 archived → ended → paused → active");
+ok(appSrc.includes("dueToday++"), "今日应做仅统计启用中且 st.state==='due'");
+/* app.js 包装方法：转发既有动作，不重复造逻辑 */
+ok(/openTaskFromOverview\(t\)\s*\{[\s\S]*?this\.goPage\("action-center"\)[\s\S]*?this\.selectedTaskId = t\.id/.test(appSrc), "openTaskFromOverview 切回行动中心并设置 selectedTaskId 打开抽屉");
+ok(/pauseRecurringFromOverview\(t\)\s*\{[^}]*this\.pauseRecurringTask\(t\)/.test(appSrc), "pauseRecurringFromOverview 转发 pauseRecurringTask");
+ok(/resumeRecurringFromOverview\(t\)\s*\{[\s\S]*?Tasks\.isRecurringEnded\(t, E\.today\(\)\)[\s\S]*?this\.resumeEndedRecurring\(t\)[\s\S]*?this\.toggleRecurringActive\(t\)/.test(appSrc), "resumeRecurringFromOverview：已结束走 resumeEndedRecurring，否则 toggleRecurringActive 启用");
+ok(/archiveRecurringFromOverview\(t\)\s*\{[^}]*this\.archiveTask\(t\)/.test(appSrc), "archiveRecurringFromOverview 转发 archiveTask");
+ok(/restoreRecurringFromOverview\(t\)\s*\{[^}]*this\.restoreAndEnableRecurringTask\(t\)/.test(appSrc), "restoreRecurringFromOverview 转发 restoreAndEnableRecurringTask（取消归档回启用中）");
+
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);
