@@ -456,7 +456,9 @@
         const lim = (R.TASK_SCHEDULE_LIMITS || {})[this.actionDraft.schedType];
         this.actionDraft.schedN = lim ? lim.def : 1;
       },
-      /* 改周期排程：换类型用该类型默认 N（避免「每周 1 次」悄悄变成「每 1 天」），同类型只改次数 */
+      /* 改周期排程：换类型用该类型默认 N（避免「每周 1 次」悄悄变成「每 1 天」），同类型只改次数。
+       * 完成记录 taskLogs 属于「当前这套有效排程（type+n）」：有效排程实际变化时整桶清除旧记录，
+       * 否则改完当天仍显示已完成、weekly 本周名额被旧日志占用；同值重复设置（含 daily 下 N 被归一为 1）不清。 */
       setTaskSchedule(id, type, n) {
         const t = (this.tasks || []).find((x) => x.id === id);
         if (!t) return;
@@ -464,6 +466,13 @@
         const lim = (R.TASK_SCHEDULE_LIMITS || {})[type];
         const nextN = type === cur.type ? n : (lim ? lim.def : 1);
         const sc = Tasks.taskSchedule({ schedType: type, schedN: nextN });
+        const changed = cur.type !== sc.type || cur.n !== sc.n;
+        let cleared = false;
+        if (changed && this.taskLogs && this.taskLogs[t.id] && Object.keys(this.taskLogs[t.id]).length) {
+          delete this.taskLogs[t.id];
+          this.saveTaskLogs();
+          cleared = true;
+        }
         t.schedType = sc.type;
         t.schedN = sc.n;
         if (sc.type !== "none") {
@@ -475,7 +484,7 @@
           t.active = true;
         }
         this.saveTasks();
-        this.flash("排程已改为「" + Tasks.scheduleLabel(t, E.today()) + "」：" + t.title);
+        this.flash("排程已改为「" + Tasks.scheduleLabel(t, E.today()) + "」：" + t.title + (cleared ? "（旧完成记录已清空）" : ""));
       },
       /* 周期任务生命周期：启用 ↔ 暂停（停用）；归档的在这里恢复并启用 */
       toggleRecurringActive(t) {

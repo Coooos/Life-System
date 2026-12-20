@@ -314,13 +314,13 @@ export function toolDefinitions(client) {
       note: z.string().max(2000).optional(),
       list_id: idSchema.optional(),
       status: z.enum(['inbox', 'todo', 'doing', 'done', 'archived']).optional().describe('inbox/todo/doing/done/archived；周期任务只允许 todo 或 archived（设成 done/inbox/doing 会被拒绝：完成用 life_complete_task）。'),
-      schedule_type: z.enum(['none', 'daily', 'everyN', 'weekly', 'weeklyOn', 'monthly']).optional(),
-      schedule_n: z.number().int().min(1).max(365).optional(),
+      schedule_type: z.enum(['none', 'daily', 'everyN', 'weekly', 'weeklyOn', 'monthly']).optional().describe('周期排程：none 单次（默认）/ daily 每天 / everyN 每 N 天（只在排程日出现）/ weekly 每周 N 次 / weeklyOn 每周几（按 schedule_n 1=周一…7=周日，只在当天出现）/ monthly 每月几号（按 due_date 的日号，只在当天出现）。改成与当前不同的有效排程（type 或归一后的 n 变化）会清空该任务旧的周期完成记录（taskLogs 整桶删除）；重复设置相同排程不清。'),
+      schedule_n: z.number().int().min(1).max(365).optional().describe('排程参数：everyN=间隔天数(2–365)，weekly=每周次数(1–7)，weeklyOn=星期几(1=周一…7=周日)，monthly=每隔几个月(1–12)。仅当有效排程实际改变时才清空旧完成记录（如 weekly 1 次改 2 次）；同值重复提交不清。'),
       active: z.boolean().optional().describe('仅周期任务：true 启用 / false 暂停（暂停后不进今日任务，记录保留）。对已归档任务传 true 等于「恢复并启用」（status 改回 todo）；单次任务传这个字段会被拒绝。')
     }).strict().describe(`只填要改的字段（${TASK_PATCH_FIELDS.join(', ')}）。`)
   }).strict();
 
-  add('life_update_task', '修改任务的部分字段（只改 patch 里传入的；没传的保持原样）。status 改成 done 会补 completedAt=今天，改成非 done 会清空 completedAt。周期任务的 status 只能是 todo 或 archived：设成 done / inbox / doing 会被拒绝（否则它会从所有列表里消失且无法恢复），完成请用 life_complete_task；周期任务可用 active=true/false 启用 / 暂停（对已归档任务传 active=true 等于恢复并启用）。',
+  add('life_update_task', '修改任务的部分字段（只改 patch 里传入的；没传的保持原样）。status 改成 done 会补 completedAt=今天，改成非 done 会清空 completedAt。周期任务的 status 只能是 todo 或 archived：设成 done / inbox / doing 会被拒绝（否则它会从所有列表里消失且无法恢复），完成请用 life_complete_task；周期任务可用 active=true/false 启用 / 暂停（对已归档任务传 active=true 等于恢复并启用）。修改 schedule_type/schedule_n 导致有效排程（type+n，经 taskSchedule 归一）实际变化时，会清空该任务旧的周期完成记录 taskLogs（避免改完当天仍显示已完成、weekly 本周名额被旧日志占用）；重复设置相同有效排程不清。',
     updateTaskSchema, async (a) => {
       const list = arrayOf(await client.getCollection('tasks'), 'tasks').filter(Boolean);
       const idx = list.findIndex((t) => t.id === a.id);
@@ -334,6 +334,8 @@ export function toolDefinitions(client) {
         }
       }
       const cur = list[idx];
+      /* 改前的有效排程（经 taskSchedule 归一），用于判断本次 patch 是否真的换了一套排程 */
+      const oldSc = Tasks.taskSchedule(cur);
       const next = { ...cur };
       if (p.title !== undefined) next.title = p.title;
       if (p.due_date !== undefined) next.dueDate = p.due_date || '';
@@ -377,6 +379,18 @@ export function toolDefinitions(client) {
       }
       list[idx] = next;
       await client.saveCollection('tasks', list);
+      /* 有效排程（type+n）实际变化：旧 taskLogs 属于上一套排程，整桶清除（与 UI setTaskSchedule 同语义）。
+       * 走到这里说明所有校验都已通过、tasks 已落库；任何 validation_error 都在上面抛出，不会清日志或写库。
+       * 本就没有该任务日志（或为空对象）时不额外写 taskLogs；同值重复设置（含 daily 下 n 被归一为 1）不清。 */
+      const newSc = Tasks.taskSchedule(next);
+      if (oldSc.type !== newSc.type || oldSc.n !== newSc.n) {
+        const logsRaw = await client.getCollection('taskLogs');
+        const logs = logsRaw && typeof logsRaw === 'object' && !Array.isArray(logsRaw) ? logsRaw : {};
+        if (logs[a.id] && typeof logs[a.id] === 'object' && !Array.isArray(logs[a.id])) {
+          delete logs[a.id];
+          await client.saveCollection('taskLogs', logs);
+        }
+      }
       return next;
     }, { idempotentHint: true });
 
