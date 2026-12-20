@@ -64,6 +64,35 @@
     return shiftDateDays(ymd, (wd - cur + 7) % 7);
   }
   function isDoneVal(v) { return v === true || v === "done"; }
+  /* 例外值：skip（跳过本次）/ moved:YYYY-MM-DD（改期到指定日） */
+  function isSkipVal(v) { return v === "skip"; }
+  function moveTargetOf(v) {
+    if (typeof v !== "string" || v.indexOf("moved:") !== 0) return "";
+    const target = v.slice("moved:".length);
+    return isValidDate(target) ? target : "";
+  }
+  function isExceptionVal(v) { return isSkipVal(v) || !!moveTargetOf(v); }
+  /* 结束重复 endDate：仅周期任务、合法 YYYY-MM-DD 生效；空串/缺失/单次一律按永不结束 */
+  function endDateOf(t) {
+    if (!t || !isRecurring(t)) return "";
+    return isValidDate(t.endDate) ? t.endDate : "";
+  }
+  /* 固定日排程：everyN / weeklyOn / monthly（daily / weekly 滚动型不做错过留痕） */
+  function isFixedDaySchedule(t) {
+    const ty = taskSchedule(t).type;
+    return ty === "everyN" || ty === "weeklyOn" || ty === "monthly";
+  }
+  /* endDate 当天仍算有效，次日才 ended */
+  function isRecurringEnded(t, today) {
+    const end = endDateOf(t);
+    return !!isRecurring(t) && end !== "" && isValidDate(today) && end < today;
+  }
+  function endDateLabel(t, today) {
+    const end = endDateOf(t);
+    if (end === "") return "";
+    if (isValidDate(today) && today > end) return "已于 " + end + " 结束";
+    return "至 " + end;
+  }
 
   function migrateActions(actions, existing, defaultListId) {
     const byId = new Map((existing || []).map(t => [t.id, t]));
@@ -153,6 +182,26 @@
     if ((sc.type === "everyN" || sc.type === "weeklyOn" || sc.type === "monthly") && nextValue < today) {
       return { code: "past" };
     }
+    /* 结束日上限：新锚点晚于 endDate 会让重复在结束后仍按新起点排程；past 优先于 past_end */
+    const end = endDateOf(t);
+    if (end && nextValue > end) return { code: "past_end" };
+    return null;
+  }
+  /* 「结束重复」日期修改守卫（与 anchorChangeBlock 同风格，null=放行）：
+   *   单次任务设非空 endDate → { code:"single" }（单次没有重复，结束日无意义）；
+   *   空串 / null / 缺失 → 永不结束，放行；
+   *   非法 YYYY-MM-DD → { code:"invalid" }；
+   *   早于排程锚点（dueDate / createdAt / today）→ { code:"before_anchor" }。 */
+  function endDateChangeBlock(t, nextValue, today) {
+    if (!t || !isRecurring(t)) {
+      const raw = nextValue == null ? "" : String(nextValue);
+      return raw === "" ? null : { code: "single" };
+    }
+    const val = String(nextValue == null ? "" : nextValue);
+    if (val === "") return null;
+    if (!isValidDate(val)) return { code: "invalid" };
+    const anchor = anchorOf(t, today);
+    if (anchor && val < anchor) return { code: "before_anchor" };
     return null;
   }
   /* 排程文案：单次 / 每天 / 隔天 / 每 N 天 / 每周 N 次 / 每周三 / 每月 19 日 / 每 2 个月 19 日 */
@@ -194,27 +243,78 @@
     }
     return "";
   }
+  /* 从 start（含）起找第一个「有效出现的非完成日期」：
+   * 改期移入（movedIn）且当天未完成/未跳过 → 当天；否则当天不是 done/skip/moved 且 isScheduledOn → 当天。
+   * 最多扫 800 天，不越过 endDate；找不到返回 ""。weekly 的 isScheduledOn 依赖 logs 已记录的完成数。 */
+  function nextOccurrenceOnOrAfter(t, lg, start) {
+    if (!isValidDate(start)) return "";
+    const anchor = anchorOf(t, start);
+    let d = start;
+    if (anchor && d < anchor) d = anchor;
+    const end = endDateOf(t);
+    for (let guard = 0; guard < 800; guard++) {
+      if (end && d > end) return "";
+      const v = lg[d];
+      if (movedInFrom(lg, d) && !isDoneVal(v) && !isSkipVal(v)) return d;
+      if (!isDoneVal(v) && !isSkipVal(v) && !moveTargetOf(v) && isScheduledOn(t, d, lg)) return d;
+      d = shiftDateDays(d, 1);
+    }
+    return "";
+  }
+  /* weekly 本周（周一起到 today，含今天）完成数与目标数 */
+  function weeklyDoneWeek(lg, today, n) {
+    const ws = weekStartMon(today);
+    let doneWeek = 0;
+    for (let d = ws; d <= today; d = shiftDateDays(d, 1)) if (isDoneVal(lg[d])) doneWeek++;
+    return { done: Math.min(doneWeek, n), target: n };
+  }
   /* 周期任务某天的状态：
-   *   state: "due"（今天该做）| "done"（今天已完成）| "rest"（今日无需）| "none"
+   *   state: "due"（今天该做）| "done"（今天已完成）| "rest"（今日无需）| "skip"（今天被跳过/改期移出）| "none"
    *   daily：只看今天有没有完成；
    *   weekly：本周（周一起）完成次数 < N 就每天提醒；打满后本周剩余天数 rest；
    *   weeklyOn（固定星期几）/ everyN / monthly（固定日号）：**只在当天出现**；
    *     非排程日一律 rest（next = 下一个排程日）；错过不补、不累积 overdue，直接等下一次。 */
   function recurState(t, logs, today) {
     const sc = taskSchedule(t);
+    const end = endDateOf(t);
     const base = {
       recurring: sc.type !== "none", type: sc.type, n: sc.n,
       state: "none", due: false, overdue: false, doneToday: false,
-      dueSince: "", next: "", weekDone: 0, weekTarget: 0
+      dueSince: "", next: "", weekDone: 0, weekTarget: 0,
+      endDate: end, ended: false, skippedToday: false
     };
     if (sc.type === "none" || !isValidDate(today)) return base;
     const anchor = anchorOf(t, today);
     if (!anchor) return base;
     const lg = (logs && typeof logs === "object") ? logs : {};
     const doneOn = (d) => isDoneVal(lg[d]);
+    /* 结束重复：today > endDate 直接 none（endDate 当天仍可 due/done） */
+    if (end && today > end) {
+      return Object.assign({}, base, { ended: true, state: "none" });
+    }
     if (today < anchor) {
-      const next = sc.type === "weeklyOn" ? nextWeekdayOnOrAfter(anchor, sc.n) : anchor;
-      return Object.assign({}, base, { state: "rest", next: next });
+      return Object.assign({}, base, { state: "rest", next: nextOccurrenceOnOrAfter(t, lg, anchor) });
+    }
+
+    /* 今天的例外优先：skip / 改期移出 → skip 态；改期移入 → 按完成与否 due/done */
+    if (isSkipVal(lg[today]) || moveTargetOf(lg[today])) {
+      const wp = sc.type === "weekly" ? weeklyDoneWeek(lg, today, sc.n) : null;
+      return Object.assign({}, base, {
+        state: "skip", skippedToday: true, due: false, overdue: false, doneToday: false, dueSince: "",
+        next: nextOccurrenceOnOrAfter(t, lg, shiftDateDays(today, 1)),
+        weekDone: wp ? wp.done : 0, weekTarget: wp ? wp.target : 0
+      });
+    }
+    if (movedInFrom(lg, today)) {
+      const doneToday = doneOn(today);
+      const wp = sc.type === "weekly" ? weeklyDoneWeek(lg, today, sc.n) : null;
+      return Object.assign({}, base, {
+        state: doneToday ? "done" : "due",
+        due: !doneToday, overdue: false, doneToday: doneToday,
+        dueSince: doneToday ? "" : today,
+        next: doneToday ? nextOccurrenceOnOrAfter(t, lg, shiftDateDays(today, 1)) : today,
+        weekDone: wp ? wp.done : 0, weekTarget: wp ? wp.target : 0
+      });
     }
 
     if (sc.type === "daily") {
@@ -222,7 +322,7 @@
       return Object.assign({}, base, {
         state: doneToday ? "done" : "due",
         due: !doneToday, overdue: false, doneToday: doneToday,
-        dueSince: today, next: doneToday ? shiftDateDays(today, 1) : today
+        dueSince: today, next: doneToday ? nextOccurrenceOnOrAfter(t, lg, shiftDateDays(today, 1)) : today
       });
     }
 
@@ -238,7 +338,7 @@
         due: !doneToday && !met,
         overdue: false, doneToday: doneToday,
         dueSince: (doneToday || met) ? "" : today,
-        next: met ? nextMonday : today,
+        next: met ? nextOccurrenceOnOrAfter(t, lg, nextMonday) : today,
         weekDone: Math.min(doneWeek, sc.n), weekTarget: sc.n
       });
     }
@@ -246,7 +346,7 @@
     if (sc.type === "weeklyOn") {
       const isDay = weekdayOf(today) === sc.n;
       const doneToday = doneOn(today);
-      const nextAfter = nextWeekdayOnOrAfter(shiftDateDays(today, 1), sc.n);
+      const nextAfter = nextOccurrenceOnOrAfter(t, lg, shiftDateDays(today, 1));
       if (isDay) {
         return Object.assign({}, base, {
           state: doneToday ? "done" : "due",
@@ -263,10 +363,10 @@
     let isOcc = false, nextAfter = "";
     if (sc.type === "everyN") {
       isOcc = daysBetween(anchor, today) % sc.n === 0;
-      nextAfter = nextEveryNAfter(anchor, sc.n, today);
+      nextAfter = nextOccurrenceOnOrAfter(t, lg, shiftDateDays(today, 1));
     } else {
       isOcc = isMonthlyOccurrence(anchor, sc.n, today);
-      nextAfter = nextMonthlyAfter(anchor, sc.n, today);
+      nextAfter = nextOccurrenceOnOrAfter(t, lg, shiftDateDays(today, 1));
     }
     const doneToday = doneOn(today);
     if (isOcc) {
@@ -289,8 +389,10 @@
   function recurringCompleteBlock(t, logs, today) {
     if (!t || !isRecurring(t)) return null;
     if (t.status === "archived") return { code: "archived", next: "" };
+    if (isRecurringEnded(t, today)) return { code: "ended", next: "" };
     if (!isRecurringActive(t)) return { code: "paused", next: "" };
     const st = recurState(t, logs || {}, today);
+    if (st.state === "skip") return { code: "skipped", next: st.next || "" };
     if (st.state === "rest") return { code: "rest", next: st.next || "" };
     return null;
   }
@@ -298,6 +400,8 @@
   function isScheduledOn(t, ymd, logs) {
     const sc = taskSchedule(t);
     if (sc.type === "none" || !isValidDate(ymd)) return false;
+    const end = endDateOf(t);
+    if (end && ymd > end) return false;
     const anchor = anchorOf(t, ymd);
     if (!anchor || ymd < anchor) return false;
     if (sc.type === "daily") return true;
@@ -312,12 +416,154 @@
     return done < sc.n;
   }
 
+  /* 改期移入：lg 中是否有别的日期把这次改期到 date，返回来源键（第一个），否则 "" */
+  function movedInFrom(lg, date) {
+    if (!lg || typeof lg !== "object") return "";
+    const keys = Object.keys(lg);
+    for (let i = 0; i < keys.length; i++) {
+      if (moveTargetOf(lg[keys[i]]) === date) return keys[i];
+    }
+    return "";
+  }
+  /* 跳过某次排程：返回码顺序见规格；null=放行。date 已有 moved: 允许改成 skip，已有 skip 报 already */
+  function skipOccurrenceBlock(t, logs, date, today) {
+    if (!t || !isRecurring(t)) return { code: "not_recurring" };
+    if (t.status === "archived") return { code: "archived" };
+    if (!isRecurringActive(t)) return { code: "paused" };
+    if (!isValidDate(date)) return { code: "invalid_date" };
+    if (date < today) return { code: "past" };
+    const end = endDateOf(t);
+    if (end && date > end) return { code: "after_end" };
+    const lg = (logs && typeof logs === "object") ? logs : {};
+    if (isDoneVal(lg[date])) return { code: "done" };
+    if (isSkipVal(lg[date])) return { code: "already" };
+    if (movedInFrom(lg, date)) return { code: "moved_in" };
+    if (!isScheduledOn(t, date, lg)) return { code: "not_scheduled" };
+    return null;
+  }
+  /* 把 date 这次改期到 toDate；date 已有 moved/skip 允许覆盖，toDate 已是排程日/别的 moved 目标也允许 */
+  function moveOccurrenceBlock(t, logs, date, toDate, today) {
+    if (!t || !isRecurring(t)) return { code: "not_recurring" };
+    if (t.status === "archived") return { code: "archived" };
+    if (!isRecurringActive(t)) return { code: "paused" };
+    if (!isValidDate(date) || !isValidDate(toDate)) return { code: "invalid_date" };
+    if (date < today) return { code: "past" };
+    if (toDate < today) return { code: "invalid_target" };
+    if (toDate === date) return { code: "same_date" };
+    const end = endDateOf(t);
+    if (end && (date > end || toDate > end)) return { code: "after_end" };
+    const lg = (logs && typeof logs === "object") ? logs : {};
+    if (isDoneVal(lg[date])) return { code: "done" };
+    if (movedInFrom(lg, date)) return { code: "moved_in" };
+    if (!isScheduledOn(t, date, lg)) return { code: "not_scheduled" };
+    if (isDoneVal(lg[toDate])) return { code: "target_done" };
+    return null;
+  }
+  /* 清除某次例外（skip/move）；过去日期的例外也允许清除，不改历史完成记录 */
+  function clearExceptionBlock(t, logs, date) {
+    if (!t || !isRecurring(t)) return { code: "not_recurring" };
+    if (!isValidDate(date)) return { code: "invalid_date" };
+    const lg = (logs && typeof logs === "object") ? logs : {};
+    if (!isExceptionVal(lg[date])) return { code: "none" };
+    return null;
+  }
+  /* 例外列表：按日期升序，skip → {kind:"skip",to:""}，move → {kind:"move",to:目标日} */
+  function exceptionsOf(t, logs) {
+    if (!t || !isRecurring(t)) return [];
+    const lg = (logs && typeof logs === "object") ? logs : {};
+    return Object.keys(lg)
+      .filter((d) => isExceptionVal(lg[d]))
+      .sort()
+      .map((d) => isSkipVal(lg[d])
+        ? { date: d, kind: "skip", to: "" }
+        : { date: d, kind: "move", to: moveTargetOf(lg[d]) });
+  }
+  /* 错过留痕：仅固定日排程（everyN/weeklyOn/monthly）；暂停/归档/非固定日返回 [] */
+  function missedOccurrences(t, logs, today, opts) {
+    if (!t || !isRecurring(t) || !isValidDate(today) || !isFixedDaySchedule(t)) return [];
+    if (t.status === "archived" || t.active === false) return [];
+    const o = opts || {};
+    const days = Math.max(1, Math.min(366, Number(o.days) || 30));
+    const limit = Math.max(1, Math.min(200, Number(o.limit) || 30));
+    const anchor = anchorOf(t, today);
+    if (!anchor) return [];
+    const lg = (logs && typeof logs === "object") ? logs : {};
+    const end = endDateOf(t);
+    const todayMinus = shiftDateDays(today, -days);
+    const start = anchor > todayMinus ? anchor : todayMinus;
+    const yesterday = shiftDateDays(today, -1);
+    const stop = end ? (end < yesterday ? end : yesterday) : yesterday;
+    const out = [];
+    for (let d = start; d <= stop; d = shiftDateDays(d, 1)) {
+      const v = lg[d];
+      if (isDoneVal(v) || isSkipVal(v) || moveTargetOf(v)) continue;
+      if (movedInFrom(lg, d) || isScheduledOn(t, d, lg)) out.push(d);
+    }
+    return out.slice(-limit);
+  }
+  /* 日历/展示用：某天的出现标记 done/skip/moved/missed/scheduled/"" */
+  function occurrenceMark(t, logs, ymd, today) {
+    if (!t || !isRecurring(t) || !isValidDate(ymd)) return "";
+    const end = endDateOf(t);
+    if (end && ymd > end) return "";
+    const anchor = anchorOf(t, ymd);
+    if (!anchor || ymd < anchor) return "";
+    const lg = (logs && typeof logs === "object") ? logs : {};
+    if (isDoneVal(lg[ymd])) return "done";
+    if (isSkipVal(lg[ymd])) return "skip";
+    if (moveTargetOf(lg[ymd])) return "moved";
+    if (movedInFrom(lg, ymd)) return ymd < today ? "missed" : "scheduled";
+    if (isScheduledOn(t, ymd, lg)) {
+      if (isFixedDaySchedule(t) && ymd < today) return "missed";
+      return "scheduled";
+    }
+    return "";
+  }
+  /* 未来排程：从今天（或锚点）起向后扫，跳过 done/skip/moved，收进 moved-in 或排程日，最多 count 条 */
+  function upcomingOccurrences(t, logs, today, count) {
+    if (!t || !isRecurring(t) || !isValidDate(today)) return [];
+    const n = Math.max(1, Math.min(20, Number(count) || 5));
+    const lg = (logs && typeof logs === "object") ? logs : {};
+    const anchor = anchorOf(t, today);
+    let d = today;
+    if (anchor && today < anchor) d = anchor;
+    const end = endDateOf(t);
+    const out = [];
+    for (let guard = 0; guard < 800 && out.length < n; guard++) {
+      if (end && d > end) break;
+      const v = lg[d];
+      if (!isDoneVal(v) && !isSkipVal(v) && !moveTargetOf(v)) {
+        if (movedInFrom(lg, d) || isScheduledOn(t, d, lg)) out.push(d);
+      }
+      d = shiftDateDays(d, 1);
+    }
+    return out;
+  }
+  /* 周期任务汇总：结束信息 + 当前状态 + 例外/错过/未来 */
+  function recurrenceSummary(t, logs, today) {
+    if (!t || !isRecurring(t)) return null;
+    const lg = (logs && typeof logs === "object") ? logs : {};
+    const st = recurState(t, lg, today);
+    return {
+      endDate: endDateOf(t),
+      endLabel: endDateLabel(t, today),
+      ended: isRecurringEnded(t, today),
+      state: st.state,
+      next: st.next || "",
+      label: scheduleLabel(t, today),
+      exceptions: exceptionsOf(t, lg),
+      missed: missedOccurrences(t, lg, today),
+      upcoming: upcomingOccurrences(t, lg, today, 5)
+    };
+  }
+
   function todayTasks(tasks, today, taskLogs) {
     const logs = (taskLogs && typeof taskLogs === "object") ? taskLogs : {};
     const rows = [];
     (Array.isArray(tasks) ? tasks : []).forEach((t) => {
       if (!t) return;
       if (isRecurring(t)) {
+        if (isRecurringEnded(t, today)) return;
         if (!isRecurringActive(t)) return;
         const st = recurState(t, logs[t.id] || {}, today);
         if (st.due) rows.push({ t: t, due: st.overdue ? st.dueSince : today, overdue: st.overdue ? 0 : 1 });
@@ -366,6 +612,7 @@
   function boardSource(tasks, view, today) {
     return (Array.isArray(tasks) ? tasks : []).filter(t => {
       if (!t || t.status === "archived") return false;
+      if (isRecurring(t) && isRecurringEnded(t, today)) return false;
       if (view === "all") return true;
       if (view === "done") return t.status === "done";
       if (view === "inbox") return t.status === "inbox";
@@ -394,8 +641,10 @@
   }
   const api = {
     migrateActions, weekStart, inWeekRange, todayTasks, isOpenStatus, BOARD_COLUMNS, boardColumnOf, boardSource, sortBoardColumn, boardColumns,
-    taskSchedule, scheduleLabel, isRecurring, isRecurringActive, anchorOf, anchorChangeBlock, recurState, isScheduledOn, recurringRest, recurringDoneToday,
+    taskSchedule, scheduleLabel, isRecurring, isRecurringActive, anchorOf, anchorChangeBlock, endDateChangeBlock, recurState, isScheduledOn, recurringRest, recurringDoneToday,
     recurringCompleteBlock,
+    isSkipVal, isExceptionVal, moveTargetOf, movedInFrom, endDateOf, isRecurringEnded, endDateLabel,
+    skipOccurrenceBlock, moveOccurrenceBlock, clearExceptionBlock, exceptionsOf, missedOccurrences, occurrenceMark, upcomingOccurrences, recurrenceSummary,
     RECURRING_STATUSES, isRecurringStatusValid, normalizeRecurringStatus,
     daysBetween, weekStartMon, shiftDateDays, weekdayOf, weekdayName
   };

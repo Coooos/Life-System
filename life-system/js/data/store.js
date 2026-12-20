@@ -449,6 +449,16 @@
     return dump;
   }
 
+  /* 导入校验用的本地 YYYY-MM-DD 合法性判断（与 domain/tasks.js 同口径，不引依赖） */
+  function isValidYmd(s) {
+    if (typeof s !== "string") return false;
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+    if (!m) return false;
+    const y = +m[1], mo = +m[2], d = +m[3];
+    if (y < 1970 || mo < 1 || mo > 12 || d < 1) return false;
+    return d <= new Date(Date.UTC(y, mo, 0)).getUTCDate();
+  }
+
   /* 轻量 schema 校验：拒绝明显损坏的导入数据（返回 { ok, errors }） */
   function validateDump(dump) {
     const errors = [];
@@ -474,6 +484,23 @@
       if (dump[k] !== undefined && (typeof dump[k] !== "object" || dump[k] === null || Array.isArray(dump[k])))
         errors.push(k + " 必须是对象（不能是数组）");
     });
+    /* taskLogs 嵌套集合：taskId → 日期键 → 值；值只允许 true / "done" / "skip" / "moved:YYYY-MM-DD" */
+    if (dump.taskLogs && typeof dump.taskLogs === "object" && !Array.isArray(dump.taskLogs)) {
+      Object.keys(dump.taskLogs).forEach((taskId) => {
+        const bucket = dump.taskLogs[taskId];
+        if (!bucket || typeof bucket !== "object" || Array.isArray(bucket)) {
+          errors.push("taskLogs." + taskId + " 必须是对象");
+          return;
+        }
+        Object.keys(bucket).forEach((date) => {
+          if (!isValidYmd(date)) { errors.push("taskLogs." + taskId + " 日期键非法：" + date); return; }
+          const v = bucket[date];
+          const okVal = v === true || v === "done" || v === "skip" ||
+            (typeof v === "string" && /^moved:/.test(v) && isValidYmd(v.slice("moved:".length)));
+          if (!okVal) errors.push("taskLogs." + taskId + "." + date + " 值非法");
+        });
+      });
+    }
     ["actions", "tasks", "taskLists", "funEvents", "transactions", "pointLogs", "redemptions", "shopItems", "anniversaries", "bodyMetrics", "workouts", "bodyChecks", "injuries"].forEach((k) => {
       if (dump[k] !== undefined && !Array.isArray(dump[k])) errors.push(k + " 必须是数组");
     });
@@ -502,6 +529,25 @@
     if (Array.isArray(dump.tasks)) dump.tasks.forEach((t, i) => {
       if (!t || typeof t !== "object" || typeof t.id !== "string" || typeof t.title !== "string") errors.push("tasks[" + i + "] 缺少 id/title");
       else if (["inbox", "todo", "doing", "done", "archived"].indexOf(t.status || "todo") < 0) errors.push("tasks[" + i + "] status 非法");
+      if (!t || typeof t !== "object") return;
+      if (t.schedType !== undefined && t.schedType !== null &&
+        ["none", "daily", "everyN", "weekly", "weeklyOn", "monthly"].indexOf(t.schedType) < 0)
+        errors.push("tasks[" + i + "] schedType 非法");
+      if (t.schedN !== undefined && t.schedN !== null && (typeof t.schedN !== "number" || !Number.isFinite(t.schedN)))
+        errors.push("tasks[" + i + "] schedN 必须是数字");
+      if (t.active !== undefined && t.active !== null && typeof t.active !== "boolean")
+        errors.push("tasks[" + i + "] active 必须是布尔值");
+      /* endDate：允许缺省 / ""；非空必须是合法 YYYY-MM-DD，且只能属于周期任务、不早于起始日 dueDate */
+      if (t.endDate !== undefined && t.endDate !== "") {
+        if (typeof t.endDate !== "string" || !isValidYmd(t.endDate)) {
+          errors.push("tasks[" + i + "] endDate 必须是合法日期 YYYY-MM-DD 或空串");
+        } else {
+          if (t.schedType === undefined || t.schedType === null || t.schedType === "none")
+            errors.push("tasks[" + i + "] 单次任务不能设置 endDate");
+          if (isValidYmd(t.dueDate) && t.endDate < t.dueDate)
+            errors.push("tasks[" + i + "] endDate 不能早于 dueDate（周期起始日）");
+        }
+      }
     });
     if (Array.isArray(dump.taskLists)) dump.taskLists.forEach((l, i) => {
       if (!l || typeof l !== "object" || typeof l.id !== "string" || typeof l.name !== "string") errors.push("taskLists[" + i + "] 缺少 id/name");

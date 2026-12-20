@@ -17,6 +17,7 @@ function fresh() { return new LifeDb(":memory:").open(); }
 {
   const db = fresh();
   ok(db.version === SCHEMA_VERSION, "schema 版本写入成功", db.version);
+  ok(SCHEMA_VERSION === 17, "SCHEMA_VERSION 常量为 17", SCHEMA_VERSION);
   const names = db.db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => r.name);
   ok(names.includes("habits") && names.includes("habit_logs") && names.includes("redemptions"), "实体表已建", names);
   ok(names.includes("actions"), "actions 表已建", names);
@@ -54,6 +55,24 @@ function fresh() { return new LifeDb(":memory:").open(); }
   db.replace("tasks", [{ id: "t2", title: "老任务", listId: "default", status: "todo", dueDate: "" }]);
   const liveLogs = db.db.prepare("SELECT COUNT(*) c FROM task_logs WHERE deleted_at IS NULL").get().c;
   ok(liveLogs === 0, "任务软删后完成记录级联软删", liveLogs);
+  db.close();
+}
+
+/* ---- 1c3. tasks.endDate 往返 + 旧任务缺省 ""；taskLogs 例外值保真 ---- */
+{
+  const db = fresh();
+  db.replace("tasks", [
+    { id: "t1", title: "结束重复", listId: "default", status: "todo", dueDate: "2026-12-19", schedType: "daily", schedN: 1, active: true, endDate: "2026-12-31" },
+    { id: "t2", title: "老任务", listId: "default", status: "todo", dueDate: "" }
+  ]);
+  const all = db.all();
+  const t1 = all.tasks.find((t) => t.id === "t1"), t2 = all.tasks.find((t) => t.id === "t2");
+  ok(t1.endDate === "2026-12-31", "endDate 写入读回一致", t1.endDate);
+  ok(t2.endDate === "", "旧任务缺 endDate 读回空串", t2.endDate);
+  db.replace("taskLogs", { t1: { "2026-12-20": "skip", "2026-12-21": "moved:2027-01-05", "2026-12-22": true } });
+  const logs = db.all().taskLogs;
+  ok(logs.t1["2026-12-20"] === "skip" && logs.t1["2026-12-21"] === "moved:2027-01-05" && logs.t1["2026-12-22"] === true,
+    "taskLogs skip/moved/true 往返保真", logs.t1);
   db.close();
 }
 
@@ -327,6 +346,17 @@ function fresh() { return new LifeDb(":memory:").open(); }
     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
     deleted_at TEXT
   )`);
+  old.exec(`CREATE TABLE tasks (
+    id TEXT PRIMARY KEY, title TEXT NOT NULL, list_id TEXT NOT NULL DEFAULT 'default',
+    status TEXT NOT NULL DEFAULT 'todo', due_date TEXT NOT NULL DEFAULT '', priority TEXT NOT NULL DEFAULT 'none',
+    note TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'manual', source_id TEXT NOT NULL DEFAULT '',
+    created_at_user TEXT NOT NULL DEFAULT '', completed_at TEXT NOT NULL DEFAULT '', sort_order INTEGER NOT NULL DEFAULT 0,
+    schedule_type TEXT NOT NULL DEFAULT 'none', schedule_n INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    deleted_at TEXT
+  )`);
+  old.exec("INSERT INTO tasks(id,title,status) VALUES('old-task','旧周期任务','todo')");
   old.exec("INSERT INTO habits(id,name,group_name,active) VALUES('old1','旧习惯','健康',1)");
   old.close();
 
@@ -336,6 +366,7 @@ function fresh() { return new LifeDb(":memory:").open(); }
   ok(db.migrated.indexOf("habits.schedule_type") >= 0 && db.migrated.indexOf("habits.schedule_n") >= 0, "旧库自动补上习惯排程列", db.migrated);
   ok(db.migrated.indexOf("month_summaries.score") >= 0, "旧库自动补上月总结评分列", db.migrated);
   ok(db.migrated.indexOf("week_summaries.override") >= 0 && db.migrated.indexOf("week_summaries.total") >= 0, "旧库自动补上周总结手动分列", db.migrated);
+  ok(db.migrated.indexOf("tasks.end_date") >= 0, "旧库自动补上 tasks.end_date 列", db.migrated);
 
   const before = db.read("habits");
   ok(before.length === 1 && before[0].name === "旧习惯", "老数据仍在", before.map((h) => h.name));
@@ -355,6 +386,10 @@ function fresh() { return new LifeDb(":memory:").open(); }
   db.replace("weekSummaries", { "2026-W39": { highlights: "好", shortcomings: "", nextPlan: "", override: true, total: 8.5 } });
   const ws = db.read("weekSummaries")["2026-W39"];
   ok(ws.override === true && ws.total === 8.5, "补列后可写入手动总分并往返保真", ws);
+  const oldTask = db.read("tasks").find((t) => t.id === "old-task");
+  ok(oldTask && oldTask.endDate === "", "旧任务补列后 endDate 默认空串", oldTask);
+  db.replace("tasks", [{ id: "old-task", title: "旧周期任务", listId: "default", status: "todo", dueDate: "2026-12-19", schedType: "daily", schedN: 1, active: true, endDate: "2026-12-31" }]);
+  ok(db.read("tasks").find((t) => t.id === "old-task").endDate === "2026-12-31", "补列后 endDate 可写入往返");
   db.close();
 
   /* 幂等：再开一次不该重复 ALTER */

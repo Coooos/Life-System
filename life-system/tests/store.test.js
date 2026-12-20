@@ -127,6 +127,29 @@ const missingPreview = Store.previewImport({ habits: [] });
 ok(missingPreview.ok && missingPreview.missing.includes("bodyMetrics") && missingPreview.missing.includes("settings"), "预览列出备份里缺失的集合", missingPreview.missing);
 ok(Store.exportAll().schemaVersion === global.RULES.SCHEMA_VERSION, "导出备份带结构版本号");
 
+/* ---- 13. validateDump：tasks endDate / 排程字段 + taskLogs 例外值 ---- */
+const p1ValidDump = {
+  habits: [],
+  tasks: [{ id: "t1", title: "每天", status: "todo", schedType: "daily", schedN: 1, active: true, dueDate: "2026-12-19", endDate: "2026-12-31" }],
+  taskLogs: { t1: { "2026-12-20": "skip", "2026-12-21": "moved:2027-01-05", "2026-12-22": true, "2026-12-23": "done" } }
+};
+ok(Store.previewImport(p1ValidDump).ok, "合法 endDate 与 taskLogs 例外值通过");
+ok(Store.previewImport({ habits: [], tasks: [{ id: "s", title: "单次", status: "todo", schedType: "none", endDate: "2026-12-31" }] }).errors.some((e) => e.includes("单次任务不能设置 endDate")), "单次任务带 endDate 报错");
+ok(Store.previewImport({ habits: [], tasks: [{ id: "s", title: "x", status: "todo", schedType: "daily", endDate: "2026-13-01" }] }).errors.some((e) => e.includes("endDate 必须是合法日期")), "endDate 非法格式报错");
+ok(Store.previewImport({ habits: [], tasks: [{ id: "s", title: "x", status: "todo", schedType: "daily", dueDate: "2026-12-31", endDate: "2026-12-20" }] }).errors.some((e) => e.includes("endDate 不能早于 dueDate")), "endDate 早于 dueDate 报错");
+ok(Store.previewImport({ habits: [], tasks: [{ id: "s", title: "x", status: "todo", schedType: "bad" }] }).errors.some((e) => e.includes("schedType 非法")), "schedType 非法报错");
+ok(Store.previewImport({ habits: [], tasks: [{ id: "s", title: "x", status: "todo", schedType: "daily", schedN: "2" }] }).errors.some((e) => e.includes("schedN 必须是数字")), "schedN 非数字报错");
+ok(Store.previewImport({ habits: [], tasks: [{ id: "s", title: "x", status: "todo", schedType: "daily", active: "yes" }] }).errors.some((e) => e.includes("active 必须是布尔值")), "active 非布尔报错");
+ok(Store.previewImport({ habits: [], taskLogs: { t1: { "2026-13-01": true } } }).errors.some((e) => e.includes("日期键非法")), "taskLogs 非法日期键报错");
+ok(Store.previewImport({ habits: [], taskLogs: { t1: { "2026-12-20": false } } }).errors.some((e) => e.includes("值非法")), "taskLogs false 值报错");
+ok(Store.previewImport({ habits: [], taskLogs: { t1: { "2026-12-20": 1 } } }).errors.some((e) => e.includes("值非法")), "taskLogs 数字值报错");
+ok(Store.previewImport({ habits: [], taskLogs: { t1: { "2026-12-20": "moved:bad" } } }).errors.some((e) => e.includes("值非法")), "taskLogs moved 坏日期报错");
+ok(Store.previewImport({ habits: [], taskLogs: { t1: [] } }).errors.some((e) => e.includes("必须是对象")), "taskLogs bucket 非对象报错");
+ok(Store.previewImport({ habits: [], tasks: [
+  { id: "a", title: "a", status: "todo", schedType: "daily", endDate: "" },
+  { id: "b", title: "b", status: "todo", schedType: "daily" }
+] }).ok, "空串 endDate 与缺字段通过");
+
 async function verifyTaskMigration() {
   Store.save("actions", [{ id: "m1", title: "旧行动", status: "next", source: "goal", sourceId: "g1" }]);
   Store.save("tasks", []); Store.save("taskLists", Store.defaults.taskLists);
