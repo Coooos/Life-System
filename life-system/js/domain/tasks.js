@@ -109,9 +109,28 @@
     return { type: type, n: n };
   }
   function isRecurring(t) { return taskSchedule(t).type !== "none"; }
+  /* 周期任务的 status 只有两种合法值：todo（启用 / 暂停看 active）与 archived。
+   * done / inbox / doing 对周期任务都是脏数据——done 会让它从今日任务、今日无需、今日已完成、
+   * 已暂停池、已归档池、看板、日历里同时消失，界面上没有任何入口能再找到它（完成记录只在 taskLogs）。 */
+  const RECURRING_STATUSES = ["todo", "archived"];
+  function isRecurringStatusValid(t) {
+    if (!t || !isRecurring(t)) return true;
+    return RECURRING_STATUSES.indexOf(t.status) >= 0;
+  }
+  /* 自愈：把周期任务的脏状态纠正成 todo（保留 taskLogs 完成记录），返回新数组与被修的 id；不改原数组与原对象 */
+  function normalizeRecurringStatus(tasks) {
+    const fixed = [];
+    const out = (Array.isArray(tasks) ? tasks : []).map((t) => {
+      if (isRecurringStatusValid(t)) return t;
+      fixed.push(t && t.id);
+      return Object.assign({}, t, { status: "todo", completedAt: "" });
+    });
+    return { tasks: out, fixed: fixed };
+  }
   function isRecurringActive(t) {
     if (!t || !isRecurring(t)) return false;
-    if (t.status === "archived" || t.status === "done") return false;
+    /* 只认归档与暂停；脏状态 done / inbox / doing 一律按启用处理，绝不因为脏数据让任务从所有列表消失 */
+    if (t.status === "archived") return false;
     return t.active !== false;
   }
   /* 排程锚点：优先 dueDate（用户设定的固定日期），否则用任务创建日期 */
@@ -346,6 +365,7 @@
   const api = {
     migrateActions, weekStart, inWeekRange, todayTasks, isOpenStatus, BOARD_COLUMNS, boardColumnOf, boardSource, sortBoardColumn, boardColumns,
     taskSchedule, scheduleLabel, isRecurring, isRecurringActive, anchorOf, recurState, isScheduledOn, recurringRest, recurringDoneToday,
+    RECURRING_STATUSES, isRecurringStatusValid, normalizeRecurringStatus,
     daysBetween, weekStartMon, shiftDateDays, weekdayOf, weekdayName
   };
   global.Tasks = api;
