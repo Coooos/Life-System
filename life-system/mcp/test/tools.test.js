@@ -305,6 +305,47 @@ test('recurring task: create normalises schedule; complete writes taskLogs inste
   assert.equal(client.state.taskLogs[offDay.id], undefined);
 });
 
+test('recurring task: status can only be todo or archived (done / inbox / doing would hide it everywhere)', async () => {
+  const { call, dataOf, client, errorOf } = harness({
+    tasks: [
+      { id: 'rec', title: '剪头发', status: 'todo', dueDate: today, schedType: 'monthly', schedN: 1, active: true, completedAt: '', sortOrder: 0 },
+      { id: 'dirty', title: '脏数据', status: 'done', completedAt: '2026-01-01', dueDate: today, schedType: 'weeklyOn', schedN: 3, active: true, sortOrder: 1 },
+      { id: 'once', title: '单次', status: 'todo', dueDate: today, completedAt: '', sortOrder: 2 }
+    ],
+    taskLists: [{ id: 'default', name: '我的任务' }],
+    taskLogs: {}
+  });
+
+  for (const bad of ['done', 'inbox', 'doing']) {
+    const err = errorOf(await call('life_update_task', { id: 'rec', patch: { status: bad } }));
+    assert.equal(err.code, 'validation_error', bad);
+    assert.match(err.message, /周期任务/, bad);
+  }
+  assert.equal(client.state.tasks[0].status, 'todo', '被拒绝的写入不能落库');
+  assert.equal(client.calls.filter((c) => c[0] === 'save').length, 0, '拒绝时一次都不写库');
+
+  const archived = dataOf(await call('life_update_task', { id: 'rec', patch: { status: 'archived' } }));
+  assert.equal(archived.status, 'archived');
+  const back = dataOf(await call('life_update_task', { id: 'rec', patch: { status: 'todo' } }));
+  assert.equal(back.status, 'todo');
+
+  const dirtyNote = errorOf(await call('life_update_task', { id: 'dirty', patch: { note: 'x' } }));
+  assert.equal(dirtyNote.code, 'validation_error', '脏数据任务改别的字段也要先修状态');
+  assert.match(dirtyNote.message, /脏数据/);
+  const healed = dataOf(await call('life_update_task', { id: 'dirty', patch: { status: 'todo' } }));
+  assert.equal(healed.status, 'todo');
+  assert.equal(healed.completedAt, '');
+
+  const once = dataOf(await call('life_update_task', { id: 'once', patch: { status: 'done' } }));
+  assert.equal(once.status, 'done', '单次任务照旧可以完成');
+
+  const converted = dataOf(await call('life_update_task', { id: 'once', patch: { schedule_type: 'weekly', schedule_n: 2 } }));
+  assert.equal(converted.status, 'todo', '单次已完成改成周期 → 回到 todo');
+  assert.equal(converted.completedAt, '');
+  const conflict = errorOf(await call('life_update_task', { id: 'once', patch: { status: 'done' } }));
+  assert.equal(conflict.code, 'validation_error', '改成周期后不能再打 done');
+});
+
 test('life_checkin_habit writes the log, awards the checkin point once, and uncheckin only removes the log', async () => {
   const { call, dataOf, client, errorOf } = harness({
     habits: [

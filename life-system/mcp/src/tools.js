@@ -313,13 +313,13 @@ export function toolDefinitions(client) {
       priority: z.enum(['none', 'low', 'medium', 'high']).optional(),
       note: z.string().max(2000).optional(),
       list_id: idSchema.optional(),
-      status: z.enum(['inbox', 'todo', 'doing', 'done', 'archived']).optional(),
+      status: z.enum(['inbox', 'todo', 'doing', 'done', 'archived']).optional().describe('inbox/todo/doing/done/archived；周期任务只允许 todo 或 archived（设成 done/inbox/doing 会被拒绝：完成用 life_complete_task）。'),
       schedule_type: z.enum(['none', 'daily', 'everyN', 'weekly', 'weeklyOn', 'monthly']).optional(),
       schedule_n: z.number().int().min(1).max(365).optional()
     }).strict().describe(`只填要改的字段（${TASK_PATCH_FIELDS.join(', ')}）。`)
   }).strict();
 
-  add('life_update_task', '修改任务的部分字段（只改 patch 里传入的；没传的保持原样）。status 改成 done 会补 completedAt=今天，改成非 done 会清空 completedAt。',
+  add('life_update_task', '修改任务的部分字段（只改 patch 里传入的；没传的保持原样）。status 改成 done 会补 completedAt=今天，改成非 done 会清空 completedAt。周期任务的 status 只能是 todo 或 archived：设成 done / inbox / doing 会被拒绝（否则它会从所有列表里消失且无法恢复），完成请用 life_complete_task。',
     updateTaskSchema, async (a) => {
       const list = arrayOf(await client.getCollection('tasks'), 'tasks').filter(Boolean);
       const idx = list.findIndex((t) => t.id === a.id);
@@ -355,6 +355,15 @@ export function toolDefinitions(client) {
       if (p.status !== undefined) {
         next.status = p.status;
         next.completedAt = p.status === 'done' ? (cur.completedAt || today()) : '';
+      }
+      /* 状态不变量：周期任务的 status 只能是 todo（启用 / 暂停看 active）或 archived。
+       * 写成 done / inbox / doing 会让它从今日任务、无需、已完成、暂停池、归档池、看板、日历里同时消失，
+       * 界面上没有任何入口能再找到它——这里直接拒绝，不写库。 */
+      if (Tasks.isRecurring(next) && !Tasks.isRecurringStatusValid(next)) {
+        const hint = p.status === undefined
+          ? `当前的 status=${next.status} 是脏数据（周期任务会因此从所有列表里消失），请先 patch status=todo 修复。`
+          : `status 只能是 todo（启用 / 暂停看 active）或 archived，不能设为 ${next.status}；完成请用 life_complete_task（写 taskLogs，不改 status），要停掉整条周期请设 status=archived。`;
+        throw new LifeSystemError('validation_error', `「${next.title}」是周期任务：${hint}`);
       }
       list[idx] = next;
       await client.saveCollection('tasks', list);
