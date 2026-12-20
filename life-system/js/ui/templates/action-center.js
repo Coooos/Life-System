@@ -58,6 +58,7 @@ T.actionCenter = `
                 <select :value="(actionDraft.schedExtra || '').split('-')[1] || '1'" aria-label="农历日" style="width:80px" @change="onActionLunarPart('d', +$event.target.value)"><option v-for="d in 30" :key="d" :value="d">{{ lunarDayName(d) }}</option></select>
               </span>
               <input v-if="actionDraft.schedType !== 'none'" v-model="actionDraft.schedEnd" type="date" aria-label="结束重复（可选）" title="结束重复：不填 = 永不结束；到此日为止（含当天）">
+              <input v-model="actionDraft.remindTime" type="time" aria-label="提醒时间（可选）" title="提醒时间：当天到点提醒，需保持页面打开">
               <button class="btn btn-primary btn-sm" @click="addAction">保存</button>
               <button class="btn btn-sm btn-ghost" @click="actionFormOpen=false">取消</button>
             </div>
@@ -89,6 +90,7 @@ T.actionCenter = `
                       <span v-if="a.priority!=='none'" class="ac-tag" :class="'prio-' + a.priority">{{ a.priority==='high'?'高':a.priority==='medium'?'中':'低' }}优先</span>
                       <span v-if="a.dueDate" class="ac-tag date" :class="{overdue: a.dueDate < todayStr}"><ui-icon name="calendar-days" />{{ a.dueDate < todayStr ? '已过期 ' + a.dueDate : a.dueDate === todayStr ? '今天截止' : a.dueDate.slice(5) }}</span>
                     </template>
+                    <span v-if="taskRemindLabel(a)" class="ac-tag task-remind">⏰ {{ taskRemindLabel(a) }}</span>
                     <span v-if="a.note" class="ac-row-note">{{ a.note }}</span>
                   </div>
                 </div>
@@ -430,6 +432,7 @@ T.actionCenter = `
                     <span v-if="task.dueDate" class="kb-chip" :class="kbDueClass(task)"><ui-icon name="calendar-days" />{{ kbDueLabel(task) }}</span>
                     <span v-if="task.status==='inbox'" class="kb-chip">收集箱</span>
                   </template>
+                  <span v-if="taskRemindLabel(task)" class="kb-chip task-remind">⏰ {{ taskRemindLabel(task) }}</span>
                   <span class="kb-chip list">{{ taskListName(task) }}</span>
                 </div>
               </article>
@@ -549,6 +552,10 @@ T.actionCenter = `
             <button v-if="selectedTask.endDate" type="button" class="btn btn-sm btn-ghost" @click="clearTaskEnd(selectedTask)">永不结束</button>
             <span class="ac-meta-plain">{{ taskEndLabel(selectedTask) || '永不结束' }}</span>
           </span></label>
+          <label>提醒<span class="ac-detail-list">
+            <input type="time" :value="selectedTask.remindTime || ''" aria-label="提醒时间" @change="setTaskRemindTime(selectedTask, $event)">
+            <button v-if="selectedTask.remindTime" type="button" class="btn btn-sm btn-ghost" @click="clearTaskRemindTime(selectedTask)">清除</button>
+          </span><small class="ac-drawer-remind-hint">当天到点提醒（需保持页面打开）</small></label>
           <label>优先级<select v-model="selectedTask.priority" @change="saveTasks"><option value="none">无</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option></select></label>
           <label>备注<textarea v-model="selectedTask.note" :placeholder="isRecurringTask(selectedTask) ? '固定地点 / 时间 / 注意事项（每个周期沿用）' : ''" rows="5" @change="saveTasks"></textarea></label>
           <!-- P1① 单次例外与错过留痕：仅周期任务；未来排程可跳过 / 改期，已设例外可取消，固定日排程展示近 30 天错过 -->

@@ -960,4 +960,74 @@ assert.strictEqual(Tasks.scheduleLabel({ schedType: "none" }), "单次");
 assert.strictEqual(Tasks.isScheduledOn({ schedType: "weeklyOn", schedN: 3, dueDate: "2026-12-01" }, "2026-12-23", {}), true);
 assert.strictEqual(Tasks.isScheduledOn({ schedType: "weeklyOn", schedN: 3, dueDate: "2026-12-01" }, "2026-12-22", {}), false);
 
+/* 14. P2-B 任务提醒：remindTimeOf 归一 + dueReminders 到点派生（纯函数、不改入参） */
+assert.equal(Tasks.remindTimeOf({ remindTime: "09:30" }), "09:30");
+assert.equal(Tasks.remindTimeOf({ remindTime: "00:00" }), "00:00");
+assert.equal(Tasks.remindTimeOf({ remindTime: "23:59" }), "23:59");
+assert.equal(Tasks.remindTimeOf("08:15"), "08:15", "裸字符串也可归一");
+["9:30", "24:00", "23:60", "25:00", "abc", "", null, undefined].forEach((v) => {
+  assert.equal(Tasks.remindTimeOf({ remindTime: v }), "", "非法 remindTime 归一为空：" + JSON.stringify(v));
+});
+const RT = "2026-12-21", RN = "10:00"; /* 2026-12-21 周一 */
+const rtask = (id, title, extra) => Object.assign({
+  id, title, listId: "default", status: "todo", dueDate: RT, endDate: "", priority: "none",
+  note: "", source: "manual", sourceId: "", createdAt: RT, completedAt: "", sortOrder: 1,
+  schedType: "none", schedN: 1, schedExtra: "", remindTime: "00:00", active: true
+}, extra);
+/* 14.1 单次任务：今天到点 / 等于边界 / doing / inbox 提醒；未到点 / 完成 / 归档 / 昨天 / 无日期 / 空 / 非法不提醒 */
+const singleTasks = [
+  rtask("s-due", "单次今天到点", { remindTime: "09:00" }),
+  rtask("s-eq", "边界等于", { remindTime: "10:00" }),
+  rtask("s-future", "未到点", { remindTime: "11:00" }),
+  rtask("s-done", "已完成", { status: "done", completedAt: RT }),
+  rtask("s-arch", "已归档", { status: "archived" }),
+  rtask("s-yest", "昨天到期", { dueDate: "2026-12-20" }),
+  rtask("s-doing", "进行中", { status: "doing" }),
+  rtask("s-inbox", "收集箱", { status: "inbox" }),
+  rtask("s-nodate", "无日期", { dueDate: "" }),
+  rtask("s-empty", "空提醒", { remindTime: "" }),
+  rtask("s-bad", "非法提醒", { remindTime: "9:30" })
+];
+const singleDue = Tasks.dueReminders(singleTasks, {}, RT, RN).map((r) => r.id);
+assert.deepEqual([...singleDue].sort(), ["s-due", "s-eq", "s-doing", "s-inbox"].sort(), "单次：今天到点/等于/进行中/收集箱提醒；其余不提醒", singleDue);
+const sOne = Tasks.dueReminders([rtask("s-due", "单次今天到点", { remindTime: "09:00" })], {}, RT, RN)[0];
+assert.deepEqual(sOne, { id: "s-due", title: "单次今天到点", remindTime: "09:00", recurring: false }, "单次提醒项字段固定");
+/* 14.2 周期任务：daily 今天 due、weekly 未达上限提醒；done / rest / 暂停 / 结束 / 归档 / skip 不提醒 */
+const recTasks = [
+  rtask("r-daily", "每日到点", { schedType: "daily", schedN: 1, remindTime: "00:00" }),
+  rtask("r-daily-done", "每日今天已完成", { schedType: "daily", schedN: 1, remindTime: "00:00" }),
+  rtask("r-weeklyon-rest", "每周三非今天", { schedType: "weeklyOn", schedN: 3, remindTime: "00:00" }),
+  rtask("r-weekly-cap", "每周未达上限", { schedType: "weekly", schedN: 1, remindTime: "00:00" }),
+  rtask("r-paused", "暂停每日", { schedType: "daily", schedN: 1, active: false, remindTime: "00:00" }),
+  rtask("r-ended", "已结束每日", { schedType: "daily", schedN: 1, dueDate: "2026-12-01", createdAt: "2026-12-01", endDate: "2026-12-10", remindTime: "00:00" }),
+  rtask("r-arch", "归档每日", { schedType: "daily", schedN: 1, status: "archived", remindTime: "00:00" }),
+  rtask("r-skip", "今天跳过", { schedType: "daily", schedN: 1, remindTime: "00:00" })
+];
+const recLogs = { "r-daily-done": { [RT]: true }, "r-skip": { [RT]: "skip" } };
+const recDue = Tasks.dueReminders(recTasks, recLogs, RT, RN).map((r) => r.id);
+assert.deepEqual([...recDue].sort(), ["r-daily", "r-weekly-cap"].sort(), "周期：daily 今天 due、weekly 未达上限提醒；done/rest/暂停/结束/归档/skip 不提醒", recDue);
+const rOne = Tasks.dueReminders([rtask("r-daily", "每日到点", { schedType: "daily", schedN: 1 })], {}, RT, RN)[0];
+assert.equal(rOne.recurring, true, "周期提醒项 recurring=true");
+/* 14.3 排序：remindTime 升序，同时间按 title 升序 */
+const sortTasks = [
+  rtask("z", "B 晚", { remindTime: "09:00" }),
+  rtask("a", "A 早", { remindTime: "08:00" }),
+  rtask("b", "C 早", { remindTime: "08:00" })
+];
+assert.deepEqual(Tasks.dueReminders(sortTasks, {}, RT, RN).map((r) => r.id), ["a", "b", "z"], "按 remindTime 升序、同时间按 title 升序");
+/* 14.4 不改入参 */
+const mut = [rtask("m", "不改入参", { remindTime: "09:00" })];
+const mutSnap = JSON.stringify(mut);
+Tasks.dueReminders(mut, {}, RT, RN);
+assert.equal(JSON.stringify(mut), mutSnap, "dueReminders 不改入参数组 / 对象");
+/* 14.5 空参 / 非法参数返回 [] */
+assert.deepEqual(Tasks.dueReminders([], {}, RT, RN), []);
+assert.deepEqual(Tasks.dueReminders(null, {}, RT, RN), []);
+assert.deepEqual(Tasks.dueReminders(undefined, {}, RT, RN), []);
+assert.deepEqual(Tasks.dueReminders([], {}, "2026-13-40", RN), []);
+assert.deepEqual(Tasks.dueReminders([], {}, RT, "10:0"), []);
+assert.deepEqual(Tasks.dueReminders([], {}, RT, ""), []);
+assert.deepEqual(Tasks.dueReminders([{ id: "x" }], {}, RT, RN), [], "缺 title 跳过");
+assert.deepEqual(Tasks.dueReminders([{ title: "x" }], {}, RT, RN), [], "缺 id 跳过");
+
 console.log("tasks tests passed");

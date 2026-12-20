@@ -106,7 +106,7 @@
         reportBusy: false,
         dbStats: null,
         actions: S.load("actions"),
-        actionDraft: { title: "", dueDate: "", status: "next", schedType: "none", schedN: 1, schedExtra: "", schedEnd: "" },
+        actionDraft: { title: "", dueDate: "", status: "next", schedType: "none", schedN: 1, schedExtra: "", schedEnd: "", remindTime: "" },
         actionFormOpen: false,
         actionInboxOpen: false,
         actionDoneOpen: false,
@@ -486,6 +486,74 @@
         task.endDate = "";
         this.saveTasks();
         this.flash("已设为永不结束：" + task.title);
+      },
+      /* P2-B 任务提醒：行内时间标签转发 domain 归一（非法 / 空 → ""） */
+      taskRemindLabel(t) { return Tasks.remindTimeOf(t); },
+      /* 抽屉「提醒」时间：合法 HH:MM 落库；空串清除；非法 flashErr 并复原输入框（提醒不是排程变化，不动 taskLogs） */
+      setTaskRemindTime(task, event) {
+        if (!task || !event || !event.target) return;
+        const val = String(event.target.value || "").trim();
+        if (val === "") {
+          task.remindTime = "";
+          this.saveTasks();
+          this.flash("已清除提醒时间：" + task.title);
+          return;
+        }
+        if (!Tasks.remindTimeOf({ remindTime: val })) {
+          this.flashErr("提醒时间需为 HH:MM（24 小时制，如 09:30）");
+          event.target.value = task.remindTime || "";
+          return;
+        }
+        task.remindTime = val;
+        this.saveTasks();
+        this.flash("已设置提醒 " + val + "：" + task.title + "（当天到点提醒，需保持页面打开）");
+        /* 只在用户操作手势里请求权限，不在 on load 自动弹 */
+        if (typeof window !== "undefined" && window.Notification && window.Notification.permission === "default") {
+          try {
+            const p = window.Notification.requestPermission();
+            if (p && typeof p.then === "function") p.catch(() => {});
+          } catch (e) { /* 旧环境 / 被拒均忽略 */ }
+        }
+      },
+      clearTaskRemindTime(task) {
+        if (!task) return;
+        task.remindTime = "";
+        this.saveTasks();
+        this.flash("已清除提醒时间：" + task.title);
+      },
+      /* 本地当前 HH:MM（补零），用于到点字符串比较 */
+      nowHHMM() {
+        const d = new Date();
+        const p = (n) => String(n).padStart(2, "0");
+        return p(d.getHours()) + ":" + p(d.getMinutes());
+      },
+      /* 到点提醒轮询：domain 派生 → 会话内 id@today@time 去重 → flash + 桌面通知；返回本轮触发项便于验收 */
+      checkReminders() {
+        if (!this._remindedKeys) this._remindedKeys = {};
+        const today = E.today();
+        const now = this.nowHHMM();
+        let items = [];
+        try {
+          items = Tasks.dueReminders(this.tasks || [], this.taskLogs || {}, today, now);
+        } catch (e) { items = []; }
+        const fired = [];
+        for (const r of items) {
+          const key = r.id + "@" + today + "@" + r.remindTime;
+          if (this._remindedKeys[key]) continue;
+          this._remindedKeys[key] = true;
+          fired.push(r);
+          this.flash("⏰ " + r.title + " 提醒时间到了（" + r.remindTime + "）");
+          if (typeof window !== "undefined" && window.Notification && window.Notification.permission === "granted") {
+            try { new window.Notification("⏰ " + r.title, { body: "提醒时间 " + r.remindTime }); } catch (e) { /* 个别环境禁止构造，忽略 */ }
+          }
+        }
+        return fired;
+      },
+      startRemindTimer() {
+        if (this._remindTimer) clearInterval(this._remindTimer);
+        if (!this._remindedKeys) this._remindedKeys = {};
+        try { this.checkReminders(); } catch (e) { /* 首次检查异常不阻断启动 */ }
+        this._remindTimer = setInterval(() => { try { this.checkReminders(); } catch (e) { /* 轮询异常不炸定时器 */ } }, 30000);
       },
       /* 已结束重复池「恢复重复」：清空 endDate；若任务仍暂停，提示去已暂停池启用 */
       resumeEndedRecurring(t) {
@@ -967,13 +1035,13 @@
         title = String(title || "").trim();
         if (!title) { this.flashErr("任务内容不能为空"); return; }
         options = options || {};
-        return this.createTask(title, { dueDate: options.dueDate, status: options.status === "inbox" ? "inbox" : "todo", source: options.source, sourceId: options.sourceId, schedType: options.schedType, schedN: options.schedN, schedExtra: options.schedExtra, endDate: options.endDate });
+        return this.createTask(title, { dueDate: options.dueDate, status: options.status === "inbox" ? "inbox" : "todo", source: options.source, sourceId: options.sourceId, schedType: options.schedType, schedN: options.schedN, schedExtra: options.schedExtra, endDate: options.endDate, remindTime: options.remindTime || "" });
       },
       addAction() {
         const title = String(this.actionDraft.title || "").trim();
-        const task = this.createAction(title, { dueDate: this.actionDraft.dueDate, status: this.actionDraft.status, schedType: this.actionDraft.schedType, schedN: this.actionDraft.schedN, schedExtra: this.actionDraft.schedExtra, endDate: this.actionDraft.schedEnd });
+        const task = this.createAction(title, { dueDate: this.actionDraft.dueDate, status: this.actionDraft.status, schedType: this.actionDraft.schedType, schedN: this.actionDraft.schedN, schedExtra: this.actionDraft.schedExtra, endDate: this.actionDraft.schedEnd, remindTime: this.actionDraft.remindTime });
         if (!task) return;
-        this.actionDraft = { title: "", dueDate: "", status: "next", schedType: "none", schedN: 1, schedExtra: "", schedEnd: "" };
+        this.actionDraft = { title: "", dueDate: "", status: "next", schedType: "none", schedN: 1, schedExtra: "", schedEnd: "", remindTime: "" };
         this.actionFormOpen = false;
         const endInfo = Tasks.isRecurring(task)
           ? "（" + Tasks.scheduleLabel(task, E.today()) + (task.endDate ? " · 至 " + task.endDate : "") + "）"
@@ -1615,11 +1683,13 @@
       const fixedTasks = this.normalizeTaskStatuses();
       if (fixedTasks.length) this.flash("已自动修复 " + fixedTasks.length + " 条周期任务的状态（完成记录不受影响）");
       this.checkBackup();
+      this.startRemindTimer();
     },
 
     beforeUnmount() {
       if (this.saveStateUnsubscribe) this.saveStateUnsubscribe();
       window.removeEventListener("keydown", this.onGlobalKeydown);
+      if (this._remindTimer) { clearInterval(this._remindTimer); this._remindTimer = null; }
     },
 
     template: window.TPL.full

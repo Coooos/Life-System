@@ -115,6 +115,7 @@
               <select :value="(actionDraft.schedExtra || '').split('-')[1] || '1'" aria-label="农历日" style="width:80px" @change="onActionLunarPart('d', +$event.target.value)"><option v-for="d in 30" :key="d" :value="d">{{ lunarDayName(d) }}</option></select>
             </span>
             <input v-if="actionDraft.schedType !== 'none'" v-model="actionDraft.schedEnd" type="date" aria-label="结束重复（可选）" title="结束重复：不填 = 永不结束；到此日为止（含当天）">
+            <input v-model="actionDraft.remindTime" type="time" aria-label="提醒时间（可选）" title="提醒时间：当天到点提醒，需保持页面打开">
             <button class="btn btn-primary btn-sm" @click="addAction">保存</button>
             <button class="btn btn-sm btn-ghost" @click="actionFormOpen=false">取消</button>
           </div>
@@ -124,6 +125,7 @@
               <span class="type-badge type-task">{{ isRecurringTask(a) ? '周期' : '待办' }}</span>
               <div class="action-main">
                 <b>{{ a.title }}</b>
+                <span v-if="taskRemindLabel(a)" class="task-remind">⏰ {{ taskRemindLabel(a) }}</span>
                 <span v-if="isRecurringTask(a)">周期 · {{ taskSchedLabel(a) }} · {{ taskRecurStateText(a) }}<template v-if="taskEndLabel(a)"> · {{ taskEndLabel(a) }}</template><template v-if="a.note"> · {{ a.note }}</template></span>
                 <span v-else>{{ actionSourceLabel(a) }}<template v-if="a.dueDate"> · <i :class="{overdue:a.dueDate < todayStr}">{{ a.dueDate < todayStr ? '已过期 ' : '截止 ' }}{{ a.dueDate }}</i></template></span>
               </div>
