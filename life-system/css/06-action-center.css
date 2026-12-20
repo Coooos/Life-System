@@ -221,6 +221,10 @@
 .ac-cal-task:hover { filter: brightness(.97); }
 .ac-cal-task.doing { background: var(--ac-teal-soft); color: var(--ac-teal-deep); }
 .ac-cal-task.done { opacity: .55; text-decoration: line-through; }
+/* P1① 日历 chip 例外态：跳过（灰虚线 + 删除线）/ 改期（琥珀描边）/ 错过（淡红虚线底）；颜色全部走 token，暗色自动适配 */
+.ac-cal-task.skip { opacity: .62; text-decoration: line-through; border: 1px dashed var(--ac-muted); background: var(--ac-paper-2); color: var(--ac-muted); }
+.ac-cal-task.moved { border: 1px solid var(--amber); background: var(--ac-amber-soft); color: var(--ac-amber-ink); }
+.ac-cal-task.missed { border: 1px dashed var(--rose); background: var(--rose-soft); color: var(--rose); }
 .ac-cal-more { padding-left: 5px; font-size: 10.5px; color: var(--ac-muted); }
 .ac-cal-goal { display: flex; align-items: center; gap: 4px; padding: 1px 4px; font-size: 11px; font-weight: 600; color: var(--ac-amber-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ac-cal-goal i { flex: none; width: 6px; height: 6px; border-radius: 1.5px; transform: rotate(45deg); background: var(--amber); }
@@ -245,6 +249,18 @@
 .ac-drawer-actions { display: flex; gap: 8px; margin-top: 6px; }
 .ac-drawer.task-detail > small { display: block; margin-top: 14px; color: var(--ac-muted); font-size: 12px; }
 [data-theme="dark"] .ac-drawer-mask { background: rgba(2,7,14,.58); }
+
+/* P1① 抽屉「单次例外与错过」区：紧凑小字，与抽屉 label / 池行同一套视觉 */
+.ac-recur-ex { margin: 4px 0 10px; padding: 10px 10px 8px; border: 1px solid var(--ac-line-soft); border-radius: 10px; background: var(--ac-paper); }
+.ac-recur-ex-sec + .ac-recur-ex-sec { margin-top: 9px; padding-top: 8px; border-top: 1px dashed var(--ac-line-soft); }
+.ac-recur-ex-title { margin-bottom: 6px; color: var(--ac-ink); font-size: 12px; font-weight: 700; }
+.ac-recur-ex-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 12px; }
+.ac-recur-ex-date { flex: none; min-width: 76px; color: var(--ac-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.ac-recur-ex-kind { flex: 1; min-width: 0; color: var(--ac-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ac-recur-ex-actions { flex: none; display: inline-flex; align-items: center; gap: 4px; }
+.ac-recur-ex-actions .ac-tool { height: 24px; padding: 0 8px; font-size: 11.5px; }
+.ac-recur-ex-actions .ac-tool:disabled { opacity: .45; cursor: not-allowed; }
+.ac-recur-ex .ac-meta-plain { display: block; padding: 2px 0; line-height: 1.55; }
 
 @media (max-width: 900px), (hover: none) {
   .ac-row-tools { opacity: 1; }
