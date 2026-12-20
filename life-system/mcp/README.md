@@ -76,7 +76,7 @@ npx @modelcontextprotocol/inspector node src/index.js
 | 工具 | 作用 | 说明 |
 |---|---|---|
 | `life_create_task` | 新建任务 | `title` 必填；可 `due_date` / `priority` / `note` / `list_id` / `status`；周期任务可加 `schedule_type`（none/daily/everyN/weekly/weeklyOn/monthly）+ `schedule_n`（weeklyOn 为 1=周一…7=周日）；`source` 记为 `mcp` |
-| `life_update_task` | 改任务字段 | `id` + `patch`（`title` / `due_date` / `priority` / `note` / `list_id` / `status` / `schedule_type` / `schedule_n`）；`status=done` 自动补 `completedAt`，改回非 done 清空 |
+| `life_update_task` | 改任务字段 | `id` + `patch`（`title` / `due_date` / `priority` / `note` / `list_id` / `status` / `schedule_type` / `schedule_n`）；`status=done` 自动补 `completedAt`，改回非 done 清空；**周期任务的 `status` 只能是 `todo` 或 `archived`**，设成 `done` / `inbox` / `doing` 会被拒绝（`validation_error`，不写库）——完成请用 `life_complete_task` |
 | `life_complete_task` | 完成一条任务 | 幂等（已完成再调无副作用）；周期任务写 `taskLogs` 记今天完成，不改 status；固定日任务（everyN / weeklyOn / monthly）非排程日返回 validation_error，weekly N 次打满后本周也不再记 |
 | `life_delete_task` | 删除任务（**危险**） | 从集合移除 → 数据库软删，和界面删除同语义 |
 | `life_checkin_habit` | 习惯打卡 | `habit_id` + 可选 `date`（默认今天，不能未来）；幂等；同步补「每日打卡」积分 |
