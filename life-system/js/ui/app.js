@@ -328,8 +328,10 @@
         return oneOff.concat(rec);
       },
       actionInbox() { return (this.tasks || []).filter((a) => a && a.status === "inbox").slice().sort((a, b) => (a.createdAt || "") < (b.createdAt || "") ? -1 : 1); },
+      /* 最近完成：只列单次任务（周期任务完成事实在 taskLogs，不能按 status==="done" 误算；
+       * 周期今日完成由 doneTodayActions 经 recurringDoneToday 合并） */
       recentDoneActions() {
-        return (this.tasks || []).filter((a) => a && a.status === "done").slice().sort((a, b) => (a.completedAt || "") < (b.completedAt || "") ? 1 : -1).slice(0, 5);
+        return (this.tasks || []).filter((a) => a && !Tasks.isRecurring(a) && a.status === "done").slice().sort((a, b) => (a.completedAt || "") < (b.completedAt || "") ? 1 : -1).slice(0, 5);
       },
       nextTodayAction() {
         const action = this.actionList[0];
@@ -764,7 +766,12 @@
           if (done) this.undoAction(task); else this.completeAction(task);
           return;
         }
-        task.status=task.status==="done"?"todo":"done";task.completedAt=task.status==="done"?E.today():"";this.saveTasks();
+        /* 单次任务：切到 done 补齐 completedAt 并尝试发任务积分（幂等）；切回 todo 不撤分（只奖不罚） */
+        const toDone = task.status !== "done";
+        task.status = toDone ? "done" : "todo";
+        task.completedAt = toDone ? (task.completedAt || E.today()) : "";
+        this.saveTasks();
+        if (toDone) this.awardTaskDone(task, task.completedAt);
       },
       archiveTask(task) { if(!task)return;task.status="archived";this.saveTasks();this.selectedTaskId=""; },
       /* ---- 看板交互：列内快捷添加、卡片拖拽改状态/排序 ---- */
@@ -780,7 +787,12 @@
         const status = col === "doing" ? "doing" : col === "done" ? "done" : "todo";
         const t = this.createTask(title, { listId, status });
         if (t) {
-          if (status === "done") { t.completedAt = E.today(); this.saveTasks(); }
+          if (status === "done") {
+            t.completedAt = E.today();
+            this.saveTasks();
+            /* 看板列内直接建到「已完成」：补齐完成时间后发分（幂等，重复进入不重发） */
+            this.awardTaskDone(t, t.completedAt);
+          }
           this.flash("已添加任务");
         }
         this.boardAdding = ""; this.boardDraftTitle = "";
@@ -798,11 +810,15 @@
         ordered.splice(idx, 0, task);
         ordered.forEach((t, i) => { t.sortOrder = i; });
         this.saveTasks();
+        /* 单次任务拖到「已完成」列：发分（幂等，同 ref 不重复）；周期任务已在上方走 completeAction */
+        if (colKey === "done") this.awardTaskDone(task, task.completedAt);
       },
       onTaskStatusChange(task) {
         if (!task) return;
         task.completedAt = task.status === "done" ? (task.completedAt || E.today()) : "";
         this.saveTasks();
+        /* 抽屉状态下拉切到 done：单次任务发分（幂等）；周期任务完成只认 taskLogs，不在此发分 */
+        if (task.status === "done" && !Tasks.isRecurring(task)) this.awardTaskDone(task, task.completedAt);
       },
       onBoardDragStart(task, e) {
         if (!task || Tasks.isRecurring(task) || !e || !e.dataTransfer) return;
@@ -954,9 +970,14 @@
           if (!this.taskLogs[action.id]) this.taskLogs[action.id] = {};
           this.taskLogs[action.id][today] = true;
           this.saveTaskLogs();
+          /* 任务积分（P1②）：周期每完成 1 次 +1；「每周 N 次」达标再 +5。
+           * 两个 award 各自幂等（source+ref），撤销完成不撤分；flash 仅在本次确有新增时附积分 */
+          const ptsDone = this.awardTaskDone(action, today);
+          const ptsWeek = this.awardTaskWeek(action, today);
+          const pts = ptsDone + ptsWeek;
           const st = Tasks.recurState(action, this.taskLogs[action.id], today);
           const extra = st.type === "weekly" && st.weekTarget > 1 ? "（本周 " + st.weekDone + "/" + st.weekTarget + "）" : "";
-          this.flash("已完成：" + action.title + extra);
+          this.flash("已完成：" + action.title + extra + (pts ? "，+" + pts + " 积分" : ""));
           return;
         }
         this.actionUndoRef = action;
@@ -965,7 +986,9 @@
         action.status = "done";
         action.completedAt = E.today();
         this.saveActions();
-        this.flash("已完成任务：" + action.title);
+        /* 单次任务完成 +1（幂等）；撤销 / 归档 / 恢复 / 提升待办均不撤分 */
+        const pts = this.awardTaskDone(action, action.completedAt);
+        this.flash("已完成任务：" + action.title + (pts ? "，+" + pts + " 积分" : ""));
       },
       undoAction(action) {
         if (!action) return;
@@ -1413,7 +1436,8 @@
           funEvents: this.funEvents, transactions: this.transactions,
           financeSummaries: this.financeSummaries,
           financeReviews: this.financeReviews,
-          budgets: this.budgets, settings: this.settings
+          budgets: this.budgets, settings: this.settings,
+          tasks: this.tasks, taskLogs: this.taskLogs
         };
         const md = window.Report.build(store, target);
         if (!md) { this.flashErr("月份格式不正确"); return; }

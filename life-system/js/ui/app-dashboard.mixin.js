@@ -13,7 +13,7 @@
       };
     },
     computed: {
-      /* 组装 month 聚合所需的 store 子集（与今日页 overview 同一批数据，另加 pointLogs） */
+      /* 组装 month 聚合所需的 store 子集（与今日页 overview 同一批数据，另加 pointLogs、tasks/taskLogs） */
       dash() {
         const store = {
           habits: this.habits,
@@ -24,7 +24,9 @@
           weekSummaries: this.weekSummaries,
           monthSummaries: this.monthSummaries,
           settings: this.settings,
-          pointLogs: this.pointLogs
+          pointLogs: this.pointLogs,
+          tasks: this.tasks,
+          taskLogs: this.taskLogs
         };
         return D.month(store, this.dashYM);
       },

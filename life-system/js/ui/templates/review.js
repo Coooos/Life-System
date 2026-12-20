@@ -29,6 +29,8 @@
             较上周 {{ reviewScoreDelta > 0 ? '上升' : reviewScoreDelta < 0 ? '下降' : '持平' }} {{ Math.abs(reviewScoreDelta).toFixed(1) }} 分
           </span>
           <span v-else class="review-delta">填写并保存后即可看到周趋势</span>
+          <span v-if="weekTaskStats && (weekTaskStats.counts.done || weekTaskStats.counts.skipped || weekTaskStats.counts.moved || weekTaskStats.counts.missed)"
+                class="small" style="width:100%;color:var(--muted)">本周任务：已完成 {{ weekTaskStats.counts.done }} · 跳过 {{ weekTaskStats.counts.skipped }} · 改期 {{ weekTaskStats.counts.moved }} · 错过 {{ weekTaskStats.counts.missed }}</span>
         </div>
         <div class="review-brief-item">
           <b>{{ reviewMissingDims }}</b><span>个维度待填写</span>

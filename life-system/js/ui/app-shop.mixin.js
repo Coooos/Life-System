@@ -56,6 +56,8 @@
         const P = R.POINTS;
         return [
           { ico: "✅", name: "每日打卡", desc: "每完成 1 个习惯 · 当天", pts: "+" + P.checkin },
+          { ico: "✅", name: "完成任务", desc: "单次/周期每完成 1 次；跳过、改期不算完成", pts: "+" + P.taskDone },
+          { ico: "🎯", name: "每周目标达成", desc: "仅「每周 N 次」排程，自然周内完成达标，每周一次", pts: "+" + P.taskWeek },
           { ico: "🔥", name: "连续 7 天", desc: "连续打卡里程碑", pts: "+" + P.streak[7] },
           { ico: "🔥", name: "连续 30 天", desc: "连续打卡里程碑", pts: "+" + P.streak[30] },
           { ico: "💯", name: "连续 100 天", desc: "连续打卡里程碑", pts: "+" + P.streak[100] },
@@ -152,6 +154,19 @@
         this.savePointLogs();
         return (r.added ? r.added.points : 0) + sr.added.reduce((a, b) => a + b.points, 0);
       },
+      /* 任务完成积分（P1②）：调用 Points 纯函数（source+ref 幂等），有新增才更新内存并落库；
+       * 返回本次新增分值（0 表示未发）。不得重复保存：一次调用最多 savePointLogs 一次。 */
+      awardTaskDone(task, date) {
+        const r = P.earnTaskDone(this.pointLogs, task, date);
+        if (r.added) { this.pointLogs = r.logs; this.savePointLogs(); }
+        return r.added ? r.added.points : 0;
+      },
+      /* 每周 N 次目标达标奖：内部用 Tasks.weeklyGoalProgress 判周达标，ref 按自然周幂等 */
+      awardTaskWeek(task, date) {
+        const r = P.earnTaskWeek(this.pointLogs, task, this.taskLogs || {}, date);
+        if (r.added) { this.pointLogs = r.logs; this.savePointLogs(); }
+        return r.added ? r.added.points : 0;
+      },
       awardGoal(g) {
         const r = P.award(this.pointLogs, { source: "goal", points: R.POINTS.goal, ref: "goal@" + this.gYM + "@" + g.id, date: E.today(), note: "完成目标：" + g.text });
         this.pointLogs = r.logs; this.savePointLogs();
@@ -208,13 +223,16 @@
         }
       },
 
-      /* 历史积分补算：扫描打卡/连续/目标/周复盘/月总结/年度目标/历史月结算，幂等不重发。
+      /* 历史积分补算：扫描打卡/连续/目标/周复盘/月总结/年度目标/历史月结算/任务完成，幂等不重发。
+       * 任务积分（P1②）：tasks 单次按 status==="done"+completedAt、周期按 taskLogs done 日志；
+       * skip/moved 源日不算完成，不回刷 taskSince 之前的旧账。
        * silent=true 时不弹"无需补算"提示（用于首次进入自动补算） */
       rebuildPoints(silent) {
         const store = {
           habits: this.habits, habitLogs: this.habitLogs, goals: this.goals,
           yearGoals: this.yearGoals, weekScores: this.weekScores,
-          monthSummaries: this.monthSummaries, financeReviews: this.financeReviews, transactions: this.transactions, pointLogs: this.pointLogs, settings: this.settings
+          monthSummaries: this.monthSummaries, financeReviews: this.financeReviews, transactions: this.transactions, pointLogs: this.pointLogs, settings: this.settings,
+          tasks: this.tasks, taskLogs: this.taskLogs
         };
         const r = P.rebuild(store, E.today());
         if (r.added.length) { this.pointLogs = r.logs; this.savePointLogs(); }

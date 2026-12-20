@@ -252,6 +252,36 @@ ok(todayTpl.includes('v-for="a in todayActions"') && todayTpl.includes('v-if="to
 ok(!todayTpl.includes(".slice(0, 3)"), "今日页模板无 slice(0,3) 截断");
 ok(!todayTpl.includes("moreActionCount") && !todayTpl.includes("个待办"), "今日页移除「还有 N 个待办」截断行");
 ok(todayTpl.includes("{{ actionList.length }}") && todayTpl.includes("goPage('action-center')"), "今日页保留 sec-count 计数与「查看全部」入口");
+/* ---- 14. P1② UI：任务积分触发 + 积分规则 + 周复盘/仪表盘任务统计 + 月报传参 ---- */
+const shopSrc = fs.readFileSync(path.join(ROOT, "js/ui/app-shop.mixin.js"), "utf8");
+const reviewMixinSrc = fs.readFileSync(path.join(ROOT, "js/ui/app-review.mixin.js"), "utf8");
+const dashMixinSrc = fs.readFileSync(path.join(ROOT, "js/ui/app-dashboard.mixin.js"), "utf8");
+/* 商城积分规则卡片新增两条（分值取 RULES.POINTS，不写死数字） */
+ok(shopSrc.includes('name: "完成任务"') && shopSrc.includes("P.taskDone"), "积分规则含「完成任务」+P.taskDone");
+ok(shopSrc.includes('name: "每周目标达成"') && shopSrc.includes("P.taskWeek"), "积分规则含「每周目标达成」+P.taskWeek");
+ok(shopSrc.includes("跳过、改期不算完成"), "完成任务规则说明含「跳过、改期不算完成」");
+ok(shopSrc.includes("自然周内完成达标，每周一次"), "周目标规则说明含「自然周内完成达标，每周一次」");
+/* award 包装：调 Points 纯函数，有 added 才更新内存并 savePointLogs，返回新增分值 */
+ok(/awardTaskDone\(task, date\)\s*\{[\s\S]*?P\.earnTaskDone\(this\.pointLogs, task, date\)[\s\S]*?if \(r\.added\)[\s\S]*?this\.savePointLogs\(\)/.test(shopSrc), "awardTaskDone 调 earnTaskDone 且有新增才 savePointLogs");
+ok(/awardTaskWeek\(task, date\)\s*\{[\s\S]*?P\.earnTaskWeek\(this\.pointLogs, task, this\.taskLogs \|\| \{\}, date\)/.test(shopSrc), "awardTaskWeek 调 earnTaskWeek 并传 taskLogs");
+ok(shopSrc.includes("tasks: this.tasks, taskLogs: this.taskLogs"), "rebuildPoints 的 store 追加 tasks/taskLogs");
+/* app.js 完成触发：只奖不罚、幂等；撤销/归档/恢复/提升不撤分 */
+ok(/completeAction\(action\)[\s\S]*?awardTaskDone\(action, today\)[\s\S]*?awardTaskWeek\(action, today\)/.test(appSrc), "completeAction 周期分支完成后发 taskDone + taskWeek");
+ok(/completeAction\(action\)[\s\S]*?awardTaskDone\(action, action\.completedAt\)/.test(appSrc), "completeAction 单次分支完成后发 taskDone");
+ok(/toggleTask\(task\)[\s\S]*?if \(toDone\) this\.awardTaskDone\(task, task\.completedAt\)/.test(appSrc), "toggleTask 单次切到 done 时发分");
+ok(/addBoardTask\(colKey\)[\s\S]*?this\.awardTaskDone\(t, t\.completedAt\)/.test(appSrc), "addBoardTask 建到 done 列后发分");
+ok(/moveTaskToStatus\(task, colKey, beforeTaskId\)[\s\S]*?if \(colKey === "done"\) this\.awardTaskDone\(task, task\.completedAt\)/.test(appSrc), "moveTaskToStatus 单次移到 done 后发分");
+ok(/onTaskStatusChange\(task\)[\s\S]*?if \(task\.status === "done" && !Tasks\.isRecurring\(task\)\) this\.awardTaskDone/.test(appSrc), "onTaskStatusChange 单次变 done 发分（周期不在此发）");
+ok(appSrc.includes("tasks: this.tasks, taskLogs: this.taskLogs"), "genMonthReport 的 store 追加 tasks/taskLogs");
+ok(/recentDoneActions\(\)[\s\S]*?!Tasks\.isRecurring\(a\) && a\.status === "done"/.test(appSrc), "recentDoneActions 排除周期任务（周期完成只认 taskLogs）");
+/* 周复盘：weekTaskStats 解析 wKey → 周一~周日，走统一事实源；模板 review-brief 加一行 */
+ok(reviewMixinSrc.includes("weekTaskStats()") && /T\.taskCompletionSummary\(this\.tasks, this\.taskLogs, mon, sun, E\.today\(\)\)/.test(reviewMixinSrc), "review computed weekTaskStats 用周一~周日调 taskCompletionSummary");
+ok(reviewMixinSrc.includes("const E = window.Engine, R = window.RULES, S = window.Store, T = window.Tasks"), "review mixin 顶部引入 window.Tasks");
+ok(TPL.review.includes("本周任务：已完成 {{ weekTaskStats.counts.done }}") && TPL.review.includes("weekTaskStats.counts.skipped") && TPL.review.includes("weekTaskStats.counts.moved") && TPL.review.includes("weekTaskStats.counts.missed"), "复盘顶部 review-brief 展示本周任务四项统计");
+/* 仪表盘：dash() store 传参 + 本月任务卡片 */
+ok(dashMixinSrc.includes("tasks: this.tasks,") && dashMixinSrc.includes("taskLogs: this.taskLogs"), "dash() 的 store 追加 tasks/taskLogs");
+ok(TPL.dashboard.includes("本月任务") && TPL.dashboard.includes("dash.tasks.counts.done") && TPL.dashboard.includes("dash.tasks.counts.skipped") && TPL.dashboard.includes("dash.tasks.counts.moved") && TPL.dashboard.includes("dash.tasks.counts.missed"), "仪表盘新增「本月任务」卡片四项数字");
+ok(TPL.dashboard.includes("周期任务按 taskLogs 计，单次按完成态计；跳过、改期不算完成"), "本月任务卡片含统一口径小字");
 
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);
