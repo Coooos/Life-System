@@ -158,13 +158,25 @@ function financeInRange(store, since, until) {
   };
 }
 
-function tasksInRange(store, since, until) {
+/* 区间内任务事实（P1② 统一口径，事实源 Tasks.taskCompletionSummary）：
+ * completed = 单次 status done + 周期 taskLogs done（含旧布尔 true / "done" 字符串 / moved-in 目标日完成）；
+ * skipped/moved/missed 只来自周期任务日志与固定日排程；openDue 保持 P1① 原逻辑不动。
+ * today 由 buildPacket 注入，不用 Engine.today() 兜底，保证测试可固定。 */
+function tasksInRange(store, since, until, today) {
   const tasks = store.tasks || [];
-  const completed = tasks
-    .filter((t) => t.status === "done" && Engine.isValidDate(String(t.completedAt || "").slice(0, 10)))
-    .map((t) => ({ title: t.title, completedAt: String(t.completedAt).slice(0, 10) }))
-    .filter((t) => t.completedAt >= since && t.completedAt <= until)
-    .sort((a, b) => (a.completedAt < b.completedAt ? -1 : 1));
+  const summary = Tasks.taskCompletionSummary(tasks, store.taskLogs || {}, since, until, today);
+  /* completed 只来自统一事实源 summary.done：单次 status done + 周期 taskLogs done；
+   * 周期任务 status==="done" 是 P1① 明确的脏数据（周期完成只看 taskLogs），不在周报适配层补算。 */
+  const completed = summary.done.map((d) => ({
+    title: d.title,
+    completedAt: d.date,
+    taskId: d.taskId,
+    kind: d.recurring ? "recurring" : "once"
+  }));
+  completed.sort((a, b) => (a.completedAt < b.completedAt ? -1 : a.completedAt > b.completedAt ? 1 : 0)
+    || String(a.title || "").localeCompare(String(b.title || ""))
+    || String(a.taskId || "").localeCompare(String(b.taskId || "")));
+
   /* 已结束重复（endDate < 区间终点 until；endDate === until 当天仍有效，保留）不进 openDue；
    * 单次任务 isRecurringEnded 恒 false，不受影响。completed 统计不看 endDate。 */
   const openDue = tasks
@@ -173,7 +185,24 @@ function tasksInRange(store, since, until) {
     .map((t) => ({ title: t.title, dueDate: t.dueDate, priority: t.priority || "none" }))
     .sort((a, b) => (a.dueDate > b.dueDate ? 1 : -1))
     .slice(0, 10);
-  return { completed, openDue };
+
+  const skipped = summary.skipped.map((s) => ({ title: s.title, date: s.date, taskId: s.taskId }));
+  const moved = summary.moved.map((m) => ({ title: m.title, date: m.date, to: m.to, taskId: m.taskId }));
+  const missed = summary.missed.map((m) => ({ title: m.title, date: m.date, taskId: m.taskId }));
+
+  return {
+    completed,
+    openDue,
+    skipped,
+    moved,
+    missed,
+    counts: {
+      done: summary.counts.done,
+      skipped: summary.counts.skipped,
+      moved: summary.counts.moved,
+      missed: summary.counts.missed
+    }
+  };
 }
 
 function goalsSnapshot(store, days) {
@@ -235,7 +264,7 @@ function buildPacket(store, range, options = {}) {
   });
   const habits = habitStats(store, range.days, today);
   const activeHabits = ((store.habits || []).filter((h) => h.active && !h.archived)).map((h) => ({ id: h.id, name: h.name }));
-  const tasks = tasksInRange(store, range.since, range.until);
+  const tasks = tasksInRange(store, range.since, range.until, today);
   const goals = goalsSnapshot(store, range.days);
   const finance = financeInRange(store, range.since, range.until);
   const ym = range.until.slice(0, 7);
@@ -306,9 +335,17 @@ function renderFacts(packet) {
   L.push("");
   L.push("### 任务");
   L.push("- 已完成（" + f.tasks.completed.length + "）：" +
-    (f.tasks.completed.length ? f.tasks.completed.map((t) => t.completedAt + " " + t.title).join("；") : MISSING));
+    (f.tasks.completed.length
+      ? f.tasks.completed.map((t) => t.completedAt + " " + t.title + (t.kind === "recurring" ? "（周期）" : "")).join("；")
+      : MISSING));
   L.push("- 未完成且到期 ≤ " + packet.range.until + "（" + f.tasks.openDue.length + "）：" +
     (f.tasks.openDue.length ? f.tasks.openDue.map((t) => t.dueDate + " " + t.title).join("；") : "无"));
+  L.push("- 跳过（" + f.tasks.skipped.length + "）：" +
+    (f.tasks.skipped.length ? f.tasks.skipped.map((t) => t.date + " " + t.title).join("；") : "无"));
+  L.push("- 改期（" + f.tasks.moved.length + "）：" +
+    (f.tasks.moved.length ? f.tasks.moved.map((t) => t.date + " → " + t.to + " " + t.title).join("；") : "无"));
+  L.push("- 错过（" + f.tasks.missed.length + "）：" +
+    (f.tasks.missed.length ? f.tasks.missed.map((t) => t.date + " " + t.title).join("；") : "无"));
 
   L.push("");
   L.push("### 目标");
