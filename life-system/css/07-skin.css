@@ -1,0 +1,262 @@
+/* 07-skin.css — v6 LifeOS 换肤覆盖（只换皮肤不改布局；token 在 tokens.css）
+ * 由 css/style.css 保序切出（原文件第 2941–3198 行）；本文件只消费 tokens.css 的 var(--x)。
+ * 加载顺序有意义：tokens.css → 01…07 → wealth.css，不要调换。
+ */
+/* ============================================================
+   v6 · LifeOS 换肤（只换皮肤，不改布局）
+   —— 暖纸底 #f1eee6 · 奶白卡 #fcfaf4 · 发丝边 #ded8c8 · 祖母绿 #0f9068
+   —— 衬线标题 · 等宽数字 · 18px 圆角；侧栏与各页结构保持原样
+   参考 Edi Life OS 的配色与质感；token 统一在 css/tokens.css，本段只剩组件皮肤覆盖，不动 DOM/布局。
+   ============================================================ */
+
+/* ---------- 1. 设计 token → 已收进 css/tokens.css（亮 :root / 暗 [data-theme="dark"]） ---------- */
+
+/* ---------- 2. 画布 ---------- */
+body {
+  background:
+    radial-gradient(1100px 460px at 85% -14%, rgba(15, 144, 104, .06), transparent 62%),
+    linear-gradient(180deg, var(--bg-0), var(--bg-1));
+}
+[data-theme="dark"] body {
+  background:
+    radial-gradient(1100px 460px at 85% -14%, rgba(57, 230, 173, .07), transparent 62%),
+    linear-gradient(180deg, var(--bg-0), var(--bg-1));
+}
+[data-theme="dark"] .main { background: transparent; }
+
+/* ---------- 3. 侧栏：深蓝 → 暖纸（结构/宽度/顺序不变，只换皮肤） ---------- */
+.sidebar {
+  background: linear-gradient(180deg, var(--sidebar), var(--sidebar-soft));
+  border-right: 1px solid var(--line);
+  box-shadow: none;
+}
+[data-theme="dark"] .sidebar { background: linear-gradient(180deg, var(--sidebar), #0b0a08); }
+.sb-mark {
+  background: linear-gradient(135deg, var(--accent), var(--accent-deep));
+  box-shadow: 0 6px 16px rgba(15, 144, 104, .25);
+}
+.sb-name { color: var(--text); font-family: var(--serif); font-weight: 600; font-size: 19px; letter-spacing: .01em; }
+.sb-sub { color: var(--muted); }
+.sb-group-label { color: var(--muted); font-weight: 700; letter-spacing: .12em; }
+.sb-item { color: var(--ink-700); }
+.sb-item .sb-ico { color: var(--muted); }
+.sb-item:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); color: var(--text); }
+.sb-item:hover .sb-ico { color: var(--accent); }
+.sb-item.active { background: var(--accent-soft); color: var(--accent-deep); }
+.sb-item.active::before { background: var(--accent); }
+.sb-item.active .sb-ico { color: var(--accent); }
+.sb-backup { border: 1px solid var(--line); background: var(--card); color: var(--muted); }
+.sb-backup:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-deep); }
+.nav-toggle { background: var(--card); border-color: var(--line-strong); color: var(--accent-deep); }
+.nav-mask { background: rgba(20, 15, 8, .4); }
+
+/* ---------- 4. 衬线标题（只换字体，不改字号与排布） ---------- */
+h1, h2, h3, h4,
+.card-title h3, .db-title, .cp-name, .settings-hero h1, .settings-sec-head h2,
+.modal-head h3, .confirm-title, .ac-block-title, .ac-cal-month,
+.wd-page .card-head h3, .wd-page .logo,
+.countdown-head h1, .countdown-hero-copy h2 {
+  font-family: var(--serif);
+  letter-spacing: -.01em;
+}
+h1, h2 { font-weight: 600; }
+h3, h4 { font-weight: 600; }
+.card-title h3 { font-weight: 600; letter-spacing: 0; }
+
+/* ---------- 5. 卡片 / 按钮 / 输入 ---------- */
+.card { border-width: 1px; border-radius: var(--radius-lg); box-shadow: var(--shadow); }
+.action-card { border-color: var(--line); background: var(--card); }
+
+.btn {
+  border: 1px solid var(--line-strong); background: var(--card); color: var(--text);
+  border-radius: var(--radius-md); font-weight: 500;
+}
+.btn:hover { border-color: var(--accent); color: var(--accent-deep); background: var(--card); }
+.btn-primary {
+  background: var(--accent); color: var(--on-accent); border: 1px solid var(--accent);
+  box-shadow: 0 6px 16px rgba(15, 144, 104, .22); font-weight: 600;
+}
+.btn-primary:hover { background: var(--accent-deep); border-color: var(--accent-deep); color: var(--on-accent); opacity: 1; }
+.btn-ghost { background: transparent; border-color: transparent; color: var(--accent-deep); }
+.btn-ghost:hover { background: var(--accent-soft); border-color: transparent; color: var(--accent-deep); }
+.btn-danger { color: var(--rose); border-color: color-mix(in srgb, var(--rose) 30%, transparent); }
+.btn-danger:hover { background: var(--rose-soft); border-color: color-mix(in srgb, var(--rose) 30%, transparent); color: var(--rose); }
+.btn-sm { border-radius: var(--radius-sm); }
+[data-theme="dark"] .btn:not(.btn-primary):not(.btn-ghost):not(.btn-danger) { background: var(--card); border-color: var(--line-strong); color: var(--text); }
+[data-theme="dark"] .btn:not(.btn-primary):not(.btn-ghost):not(.btn-danger):hover { border-color: var(--accent); color: var(--accent); background: var(--card); }
+[data-theme="dark"] .btn-ghost { background: transparent; color: var(--accent); }
+[data-theme="dark"] .btn-ghost:hover { background: var(--accent-soft); }
+[data-theme="dark"] .btn-danger { background: var(--rose-soft); border-color: var(--rose-soft); color: var(--rose); }
+
+input, select, textarea { background: var(--card); color: var(--text); border: 1px solid var(--line-strong); border-radius: var(--radius-md); }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 32%, transparent); outline-offset: 2px;
+}
+::placeholder { color: color-mix(in srgb, var(--muted) 78%, transparent); }
+
+/* 分段切换 / 胶囊 / 徽章 */
+.seg-tabs, .seg { background: var(--mist); border-color: var(--line); }
+.seg-tab.active, .seg button.on { background: var(--card); color: var(--accent-deep); box-shadow: var(--shadow); }
+.tag, .badge, .badge-off { background: var(--mist); color: var(--muted); }
+.type-badge, .type-task { background: var(--mist); color: var(--muted); }
+.type-habit { background: var(--accent-soft); color: var(--accent-deep); }
+
+/* 进度条 */
+.progress { background: var(--mist); }
+.progress > i { background: linear-gradient(90deg, #78c9a6, var(--accent)); }
+.progress > i.bar-top { background: linear-gradient(90deg, #e0b566, var(--amber)); }
+
+/* ---------- 6. 今日页 / 月评分 hero：深蓝渐变 → 暖白大数字面板 ---------- */
+.hero, .hero-bar {
+  background: var(--card); border: 1px solid var(--line); border-radius: 22px;
+  color: var(--text); box-shadow: var(--shadow);
+}
+.hero::before, .hero::after, .hero-bar::before, .hero-bar::after { display: none !important; content: none !important; }
+.hero-bar .hb-hero { border-right: 1px solid var(--line); }
+.hero-bar .hb-hero b, .hb-hero b { color: var(--text) !important; font-family: var(--mono); font-weight: 600; letter-spacing: -.04em; }
+.hero-bar .hb-hero span, .hb-hero span { color: var(--muted) !important; opacity: 1 !important; }
+.hero-bar .hb-item, .hb-item { background: var(--mist) !important; border: 1px solid var(--line) !important; border-radius: 12px !important; }
+.hero-bar .hb-item b, .hb-item b { color: var(--text) !important; font-family: var(--mono); letter-spacing: -.03em; }
+.hero-bar .hb-item span, .hb-item span { color: var(--muted) !important; opacity: 1 !important; }
+.m-pill { background: var(--accent-soft) !important; color: var(--accent-deep) !important; border: 0 !important; font-family: var(--mono); letter-spacing: .03em; }
+.hero-bar .hb-goal, .hero-bar .hb-w, .hb-goal, .hb-w { color: var(--muted) !important; opacity: 1 !important; }
+.hero-bar.empty { background: var(--card); border: 1px dashed var(--line-strong); box-shadow: none; }
+.hero-bar.empty .hb-empty-emoji { background: var(--mist); border: 1px solid var(--line); color: var(--muted); }
+.hb-empty-txt b { color: var(--text); }
+.hb-empty-txt span, .hb-empty-w { color: var(--muted) !important; opacity: 1 !important; }
+.hero-bar.empty .hb-empty-w { background: var(--accent-soft); color: var(--accent-deep) !important; }
+.ring-bg { stroke: var(--line) !important; }
+.ring-fg { stroke: var(--accent) !important; }
+
+/* 今天页命令中心（T.today 首屏）：浅杏绿渐变卡片 */
+.today-command-center {
+  border: 1px solid var(--line);
+  background: linear-gradient(115deg, var(--accent-soft) 0%, var(--card) 58%, var(--amber-soft) 100%);
+  box-shadow: var(--shadow);
+}
+.today-command-center::after { display: none; }
+.today-kicker { color: var(--accent); font-family: var(--mono); font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
+.today-command-main h1 { color: var(--text); font-family: var(--serif); font-weight: 600; }
+.today-command-main p { color: var(--muted); }
+.today-command-main p b { color: var(--accent-deep); }
+.today-more { color: var(--accent-deep); }
+.today-primary-action { background: var(--accent) !important; color: var(--on-accent) !important; box-shadow: 0 8px 16px rgba(15, 144, 104, .22) !important; }
+.today-primary-action:hover { background: var(--accent-deep) !important; }
+[data-theme="dark"] .today-command-center { border-color: var(--line); background: linear-gradient(115deg, var(--accent-soft) 0%, var(--card) 60%, var(--card) 100%); }
+[data-theme="dark"] .today-primary-action { background: var(--accent) !important; color: var(--on-accent) !important; }
+[data-theme="dark"] .today-primary-action:hover { background: var(--accent-deep) !important; }
+
+/* 复盘页首屏摘要：深蓝渐变 → 暖白强调面板 */
+.review-page .review-brief {
+  background: linear-gradient(125deg, var(--card) 30%, var(--accent-soft) 100%);
+  border: 1px solid var(--line); box-shadow: var(--shadow);
+}
+.review-page .review-brief-main, .review-page .review-brief-item { background: transparent; color: var(--text); }
+.review-page .review-brief-main b { color: var(--text); font-family: var(--serif); font-weight: 600; }
+.review-page .review-kicker { color: var(--accent); font-family: var(--mono); font-weight: 600; letter-spacing: .12em; }
+.review-page .review-delta { color: var(--muted); }
+.review-page .review-delta.is-up { color: var(--accent-deep); }
+.review-page .review-delta.is-down { color: var(--rose); }
+.review-page .review-brief-item { border-left: 1px solid var(--line); }
+.review-page .review-brief-item b { color: var(--accent-deep); font-family: var(--mono); font-weight: 600; letter-spacing: -.03em; }
+.review-page .review-brief-item span { color: var(--muted); }
+.review-page .stars .star { color: var(--line-strong); }
+.review-page .stars .star.on { color: #d9a441; }
+.review-page .trend { border-top-color: var(--line); }
+[data-theme="dark"] .review-page .review-brief { background: linear-gradient(125deg, var(--card) 30%, var(--accent-soft) 100%); }
+
+/* 倒数日页 hero：深蓝渐变 → 暖白强调面板 */
+.countdown-hero {
+  background: linear-gradient(125deg, var(--card) 30%, var(--accent-soft) 100%) !important;
+  color: var(--text) !important; border: 1px solid var(--line) !important; box-shadow: var(--shadow) !important;
+}
+.countdown-hero-icon { background: var(--card); border: 1px solid var(--line); border-radius: 18px; }
+.countdown-hero-copy > span { color: var(--accent); font-family: var(--mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
+.countdown-hero-copy h2 { font-weight: 600; color: var(--text); }
+.countdown-hero-copy p { color: var(--muted); }
+.countdown-hero > strong { color: var(--accent-deep); font-family: var(--mono); font-weight: 600; letter-spacing: -.02em; }
+
+/* ---------- 7. 行动中心：顶部卡片（保留原排布，换暖纸渐变） ---------- */
+.gt-train, .gt-rate, .countdown-panel, .ac-view-switch {
+  border-color: var(--line);
+  background: linear-gradient(135deg, var(--card), var(--ac-paper-2));
+}
+[data-theme="dark"] .action-topbar .global-timebar { background: transparent; border: 0; }
+[data-theme="dark"] .gt-train, [data-theme="dark"] .gt-rate { background: var(--card); border-color: var(--line); color: var(--text); }
+.countdown-panel:hover { border-color: var(--accent); box-shadow: var(--shadow); }
+.cp-name { font-family: var(--serif); font-weight: 600; color: var(--text); }
+.cp-days { font-family: var(--mono); font-weight: 600; color: var(--accent); }
+.cp-hint { color: var(--muted); }
+.mini-cal { background: var(--card); border-color: var(--line); }
+.mc-title { color: var(--ink-900); }
+.mc-arrow { background: var(--card); border-color: var(--line); color: var(--ink-700); }
+.mc-arrow:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-deep); }
+.mc-step { background: var(--card); border-color: var(--line); color: var(--ink-700); }
+.mc-step:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-deep); }
+.mc-today { color: var(--accent-deep); }
+.mc-today:hover { background: var(--accent-soft); }
+.mc-day:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--ink-950); }
+.mc-day.today { box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent-deep); }
+.mc-day.on, .mc-day.on:hover { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+[data-theme="dark"] .mc-day.on, [data-theme="dark"] .mc-day.on:hover { background: var(--accent); color: var(--on-accent); }
+.ac-view-btn:hover { color: var(--ink-950); background: color-mix(in srgb, var(--card) 70%, transparent); }
+.ac-view-btn.on { background: var(--accent-soft); color: var(--accent-deep); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 20%, transparent); }
+.ac-block { box-shadow: 0 1px 2px rgba(60, 48, 30, .05); }
+.ac-check.on, .action-check.on { background: var(--teal); border-color: var(--teal); color: var(--on-accent); }
+
+/* 热力图（复盘 / 年度打卡）：蓝阶 → 祖母绿阶 */
+.hm-cell.d0 { background: var(--mist); }
+.hm-cell.d1 { background: #cfe7da; color: #0b5c43; }
+.hm-cell.d2 { background: #8fd0b0; color: #0b3d2d; font-weight: 600; }
+.hm-cell.d3 { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+[data-theme="dark"] .hm-cell.d0 { background: var(--mist); }
+[data-theme="dark"] .hm-cell.d1 { background: var(--accent-soft); color: #8cf0cd; }
+[data-theme="dark"] .hm-cell.d2 { background: #1f7a5c; color: #eafff5; }
+[data-theme="dark"] .hm-cell.d3 { background: var(--accent); color: var(--on-accent); }
+
+/* ---------- 8. 弹层 / 其他表面 ---------- */
+.modal, .confirm-modal { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--card); box-shadow: var(--shadow-lift); }
+.settings-hero { background: linear-gradient(135deg, var(--card), var(--bg-0)); border-color: var(--line); }
+.settings-hero-ico { background: var(--accent-soft); color: var(--accent-deep); }
+.settings-sec { border-color: var(--line); }
+.finance-ledger-card { border-color: var(--line); background: var(--card); }
+.fin-ov { border-color: var(--line); }
+.fin-budget { background: var(--accent-soft); }
+.seg-tabs { border-color: var(--line); }
+/* ---------- v6.1 补丁：暗色下保留月评分主卡片的祖母绿强调；健康空态用柔和表面 ---------- */
+.h-chart-empty { background: var(--mist); }
+[data-theme="dark"] .card.dk-score, [data-theme="dark"] .dk-score { background: linear-gradient(135deg, #0b7a58, #0f9068); color: #f4fbf8; }
+[data-theme="dark"] .dk-score-l b { color: #f4fbf8; }
+[data-theme="dark"] .dk-score-l span { color: rgba(244, 251, 248, .82); }
+[data-theme="dark"] .dk-score-r span { background: rgba(255, 255, 255, .14); color: #eafff7; }
+
+/* ---------- 任务周期排程：今日任务像习惯一样可重复（每天 / 每 N 天 / 每周 N 次 / 每月） ---------- */
+.ac-tag.recur { background: var(--ac-teal-soft); color: var(--ac-teal-deep); }
+.ac-cards .ac-task-row.rest { opacity: .62; }
+.ac-cards .ac-task-row.rest:hover { opacity: .84; }
+.ac-cards .ac-task-row.rest .ac-check[disabled] { cursor: default; opacity: .55; }
+.ac-task-row .hl-sched, .ac-task-row .hl-sched-n { height: 26px; min-height: 26px; padding: 0 6px; border: 1px solid var(--ac-line); border-radius: 7px; background: var(--card); color: var(--ac-muted); font: inherit; font-size: 11.5px; }
+.ac-task-row .hl-sched-n { width: 48px; }
+.ac-row-tools.always { opacity: 1; }
+.ac-recur-pools { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--ac-line); }
+.ac-pool-toggle { display: flex; align-items: center; gap: 6px; width: 100%; padding: 8px 6px; border: 0; border-radius: 8px; background: transparent; color: var(--ac-muted); font: inherit; font-size: 12px; font-weight: 600; text-align: left; cursor: pointer; }
+.ac-pool-toggle:hover { background: var(--ac-paper-2); color: var(--ac-ink); }
+.ac-pool-toggle b { font-weight: 700; }
+.ac-pool-name { color: var(--ac-ink); }
+.ac-pool-note { font-weight: 500; opacity: .8; }
+.ac-pool-toggle .ac-caret { margin-left: auto; }
+.ac-pool-rows { display: flex; flex-direction: column; }
+.ac-pool-row { display: flex; align-items: center; gap: 10px; padding: 8px 6px; border-radius: 8px; cursor: pointer; }
+.ac-pool-row:hover { background: var(--ac-paper-2); }
+.ac-pool-row.dim { opacity: .72; }
+.ac-board-view .kb-chip.recur { background: var(--ac-teal-soft); color: var(--ac-teal-deep); }
+.ac-board-view .kb-card.recur-rest { opacity: .68; }
+.ac-cal-task.recur { border-left: 2px solid var(--ac-teal); }
+.ac-drawer-actions { flex-wrap: wrap; }
+.ac-drawer-actions .btn { white-space: nowrap; }
+.ac-drawer-today-off { opacity: .55; cursor: default; pointer-events: none; }
+.ac-task-row select.hl-sched-n { width: 64px; }
+@media (max-width: 720px) {
+  .ac-task-row .ac-row-tools { width: 100%; padding-left: 33px; flex-wrap: wrap; }
+}

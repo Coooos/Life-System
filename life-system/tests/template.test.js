@@ -137,16 +137,23 @@ ok(src.includes("settings-page") && !src.includes("showSettings"), "设置是嵌
 ok(appSrc.includes("this.goPage(\"mine\")"), "openSettings 走页面切换而不是打开弹层");
 
 /* ---- 10. 设计 token 单一来源：css/tokens.css（亮 :root / 暗 [data-theme="dark"]） ---- */
-const styleCss = fs.readFileSync(path.join(ROOT, "css/style.css"), "utf8");
+/* 主壳样式按 index.html 的真实 <link> 顺序读入并拼接（01–07 分块，层叠顺序即加载顺序） */
+const cssFiles = fs.readdirSync(path.join(ROOT, "css")).filter((f) => f.endsWith(".css")).map((f) => "css/" + f);
+const linkedCss = [...indexHtml.matchAll(/<link rel="stylesheet" href="(css\/[^"]+)">/g)].map((m) => m[1]);
+ok(linkedCss.length === cssFiles.length && cssFiles.every((f) => linkedCss.includes(f)), "index.html 覆盖 css/ 下全部样式文件", { linked: linkedCss.length, files: cssFiles.length });
+const shellCss = linkedCss.filter((f) => f !== "css/tokens.css" && f !== "css/wealth.css");
+const styleCss = shellCss.map((f) => fs.readFileSync(path.join(ROOT, f), "utf8")).join("");
 const tokensCss = fs.readFileSync(path.join(ROOT, "css/tokens.css"), "utf8");
-const iTok = indexHtml.indexOf('href="css/tokens.css"'), iSty = indexHtml.indexOf('href="css/style.css"'), iWea = indexHtml.indexOf('href="css/wealth.css"');
-ok(iTok > 0 && iTok < iSty && iSty < iWea, "index.html 样式加载顺序：tokens.css → style.css → wealth.css", { iTok, iSty, iWea });
+const posOf = (f) => indexHtml.indexOf('href="' + f + '"');
+const iTok = posOf("css/tokens.css"), iWea = posOf("css/wealth.css");
+const shellPos = shellCss.map(posOf);
+ok(iTok > 0 && Math.min(...shellPos) > iTok && Math.max(...shellPos) < iWea, "index.html 样式加载顺序：tokens.css → 主壳分块 01–07 → wealth.css", { iTok, first: Math.min(...shellPos), last: Math.max(...shellPos), iWea });
 ok(/^:root\s*\{/m.test(tokensCss) && /^\[data-theme="dark"\]\s*\{/m.test(tokensCss), "tokens.css 含亮色 :root 与暗色 [data-theme=\"dark\"] 两块");
 const mustTokens = ["--bg-0", "--bg-1", "--card", "--line", "--line-strong", "--text", "--muted", "--accent", "--accent-deep", "--accent-soft", "--on-accent", "--amber", "--rose", "--sky", "--sidebar", "--radius-lg", "--radius-md", "--radius-sm", "--radius-pill", "--sp-1", "--sp-8", "--fs-hero", "--fs-num", "--fs-title", "--fs-body", "--fs-note", "--shadow", "--shadow-lift", "--shadow-soft", "--focus-ring", "--font", "--mono", "--serif", "--ink-950", "--rate-excellent", "--ac-paper", "--hb-1-soft"];
 const missingTokens = mustTokens.filter((t) => !new RegExp("^\\s*" + t + "\\s*:", "m").test(tokensCss));
 ok(missingTokens.length === 0, "tokens.css 覆盖核心 token（画布 / 文字 / 主色 / 圆角 / 间距 / 字号 / 阴影 / 字体 / 档位 / 行动中心 / 看板）", missingTokens);
-ok((styleCss.match(/^\s*:root\s*\{/gm) || []).length === 0, "style.css 不再定义 :root token 块（唯一来源 tokens.css）");
-ok((styleCss.match(/^\s*\[data-theme="dark"\]\s*\{/gm) || []).length === 0, "style.css 不再定义 [data-theme=\"dark\"] token 块");
+ok((styleCss.match(/^\s*:root\s*\{/gm) || []).length === 0, "主壳样式分块不再定义 :root token 块（唯一来源 tokens.css）");
+ok((styleCss.match(/^\s*\[data-theme="dark"\]\s*\{/gm) || []).length === 0, "主壳样式分块不再定义 [data-theme=\"dark\"] token 块");
 const wdTokDefs = [...wealthCss.matchAll(/^\s*(--[a-z0-9-]+)\s*:/gm)].map((m) => m[1]).sort();
 const wdTokAllowed = ["--bg", "--border", "--border-strong", "--danger-bg", "--down", "--font", "--ok-bg", "--radius-md", "--shadow", "--up", "--warn", "--warn-bg"];
 ok(JSON.stringify(wdTokDefs) === JSON.stringify(wdTokAllowed), "wealth.css 只在 .wd-page 里定义理财专属 / 别名 token（其余继承 tokens.css）", wdTokDefs);
