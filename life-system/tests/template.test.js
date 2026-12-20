@@ -302,5 +302,33 @@ ok(acTpl.includes("按起始日的月-日每年重复") && todayTpl.includes("�
 ok(acTpl.includes("hl-sched-label") && acTpl.includes("taskSchedLabel(a)") && acTpl.includes("taskSchedLabel(t)"), "列表行新类型显示只读排程 label（详细参数进抽屉）");
 ok(appSrc.includes("cur.extra !== sc.extra") && appSrc.includes("t.schedExtra = sc.extra"), "setTaskSchedule 变化比较含 extra 并持久化");
 
+/* ---- 15. P2-B 任务提醒（remindTime + 到点提醒）：抽屉 / 表单 / 行内 / 轮询 / CSS ---- */
+/* 抽屉提醒行：time 输入走 setTaskRemindTime，清除走 clearTaskRemindTime，含保持页面打开提示 */
+ok(acTpl.includes('aria-label="提醒时间"') && acTpl.includes("setTaskRemindTime(selectedTask, $event)"), "行动中心抽屉提醒时间 input 绑定 setTaskRemindTime");
+ok(acTpl.includes("clearTaskRemindTime(selectedTask)"), "抽屉有清除提醒按钮 clearTaskRemindTime");
+ok(acTpl.includes("当天到点提醒（需保持页面打开）"), "抽屉提醒行含「需保持页面打开」提示");
+/* 两个新建表单都有可选提醒时间，绑定 actionDraft.remindTime */
+ok(todayTpl.includes('v-model="actionDraft.remindTime"') && acTpl.includes('v-model="actionDraft.remindTime"'), "今日页与行动中心添加表单都绑定 actionDraft.remindTime");
+ok(todayTpl.includes('type="time"') && acTpl.includes('type="time"'), "两个添加表单都有 time 输入");
+/* 任务行 / 看板卡片展示 ⏰ 标签 */
+ok(todayTpl.includes("taskRemindLabel(a)") && todayTpl.includes('class="task-remind"'), "今日任务行渲染 taskRemindLabel 的 ⏰ 标签");
+ok(acTpl.includes("taskRemindLabel(a)") && acTpl.includes('class="ac-tag task-remind"'), "行动中心列表行渲染 ⏰ 标签");
+ok(acTpl.includes("taskRemindLabel(task)") && acTpl.includes('class="kb-chip task-remind"'), "看板卡片 meta 渲染 ⏰ 标签");
+/* app.js：domain 转发 + 轮询四件套 + 持久化 / 重置 / 去重 / 生命周期 */
+ok(appSrc.includes("taskRemindLabel(t)") && appSrc.includes("Tasks.remindTimeOf(t)"), "app.js taskRemindLabel 转发 Tasks.remindTimeOf");
+ok(appSrc.includes("Tasks.dueReminders(") && appSrc.includes("checkReminders()") && appSrc.includes("startRemindTimer()") && appSrc.includes("nowHHMM()"), "app.js 含 dueReminders/checkReminders/startRemindTimer/nowHHMM");
+ok(appSrc.includes("setTaskRemindTime(task, event)") && appSrc.includes("clearTaskRemindTime(task)"), "app.js 定义 setTaskRemindTime / clearTaskRemindTime");
+ok(appSrc.includes("remindTime: options.remindTime || \"\"") && appSrc.includes("remindTime: this.actionDraft.remindTime"), "createAction 透传 remindTime 到 createTask，addAction 传草稿值");
+ok(appSrc.includes('schedEnd: "", remindTime: ""'), "addAction 成功后重置 actionDraft.remindTime");
+ok(appSrc.includes("actionDraft: { title: \"\", dueDate: \"\", status: \"next\", schedType: \"none\", schedN: 1, schedExtra: \"\", schedEnd: \"\", remindTime: \"\" }"), "actionDraft 初始含 remindTime 空串");
+ok(appSrc.includes('r.id + "@" + today + "@" + r.remindTime'), "checkReminders 用 id@today@remindTime 会话内去重");
+ok(appSrc.includes("this.startRemindTimer()") && appSrc.includes("clearInterval(this._remindTimer)"), "mounted 启动提醒轮询、beforeUnmount 清理定时器");
+ok(appSrc.includes("setInterval(() => { try { this.checkReminders(); } catch (e) { /* 轮询异常不炸定时器 */ } }, 30000)"), "提醒轮询间隔 30s 且异常不炸定时器");
+ok(appSrc.includes("window.Notification.permission === \"default\"") && appSrc.includes("window.Notification.requestPermission()"), "仅在用户设置提醒手势里请求通知权限（不在 on load 自动请求）");
+ok(appSrc.includes('new window.Notification("⏰ " + r.title'), "命中且 granted 时构造桌面通知（try/catch 包裹）");
+/* CSS：行内胶囊 + 抽屉提示样式存在且复用 token */
+const actionCss = fs.readFileSync(path.join(ROOT, "css/06-action-center.css"), "utf8");
+ok(actionCss.includes(".task-remind") && actionCss.includes(".ac-drawer-remind-hint"), "06-action-center.css 含 .task-remind 与抽屉提示样式");
+
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);

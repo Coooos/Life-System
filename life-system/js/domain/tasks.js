@@ -400,6 +400,48 @@
     });
     return { tasks: out, fixed: fixed };
   }
+
+  /* ---- P2-B 任务提醒：remindTime 归一 + 到点提醒派生（纯函数，不改入参，node/browser 同构） ---- */
+  const REMIND_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+  /* 合法 HH:MM（24 小时、补零）原样返回；非法 / 缺失返回 ""。入参可为任务对象或裸字符串。 */
+  function remindTimeOf(t) {
+    const raw = (t && typeof t === "object") ? t.remindTime : t;
+    const v = raw == null ? "" : String(raw);
+    return REMIND_TIME_RE.test(v) ? v : "";
+  }
+  /* 到点提醒：只看「今天这一次」，不扫描历史逾期 occurrence（昨天及更早不补提醒）。
+   *  - 单次：未完成未归档（inbox/todo/doing）且 dueDate === today；
+   *  - 周期：isRecurringActive 排除归档/暂停，isRecurringEnded 排除已结束，
+   *          recurState(today).state === "due" 才提醒（done/rest/skip/none 不提醒）。
+   * 结果按 remindTime 升序、再按 title 升序；补零 HH:MM 的字符串字典序与时间序一致。 */
+  function dueReminders(tasks, taskLogs, today, nowHHMM) {
+    if (!Array.isArray(tasks)) return [];
+    if (!isValidDate(today) || !REMIND_TIME_RE.test(nowHHMM || "")) return [];
+    const logs = (taskLogs && typeof taskLogs === "object") ? taskLogs : {};
+    const out = [];
+    for (const t of tasks) {
+      if (!t || typeof t !== "object" || !t.id || !t.title) continue;
+      const remind = remindTimeOf(t);
+      if (!remind || remind > nowHHMM) continue;
+      let due = false;
+      if (isRecurring(t)) {
+        if (!isRecurringActive(t)) continue;
+        if (isRecurringEnded(t, today)) continue;
+        const st = recurState(t, logs[t.id] || {}, today);
+        due = !!(st && st.state === "due");
+      } else {
+        due = t.status !== "done" && t.status !== "archived" && t.dueDate === today;
+      }
+      if (due) out.push({ id: t.id, title: t.title, remindTime: remind, recurring: isRecurring(t) });
+    }
+    out.sort((a, b) => {
+      if (a.remindTime !== b.remindTime) return a.remindTime < b.remindTime ? -1 : 1;
+      if (a.title === b.title) return 0;
+      return a.title < b.title ? -1 : 1;
+    });
+    return out;
+  }
+
   function isRecurringActive(t) {
     if (!t || !isRecurring(t)) return false;
     /* 只认归档与暂停；脏状态 done / inbox / doing 一律按启用处理，绝不因为脏数据让任务从所有列表消失 */
@@ -1088,6 +1130,7 @@
     migrateActions, weekStart, inWeekRange, todayTasks, isOpenStatus, BOARD_COLUMNS, boardColumnOf, boardSource, sortBoardColumn, boardColumns,
     taskSchedule, scheduleLabel, isRecurring, isRecurringActive, anchorOf, anchorChangeBlock, endDateChangeBlock, recurState, isScheduledOn, recurringRest, recurringDoneToday,
     scheduleParamBlock, scheduleLimit, scheduleDefaultN, scheduleExtraBlock, scheduleDefaultExtra, taskFieldErrors,
+    remindTimeOf, dueReminders,
     recurringCompleteBlock,
 isDoneVal, isSkipVal, isExceptionVal, moveTargetOf, movedInFrom, endDateOf, isRecurringEnded, endDateLabel,
     skipOccurrenceBlock, moveOccurrenceBlock, clearExceptionBlock, exceptionsOf, missedOccurrences, occurrenceMark, completionHistory, upcomingOccurrences, recurrenceSummary,
