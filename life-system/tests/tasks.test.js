@@ -263,4 +263,31 @@ assert.equal(Tasks.isScheduledOn(mix[4], "2026-12-19", mixLogs["rec-weeklydone"]
 assert.equal(Tasks.isScheduledOn(mix[4], "2026-12-20", mixLogs["rec-weeklydone"]), false, "本周打满后日历不再显示应做");
 assert.equal(Tasks.isScheduledOn(mix[4], "2026-12-21", mixLogs["rec-weeklydone"]), true, "下周一重新应做");
 
+/* ---- P0④ 周期起始日修改守卫 anchorChangeBlock：清空 / 非法 → empty；固定日改到过去 → past；其余放行 ---- */
+const anchorToday = "2026-12-20";
+/* 单次任务：任意日期（含清空、过去）都不拦 */
+assert.equal(Tasks.anchorChangeBlock({ id: "once", schedType: "none", dueDate: "2026-12-19" }, "", anchorToday), null, "单次任务清空日期允许");
+assert.equal(Tasks.anchorChangeBlock({ id: "once", status: "todo", dueDate: "2026-12-19" }, "2026-12-01", anchorToday), null, "单次任务改到过去允许");
+assert.equal(Tasks.anchorChangeBlock(null, "", anchorToday), null, "空任务不拦");
+/* 周期任务：清空 / 非法日期 → empty（防止锚点静默回退 createdAt） */
+for (const ty of ["monthly", "weeklyOn", "everyN", "daily", "weekly"]) {
+  assert.deepEqual(Tasks.anchorChangeBlock({ id: "r", schedType: ty, schedN: 1, dueDate: "2026-12-19" }, "", anchorToday), { code: "empty" }, ty + " 周期清空起始日 → empty");
+  assert.deepEqual(Tasks.anchorChangeBlock({ id: "r", schedType: ty, schedN: 1, dueDate: "2026-12-19" }, "2026-13-40", anchorToday), { code: "empty" }, ty + " 非法日期 → empty");
+  assert.deepEqual(Tasks.anchorChangeBlock({ id: "r", schedType: ty, schedN: 1, dueDate: "2026-12-19" }, "not-a-date", anchorToday), { code: "empty" }, ty + " 非日期字符串 → empty");
+}
+/* 固定日排程（everyN / weeklyOn / monthly）：改到昨天（早于今天）→ past */
+for (const ty of ["everyN", "weeklyOn", "monthly"]) {
+  assert.deepEqual(Tasks.anchorChangeBlock({ id: "r", schedType: ty, schedN: 1, dueDate: "2026-11-19" }, "2026-12-19", anchorToday), { code: "past" }, ty + " 改到昨天 → past");
+  assert.deepEqual(Tasks.anchorChangeBlock({ id: "r", schedType: ty, schedN: 1, dueDate: "2026-11-19" }, "2026-12-01", anchorToday), { code: "past" }, ty + " 改到更早的过去 → past");
+}
+/* 固定日排程：改到今天（边界，严格小于才拦）或未来 → null */
+for (const ty of ["everyN", "weeklyOn", "monthly"]) {
+  assert.equal(Tasks.anchorChangeBlock({ id: "r", schedType: ty, schedN: 1, dueDate: "2026-11-19" }, anchorToday, anchorToday), null, ty + " 改到今天（=== today）允许");
+  assert.equal(Tasks.anchorChangeBlock({ id: "r", schedType: ty, schedN: 1, dueDate: "2026-11-19" }, "2026-12-25", anchorToday), null, ty + " 改到未来允许");
+}
+/* daily / weekly（每周 N 次滚动型）：任意合法日期，包括过去，都允许 */
+assert.equal(Tasks.anchorChangeBlock({ id: "d", schedType: "daily", dueDate: "2026-12-19" }, "2026-12-01", anchorToday), null, "daily 改到过去允许");
+assert.equal(Tasks.anchorChangeBlock({ id: "w", schedType: "weekly", schedN: 2, dueDate: "2026-12-19" }, "2026-12-01", anchorToday), null, "weekly 改到过去允许");
+assert.equal(Tasks.anchorChangeBlock({ id: "d", schedType: "daily", dueDate: "2026-12-19" }, anchorToday, anchorToday), null, "daily 改到今天允许");
+
 console.log("tasks tests passed");

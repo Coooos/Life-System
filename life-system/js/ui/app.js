@@ -477,6 +477,40 @@
         this.saveTasks();
         this.flash("排程已改为「" + Tasks.scheduleLabel(t, E.today()) + "」：" + t.title);
       },
+      /* 抽屉「周期起始日 / 日期」编辑：不再用 v-model 直写 selectedTask.dueDate。
+       * 周期任务的起始日是排程锚点：清空会让锚点静默回退 createdAt（每月 19 日变每月 5 日），
+       * 固定日类型（everyN / weeklyOn / monthly）改到过去会按新锚点重算历史排程——
+       * 拦截时复原输入框、不改模型、不 saveTasks、不落库；放行时只改 dueDate 并保存，绝不清空 taskLogs。
+       * 单次任务保持原行为：合法日期保存，空串清空日期。 */
+      setTaskAnchor(task, event) {
+        if (!task || !event || !event.target) return;
+        const val = String(event.target.value || "");
+        if (Tasks.isRecurring(task)) {
+          const block = Tasks.anchorChangeBlock(task, val, E.today());
+          if (block && block.code === "empty") {
+            this.flashErr("周期任务的「周期起始日」不能为空（清空后会退回创建日作为锚点，排程日会漂移）");
+            event.target.value = task.dueDate || E.today();
+            return;
+          }
+          if (block && block.code === "past") {
+            this.flashErr("固定日排程（每 N 天 / 每周几 / 每月几号）的起始日不能改到过去，否则会按新锚点改写历史排程；请选今天或之后的日期");
+            event.target.value = task.dueDate || E.today();
+            return;
+          }
+          task.dueDate = val;
+          this.saveTasks();
+          this.flash("已更新周期起始日：" + task.title);
+          return;
+        }
+        /* 单次任务：空串允许清空；非空必须是合法日期（type=date 已约束，这里再兜一层） */
+        if (val && !E.isValidDate(val)) {
+          this.flashErr("日期格式不正确");
+          event.target.value = task.dueDate || "";
+          return;
+        }
+        task.dueDate = val;
+        this.saveTasks();
+      },
       /* 周期任务生命周期：启用 ↔ 暂停（停用）；归档的在这里恢复并启用 */
       toggleRecurringActive(t) {
         if (!t) return;

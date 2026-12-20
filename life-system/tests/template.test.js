@@ -69,6 +69,9 @@ ok(acTpl.includes('class="ac-block ac-block-today"') && !acTpl.includes("ac-bloc
 ok(acTpl.includes("ac-rows ac-cards") && acTpl.includes('class="ac-row ac-task-row"') && acTpl.includes('class="ac-row ac-habit-row"'), "同一张卡里同时渲染任务行与习惯行");
 ok(acTpl.includes('<span class="ac-habit-ico" aria-hidden="true"><ui-icon name="sprout" /></span>'), "习惯行前置图标块（sprout）");
 ok(!acTpl.includes("ac-dot"), "卡头不再用彩色圆点图例（不再用颜色区分任务 / 习惯）");
+/* P0④ 抽屉「周期起始日」：必须走 setTaskAnchor 校验（清空 / 改到过去会被拒），不能再用 v-model 直写 dueDate */
+ok(acTpl.includes("setTaskAnchor(selectedTask"), "抽屉日期输入走 setTaskAnchor 处理函数");
+ok(!acTpl.includes('v-model="selectedTask.dueDate"'), "抽屉日期输入不再用 v-model 直接写 selectedTask.dueDate");
 const iGoalStack = acTpl.indexOf('class="ac-goal-stack"'), iListView = acTpl.indexOf('class="ac-view ac-list-view"'), iBoardView = acTpl.indexOf('class="ac-view ac-board-view"'), iCalView = acTpl.indexOf('class="ac-view ac-cal-view"'), iTodayCard = acTpl.indexOf('class="ac-block ac-block-today"');
 ok(iListView > 0 && iGoalStack > iListView && iGoalStack < iBoardView && iGoalStack > iTodayCard, "目标折叠区只属于列表视图，且排在「今日行动」卡下方", { iListView, iTodayCard, iGoalStack, iBoardView });
 const boardTpl = acTpl.slice(iBoardView, iCalView > iBoardView ? iCalView : undefined);
