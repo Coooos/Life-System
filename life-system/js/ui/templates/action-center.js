@@ -1,0 +1,471 @@
+/* templates/action-center.js — 行动中心（列表 / 看板 / 日历三视图共用）
+ * 依赖：js/ui/templates/_base.js（提供 window.TPL）。
+ * 段落内容逐字来自拆分前的 app-templates.js。
+ */
+(function () {
+  "use strict";
+  const T = window.TPL;
+T.actionCenter = `
+    <section v-if="page==='action-center'" class="action-center-page">
+
+      <!-- ============ 列表视图：今日行动（任务 + 习惯同一张卡，统一纸卡样式；习惯行前置图标区分，不用颜色）→ 本月目标 → 年度目标 ============ -->
+      <div v-if="taskMode==='list'" class="ac-view ac-list-view">
+        <section class="ac-block ac-block-today" :class="{collapsed: !acTaskOpen}">
+          <header class="ac-block-head">
+            <button type="button" class="ac-block-toggle" :aria-expanded="acTaskOpen" @click="acTaskOpen = !acTaskOpen">
+              <span class="ac-block-ico task"><ui-icon name="list-todo" /></span>
+              <span class="ac-block-title">今日行动</span>
+              <span class="ac-block-sub">今日任务 <b>{{ actionList.length }}</b><span class="ac-sub-sep">·</span>今日习惯 <b>{{ centerHabits.length }}</b></span>
+              <span class="ac-block-caret" :class="{open: acTaskOpen}"><ui-icon name="chevron-right" /></span>
+            </button>
+            <div v-show="acTaskOpen" class="ac-block-tools">
+              <button class="ac-text-link" @click="setTaskMode('board')">全部任务看板 <ui-icon name="arrow-right" /></button>
+              <button v-if="!actionFormOpen" class="btn btn-sm btn-ghost ac-add-btn" @click="openActionForm"><ui-icon name="plus" /> 添加任务</button>
+              <button v-if="!habitFormOpen" class="btn btn-sm btn-ghost ac-add-btn" @click="habitFormOpen=true"><ui-icon name="plus" /> 添加习惯</button>
+            </div>
+          </header>
+          <template v-if="acTaskOpen">
+            <div v-if="actionFormOpen" class="action-form ac-form">
+              <input v-model="actionDraft.title" placeholder="写下要做的事，回车保存" @keyup.enter="addAction" @keyup.esc="actionFormOpen=false">
+              <input v-model="actionDraft.dueDate" type="date" aria-label="截止日期 / 周期起始日">
+              <select v-if="actionDraft.schedType === 'none'" v-model="actionDraft.status" aria-label="任务位置"><option value="next">待办</option><option value="inbox">收集箱</option></select>
+              <select v-model="actionDraft.schedType" aria-label="重复排程" @change="onActionSchedTypeChange">
+                <option value="none">单次</option>
+                <option value="daily">每天</option>
+                <option value="everyN">每 N 天</option>
+                <option value="weekly">每周 N 次</option>
+                <option value="weeklyOn">每周几</option>
+                <option value="monthly">每月几号</option>
+              </select>
+              <input v-if="actionDraft.schedType !== 'none' && actionDraft.schedType !== 'daily' && actionDraft.schedType !== 'weeklyOn'" v-model.number="actionDraft.schedN" type="number" min="1" max="365" style="width:72px" aria-label="排程参数" title="每 N 天：2 = 隔天（只在排程日出现）；每周 N 次：1–7；每月几号：每隔 N 个月，按起始日的日号，只在当天出现">
+              <select v-if="actionDraft.schedType === 'weeklyOn'" v-model.number="actionDraft.schedN" aria-label="星期几" style="width:86px" title="每周固定星期几：只在当天出现"><option v-for="d in 7" :key="d" :value="d">{{ weekdayName(d) }}</option></select>
+              <button class="btn btn-primary btn-sm" @click="addAction">保存</button>
+              <button class="btn btn-sm btn-ghost" @click="actionFormOpen=false">取消</button>
+            </div>
+            <div v-if="habitFormOpen" class="habit-form ac-form">
+              <input v-model="hf.name" placeholder="习惯名称，如：每天阅读 20 分钟" style="flex:1;min-width:160px" @keyup.enter="addHabit">
+              <select v-model="hf.group" style="width:104px"><option v-for="g in groups" :key="g" :value="g">{{ g }}</option></select>
+              <select v-model="hf.schedType" style="width:104px" aria-label="排程" @change="onSchedTypeChange">
+                <option value="daily">每天</option>
+                <option value="everyN">每 N 天</option>
+                <option value="weekly">每周 N 次</option>
+              </select>
+              <input v-if="hf.schedType !== 'daily'" v-model.number="hf.schedN" type="number" min="1" max="30" style="width:72px" aria-label="排程次数" title="每 N 天：2 = 隔天；每周 N 次：1–7">
+              <button class="btn btn-primary btn-sm" @click="addHabit" :disabled="!canAddHabit">+ 添加习惯</button>
+              <button class="btn btn-sm btn-ghost" @click="habitFormOpen=false">取消</button>
+            </div>
+            <div v-if="actionList.length || recurringRestTasks.length || centerHabits.length || doneTodayActions.length || idleRecurringTasks.length || archivedRecurringTasks.length" class="action-list ac-rows ac-cards">
+              <div v-for="a in actionList" :key="a.id" class="ac-row ac-task-row" :class="{selected: selectedTaskId===a.id}" @click="selectedTaskId=a.id">
+                <button class="ac-check" :aria-label="'完成：' + a.title" @click.stop="completeAction(a)"></button>
+                <div class="ac-row-main">
+                  <b>{{ a.title }}</b>
+                  <div class="ac-row-meta">
+                    <span class="ac-tag list">{{ taskListName(a) }}</span>
+                    <template v-if="isRecurringTask(a)">
+                      <span class="ac-tag recur">周期 · {{ taskSchedLabel(a) }}</span>
+                      <span class="ac-tag date" :class="{overdue: taskRecurState(a).overdue}">{{ taskRecurStateText(a) }}</span>
+                    </template>
+                    <template v-else>
+                      <span v-if="a.status==='doing'" class="ac-tag doing">进行中</span>
+                      <span v-if="a.priority!=='none'" class="ac-tag" :class="'prio-' + a.priority">{{ a.priority==='high'?'高':a.priority==='medium'?'中':'低' }}优先</span>
+                      <span v-if="a.dueDate" class="ac-tag date" :class="{overdue: a.dueDate < todayStr}"><ui-icon name="calendar-days" />{{ a.dueDate < todayStr ? '已过期 ' + a.dueDate : a.dueDate === todayStr ? '今天截止' : a.dueDate.slice(5) }}</span>
+                    </template>
+                    <span v-if="a.note" class="ac-row-note">{{ a.note }}</span>
+                  </div>
+                </div>
+                <div class="ac-row-tools">
+                  <template v-if="!isRecurringTask(a)">
+                    <button class="ac-tool" title="延期到明天" @click.stop="postponeAction(a, 1)">明天</button>
+                    <button class="ac-tool" title="延期到下周" @click.stop="postponeAction(a, 7)">下周</button>
+                    <button v-if="a.dueDate" class="ac-tool" title="清除截止日期" @click.stop="clearActionDue(a)">清除</button>
+                    <button class="ac-tool ghost" title="归档" @click.stop="archiveAction(a)">收起</button>
+                  </template>
+                  <template v-else>
+                    <select class="hl-sched" :value="a.schedType || 'none'" aria-label="周期排程" @click.stop @change.stop="setTaskSchedule(a.id, $event.target.value, a.schedN)">
+                      <option value="none">单次</option>
+                      <option value="daily">每天</option>
+                      <option value="everyN">每 N 天</option>
+                      <option value="weekly">每周 N 次</option>
+                      <option value="weeklyOn">每周几</option>
+                      <option value="monthly">每月几号</option>
+                    </select>
+                    <select v-if="a.schedType === 'weeklyOn'" class="hl-sched-n" :value="a.schedN" aria-label="星期几" @click.stop @change.stop="setTaskSchedule(a.id, a.schedType, +$event.target.value)"><option v-for="d in 7" :key="d" :value="d">{{ weekdayName(d) }}</option></select>
+                    <input v-else-if="a.schedType && a.schedType !== 'none' && a.schedType !== 'daily'" class="hl-sched-n" type="number" min="1" max="365" :value="a.schedN" aria-label="排程参数" @click.stop @change.stop="setTaskSchedule(a.id, a.schedType, +$event.target.value)">
+                    <button class="ac-tool" title="暂停这个周期任务（可在「已暂停」里启用）" @click.stop="pauseRecurringTask(a)">暂停</button>
+                    <button class="ac-tool ghost" title="归档" @click.stop="archiveAction(a)">归档</button>
+                  </template>
+                </div>
+              </div>
+              <div v-for="t in recurringRestTasks" :key="'rest-' + t.id" class="ac-row ac-task-row rest" :class="{selected: selectedTaskId===t.id}" @click="selectedTaskId=t.id">
+                <button class="ac-check" disabled aria-label="今日无需" title="今日无需"></button>
+                <div class="ac-row-main">
+                  <b>{{ t.title }}</b>
+                  <div class="ac-row-meta">
+                    <span class="ac-tag list">{{ taskListName(t) }}</span>
+                    <span class="ac-tag recur">周期 · {{ taskSchedLabel(t) }}</span>
+                    <span class="ac-meta-plain">{{ taskRecurStateText(t) }}</span>
+                    <span v-if="t.note" class="ac-row-note">{{ t.note }}</span>
+                  </div>
+                </div>
+                <div class="ac-row-tools">
+                  <select class="hl-sched" :value="t.schedType || 'none'" aria-label="周期排程" @click.stop @change.stop="setTaskSchedule(t.id, $event.target.value, t.schedN)">
+                    <option value="none">单次</option>
+                    <option value="daily">每天</option>
+                    <option value="everyN">每 N 天</option>
+                    <option value="weekly">每周 N 次</option>
+                    <option value="weeklyOn">每周几</option>
+                    <option value="monthly">每月几号</option>
+                  </select>
+                  <select v-if="t.schedType === 'weeklyOn'" class="hl-sched-n" :value="t.schedN" aria-label="星期几" @click.stop @change.stop="setTaskSchedule(t.id, t.schedType, +$event.target.value)"><option v-for="d in 7" :key="d" :value="d">{{ weekdayName(d) }}</option></select>
+                  <input v-else-if="t.schedType && t.schedType !== 'none' && t.schedType !== 'daily'" class="hl-sched-n" type="number" min="1" max="365" :value="t.schedN" aria-label="排程参数" @click.stop @change.stop="setTaskSchedule(t.id, t.schedType, +$event.target.value)">
+                  <button class="ac-tool" title="暂停这个周期任务" @click.stop="pauseRecurringTask(t)">暂停</button>
+                  <button class="ac-tool ghost" title="归档" @click.stop="archiveAction(t)">归档</button>
+                </div>
+              </div>
+              <div v-for="h in centerHabits" :key="h.id" class="ac-row ac-habit-row" :class="{rest: !habitDueOn(h.id)}">
+                <button class="ac-check" :class="{on:isDone(h.id)}" :aria-label="isDone(h.id) ? '取消打卡' : '完成打卡'" @click="toggleHabit(h.id)"><ui-icon v-if="isDone(h.id)" name="check" /></button>
+                <span class="ac-habit-ico" aria-hidden="true"><ui-icon name="sprout" /></span>
+                <div class="ac-row-main">
+                  <b>{{ h.name }}</b>
+                  <div class="ac-row-meta">
+                    <span class="type-badge type-habit">习惯</span>
+                    <span class="ac-meta-plain">{{ h.group }} · 强度 {{ habitStrengthPct(h.id) }}% · {{ schedLabel(h) }}<template v-if="!habitDueOn(h.id)"> · 今日无需</template><template v-if="isMissHabit(h.id)"> · 已放弃</template></span>
+                  </div>
+                </div>
+                <div class="ac-row-tools habit-tools">
+                  <select class="hl-sched" :value="h.schedType || 'daily'" aria-label="排程" @change="setHabitSchedule(h.id, $event.target.value, h.schedN)">
+                    <option value="daily">每天</option>
+                    <option value="everyN">每 N 天</option>
+                    <option value="weekly">每周 N 次</option>
+                  </select>
+                  <input v-if="(h.schedType || 'daily') !== 'daily'" class="hl-sched-n" type="number" min="1" max="30" :value="h.schedN" aria-label="排程次数" @change="setHabitSchedule(h.id, h.schedType, +$event.target.value)">
+                  <button class="ac-tool ghost" title="归档（不再坚持；打卡记录与历史统计保留，可恢复）" @click="archiveHabit(h.id)">归档</button>
+                </div>
+              </div>
+              <template v-if="doneTodayActions.length">
+                <button class="ac-done-toggle" @click="actionDoneOpen = !actionDoneOpen">
+                  <span class="ac-done-ico"><ui-icon name="check" /></span>
+                  <span>今日已完成</span><b>{{ doneTodayActions.length }}</b>
+                  <span class="ac-done-more">{{ actionDoneOpen ? '收起' : '展开' }}<span class="ac-caret" :class="{open: actionDoneOpen}"><ui-icon name="chevron-right" /></span></span>
+                </button>
+                <template v-if="actionDoneOpen">
+                  <div v-for="a in doneTodayActions" :key="'d' + a.id" class="ac-row ac-task-row done" @click="selectedTaskId=a.id">
+                    <button class="ac-check on" :aria-label="'恢复：' + a.title" @click.stop="undoAction(a)"><ui-icon name="check" /></button>
+                    <div class="ac-row-main">
+                      <b>{{ a.title }}</b>
+                      <div class="ac-row-meta"><span class="ac-tag list">{{ taskListName(a) }}</span><span v-if="isRecurringTask(a)" class="ac-tag recur">周期 · {{ taskSchedLabel(a) }}</span><span class="ac-meta-plain">已完成</span></div>
+                    </div>
+                    <div class="ac-row-tools">
+                      <button class="ac-tool" title="撤销完成，回到待办" @click.stop="undoAction(a)">恢复</button>
+                    </div>
+                  </div>
+                </template>
+              </template>
+              <!-- 周期任务生命周期池：已暂停 / 已归档（与习惯的停用区 / 归档区同一套心智） -->
+              <div v-if="idleRecurringTasks.length || archivedRecurringTasks.length" class="ac-recur-pools">
+                <template v-if="idleRecurringTasks.length">
+                  <button type="button" class="ac-pool-toggle" :aria-expanded="recurIdleOpen" @click="recurIdleOpen = !recurIdleOpen">
+                    <span class="ac-pool-name">已暂停周期任务</span><b>{{ idleRecurringTasks.length }}</b>
+                    <span class="ac-pool-note">不占今日任务 · 记录保留</span>
+                    <span class="ac-caret" :class="{open: recurIdleOpen}"><ui-icon name="chevron-right" /></span>
+                  </button>
+                  <div v-if="recurIdleOpen" class="ac-pool-rows">
+                    <div v-for="t in idleRecurringTasks" :key="'idle-' + t.id" class="ac-pool-row" @click="selectedTaskId=t.id">
+                      <div class="ac-row-main">
+                        <b>{{ t.title }}</b>
+                        <div class="ac-row-meta"><span class="ac-tag recur">周期 · {{ taskSchedLabel(t) }}</span><span v-if="t.note" class="ac-row-note">{{ t.note }}</span></div>
+                      </div>
+                      <div class="ac-row-tools always">
+                        <button class="ac-tool" @click.stop="toggleRecurringActive(t)">启用</button>
+                        <button class="ac-tool ghost" @click.stop="archiveTask(t)">归档</button>
+                      </div>
+                    </div>
+                  </div>
+                </template>
+                <template v-if="archivedRecurringTasks.length">
+                  <button type="button" class="ac-pool-toggle" :aria-expanded="recurArchOpen" @click="recurArchOpen = !recurArchOpen">
+                    <span class="ac-pool-name">已归档周期任务</span><b>{{ archivedRecurringTasks.length }}</b>
+                    <span class="ac-pool-note">封存 · 完成记录保留 · 可恢复</span>
+                    <span class="ac-caret" :class="{open: recurArchOpen}"><ui-icon name="chevron-right" /></span>
+                  </button>
+                  <div v-if="recurArchOpen" class="ac-pool-rows">
+                    <div v-for="t in archivedRecurringTasks" :key="'arch-' + t.id" class="ac-pool-row dim" @click="selectedTaskId=t.id">
+                      <div class="ac-row-main">
+                        <b>{{ t.title }}</b>
+                        <div class="ac-row-meta"><span class="ac-tag recur">周期 · {{ taskSchedLabel(t) }}</span><span v-if="t.note" class="ac-row-note">{{ t.note }}</span></div>
+                      </div>
+                      <div class="ac-row-tools always">
+                        <button class="ac-tool" @click.stop="restoreRecurringTask(t)">恢复</button>
+                        <button class="ac-tool" @click.stop="restoreAndEnableRecurringTask(t)">恢复并启用</button>
+                      </div>
+                    </div>
+                  </div>
+                </template>
+              </div>
+            </div>
+            <div v-else class="ac-empty">今天还没有任务和习惯。写一件要做的事，或加第一个习惯，每天打卡会自动累计强度分。</div>
+          </template>
+        </section>
+        <!-- ============ 列表视图目标区（今日行动下方）：本月目标 / 年度目标，可折叠 ============ -->
+        <div class="ac-goal-stack">
+          <section class="ac-block ac-block-goal month-goal-card" :class="{collapsed: !acGoalOpen}">
+            <header class="ac-block-head">
+              <button type="button" class="ac-block-toggle" :aria-expanded="acGoalOpen" @click="acGoalOpen = !acGoalOpen">
+                <span class="ac-block-ico month"><ui-icon name="target" /></span>
+                <span class="ac-block-title">本月目标</span>
+                <span class="ac-block-sub">{{ goalSummary.done }}/{{ goalSummary.total }} 完成 · 平均 {{ goalSummary.avg }} 分</span>
+                <span class="ac-block-caret" :class="{open: acGoalOpen}"><ui-icon name="chevron-right" /></span>
+              </button>
+              <div v-show="acGoalOpen" class="ac-block-tools">
+                <button v-if="!goalAdding && canAddGoal" class="btn btn-sm btn-ghost ac-add-btn" @click="openGoalAdd"><ui-icon name="plus" /> 添加目标</button>
+              </div>
+            </header>
+            <template v-if="acGoalOpen">
+              <div v-if="goalSummary.items.length" class="goal-check-list">
+                <div v-for="g in goalSummary.items" :key="g.id" class="goal-check-row" :class="{done: goalProgressPct(g)>=100}">
+                  <button class="action-check" :class="{on: goalProgressPct(g)>=100}"
+                          :title="goalProgressPct(g)>=100 ? '标记为未完成' : '标记完成'" @click="toggleGoal(g)">
+                    <span v-if="goalProgressPct(g)>=100">✓</span>
+                  </button>
+                  <span class="gc-text" :class="{done: goalProgressPct(g)>=100}">{{ g.text }}</span>
+                  <div class="gc-rating">
+                    <button v-for="r in goalRatingOptions" :key="r.key" type="button"
+                            class="gc-rat" :class="{on: g.rating===r.key && goalProgressPct(g)>=100, off: goalProgressPct(g)<100}"
+                            @click="setGoalRating(g, r.key)">{{ r.label }}</button>
+                  </div>
+                  <button class="goal-del-x sm" title="删除目标" @click="removeGoal(g.id)">✕</button>
+                </div>
+              </div>
+              <div v-else class="ac-empty">本月还没有目标，去立一个？</div>
+              <div v-if="goalAdding" class="goal-add-form">
+                <input v-model="gf.text" placeholder="想在本月完成什么？" style="flex:1;min-width:160px" @keyup.enter="addGoal">
+                <select v-model="gf.prio" style="width:84px"><option value="高">高</option><option value="中">中</option><option value="低">低</option></select>
+                <label class="goal-add-date">截止 <input v-model="gf.dueDate" type="date"></label>
+                <button class="btn btn-primary btn-sm" @click="addGoal">添加</button>
+                <button class="btn btn-sm btn-ghost" @click="cancelGoalAdd">取消</button>
+              </div>
+            </template>
+          </section>
+
+          <section class="ac-block ac-block-goal month-goal-card" :class="{collapsed: !acYearOpen}">
+            <header class="ac-block-head">
+              <button type="button" class="ac-block-toggle" :aria-expanded="acYearOpen" @click="acYearOpen = !acYearOpen">
+                <span class="ac-block-ico year"><ui-icon name="sprout" /></span>
+                <span class="ac-block-title">{{ yYM }} 年度目标</span>
+                <span class="ac-block-sub">{{ yearGoalStats.done }}/{{ yearGoalStats.total }} 完成 · 平均 {{ yearGoalStats.avg }} 分</span>
+                <span class="ac-block-caret" :class="{open: acYearOpen}"><ui-icon name="chevron-right" /></span>
+              </button>
+              <div v-show="acYearOpen" class="ac-block-tools">
+                <button v-if="!yearAdding && canAddYear" class="btn btn-sm btn-ghost ac-add-btn" @click="openYearAdd"><ui-icon name="plus" /> 添加年度目标</button>
+              </div>
+            </header>
+            <template v-if="acYearOpen">
+              <div v-if="yearGoalsOfYear.length" class="goal-check-list">
+                <div v-for="g in yearGoalsOfYear" :key="g.id" class="goal-check-row">
+                  <span class="gc-text">{{ g.text }}</span>
+                  <div class="gc-rating">
+                    <button v-for="r in goalRatingOptions" :key="r.key" type="button"
+                            class="gc-rat" :class="['r-' + r.key, { on: g.rating===r.key }]"
+                            :title="r.label + ' · 记 ' + r.score + ' 分（再点一次取消评价）'"
+                            @click="setYearGoalRating(g, r.key)">{{ r.label }}</button>
+                  </div>
+                  <button class="goal-arch" title="归档（保留记录，可恢复）" @click="archiveYearGoal(g.id)">归档</button>
+                  <button class="goal-del-x sm" title="删除目标" @click="removeYearGoal(g.id)">✕</button>
+                </div>
+              </div>
+              <div v-else class="ac-empty">还没有年度目标，添加今年想完成的大事</div>
+              <div v-if="yearAdding" class="goal-add-form">
+                <input v-model="ygf.text" placeholder="今年想完成的大事…" style="flex:1;min-width:160px" @keyup.enter="addYearGoal">
+                <button class="btn btn-primary btn-sm" @click="addYearGoal">添加</button>
+                <button class="btn btn-sm btn-ghost" @click="cancelYearAdd">取消</button>
+              </div>
+              <div v-if="yearGoalArchived.length" class="habit-pool archived">
+                <button class="pool-head pool-toggle" @click="yArchOpen = !yArchOpen">
+                  <span>已归档 ({{ yearGoalArchived.length }})</span>
+                  <span class="pool-note">往年自动归档 · 记录保留 · 点击{{ yArchOpen ? '收起' : '展开' }}</span>
+                  <span class="pool-caret" :class="{open: yArchOpen}">⌄</span>
+                </button>
+                <template v-if="yArchOpen">
+                  <div v-for="g in yearGoalArchived" :key="g.id" class="pool-item dim">
+                    <span class="pool-name">{{ g.yr }} · {{ g.text }}</span>
+                    <span class="pool-sub">{{ g.done ? '已完成' : '未完成' }}</span>
+                    <button v-if="g.archived" class="btn btn-sm" @click="restoreYearGoal(g.id)">恢复</button>
+                  </div>
+                </template>
+              </div>
+            </template>
+          </section>
+        </div>
+
+      </div>
+
+      <!-- ============ 看板视图：三列（任务 + 习惯卡片），不显示目标 ============ -->
+      <div v-else-if="taskMode==='board'" class="ac-view ac-board-view">
+        <div class="kb-board">
+          <section v-for="col in boardCols" :key="col.key" class="kb-col" :class="['kb-col-' + col.key, {over: boardOverCol===col.key}]" @dragover.prevent="onBoardDragOver(col.key, $event)" @drop.prevent="onBoardDrop(col.key, $event)">
+            <header class="kb-col-head">
+              <i class="kb-col-dot" :class="col.key"></i>
+              <span class="kb-col-name">{{ col.name }}</span>
+              <span class="kb-col-count" :title="'任务 ' + col.taskTotal + ' · 习惯 ' + col.habits.length">{{ col.total }}</span>
+            </header>
+            <div class="kb-cards">
+              <article v-for="h in col.habits" :key="'habit-' + h.id" class="kb-card kb-habit-card" :class="['hb-tone-' + h.tone, {done: h.done, rest: !h.due}]" :title="h.done ? '点击取消打卡' : '点击打卡'" @click="toggleHabit(h.id)">
+                <div class="kb-card-top">
+                  <button type="button" class="kb-habit-check" :class="{on: h.done}" :aria-label="h.done ? '取消今日打卡' : '完成今日打卡'" @click.stop="toggleHabit(h.id)"><ui-icon v-if="h.done" name="check" /></button>
+                  <span class="kb-title">{{ h.name }}</span>
+                  <span class="kb-habit-tag">{{ h.group || '习惯' }}</span>
+                </div>
+                <div class="kb-meta">
+                  <span class="kb-chip">习惯</span>
+                  <span class="kb-chip">{{ schedLabel(h) }}</span>
+                  <span class="kb-chip">强度 {{ habitStrengthPct(h.id) }}%</span>
+                  <span v-if="!h.due" class="kb-chip habit-rest">今日无需</span>
+                  <span v-if="h.done" class="kb-chip habit-done">已打卡</span>
+                </div>
+              </article>
+              <article v-for="task in col.tasks" :key="task.id" class="kb-card" :class="{selected:selectedTaskId===task.id, dragging:boardDragId===task.id, 'is-done':task.status==='done', 'recur-rest':isRecurringTask(task) && task.schedType==='weekly' && taskRecurState(task).state==='rest'}" :draggable="!isRecurringTask(task)" @dragstart="onBoardDragStart(task, $event)" @dragend="onBoardDragEnd" @click="selectedTaskId=task.id" @drop.stop.prevent="onBoardDropOnCard(col.key, task, $event)">
+                <div class="kb-card-top">
+                  <span v-if="task.status==='done' || (isRecurringTask(task) && taskRecurState(task).doneToday)" class="kb-checkmark"><ui-icon name="check" /></span>
+                  <i v-else class="kb-prio" :class="task.priority!=='none' ? task.priority : ''"></i>
+                  <span class="kb-title">{{ task.title }}</span>
+                  <details class="kb-menu" @click.stop>
+                    <summary aria-label="更多操作"><ui-icon name="ellipsis" /></summary>
+                    <div class="kb-menu-pop">
+                      <template v-if="isRecurringTask(task)">
+                        <button v-if="taskRecurState(task).doneToday" @click.stop="undoAction(task)">取消今日完成</button>
+                        <button v-else-if="taskRecurState(task).state !== 'rest'" @click.stop="completeAction(task)">标记今日完成</button>
+                        <button v-else disabled>今日无需</button>
+                        <button @click.stop="pauseRecurringTask(task)">暂停周期任务</button>
+                        <button @click.stop="archiveTask(task)">归档</button>
+                      </template>
+                      <template v-else>
+                        <button v-if="task.status!=='todo'&&task.status!=='inbox'" @click.stop="moveTaskToStatus(task,'todo')">移到待办</button>
+                        <button v-if="task.status!=='doing'" @click.stop="moveTaskToStatus(task,'doing')">移到进行中</button>
+                        <button v-if="task.status!=='done'" @click.stop="moveTaskToStatus(task,'done')">标记完成</button>
+                        <button @click.stop="archiveTask(task)">归档</button>
+                      </template>
+                    </div>
+                  </details>
+                </div>
+                <p v-if="task.note" class="kb-note">{{ task.note }}</p>
+                <div class="kb-meta">
+                  <template v-if="isRecurringTask(task)">
+                    <span class="kb-chip recur">周期 · {{ taskSchedLabel(task) }}</span>
+                    <span class="kb-chip" :class="{ 'habit-rest': taskRecurState(task).state==='rest' && task.schedType==='weekly', overdue: taskRecurState(task).overdue, 'due-today': taskRecurState(task).state==='due' }">{{ taskRecurStateText(task) }}</span>
+                  </template>
+                  <template v-else>
+                    <span v-if="task.dueDate" class="kb-chip" :class="kbDueClass(task)"><ui-icon name="calendar-days" />{{ kbDueLabel(task) }}</span>
+                    <span v-if="task.status==='inbox'" class="kb-chip">收集箱</span>
+                  </template>
+                  <span class="kb-chip list">{{ taskListName(task) }}</span>
+                </div>
+              </article>
+              <div v-if="!col.tasks.length && !col.habits.length" class="kb-empty">暂无任务，拖到这里</div>
+            </div>
+            <button v-if="col.key==='done'&&col.taskTotal>col.tasks.length" class="kb-more-link" @click="boardDoneOpen=true">查看全部 {{ col.taskTotal }} 条 ›</button>
+            <div v-if="boardAdding===col.key" class="kb-composer">
+              <input class="kb-add-input" v-model="boardDraftTitle" placeholder="输入标题，回车添加" @keyup.enter="addBoardTask(col.key)" @keyup.esc="boardDraftTitle='';boardAdding=''" @blur="addBoardTask(col.key)">
+            </div>
+            <button v-else class="kb-add" @click="startBoardAdd(col.key)"><ui-icon name="plus" />添加卡片</button>
+          </section>
+        </div>
+      </div>
+
+      <!-- ============ 日历视图：月历（任务 / 习惯打卡 / 目标截止日） ============ -->
+      <div v-else class="ac-view ac-cal-view">
+        <section class="ac-block ac-cal-card">
+          <header class="ac-cal-head">
+            <div class="ac-cal-nav">
+              <button class="ac-cal-arrow" @click="shiftCalendarMonth(-1)" aria-label="上个月"><ui-icon name="chevron-left" /></button>
+              <h3 class="ac-cal-month">{{ calendarMonthTitle }}</h3>
+              <button class="ac-cal-arrow" @click="shiftCalendarMonth(1)" aria-label="下个月"><ui-icon name="chevron-right" /></button>
+              <button class="ac-cal-today btn btn-sm btn-ghost" @click="resetCalendar">今天</button>
+            </div>
+            <div class="ac-cal-legend">
+              <span><i class="lg task"></i>任务</span>
+              <span><i class="lg habit"></i>习惯</span>
+              <span><i class="lg goal"></i>目标</span>
+              <span><i class="lg anni"></i>倒数日</span>
+              <span><b class="lg-badge rest">休</b>休息</span>
+              <span><b class="lg-badge work">班</b>调休</span>
+            </div>
+          </header>
+          <div class="ac-cal-addbar">
+            <span class="ac-cal-addbar-label">添加任务</span>
+            <input class="task-add-input" v-model="taskDraftTitle" :placeholder="taskCreateDate ? '任务标题，回车保存到 ' + taskCreateDate : '任务标题（先选右侧日期）'" @keyup.enter="addTask">
+            <input type="date" v-model="taskCreateDate" aria-label="任务日期">
+            <button class="btn btn-primary btn-sm" @click="addTask"><ui-icon name="plus" />添加</button>
+          </div>
+          <div class="ac-cal-weekdays">
+            <span v-for="w in ['一','二','三','四','五','六','日']" :key="w">{{ w }}</span>
+          </div>
+          <div class="ac-cal-grid">
+            <div v-for="day in calendarDays" :key="day.date" class="ac-cal-day" :class="{out: !day.inMonth, today: day.isToday, weekend: day.weekend, rest: day.isRestDay, holiday: day.isHoliday, workday: day.isMakeupWorkday}" :title="day.restTip">
+              <div class="ac-cal-dayhead">
+                <span class="ac-cal-daynum">{{ day.day }}</span>
+                <span class="ac-cal-daystate">
+                  <span v-if="day.inMonth && day.isRestDay" class="ac-cal-badge rest">休</span>
+                  <span v-else-if="day.inMonth && day.isMakeupWorkday" class="ac-cal-badge work">班</span>
+                  <button class="ac-cal-add" :aria-label="'在 ' + day.date + ' 添加任务'" @click="createTaskOnDate(day.date)"><ui-icon name="plus" /></button>
+                </span>
+              </div>
+              <div v-if="day.inMonth && day.holidayFirst" class="ac-cal-holiday">{{ day.holiday }}</div>
+              <div v-if="day.inMonth" class="ac-cal-items">
+                <template v-if="day.annis.length">
+                  <div v-for="a in day.annis.slice(0, 2)" :key="'a' + a.id" class="ac-cal-anni" :title="a.typeLabel + (a.lunar ? '（农历）' : '') + ' · ' + a.name">
+                    <ui-icon :name="a.icon" /><span>{{ a.name }}</span>
+                  </div>
+                  <span v-if="day.annis.length > 2" class="ac-cal-more">+{{ day.annis.length - 2 }} 个倒数日</span>
+                </template>
+                <button v-for="t in day.tasks.slice(0, 3)" :key="t.id" class="ac-cal-task" :class="{done: taskDoneOn(t, day.date), doing: !isRecurringTask(t) && t.status==='doing', recur: isRecurringTask(t)}" :title="isRecurringTask(t) ? '周期 · ' + taskSchedLabel(t) + ' · ' + t.title : t.title" @click="selectedTaskId=t.id">{{ isRecurringTask(t) ? '↻ ' : '' }}{{ t.title }}</button>
+                <span v-if="day.tasks.length > 3" class="ac-cal-more">+{{ day.tasks.length - 3 }} 项任务</span>
+                <div v-for="g in day.goals.slice(0, 1)" :key="g.id" class="ac-cal-goal" :title="g.text"><i></i>{{ g.text }}</div>
+                <span v-if="day.goals.length > 1" class="ac-cal-more">+{{ day.goals.length - 1 }} 个目标</span>
+                <div v-if="day.habitDue" class="ac-cal-habits" :class="{full: day.habitDone >= day.habitDue}"><i></i>习惯 {{ day.habitDone }}/{{ day.habitDue }}</div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- 任务详情抽屉（列表 / 看板 / 日历共用，右侧滑出） -->
+      <div v-if="selectedTask" class="ac-drawer-mask" @click="selectedTaskId=''"></div>
+      <aside class="task-detail ac-drawer" :class="{open: !!selectedTask}">
+        <template v-if="selectedTask">
+          <div class="ac-drawer-head">
+            <b>任务详情</b>
+            <button class="ac-drawer-close" aria-label="关闭详情" @click="selectedTaskId=''">✕</button>
+          </div>
+          <label>任务名称<input v-model="selectedTask.title" @change="saveTasks"></label>
+          <label v-if="!isRecurringTask(selectedTask)">状态<select v-model="selectedTask.status" @change="onTaskStatusChange(selectedTask)"><option value="inbox">收集箱</option><option value="todo">待办</option><option value="doing">进行中</option><option value="done">已完成</option></select></label>
+          <label v-else>周期排程<span class="ac-detail-list">
+            <select :value="selectedTask.schedType || 'none'" aria-label="周期排程" @change="setTaskSchedule(selectedTask.id, $event.target.value, selectedTask.schedN)">
+              <option value="none">单次</option>
+              <option value="daily">每天</option>
+              <option value="everyN">每 N 天</option>
+              <option value="weekly">每周 N 次</option>
+              <option value="weeklyOn">每周几</option>
+              <option value="monthly">每月几号</option>
+            </select>
+            <select v-if="selectedTask.schedType === 'weeklyOn'" :value="selectedTask.schedN" aria-label="星期几" style="width:80px" @change="setTaskSchedule(selectedTask.id, selectedTask.schedType, +$event.target.value)"><option v-for="d in 7" :key="d" :value="d">{{ weekdayName(d) }}</option></select>
+            <input v-else-if="selectedTask.schedType && selectedTask.schedType !== 'none' && selectedTask.schedType !== 'daily'" type="number" min="1" max="365" :value="selectedTask.schedN" aria-label="排程参数" style="width:72px" @change="setTaskSchedule(selectedTask.id, selectedTask.schedType, +$event.target.value)">
+            <span class="ac-meta-plain">{{ taskRecurStateText(selectedTask) }}</span>
+          </span></label>
+          <label>清单<span class="ac-detail-list"><select v-model="selectedTask.listId" @change="saveTasks"><option v-for="list in taskListRows" :key="list.id" :value="list.id">{{ list.name }}</option></select><button class="btn btn-sm btn-ghost" title="新建清单" @click="newTaskList">＋ 新建</button></span></label>
+          <label>{{ isRecurringTask(selectedTask) ? '周期起始日' : '日期' }}<input type="date" v-model="selectedTask.dueDate" @change="saveTasks"></label>
+          <label>优先级<select v-model="selectedTask.priority" @change="saveTasks"><option value="none">无</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option></select></label>
+          <label>备注<textarea v-model="selectedTask.note" :placeholder="isRecurringTask(selectedTask) ? '固定地点 / 时间 / 注意事项（每个周期沿用）' : ''" rows="5" @change="saveTasks"></textarea></label>
+          <div class="ac-drawer-actions">
+            <button v-if="!isRecurringTask(selectedTask) || taskRecurState(selectedTask).state !== 'rest'" class="btn btn-sm" @click="toggleTask(selectedTask)">{{ isRecurringTask(selectedTask) ? (taskRecurState(selectedTask).doneToday ? '取消今日完成' : '标记今日完成') : (selectedTask.status==='done' ? '恢复待办' : '标记完成') }}</button>
+            <span v-else class="btn btn-sm ac-drawer-today-off" aria-disabled="true">今日无需</span>
+            <button v-if="isRecurringTask(selectedTask)" class="btn btn-sm btn-ghost" @click="toggleRecurringActive(selectedTask)">{{ (selectedTask.active === false || selectedTask.status === 'archived') ? '启用周期任务' : '暂停周期任务' }}</button>
+            <button class="btn btn-sm btn-ghost" @click="archiveTask(selectedTask)">归档任务</button>
+          </div>
+          <small>来源：{{ actionSourceLabel(selectedTask) }}</small>
+        </template>
+        <div v-else class="task-detail-empty">选择一项任务查看详情</div>
+      </aside>
+    </section>
+  `;
+  if (typeof LS !== "undefined" && LS.register) LS.register("ui.templates.actionCenter", ["ui.templates"], T.actionCenter);
+})();

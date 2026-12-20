@@ -4,11 +4,17 @@
  */
 "use strict";
 const fs = require("fs");
+const path = require("path");
+const ROOT = path.join(__dirname, "..");
 global.window = global;
-require("../js/ui/app-templates.js");
+const indexHtml = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+/* 模板按 index.html 的真实加载顺序载入：_base → 各页模板 → _full */
+const tplScripts = [...indexHtml.matchAll(/<script src="(js\/ui\/templates\/[^"]+)"><\/script>/g)].map((m) => m[1]);
+const tplFiles = fs.readdirSync(path.join(ROOT, "js", "ui", "templates")).filter((f) => f.endsWith(".js")).map((f) => "js/ui/templates/" + f);
+tplScripts.forEach((s) => require(path.join(ROOT, s)));
 const TPL = global.TPL;
-const wealthCss = fs.readFileSync(require("path").join(__dirname, "../css/wealth.css"), "utf8");
-const wealthPanel = fs.readFileSync(require("path").join(__dirname, "../js/ui/wealth-panel.js"), "utf8");
+const wealthCss = fs.readFileSync(path.join(ROOT, "css/wealth.css"), "utf8");
+const wealthPanel = fs.readFileSync(path.join(ROOT, "js/ui/wealth-panel.js"), "utf8");
 
 let pass = 0, fail = 0;
 function ok(cond, name, extra) {
@@ -23,6 +29,8 @@ const PAIRS = ["div", "section", "header", "aside", "main", "nav", "span", "butt
 function count(src, re) { return (src.match(re) || []).length; }
 
 /* ---- 1. 模板段落齐全（目标页已并入行动中心，goals/finance 段落移除；任务工作台已并入行动中心，tasks 段落移除） ---- */
+ok(tplScripts.length === tplFiles.length && tplFiles.every((f) => tplScripts.includes(f)), "index.html 覆盖 js/ui/templates/ 下全部模板文件", { scripts: tplScripts.length, files: tplFiles.length });
+ok(tplScripts[0] === "js/ui/templates/_base.js" && tplScripts[tplScripts.length - 1] === "js/ui/templates/_full.js", "模板加载顺序：_base.js 在最前、_full.js 在最后", tplScripts);
 ["head", "actionCenter", "today", "review", "wealth", "shop", "tail", "full"].forEach((k) => {
   ok(typeof TPL[k] === "string" && TPL[k].length > 0, "模板段落存在：" + k);
 });
@@ -129,9 +137,8 @@ ok(src.includes("settings-page") && !src.includes("showSettings"), "设置是嵌
 ok(appSrc.includes("this.goPage(\"mine\")"), "openSettings 走页面切换而不是打开弹层");
 
 /* ---- 10. 设计 token 单一来源：css/tokens.css（亮 :root / 暗 [data-theme="dark"]） ---- */
-const styleCss = fs.readFileSync(require("path").join(__dirname, "../css/style.css"), "utf8");
-const tokensCss = fs.readFileSync(require("path").join(__dirname, "../css/tokens.css"), "utf8");
-const indexHtml = fs.readFileSync(require("path").join(__dirname, "../index.html"), "utf8");
+const styleCss = fs.readFileSync(path.join(ROOT, "css/style.css"), "utf8");
+const tokensCss = fs.readFileSync(path.join(ROOT, "css/tokens.css"), "utf8");
 const iTok = indexHtml.indexOf('href="css/tokens.css"'), iSty = indexHtml.indexOf('href="css/style.css"'), iWea = indexHtml.indexOf('href="css/wealth.css"');
 ok(iTok > 0 && iTok < iSty && iSty < iWea, "index.html 样式加载顺序：tokens.css → style.css → wealth.css", { iTok, iSty, iWea });
 ok(/^:root\s*\{/m.test(tokensCss) && /^\[data-theme="dark"\]\s*\{/m.test(tokensCss), "tokens.css 含亮色 :root 与暗色 [data-theme=\"dark\"] 两块");
