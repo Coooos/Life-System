@@ -391,7 +391,7 @@ export function toolDefinitions(client) {
     }).strict().describe(`只填要改的字段（${TASK_PATCH_FIELDS.join(', ')}）。`)
   }).strict();
 
-  add('life_update_task', '修改任务的部分字段（只改 patch 里传入的；没传的保持原样）。status 改成 done 会补 completedAt=今天，改成非 done 会清空 completedAt。周期任务的 status 只能是 todo 或 archived：设成 done / inbox / doing 会被拒绝（否则它会从所有列表里消失且无法恢复），完成请用 life_complete_task；周期任务可用 active=true/false 启用 / 暂停（对已归档任务传 active=true 等于恢复并启用）。修改 schedule_type/schedule_n 导致有效排程（type+n，经 taskSchedule 归一）实际变化时，会清空该任务旧的周期完成记录 taskLogs（避免改完当天仍显示已完成、weekly 本周名额被旧日志占用）；重复设置相同有效排程不清。周期任务可用 end_date 设「结束重复」（YYYY-MM-DD 含当天，次日起 ended：不进今日任务/无需/已完成/看板/日历/统计，不自动改 status；传空串恢复永不结束；单次任务传非空会被拒；schedule_type 改成 none 自动清空）。可用 exception 做单次例外（{date, action: skip|move|clear, to_date?}）：skip/move 只写 taskLogs 里这一次的标记，不改整体排程与历史完成记录；clear 清除已有例外；与排程变更同传时先整桶清空旧 taskLogs 再应用例外。所有校验通过后才写库，validation_error 不写 tasks/taskLogs。',
+  add('life_update_task', '修改任务的部分字段（只改 patch 里传入的；没传的保持原样）。status 改成 done 会补 completedAt=今天，改成非 done 会清空 completedAt。周期任务的 status 只能是 todo 或 archived：设成 done / inbox / doing 会被拒绝（否则它会从所有列表里消失且无法恢复），完成请用 life_complete_task；周期任务可用 active=true/false 启用 / 暂停（对已归档任务传 active=true 等于恢复并启用）。修改 schedule_type/schedule_n 导致有效排程（type+n，经 taskSchedule 归一）实际变化时，会清空该任务旧的周期完成记录 taskLogs（避免改完当天仍显示已完成、weekly 本周名额被旧日志占用）；重复设置相同有效排程不清。周期任务可用 end_date 设「结束重复」（YYYY-MM-DD 含当天，次日起 ended：不进今日任务/无需/已完成/看板/日历/统计，不自动改 status；传空串恢复永不结束；单次任务传非空会被拒；schedule_type 改成 none 自动清空）。可用 exception 做单次例外（{date, action: skip|move|clear, to_date?}）：skip/move 只写 taskLogs 里这一次的标记，不改整体排程与历史完成记录；clear 清除已有例外；与排程变更同传时先整桶清空旧 taskLogs 再应用例外。所有校验通过后才写库，validation_error 不写 tasks/taskLogs。单次任务最终 status=done 写入成功后同样发任务完成积分（幂等；改回非 done 不撤分）；周期任务完成请用 life_complete_task。',
     updateTaskSchema, async (a) => {
       const list = arrayOf(await client.getCollection('tasks'), 'tasks').filter(Boolean);
       const idx = list.findIndex((t) => t.id === a.id);
@@ -553,10 +553,21 @@ export function toolDefinitions(client) {
       await client.saveCollection('tasks', list);
       /* 本就没有该任务日志桶且无 exception 时不额外写 taskLogs；同值重复设置（含 daily 下 n 被归一为 1）不清。 */
       if (logsDirty) await client.saveCollection('taskLogs', logs);
+      /* P1②：最终为单次任务且 status=done、写入成功后发任务完成积分。
+       * earnTaskDone 按 source+ref(task@id@completedAt) 幂等：同日 done→todo→done 落同一 ref 不重发；
+       * 只奖不罚——改回非 done 不撤分。周期任务 status 只能 todo/archived（上面已拦），周期完成走 life_complete_task。
+       * 所有校验都在 saveCollection 之前抛出，校验失败不会读到/写入 pointLogs。 */
+      if (!Tasks.isRecurring(next) && next.status === 'done') {
+        const pointLogsRaw = await client.getCollection('pointLogs');
+        const pointLogs = Array.isArray(pointLogsRaw) ? pointLogsRaw.filter(Boolean) : [];
+        const doneDate = String(next.completedAt || '').slice(0, 10);
+        const award = Points.earnTaskDone(pointLogs, next, doneDate);
+        if (award.added) await client.saveCollection('pointLogs', award.logs);
+      }
       return next;
     }, { idempotentHint: true });
 
-  add('life_complete_task', '把任务标记为已完成（status=done，completedAt=今天）；周期任务则记为「今天完成」（写 taskLogs，不改 status，下个周期自动回来）。周期任务只有启用中且今天应做才能记：已归档 / 已结束重复（end_date 已过）/ 已暂停 / 今天已跳过或已改期 / 固定日非排程日 / weekly 打满都返回 validation_error（归档先恢复启用；结束重复要恢复请把 end_date 改空串或未来日期；跳过/改期要恢复请 clear 当天例外）；已完成的任务重复调用无副作用。',
+  add('life_complete_task', '把任务标记为已完成（status=done，completedAt=今天）；周期任务则记为「今天完成」（写 taskLogs，不改 status，下个周期自动回来）。周期任务只有启用中且今天应做才能记：已归档 / 已结束重复（end_date 已过）/ 已暂停 / 今天已跳过或已改期 / 固定日非排程日 / weekly 打满都返回 validation_error（归档先恢复启用；结束重复要恢复请把 end_date 改空串或未来日期；跳过/改期要恢复请 clear 当天例外）；已完成的任务重复调用无副作用。完成后按同一套 Points 规则发任务积分（单次/周期每次 +1，每周 N 次自然周达标再 +5，source+ref 幂等；跳过/改期不发）。',
     z.object({ id: idSchema.describe('要完成的任务 id。') }).strict(),
     async (a) => {
       const list = arrayOf(await client.getCollection('tasks'), 'tasks').filter(Boolean);
@@ -578,12 +589,29 @@ export function toolDefinitions(client) {
         if (logs[a.id] && logs[a.id][day]) return Object.assign({}, list[idx], { doneToday: day });
         logs[a.id] = Object.assign({}, logs[a.id] || {}, { [day]: true });
         await client.saveCollection('taskLogs', logs);
+        /* P1②：taskLogs 写入成功后发任务积分。taskDone 每次完成 +1（ref=task@id@day，幂等）；
+         * weekly「每周 N 次」自然周达标再 +5（earnTaskWeek 内部按 taskWeek@id@weekStart 每周幂等）。
+         * 第三参传更新后的整个 taskLogs 集合（Points.earnTaskWeek 兼容整集合 / 单桶）。
+         * 上面的 block 守卫全部先于写入抛出，校验失败不会走到这里，也不会写 pointLogs。 */
+        const pointLogsRaw = await client.getCollection('pointLogs');
+        let pointLogs = Array.isArray(pointLogsRaw) ? pointLogsRaw.filter(Boolean) : [];
+        const doneAward = Points.earnTaskDone(pointLogs, rec, day);
+        pointLogs = doneAward.logs;
+        const weekAward = Points.earnTaskWeek(pointLogs, rec, logs, day);
+        pointLogs = weekAward.logs;
+        if (doneAward.added || weekAward.added) await client.saveCollection('pointLogs', pointLogs);
         return Object.assign({}, list[idx], { doneToday: day });
       }
       if (list[idx].status === 'done') return list[idx];
       const next = { ...list[idx], status: 'done', completedAt: list[idx].completedAt || today() };
       list[idx] = next;
       await client.saveCollection('tasks', list);
+      /* P1②：单次任务完成发 +1（完成日取 completedAt；重复调用在上面的 status=done 提前返回，不重发）。 */
+      const pointLogsRaw = await client.getCollection('pointLogs');
+      const pointLogs = Array.isArray(pointLogsRaw) ? pointLogsRaw.filter(Boolean) : [];
+      const doneDate = String(next.completedAt || '').slice(0, 10);
+      const award = Points.earnTaskDone(pointLogs, next, doneDate);
+      if (award.added) await client.saveCollection('pointLogs', award.logs);
       return next;
     }, { idempotentHint: true });
 

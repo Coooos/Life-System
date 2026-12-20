@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stableToolNames } from './tool-contract.js';
 import { toolDefinitions, executeTool } from '../src/tools.js';
-import { Engine, Tasks } from '../src/domain.js';
+import { Engine, Tasks, Points } from '../src/domain.js';
 
 function fakeClient(initial = {}) {
   const state = structuredClone(initial);
@@ -954,4 +954,154 @@ test('life_complete_task: ended / 今天 skipped 拒绝；clear 后可完成；�
   assert.match(h5.errorOf(await h5.call('life_complete_task', { id: 'arch' })).message, /已归档/);
   const h6 = harness({ tasks: [dailyTask({ id: 'paused', active: false })], taskLogs: {} });
   assert.match(h6.errorOf(await h6.call('life_complete_task', { id: 'paused' })).message, /已暂停/);
+});
+
+/* ===================== P1② 任务完成积分（MCP 层：life_complete_task / life_update_task） ===================== */
+
+test('P1② life_complete_task: 周期任务完成发 taskDone（+1，ref=task@id@day），points 查询/概览可见，重复完成不重发', async () => {
+  const h = harness({ tasks: [dailyTask({ id: 'rec-done', title: '每天喝水' })], taskLogs: {}, pointLogs: [] });
+  const data = h.dataOf(await h.call('life_complete_task', { id: 'rec-done' }));
+  assert.equal(data.doneToday, today);
+  assert.equal(h.client.state.taskLogs['rec-done'][today], true);
+  const pl = h.client.state.pointLogs;
+  assert.equal(pl.length, 1);
+  assert.equal(pl[0].source, 'taskDone');
+  assert.equal(pl[0].kind, 'earn');
+  assert.equal(pl[0].points, 1);
+  assert.equal(pl[0].date, today);
+  assert.equal(pl[0].ref, `task@rec-done@${today}`);
+  assert.match(pl[0].note, /每天喝水/);
+
+  const q = h.dataOf(await h.call('life_query', { type: 'points' }));
+  assert.equal(q.balance, 1);
+  assert.ok(q.recent.some((p) => p.source === 'taskDone' && p.ref === `task@rec-done@${today}`));
+  const overview = h.dataOf(await h.call('life_query', { type: 'overview' }));
+  assert.equal(overview.points_balance, 1);
+
+  const savesBefore = h.client.calls.filter((c) => c[0] === 'save').length;
+  const again = h.dataOf(await h.call('life_complete_task', { id: 'rec-done' }));
+  assert.equal(again.doneToday, today);
+  assert.equal(h.client.state.pointLogs.length, 1, '同一天重复完成不重复发分');
+  assert.equal(h.client.calls.filter((c) => c[0] === 'save').length, savesBefore, '幂等路径不写库');
+});
+
+test('P1② life_complete_task: 今天 skip / moved 被拦截，不写 taskLogs 也不写 pointLogs', async () => {
+  const h1 = harness({ tasks: [dailyTask({ id: 'skip' })], taskLogs: { skip: { [today]: 'skip' } }, pointLogs: [] });
+  const e1 = h1.errorOf(await h1.call('life_complete_task', { id: 'skip' }));
+  assert.equal(e1.code, 'validation_error');
+  assert.match(e1.message, /已跳过或已改期/);
+  assert.equal(h1.client.state.pointLogs.length, 0);
+  assert.equal(h1.client.calls.filter((c) => c[0] === 'save').length, 0);
+
+  const h2 = harness({ tasks: [dailyTask({ id: 'moved' })], taskLogs: { moved: { [today]: 'moved:' + off(1) } }, pointLogs: [] });
+  const e2 = h2.errorOf(await h2.call('life_complete_task', { id: 'moved' }));
+  assert.equal(e2.code, 'validation_error');
+  assert.equal(h2.client.state.pointLogs.length, 0);
+  assert.equal(h2.client.calls.filter((c) => c[0] === 'save').length, 0);
+});
+
+test('P1② life_complete_task: weekly 每周 1 次今日完成即发 taskWeek +5，同日重复不重发', async () => {
+  const h = harness({
+    tasks: [dailyTask({ id: 'wk1', title: '每周复盘', schedType: 'weekly', schedN: 1, dueDate: today })],
+    taskLogs: {}, pointLogs: []
+  });
+  const data = h.dataOf(await h.call('life_complete_task', { id: 'wk1' }));
+  assert.equal(data.doneToday, today);
+  const sources = h.client.state.pointLogs.map((p) => p.source);
+  assert.ok(sources.includes('taskDone'));
+  assert.ok(sources.includes('taskWeek'));
+  const week = h.client.state.pointLogs.find((p) => p.source === 'taskWeek');
+  assert.equal(week.points, 5);
+  assert.equal(week.date, today);
+  assert.equal(week.ref, `taskWeek@wk1@${Tasks.weekStartMon(today)}`);
+
+  await h.call('life_complete_task', { id: 'wk1' });
+  assert.equal(h.client.state.pointLogs.filter((p) => p.source === 'taskWeek').length, 1, '同一自然周只发一次周目标奖');
+  assert.equal(h.client.state.pointLogs.length, 2);
+});
+
+test('P1② Points.earnTaskWeek: weekly 第 N 次完成发 +5 且同周幂等；未达标 / 非 weekly / metDate 早于生效日不发', () => {
+  const ws = '2026-12-21'; // 周一，taskSince 生效日当周
+  const t = { id: 'wk3', title: '每周三次', schedType: 'weekly', schedN: 3, dueDate: ws, active: true };
+  const logs = { wk3: { '2026-12-21': true, '2026-12-22': true, '2026-12-23': true } };
+  const r = Points.earnTaskWeek([], t, logs, '2026-12-23');
+  assert.ok(r.added);
+  assert.equal(r.added.points, 5);
+  assert.equal(r.added.date, '2026-12-23');
+  assert.equal(r.added.ref, 'taskWeek@wk3@2026-12-21');
+  const r2 = Points.earnTaskWeek(r.logs, t, logs, '2026-12-23');
+  assert.equal(r2.added, null, '同周重复调用不重发');
+
+  const notMet = { wk3: { '2026-12-21': true, '2026-12-22': true } };
+  assert.equal(Points.earnTaskWeek([], t, notMet, '2026-12-22').added, null, '未达 N 次不发');
+
+  const wo = { id: 'wo', title: '固定星期', schedType: 'weeklyOn', schedN: 1, dueDate: ws, active: true };
+  assert.equal(Points.earnTaskWeek([], wo, { wo: { '2026-12-21': true } }, '2026-12-21').added, null, 'weeklyOn 不发周目标奖');
+
+  const oldWs = '2026-12-14';
+  const oldT = { id: 'oldwk', title: '生效前旧周', schedType: 'weekly', schedN: 1, dueDate: oldWs, active: true };
+  assert.equal(Points.earnTaskWeek([], oldT, { oldwk: { '2026-12-14': true } }, '2026-12-14').added, null, 'metDate 早于 taskSince 不回刷');
+});
+
+test('P1② life_update_task: 单次任务 status=done 发 taskDone +1；改回 todo 不撤分；同日 done→todo→done 不重发', async () => {
+  const once = { id: 'once', title: '写报告', listId: 'default', status: 'todo', dueDate: today, priority: 'none', note: '', source: 'manual', createdAt: today, completedAt: '', sortOrder: 0 };
+  const h = harness({ tasks: [once], taskLists: defaultLists, pointLogs: [] });
+
+  const done = h.dataOf(await h.call('life_update_task', { id: 'once', patch: { status: 'done' } }));
+  assert.equal(done.status, 'done');
+  assert.equal(done.completedAt, today);
+  assert.equal(h.client.state.pointLogs.length, 1);
+  assert.equal(h.client.state.pointLogs[0].source, 'taskDone');
+  assert.equal(h.client.state.pointLogs[0].points, 1);
+  assert.equal(h.client.state.pointLogs[0].ref, `task@once@${today}`);
+  assert.equal(h.dataOf(await h.call('life_query', { type: 'points' })).balance, 1);
+
+  const reopen = h.dataOf(await h.call('life_update_task', { id: 'once', patch: { status: 'todo' } }));
+  assert.equal(reopen.status, 'todo');
+  assert.equal(reopen.completedAt, '');
+  assert.equal(h.client.state.pointLogs.length, 1, '只奖不罚：改回非 done 不撤分');
+
+  const redone = h.dataOf(await h.call('life_update_task', { id: 'once', patch: { status: 'done' } }));
+  assert.equal(redone.status, 'done');
+  assert.equal(redone.completedAt, today);
+  assert.equal(h.client.state.pointLogs.length, 1, '同一天 done→todo→done 落同一 ref，不重发');
+  assert.equal(h.client.state.pointLogs[0].ref, `task@once@${today}`);
+
+  /* 已 done 的单次任务改别的字段：最终仍 done，earn 幂等不重发 */
+  const patchTitle = h.dataOf(await h.call('life_update_task', { id: 'once', patch: { title: '新标题' } }));
+  assert.equal(patchTitle.status, 'done');
+  assert.equal(h.client.state.pointLogs.length, 1);
+});
+
+test('P1② life_update_task: 周期任务 patch status=done 校验失败时不写 pointLogs（P1① 守卫不回归）', async () => {
+  const h = harness({ tasks: [dailyTask({ id: 'rec' })], taskLists: defaultLists, pointLogs: [] });
+  const err = h.errorOf(await h.call('life_update_task', { id: 'rec', patch: { status: 'done' } }));
+  assert.equal(err.code, 'validation_error');
+  assert.match(err.message, /周期任务/);
+  assert.equal(h.client.state.pointLogs.length, 0);
+  assert.equal(h.client.calls.filter((c) => c[0] === 'save').length, 0);
+  assert.equal(h.client.state.tasks[0].status, 'todo');
+});
+
+test('P1② life_complete_task: 单次任务完成发 taskDone +1', async () => {
+  const once = { id: 'once', title: '买牛奶', listId: 'default', status: 'todo', dueDate: today, priority: 'none', note: '', source: 'manual', createdAt: today, completedAt: '', sortOrder: 0 };
+  const h = harness({ tasks: [once], pointLogs: [] });
+  const data = h.dataOf(await h.call('life_complete_task', { id: 'once' }));
+  assert.equal(data.status, 'done');
+  assert.equal(data.completedAt, today);
+  assert.equal(h.client.state.pointLogs.length, 1);
+  assert.equal(h.client.state.pointLogs[0].source, 'taskDone');
+  assert.equal(h.client.state.pointLogs[0].ref, `task@once@${today}`);
+});
+
+test('P1② Points.earnTaskDone: 完成日期早于 taskSince / 非法日期 / 无任务不发分（MCP 工具只写今天，旧账不回刷）', () => {
+  const t = { id: 'old', title: '生效前任务' };
+  const before = Points.earnTaskDone([], t, '2026-12-20');
+  assert.equal(before.added, null);
+  assert.equal(before.logs.length, 0);
+  const invalid = Points.earnTaskDone([], t, 'not-a-date');
+  assert.equal(invalid.added, null);
+  assert.equal(invalid.logs.length, 0);
+  const noTask = Points.earnTaskDone([], null, today);
+  assert.equal(noTask.added, null);
 });

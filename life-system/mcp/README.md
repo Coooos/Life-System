@@ -76,8 +76,8 @@ npx @modelcontextprotocol/inspector node src/index.js
 | 工具 | 作用 | 说明 |
 |---|---|---|
 | `life_create_task` | 新建任务 | `title` 必填；可 `due_date` / `priority` / `note` / `list_id` / `status`；周期任务可加 `schedule_type`（none/daily/everyN/weekly/weeklyOn/monthly）+ `schedule_n`（weeklyOn 为 1=周一…7=周日）+ `end_date`（结束重复 YYYY-MM-DD，含当天，次日起结束、不自动归档；单次任务传会被拒）；`source` 记为 `mcp` |
-| `life_update_task` | 改任务字段 | `id` + `patch`（`title` / `due_date` / `priority` / `note` / `list_id` / `status` / `schedule_type` / `schedule_n` / `active` / `end_date` / `exception`）；`status=done` 自动补 `completedAt`，改回非 done 清空；**周期任务的 `status` 只能是 `todo` 或 `archived`**，设成 `done` / `inbox` / `doing` 会被拒绝（`validation_error`，不写库）——完成请用 `life_complete_task`；周期任务可用 `active=true/false` 启用 / 暂停（对已归档任务传 `active=true` 且不传 `status` = 恢复并启用；单次任务传 `active` 会被拒绝）；`end_date` 设结束重复（空串恢复永不结束，单次传非空被拒，改 `schedule_type=none` 自动清空）；`exception` 做单次例外 `{date, action: skip\|move\|clear, to_date?}`（写 `taskLogs` 单次标记，不改整体排程；与排程变更同传时先清旧桶再应用）；所有校验通过后才写库 |
-| `life_complete_task` | 完成一条任务 | 幂等（已完成再调无副作用）；周期任务写 `taskLogs` 记今天完成，不改 status；只有**启用中且今天应做**才能记——已归档 / 已结束重复（`end_date` 已过）/ 已暂停 / 今天已跳过或已改期 / 固定日任务（everyN / weeklyOn / monthly）非排程日 / weekly N 次打满都返回 validation_error（归档先恢复启用；结束重复改 `end_date` 为空串或未来日期；跳过/改期用 `exception` clear 恢复） |
+| `life_update_task` | 改任务字段 | `id` + `patch`（`title` / `due_date` / `priority` / `note` / `list_id` / `status` / `schedule_type` / `schedule_n` / `active` / `end_date` / `exception`）；`status=done` 自动补 `completedAt`，改回非 done 清空；**周期任务的 `status` 只能是 `todo` 或 `archived`**，设成 `done` / `inbox` / `doing` 会被拒绝（`validation_error`，不写库）——完成请用 `life_complete_task`；周期任务可用 `active=true/false` 启用 / 暂停（对已归档任务传 `active=true` 且不传 `status` = 恢复并启用；单次任务传 `active` 会被拒绝）；`end_date` 设结束重复（空串恢复永不结束，单次传非空被拒，改 `schedule_type=none` 自动清空）；`exception` 做单次例外 `{date, action: skip\|move\|clear, to_date?}`（写 `taskLogs` 单次标记，不改整体排程；与排程变更同传时先清旧桶再应用）；所有校验通过后才写库；单次任务最终 `status=done` 写入成功后发任务完成积分（幂等，改回非 done 不撤分），周期任务完成走 `life_complete_task` |
+| `life_complete_task` | 完成一条任务 | 幂等（已完成再调无副作用）；周期任务写 `taskLogs` 记今天完成，不改 status；只有**启用中且今天应做**才能记——已归档 / 已结束重复（`end_date` 已过）/ 已暂停 / 今天已跳过或已改期 / 固定日任务（everyN / weeklyOn / monthly）非排程日 / weekly N 次打满都返回 validation_error（归档先恢复启用；结束重复改 `end_date` 为空串或未来日期；跳过/改期用 `exception` clear 恢复）；完成后按同一套 `Points` 规则发任务积分（单次/周期每次 +1，每周 N 次自然周达标再 +5，幂等；跳过/改期不发） |
 | `life_delete_task` | 删除任务（**危险**） | 从集合移除 → 数据库软删，和界面删除同语义 |
 | `life_checkin_habit` | 习惯打卡 | `habit_id` + 可选 `date`（默认今天，不能未来）；幂等；同步补「每日打卡」积分 |
 | `life_uncheckin_habit` | 取消打卡 | 只删打卡记录，不回收已发积分（与界面一致） |
@@ -89,7 +89,7 @@ npx @modelcontextprotocol/inspector node src/index.js
 ## 行为与注意
 
 - **整表保存语义**：写操作先 GET 整个集合 → 只改目标那一条 → 把整表 POST 回 `/api/db/{集合}`（`db.replace` 会把「不在表里的行」软删）。所以请在浏览器里**刷新一下再继续编辑**，避免旧页面的内存镜像把外部改动覆盖回去——这和同时开两个标签页编辑是一回事。
-- **积分**：打卡 / 称重 / 训练会和界面操作走同一套 `Points` 规则补积分并做幂等去重；`life_uncheckin_habit` 不回收积分（界面也不回收）。
+- **积分**：打卡 / 称重 / 训练 / 完成任务会和界面操作走同一套 `Points` 规则补积分并做幂等去重（任务完成：单次/周期每次 +1，每周 N 次达标 +5；跳过、改期不发，只奖不罚）；`life_uncheckin_habit` 不回收积分（界面也不回收）。
 - **日期**：全部是本机时区的 `YYYY-MM-DD`；不传默认今天。
 - **报错**：统一返回 `{ "error": { "code", "message" } }`。常见 code：`validation_error`、`not_found`、`habit_archived`、`habit_inactive`、`connection_error`（生活系统服务没启动）、`timeout`、`configuration_error`。
 - **安全边界**：只允许本机回环 `http://`；接口白名单只有 `/api/health` 和 `/api/db/*`；`redirect: 'error'` 不跟随重定向；不暴露任何文件 / 任意 SQL 能力。
