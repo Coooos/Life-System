@@ -165,29 +165,14 @@ function financeInRange(store, since, until) {
 function tasksInRange(store, since, until, today) {
   const tasks = store.tasks || [];
   const summary = Tasks.taskCompletionSummary(tasks, store.taskLogs || {}, since, until, today);
+  /* completed 只来自统一事实源 summary.done：单次 status done + 周期 taskLogs done；
+   * 周期任务 status==="done" 是 P1① 明确的脏数据（周期完成只看 taskLogs），不在周报适配层补算。 */
   const completed = summary.done.map((d) => ({
     title: d.title,
     completedAt: d.date,
     taskId: d.taskId,
     kind: d.recurring ? "recurring" : "once"
   }));
-  /* 兼容旧脏数据：status==="done" + 合法 completedAt（summary 已覆盖单次；这里补 P1① 前
-   * 周期任务 status done 但无 taskLogs 的历史形态），按 taskId@completedAt 去重，不重复计。 */
-  const seen = new Set(completed.map((c) => (c.taskId || "") + "@" + c.completedAt));
-  for (const t of tasks) {
-    if (!t || t.status !== "done" || !t.completedAt) continue;
-    const d = String(t.completedAt).slice(0, 10);
-    if (!Engine.isValidDate(d) || d < since || d > until) continue;
-    const key = (t.id || "") + "@" + d;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    completed.push({
-      title: t.title || "",
-      completedAt: d,
-      taskId: t.id || "",
-      kind: Tasks.isRecurring(t) ? "recurring" : "once"
-    });
-  }
   completed.sort((a, b) => (a.completedAt < b.completedAt ? -1 : a.completedAt > b.completedAt ? 1 : 0)
     || String(a.title || "").localeCompare(String(b.title || ""))
     || String(a.taskId || "").localeCompare(String(b.taskId || "")));
@@ -211,7 +196,12 @@ function tasksInRange(store, since, until, today) {
     skipped,
     moved,
     missed,
-    counts: { done: completed.length, skipped: skipped.length, moved: moved.length, missed: missed.length }
+    counts: {
+      done: summary.counts.done,
+      skipped: summary.counts.skipped,
+      moved: summary.counts.moved,
+      missed: summary.counts.missed
+    }
   };
 }
 

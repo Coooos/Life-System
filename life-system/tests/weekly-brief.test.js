@@ -286,6 +286,7 @@ function seed(db) {
         { id: "r-future-end", title: "结束日在区间之后", status: "todo", dueDate: "2026-12-02", schedType: "daily", schedN: 1, active: true, endDate: "2026-12-20" },
         { id: "r-open", title: "永不结束的周期任务", status: "todo", dueDate: "2026-12-05", schedType: "weeklyOn", schedN: 1, active: true },
         { id: "once", title: "单次待办", status: "todo", dueDate: "2026-12-10" },
+        { id: "once-done", title: "单次已完成", status: "done", completedAt: "2026-12-08" },
         { id: "r-done", title: "已完成的周期任务", status: "done", dueDate: "2026-12-01", schedType: "daily", schedN: 1, active: true, endDate: "2026-12-10", completedAt: "2026-12-08" }
       ]
     };
@@ -297,7 +298,8 @@ function seed(db) {
     ok(ids.includes("永不结束的周期任务"), "无 endDate 的周期任务保留", ids);
     ok(ids.includes("单次待办"), "单次 todo 照旧进 openDue", ids);
     ok(!ids.includes("已完成的周期任务"), "done 任务不进 openDue（completed 统计不受 endDate 影响）", ids);
-    ok(packet.facts.tasks.completed.some((t) => t.title === "已完成的周期任务"), "已完成周期任务仍进 completed");
+    ok(!packet.facts.tasks.completed.some((t) => t.title === "已完成的周期任务"), "周期任务 status=done 脏数据不进 completed（周期完成只看 taskLogs）");
+    ok(packet.facts.tasks.completed.some((t) => t.title === "单次已完成"), "单次 status=done 且 completedAt 合法仍进 completed（completed 统计不看 endDate）");
   }
 
   /* ---- 11. P1② 任务事实源：completed 合并 / skip·moved·missed 隔离 / 闭区间边界 / 渲染 ---- */
