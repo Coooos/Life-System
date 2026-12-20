@@ -1,7 +1,7 @@
 /* app.js — 生活系统应用层 v3.0（Vue 3 options API，侧边栏布局 + 蓝白主题）
- * 依赖：vue / rules-config / engine / store / report / app-templates
- *       app-life.mixin（今日/目标/复盘）/ app-finance.mixin（财务）/ app-shop.mixin（积分商城）
- * 本文件保留：基础壳（页面路由 / 设置 / 备份 / 通用保存）；模板在 app-templates.js
+ * 依赖：vue / rules-config / engine / store / report / js/ui/templates/*
+ *       app-life.mixin（打卡/目标）/ app-review.mixin（周月复盘/趣事）/ app-finance.mixin（财务）/ app-shop.mixin（积分商城）
+ * 本文件保留：基础壳（页面路由 / 设置 / 备份 / 通用保存）；模板在 js/ui/templates/
  */
 (function () {
   "use strict";
@@ -18,7 +18,7 @@
   };
 
   const App = {
-    mixins: [window.LifeMixin, window.FinanceMixin, window.ShopMixin, window.AnniMixin, window.DashMixin, window.HealthMixin],
+    mixins: [window.LifeMixin, window.ReviewMixin, window.FinanceMixin, window.ShopMixin, window.AnniMixin, window.DashMixin, window.HealthMixin],
 
     components: { WealthPanel: window.WealthPanel },
 
@@ -1275,5 +1275,5 @@
         '<div style="padding:40px;font:14px/1.8 system-ui">启动失败：' +
         (e && e.message ? e.message : e) + '</div>';
     });
-  if (typeof LS !== "undefined" && LS.register) LS.register("ui.app", ["core.rules", "domain.engine", "data.store", "domain.report", "domain.holiday", "ui.templates", "ui.icons", "ui.wealth", "ui.mixin.life", "ui.mixin.finance", "ui.mixin.shop", "ui.mixin.anniversary", "ui.mixin.dashboard", "ui.mixin.health"], App);
+  if (typeof LS !== "undefined" && LS.register) LS.register("ui.app", ["core.rules", "domain.engine", "data.store", "domain.report", "domain.holiday", "ui.templates", "ui.icons", "ui.wealth", "ui.mixin.life", "ui.mixin.review", "ui.mixin.finance", "ui.mixin.shop", "ui.mixin.anniversary", "ui.mixin.dashboard", "ui.mixin.health"], App);
 })();

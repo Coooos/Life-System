@@ -13,20 +13,24 @@ const files = {
   bak: readFileSync(path.join(ROOT, "tests", "fixtures", "app.js.bak"), "utf8"),
   app: readFileSync(path.join(ROOT, "js", "ui", "app.js"), "utf8"),
   life: readFileSync(path.join(ROOT, "js", "ui", "app-life.mixin.js"), "utf8"),
+  review: readFileSync(path.join(ROOT, "js", "ui", "app-review.mixin.js"), "utf8"),
   fin: readFileSync(path.join(ROOT, "js", "ui", "app-finance.mixin.js"), "utf8"),
   shop: readFileSync(path.join(ROOT, "js", "ui", "app-shop.mixin.js"), "utf8")
 };
 
 /* 提取键：methods → { methods: Set, data: Set } */
 /* methods：方法/计算属性简写 `name(...) {`（缩进 4-6 空格）
- * data：data() 返回对象的顶层键（缩进 6-10 空格，冒号结尾，值非方法） */
+ * data：data() 返回对象的顶层键（缩进 6-10 空格，冒号结尾，值非方法）
+ * 控制流关键字（if / for / while …）同样长成 `name(...) {`，不是方法，必须排除，
+ * 否则拆出更多 mixin 后会被误判成「跨文件方法重名」。 */
+const KEYWORDS = new Set(["if", "for", "while", "switch", "catch", "return", "else", "do"]);
 function extractKeys(src) {
   const methods = new Set();
   const data = new Set();
   const re = /^\s{4,6}(?:async\s+)?([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*\{\s*$/gm;
   const re2 = /^\s{6,10}([A-Za-z_$][\w$]*)\s*:\s*(?:\{|E\.|S\.|String|\[\]|\d|false|true|null|"|\[|window|location|this\.|today|function|new)/gm;
   let m;
-  while ((m = re.exec(src))) methods.add(m[1]);
+  while ((m = re.exec(src))) if (!KEYWORDS.has(m[1])) methods.add(m[1]);
   while ((m = re2.exec(src))) data.add(m[1]);
   return { methods, data };
 }
@@ -34,12 +38,14 @@ function extractKeys(src) {
 const oldKeys = extractKeys(files.bak);
 const perFile = {
   life: extractKeys(files.life),
+  review: extractKeys(files.review),
   fin: extractKeys(files.fin),
   shop: extractKeys(files.shop),
   app: extractKeys(files.app)
 };
 const allNew = new Set([
   ...perFile.life.methods, ...perFile.life.data,
+  ...perFile.review.methods, ...perFile.review.data,
   ...perFile.fin.methods, ...perFile.fin.data,
   ...perFile.shop.methods, ...perFile.shop.data,
   ...perFile.app.methods, ...perFile.app.data
@@ -65,9 +71,10 @@ const KNOWN_REMOVED = new Set([
 const missing = [...oldKeys.methods, ...oldKeys.data].filter((k) => !allNew.has(k) && !KNOWN_REMOVED.has(k));
 /* 真冲突 = 同一个方法名在两个及以上文件出现（data() 是各 mixin 生命周期钩子，排除） */
 const conflicts = [];
-for (const k of new Set([...perFile.life.methods, ...perFile.fin.methods, ...perFile.shop.methods, ...perFile.app.methods])) {
+const OWNERS = ["life", "review", "fin", "shop", "app"];
+for (const k of new Set(OWNERS.flatMap((f) => [...perFile[f].methods]))) {
   if (k === "data" || k === "mounted") continue;
-  const owners = ["life", "fin", "shop", "app"].filter((f) => perFile[f].methods.has(k));
+  const owners = OWNERS.filter((f) => perFile[f].methods.has(k));
   if (owners.length > 1) conflicts.push(k + "(" + owners.join("+") + ")");
 }
 
