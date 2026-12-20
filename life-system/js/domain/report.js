@@ -1,12 +1,14 @@
 /* report.js — 月度复盘报告生成器（纯函数，可 node 单测）
  * 输入：store 形状对象（habits/habitLogs/goals/yearGoals/weekScores/weekSummaries/
- *       monthSummaries/funEvents/transactions/financeReviews/budgets/settings）+ ym
+ *       monthSummaries/funEvents/transactions/financeReviews/budgets/settings/tasks/taskLogs）+ ym
  * 输出：Markdown 月度报告（五块事实 + 评判指令模板），供用户上传豆包让 AI 评判
- * 依赖：engine.js / rules-config.js
+ * 依赖：engine.js / rules-config.js / tasks.js（P1② 任务汇总）
  */
 (function (global) {
   "use strict";
   const E = global.Engine, R = global.RULES;
+  /* 任务汇总依赖 Tasks（浏览器 tasks.js 先加载；node 测试 require 兜底） */
+  const Tasks = global.Tasks || (typeof require === "function" ? require("./tasks.js") : null);
 
   const Report = {
     /* 当月各周复盘（按 ISO 周去重，取有评分或原文的周） */
@@ -69,6 +71,25 @@
       push("- 生活趣事：" + (funs.length ? funs.slice(0, 5).map((f) => f.date + " " + f.content).join("；") : "无"));
       push("- 财务：总收入 ¥" + fin.inc.toFixed(2) + "，总支出 ¥" + fin.out.toFixed(2) + "，结余 ¥" + fin.bal.toFixed(2) + (fin.hasSummary ? "（总账）" : "（按大笔明细估算）") + (bud !== null ? "，预算剩余 ¥" + bud.toFixed(2) : "，未设预算"));
       push("- 大额支出价值评价：已评价 " + reviewed.length + "/" + txs.length + " 笔" + (reviewed.length ? "，平均 " + (reviewed.reduce((a, t) => a + (+t.review_score || 0), 0) / reviewed.length).toFixed(1) + "/5" : ""));
+
+      /* P1② 本月任务汇总（统一口径）：单次按完成态、周期按 taskLogs；skip/moved 绝不计入完成 */
+      const taskSum = Tasks.taskCompletionSummary(
+        store.tasks, store.taskLogs,
+        ym + "-01", ym + "-" + String(E.daysInMonth(p.y, p.m)).padStart(2, "0"), E.today()
+      );
+      const tc = taskSum.counts;
+      const taskOnce = taskSum.done.filter((x) => !x.recurring).length;
+      const taskRec = taskSum.done.length - taskOnce;
+      push("- 本月任务：已完成 " + tc.done + " 次（单次 " + taskOnce + " · 周期 " + taskRec + "）；跳过 " + tc.skipped + "；改期 " + tc.moved + "；错过 " + tc.missed);
+      if (taskSum.done.length) {
+        const titleCount = {};
+        taskSum.done.forEach((x) => { const k = x.title || "未命名任务"; titleCount[k] = (titleCount[k] || 0) + 1; });
+        const names = Object.keys(titleCount);
+        const titles = names.slice(0, 8).map((name) => name + (titleCount[name] > 1 ? "×" + titleCount[name] : ""));
+        let titleLine = "  - 完成任务：" + titles.join("、") + (names.length > 8 ? " 等" : "");
+        if (titleLine.length > 80) titleLine = titleLine.slice(0, 79) + "…";
+        push(titleLine);
+      }
       push("");
 
       const weeks = Report.monthWeeks(store, ym);
@@ -124,5 +145,5 @@
   global.Report = Report;
   // node 端（单测）复用
   if (typeof module !== "undefined" && module.exports) module.exports = Report;
-  if (typeof LS !== "undefined" && LS.register) LS.register("domain.report", ["domain.engine", "core.rules"], Report);
+  if (typeof LS !== "undefined" && LS.register) LS.register("domain.report", ["domain.engine", "core.rules", "domain.tasks"], Report);
 })(typeof window !== "undefined" ? window : global);

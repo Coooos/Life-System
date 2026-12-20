@@ -5,6 +5,7 @@
 global.window = global;
 require("../js/core/rules-config.js");
 const E = require("../js/domain/engine.js");
+require("../js/domain/tasks.js"); // P1② dashboard 消费 Tasks.taskCompletionSummary
 const D = require("../js/domain/dashboard.js");
 
 let pass = 0, fail = 0;
@@ -215,6 +216,42 @@ function pt(id, date, kind, points) { return { id, date, kind, points, source: "
     { weekday: 3, done: 0, total: 2, isFuture: false }  // 周三 0%
   ]);
   ok(peakW[1].peak === true && peakW[2].low === true, "有差距时标出最高（周二）与最低（周三）", { tue: peakW[1], wed: peakW[2] });
+}
+
+/* ============ 11. P1② 本月任务汇总与空态判定 ============ */
+{
+  const today = "2026-12-21";
+  const store = {
+    habits: [], habitLogs: {}, goals: {}, pointLogs: [], settings: {}, weekScores: {},
+    tasks: [
+      { id: "d-s1", title: "单次完成", status: "done", completedAt: "2026-12-10T08:00:00" },
+      { id: "d-s2", title: "单次未完成", status: "todo" },
+      { id: "d-r", title: "周期任务", status: "todo", schedType: "weeklyOn", schedN: 3, dueDate: "2026-12-09", active: true }
+    ],
+    taskLogs: { "d-r": { "2026-12-16": true, "2026-12-09": "skip" } }
+  };
+  const m = D.month(store, "2026-12", today);
+  ok(!!m.tasks && m.tasks.from === "2026-12-01" && m.tasks.to === "2026-12-31" && m.tasks.asOf === today,
+    "Dash.month 带 tasks 区间（月初~月末）与 asOf", m.tasks && { from: m.tasks.from, to: m.tasks.to, asOf: m.tasks.asOf });
+  ok(m.tasks.counts.done === 2 && m.tasks.counts.skipped === 1 && m.tasks.counts.moved === 0 && m.tasks.counts.missed === 0,
+    "任务计数：单次+周期 done=2、skip=1、moved/missed=0", m.tasks.counts);
+  ok(m.tasks.done.some((x) => x.taskId === "d-s1" && x.recurring === false) &&
+     m.tasks.done.some((x) => x.taskId === "d-r" && x.recurring === true),
+    "done 含单次（recurring=false）与周期（recurring=true）");
+  ok(!m.tasks.done.some((x) => x.taskId === "d-r" && x.date === "2026-12-09"), "skip 日不计入 done");
+  ok(D.isEmpty(m) === false, "有任务统计时 isEmpty=false（即使习惯/目标/评分全 0）", D.isEmpty(m));
+
+  const emptyStore = { habits: [], habitLogs: {}, goals: {}, pointLogs: [], settings: {}, weekScores: {}, tasks: [], taskLogs: {} };
+  const mEmpty = D.month(emptyStore, "2026-12", today);
+  ok(D.isEmpty(mEmpty) === true, "无任务且无习惯/目标/评分 → 仍为空态", D.isEmpty(mEmpty));
+
+  const skipStore = {
+    habits: [], habitLogs: {}, goals: {}, pointLogs: [], settings: {}, weekScores: {},
+    tasks: [{ id: "d-skip", title: "只跳过", status: "todo", schedType: "daily", dueDate: "2026-12-19", active: true }],
+    taskLogs: { "d-skip": { "2026-12-20": "skip" } }
+  };
+  const mSkip = D.month(skipStore, "2026-12", today);
+  ok(D.isEmpty(mSkip) === false, "仅有 skip 计数（done=0）时也非空态", mSkip.tasks.counts);
 }
 
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");

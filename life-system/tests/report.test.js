@@ -5,6 +5,7 @@
 global.window = global;                       // 让纯函数模块挂到 global（node 环境）
 global.RULES = require("../js/core/rules-config.js"); // 先挂 RULES（engine/report 依赖）
 global.Engine = require("../js/domain/engine.js");
+global.Tasks = require("../js/domain/tasks.js"); // P1② report 消费 Tasks.taskCompletionSummary
 const Report = require("../js/domain/report.js");
 
 let pass = 0, fail = 0;
@@ -131,6 +132,35 @@ function makeStore(over = {}) {
   });
   const md = Report.build(store, "2026-09");
   ok("报告长度 < 6000 字符（实际 " + md.length + "）", md.length < 6000);
+}
+
+/* 8. P1② 本月任务汇总行（统一口径：skip/moved 不计完成） */
+{
+  console.log("本月任务汇总");
+  const store = makeStore({
+    tasks: [
+      { id: "r-s1", title: "写完周报", status: "done", completedAt: "2026-12-15T09:00:00" },
+      { id: "r-s2", title: "剪头发", status: "done", completedAt: "2026-12-16" },
+      { id: "r-w", title: "每周三电话", status: "todo", schedType: "weeklyOn", schedN: 3, dueDate: "2026-12-09", active: true }
+    ],
+    taskLogs: { "r-w": { "2026-12-16": true, "2026-12-09": "skip" } }
+  });
+  const md = Report.build(store, "2026-12");
+  ok("含本月任务主行（单次 2 · 周期 1，跳过 1）",
+    has(md, "- 本月任务：已完成 3 次（单次 2 · 周期 1）；跳过 1；改期 0；错过 0"));
+  ok("skip 不计入完成（已完成 3 而非 4）", has(md, "已完成 3 次"));
+  ok("含已完成任务标题行", has(md, "写完周报") && has(md, "剪头发"));
+
+  const md2 = Report.build(makeStore({
+    tasks: [{ id: "r-skip", title: "只跳过", status: "todo", schedType: "daily", dueDate: "2026-12-19", active: true }],
+    taskLogs: { "r-skip": { "2026-12-20": "skip", "2026-12-19": "moved:2026-12-22" } }
+  }), "2026-12");
+  ok("skip/moved 不计完成：已完成 0、跳过 1、改期 1",
+    has(md2, "- 本月任务：已完成 0 次（单次 0 · 周期 0）；跳过 1；改期 1；错过 0"));
+
+  const md3 = Report.build(makeStore(), "2026-09");
+  ok("无任务时输出零值任务行",
+    has(md3, "- 本月任务：已完成 0 次（单次 0 · 周期 0）；跳过 0；改期 0；错过 0"));
 }
 
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");

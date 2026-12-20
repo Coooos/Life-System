@@ -11,11 +11,15 @@
  *    bestStreak 为所选月内最长「有打卡」连续段。界面已不再展示，只留给积分里程碑。
  *  - 积分：当月 earn / spend 由 pointLogs 按 date 前缀聚合；balance 为全时余额。
  *  - 月评分总分沿用 Engine.monthScore（与今日页一致）；构成里的习惯分量用强度分×10。
+ *  - 任务（P1②）：m.tasks 来自 Tasks.taskCompletionSummary（单次按完成态、周期按 taskLogs）；
+ *    skip / moved 源日绝不计入完成；Dash.isEmpty 在任务四项计数任一非 0 时不再判空。
  */
 (function (global) {
   "use strict";
   const E = global.Engine;
   const R = global.RULES;
+  /* 任务月度汇总依赖 Tasks（浏览器 tasks.js 先加载；node 测试 require 兜底） */
+  const Tasks = global.Tasks || (typeof require === "function" ? require("./tasks.js") : null);
   const Dash = {};
 
   const r1 = (x) => (typeof E.r1 === "function" ? E.r1(x) : Math.round(x * 10) / 10);
@@ -215,8 +219,15 @@
       : null;
     const autoTotal = E.monthScore(s, ym);
 
+    /* ---- 任务（P1②）：统一口径 taskCompletionSummary；skip/moved 不计完成 ----
+     * 区间为本月 1 号到月末（闭区间），asOf=todayStr；非法月份返回空结构。 */
+    const taskSummary = p
+      ? Tasks.taskCompletionSummary(s.tasks, s.taskLogs, ym + "-01", ym + "-" + String(days).padStart(2, "0"), todayStr)
+      : { from: "", to: "", asOf: todayStr, counts: { done: 0, skipped: 0, moved: 0, missed: 0 }, done: [], skipped: [], moved: [], missed: [] };
+
     return {
       ym, days, elapsed, isCurrent, isFuture,
+      tasks: taskSummary,
       goals: {
         total: gs.length, done: gDone, partial: gPartial,
         pending: gs.length - gDone - gPartial,
@@ -246,12 +257,15 @@
     };
   };
 
-  /* 空月判定：无启用习惯、无目标、月评分为 0 → 走空态 */
+  /* 空月判定：无启用习惯、无目标、月评分为 0、且任务四项计数全为 0 → 走空态。
+   * 有任务统计（完成/跳过/改期/错过任一非 0）时不再判空，避免有任务的月份误显空态。 */
   Dash.isEmpty = function (m) {
-    return m && m.habits.activeCount === 0 && m.goals.total === 0 && m.score.total === 0;
+    const tc = m && m.tasks && m.tasks.counts;
+    const noTasks = !tc || (tc.done === 0 && tc.skipped === 0 && tc.moved === 0 && tc.missed === 0);
+    return m && m.habits.activeCount === 0 && m.goals.total === 0 && m.score.total === 0 && noTasks;
   };
 
   global.Dash = Dash;
   if (typeof module !== "undefined" && module.exports) module.exports = Dash;
-  if (typeof LS !== "undefined" && LS.register) LS.register("domain.dashboard", ["domain.engine"], Dash);
+  if (typeof LS !== "undefined" && LS.register) LS.register("domain.dashboard", ["domain.engine", "domain.tasks"], Dash);
 })(typeof window !== "undefined" ? window : global);
