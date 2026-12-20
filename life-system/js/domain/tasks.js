@@ -138,6 +138,118 @@
     return { type: type, n: n };
   }
   function isRecurring(t) { return taskSchedule(t).type !== "none"; }
+
+  /* ============ 写入口 / 导入共用的任务字段校验（UI 表单 · store.validateDump · MCP 三层唯一来源） ============
+   * 规则数字只来自 rules-config 的 TASK_SCHEDULE_LIMITS（缺省回退本文件 TASK_SCHED_DEFAULTS）。
+   * scheduleParamBlock：单个排程参数（type + n）的写入门禁，null = 放行。
+   *   - type 必须在 TASK_SCHEDULES 内，否则 invalid_type；
+   *   - none / daily 的 n 不参与（忽略，允许缺省），直接放行；
+   *   - n 缺省（undefined / null）放行，由调用方取该类型 def；
+   *   - 显式给值必须是整数（拒绝小数 / 布尔 / 空串 / 非数字字符串），否则 not_integer；
+   *   - 整数但越界 → out_of_range。
+   * 注意：这是「写入口严格校验」；旧脏数据读取仍走 taskSchedule 静默 clamp 容错，不在此拦。 */
+  function scheduleLimit(type) {
+    const R = rules() || {};
+    const lims = (R.TASK_SCHEDULE_LIMITS && typeof R.TASK_SCHEDULE_LIMITS === "object") ? R.TASK_SCHEDULE_LIMITS : TASK_SCHED_DEFAULTS.limits;
+    return lims[type] || null;
+  }
+  function scheduleDefaultN(type) {
+    if (type === "daily") return 1;
+    const lim = scheduleLimit(type);
+    return lim ? lim.def : 1;
+  }
+  function scheduleParamBlock(type, n) {
+    const R = rules() || {};
+    const types = Array.isArray(R.TASK_SCHEDULES) && R.TASK_SCHEDULES.length ? R.TASK_SCHEDULES : TASK_SCHED_DEFAULTS.schedules;
+    if (types.indexOf(type) < 0) {
+      return { field: "schedType", code: "invalid_type", message: "排程类型非法（应为 none/daily/everyN/weekly/weeklyOn/monthly 之一）" };
+    }
+    if (type === "none" || type === "daily") return null;
+    if (n === undefined || n === null) return null;
+    let num;
+    if (typeof n === "number") {
+      num = n;
+    } else if (typeof n === "string" && n.trim() !== "" && /^[+-]?\d+$/.test(n.trim())) {
+      num = Number(n.trim());
+    } else {
+      return { field: "schedN", code: "not_integer", message: "排程参数必须是整数" };
+    }
+    if (!Number.isFinite(num) || !Number.isInteger(num)) {
+      return { field: "schedN", code: "not_integer", message: "排程参数必须是整数" };
+    }
+    const lim = scheduleLimit(type) || TASK_SCHED_DEFAULTS.limits[type] || { min: 1, max: 1, def: 1 };
+    if (num < lim.min || num > lim.max) {
+      return { field: "schedN", code: "out_of_range", message: "排程参数超出范围（" + type + " 允许 " + lim.min + "–" + lim.max + "）" };
+    }
+    return null;
+  }
+  /* 整条任务对象的字段校验（store.validateDump 导入与 MCP 最终对象兜底共用）。
+   * 返回 [{ field, code, message }]，空数组 = 合法；纯函数、不改入参、不依赖 today。
+   * 覆盖：status（单次 inbox/todo/doing/done/archived；周期仅 todo/archived）、schedType 枚举、
+   * schedN 类型 + 按类型整数范围、active 布尔、dueDate 合法、endDate（仅周期 / 合法 / 不早于锚点）。
+   * 缺省字段按旧数据兼容（无 schedType/schedN 视为单次 / 缺省 N，不报错）；显式非法值必报错。 */
+  function taskFieldErrors(t, opts) {
+    const errors = [];
+    if (!t || typeof t !== "object") return errors;
+    const R = rules() || {};
+    const types = Array.isArray(R.TASK_SCHEDULES) && R.TASK_SCHEDULES.length ? R.TASK_SCHEDULES : TASK_SCHED_DEFAULTS.schedules;
+    const push = (field, code, message) => errors.push({ field: field, code: code, message: message });
+
+    /* schedType 枚举（缺省按单次，不报错） */
+    const rawType = t.schedType;
+    const typeMissing = rawType === undefined || rawType === null;
+    const typeKnown = typeMissing || types.indexOf(rawType) >= 0;
+    if (!typeMissing && types.indexOf(rawType) < 0) push("schedType", "invalid_type", "schedType 非法");
+    const isRec = typeKnown && !typeMissing && rawType !== "none";
+
+    /* status：单次五态；周期仅 todo/archived（缺省按 todo） */
+    const status = (t.status === undefined || t.status === null) ? "todo" : t.status;
+    const ONE_OFF_STATUSES = ["inbox", "todo", "doing", "done", "archived"];
+    if (isRec) {
+      if (RECURRING_STATUSES.indexOf(status) < 0) {
+        push("status", "invalid_recurring_status", "周期任务 status 非法（周期任务只允许 todo 或 archived；完成请写 taskLogs，不要改 status）");
+      }
+    } else if (ONE_OFF_STATUSES.indexOf(status) < 0) {
+      push("status", "invalid_status", "status 非法");
+    }
+
+    /* schedN：显式给出必须是有限数字（保留旧「schedN 必须是数字」文案）；
+     * 周期类型再走 scheduleParamBlock 的整数 / 范围校验。none/daily 的数值语义不参与（只查类型）。 */
+    if (t.schedN !== undefined && t.schedN !== null) {
+      if (typeof t.schedN !== "number" || !Number.isFinite(t.schedN)) {
+        push("schedN", "not_number", "schedN 必须是数字");
+      } else if (isRec && rawType !== "daily") {
+        const block = scheduleParamBlock(rawType, t.schedN);
+        if (block) push("schedN", block.code, "schedN " + block.message);
+      }
+    }
+
+    /* active：缺省允许；显式必须布尔 */
+    if (t.active !== undefined && t.active !== null && typeof t.active !== "boolean") {
+      push("active", "not_boolean", "active 必须是布尔值");
+    }
+
+    /* dueDate：非空必须是合法 YYYY-MM-DD */
+    if (t.dueDate !== undefined && t.dueDate !== null && t.dueDate !== "" && !isValidDate(t.dueDate)) {
+      push("dueDate", "invalid_date", "dueDate 必须是合法日期 YYYY-MM-DD");
+    }
+
+    /* endDate：仅周期可设；必须合法日期；不早于锚点（anchorOf 优先 dueDate，回退 createdAt） */
+    if (t.endDate !== undefined && t.endDate !== null && t.endDate !== "") {
+      if (typeof t.endDate !== "string" || !isValidDate(t.endDate)) {
+        push("endDate", "invalid_date", "endDate 必须是合法日期 YYYY-MM-DD 或空串");
+      } else if (!isRec) {
+        push("endDate", "single_not_allowed", "单次任务不能设置 endDate");
+      } else {
+        const anchor = anchorOf(t, t.dueDate || t.createdAt || "");
+        if (anchor && t.endDate < anchor) {
+          push("endDate", "before_anchor", "endDate 不能早于 dueDate（周期起始日）");
+        }
+      }
+    }
+    return errors;
+  }
+
   /* 周期任务的 status 只有两种合法值：todo（启用 / 暂停看 active）与 archived。
    * done / inbox / doing 对周期任务都是脏数据——done 会让它从今日任务、今日无需、今日已完成、
    * 已暂停池、已归档池、看板、日历里同时消失，界面上没有任何入口能再找到它（完成记录只在 taskLogs）。 */
@@ -759,6 +871,7 @@
   const api = {
     migrateActions, weekStart, inWeekRange, todayTasks, isOpenStatus, BOARD_COLUMNS, boardColumnOf, boardSource, sortBoardColumn, boardColumns,
     taskSchedule, scheduleLabel, isRecurring, isRecurringActive, anchorOf, anchorChangeBlock, endDateChangeBlock, recurState, isScheduledOn, recurringRest, recurringDoneToday,
+    scheduleParamBlock, scheduleLimit, scheduleDefaultN, taskFieldErrors,
     recurringCompleteBlock,
     isDoneVal, isSkipVal, isExceptionVal, moveTargetOf, movedInFrom, endDateOf, isRecurringEnded, endDateLabel,
     skipOccurrenceBlock, moveOccurrenceBlock, clearExceptionBlock, exceptionsOf, missedOccurrences, occurrenceMark, upcomingOccurrences, recurrenceSummary,

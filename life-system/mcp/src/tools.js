@@ -316,7 +316,7 @@ export function toolDefinitions(client) {
     list_id: idSchema.optional().describe('所属清单 id，默认 default；其他清单 id 用 life_query type=task_lists 查。'),
     status: z.enum(['inbox', 'todo', 'doing']).optional().describe('初始状态，默认 todo；周期任务固定为 todo。'),
     schedule_type: z.enum(['none', 'daily', 'everyN', 'weekly', 'weeklyOn', 'monthly']).optional().describe('周期排程：none 单次（默认）/ daily 每天 / everyN 每 N 天（只在排程日出现）/ weekly 每周 N 次 / weeklyOn 每周几（按 schedule_n 1=周一…7=周日，只在当天出现）/ monthly 每月几号（按 due_date 的日号，只在当天出现）。'),
-    schedule_n: z.number().int().min(1).max(365).optional().describe('排程参数：everyN=间隔天数(2–365)，weekly=每周次数(1–7)，weeklyOn=星期几(1=周一…7=周日)，monthly=每隔几个月(1–12)。'),
+    schedule_n: z.number().int().optional().describe('排程参数（实际允许范围按 schedule_type，越界/小数会被 validation_error 拒绝，不做静默 clamp）：everyN=间隔天数(2–365)，weekly=每周次数(1–7)，weeklyOn=星期几(1=周一…7=周日)，monthly=每隔几个月(1–12)；none/daily 忽略此值。不传时用该类型默认值。'),
     end_date: dateSchema.optional().describe('仅周期任务：结束重复日期 YYYY-MM-DD（含当天，次日起不再出现、不参与今日任务/无需/看板/日历/统计，不自动归档）；不传 = 永不结束。单次任务传了报 validation_error；不能早于周期起始日 due_date。')
   }).strict();
 
@@ -329,6 +329,11 @@ export function toolDefinitions(client) {
         throw new LifeSystemError('not_found', `找不到清单 ${a.list_id}（用 life_query type=task_lists 看可用清单）。`);
       }
       listId = a.list_id;
+    }
+    /* schedule_n 写入口严格校验（三层共用 Tasks.scheduleParamBlock）：越界 / 小数直接 validation_error，不静默 clamp、不写库 */
+    if (a.schedule_n !== undefined) {
+      const nBlock = Tasks.scheduleParamBlock(a.schedule_type || 'none', a.schedule_n);
+      if (nBlock) throw new LifeSystemError('validation_error', `schedule_n：${nBlock.message}`);
     }
     const sc = Tasks.taskSchedule({ schedType: a.schedule_type || 'none', schedN: a.schedule_n });
     const dueDate = a.due_date || (sc.type !== 'none' ? today() : '');
@@ -355,6 +360,12 @@ export function toolDefinitions(client) {
       }
       item.endDate = a.end_date;
     }
+    /* 最终对象统一兜底（与 store.validateDump、UI 表单同源 Tasks.taskFieldErrors）：
+     * 覆盖周期 status、schedN 范围、active、dueDate、endDate；任何错误都在 saveCollection 之前抛出。 */
+    const createFieldErrors = Tasks.taskFieldErrors(item);
+    if (createFieldErrors.length) {
+      throw new LifeSystemError('validation_error', createFieldErrors.map((e) => e.message).join('；'));
+    }
     await client.saveCollection('tasks', [...list, item]);
     return item;
   });
@@ -369,7 +380,7 @@ export function toolDefinitions(client) {
       list_id: idSchema.optional(),
       status: z.enum(['inbox', 'todo', 'doing', 'done', 'archived']).optional().describe('inbox/todo/doing/done/archived；周期任务只允许 todo 或 archived（设成 done/inbox/doing 会被拒绝：完成用 life_complete_task）。'),
       schedule_type: z.enum(['none', 'daily', 'everyN', 'weekly', 'weeklyOn', 'monthly']).optional().describe('周期排程：none 单次（默认）/ daily 每天 / everyN 每 N 天（只在排程日出现）/ weekly 每周 N 次 / weeklyOn 每周几（按 schedule_n 1=周一…7=周日，只在当天出现）/ monthly 每月几号（按 due_date 的日号，只在当天出现）。改成与当前不同的有效排程（type 或归一后的 n 变化）会清空该任务旧的周期完成记录（taskLogs 整桶删除）；重复设置相同排程不清。'),
-      schedule_n: z.number().int().min(1).max(365).optional().describe('排程参数：everyN=间隔天数(2–365)，weekly=每周次数(1–7)，weeklyOn=星期几(1=周一…7=周日)，monthly=每隔几个月(1–12)。仅当有效排程实际改变时才清空旧完成记录（如 weekly 1 次改 2 次）；同值重复提交不清。'),
+      schedule_n: z.number().int().optional().describe('排程参数（实际允许范围按最终 schedule_type，越界/小数会被 validation_error 拒绝，不做静默 clamp）：everyN=间隔天数(2–365)，weekly=每周次数(1–7)，weeklyOn=星期几(1=周一…7=周日)，monthly=每隔几个月(1–12)；none/daily 忽略此值。只改 schedule_type 且不传 schedule_n 时，自动用新类型默认 N（与界面一致）。仅当有效排程实际改变时才清空旧完成记录（如 weekly 1 次改 2 次）；同值重复提交不清。'),
       active: z.boolean().optional().describe('仅周期任务：true 启用 / false 暂停（暂停后不进今日任务，记录保留）。对已归档任务传 true 等于「恢复并启用」（status 改回 todo）；单次任务传这个字段会被拒绝。'),
       end_date: z.union([dateSchema, z.literal('')]).optional().describe('周期任务的「结束重复」日期 YYYY-MM-DD（含当天，次日起视为已结束：不再进今日任务/无需/已完成/看板/日历/统计，归入派生池「已结束重复」，不自动改 status）；空串 = 永不结束（恢复重复）。单次任务传非空报 validation_error；不能早于周期起始日 due_date（报 validation_error）。把 schedule_type 改为 none 时自动清空 endDate。'),
       exception: z.object({
@@ -404,10 +415,20 @@ export function toolDefinitions(client) {
       if (p.note !== undefined) next.note = String(p.note || '').trim();
       if (p.list_id !== undefined) next.listId = p.list_id;
       if (p.schedule_type !== undefined || p.schedule_n !== undefined) {
-        const sc = Tasks.taskSchedule({
-          schedType: p.schedule_type !== undefined ? p.schedule_type : cur.schedType,
-          schedN: p.schedule_n !== undefined ? p.schedule_n : cur.schedN
-        });
+        /* 最终排程类型：本次传了 type 用新值，否则保留旧值（旧数据缺省按 none） */
+        const finalType = p.schedule_type !== undefined ? p.schedule_type : (cur.schedType || 'none');
+        /* 显式传 schedule_n：先按最终类型严格校验，越界 / 小数直接拒（不静默 clamp、不写库） */
+        if (p.schedule_n !== undefined) {
+          const nBlock = Tasks.scheduleParamBlock(finalType, p.schedule_n);
+          if (nBlock) throw new LifeSystemError('validation_error', `schedule_n：${nBlock.message}`);
+        }
+        /* 未传 n 时：换了类型 → 用新类型 limits.def（与 UI setTaskSchedule 换类型回默认 N 对齐）；
+         * 同类型只改 title 等不动 n → 保留旧 n，交给 taskSchedule 归一。 */
+        let rawN;
+        if (p.schedule_n !== undefined) rawN = p.schedule_n;
+        else if (p.schedule_type !== undefined && finalType !== oldSc.type) rawN = Tasks.scheduleDefaultN(finalType);
+        else rawN = cur.schedN;
+        const sc = Tasks.taskSchedule({ schedType: finalType, schedN: rawN });
         next.schedType = sc.type;
         next.schedN = sc.n;
         if (sc.type !== 'none') {
@@ -482,6 +503,13 @@ export function toolDefinitions(client) {
             throw new LifeSystemError('validation_error', `周期任务「${next.title}」的周期起始日不能晚于结束重复日期（${next.endDate}），请先改结束日期（end_date）或设为永不结束（end_date:""）。`);
           }
         }
+      }
+      /* 最终对象统一兜底（与 store.validateDump、UI 表单同源 Tasks.taskFieldErrors）：
+       * 覆盖周期 status、schedN 范围、active、dueDate、endDate；走到这里前面的细分校验都已通过，
+       * 这里再拦一遍遗漏，错误均 validation_error，且在 saveCollection / taskLogs 之前抛出、不写任何集合。 */
+      const updateFieldErrors = Tasks.taskFieldErrors(next);
+      if (updateFieldErrors.length) {
+        throw new LifeSystemError('validation_error', updateFieldErrors.map((e) => e.message).join('；'));
       }
       /* 步骤 6：taskLogs 变更（排程变化整桶清空 + 单次例外）先在内存算好；
        * 所有 exception 校验通过后才统一 save tasks / taskLogs，validation_error 不写任何库。 */

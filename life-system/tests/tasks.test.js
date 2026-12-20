@@ -627,5 +627,93 @@ const wg5 = Tasks.weeklyGoalProgress({ id: "w", schedType: "weekly", schedN: 2, 
 assert.equal(wg5.done, 1); assert.equal(wg5.met, false, "锚点之前的完成不计");
 const wg6 = Tasks.weeklyGoalProgress({ id: "w", schedType: "weekly", schedN: 1, dueDate: "2026-12-14", endDate: "2026-12-15" }, { "2026-12-16": true }, "2026-12-16");
 assert.equal(wg6.done, 0); assert.equal(wg6.met, false, "endDate 之后的完成不计");
+/* 12. P1⑥ 三层校验统一：scheduleParamBlock / taskFieldErrors（UI · store.validateDump · MCP 唯一来源） */
+const blockCode = (type, n) => { const b = Tasks.scheduleParamBlock(type, n); return b ? b.code : null; };
+/* none / daily 的 n 不参与（忽略，允许缺省 / 任意值） */
+assert.equal(blockCode("none", 999), null);
+assert.equal(blockCode("none", 1.5), null);
+assert.equal(blockCode("daily", 999), null);
+assert.equal(blockCode("daily", ""), null);
+assert.equal(blockCode("none", undefined), null);
+/* everyN：2–365 整数 */
+assert.equal(blockCode("everyN", 2), null);
+assert.equal(blockCode("everyN", 365), null);
+assert.equal(blockCode("everyN", 1), "out_of_range");
+assert.equal(blockCode("everyN", 366), "out_of_range");
+assert.equal(blockCode("everyN", 1.5), "not_integer");
+assert.equal(blockCode("everyN", "2"), null);
+assert.equal(blockCode("everyN", ""), "not_integer");
+assert.equal(blockCode("everyN", true), "not_integer");
+assert.equal(blockCode("everyN", undefined), null);
+/* weekly：1–7 */
+assert.equal(blockCode("weekly", 1), null);
+assert.equal(blockCode("weekly", 7), null);
+assert.equal(blockCode("weekly", 0), "out_of_range");
+assert.equal(blockCode("weekly", 8), "out_of_range");
+assert.equal(blockCode("weekly", 1.5), "not_integer");
+/* weeklyOn：1–7 */
+assert.equal(blockCode("weeklyOn", 1), null);
+assert.equal(blockCode("weeklyOn", 7), null);
+assert.equal(blockCode("weeklyOn", 0), "out_of_range");
+assert.equal(blockCode("weeklyOn", 8), "out_of_range");
+/* monthly：1–12 */
+assert.equal(blockCode("monthly", 1), null);
+assert.equal(blockCode("monthly", 12), null);
+assert.equal(blockCode("monthly", 0), "out_of_range");
+assert.equal(blockCode("monthly", 13), "out_of_range");
+assert.equal(blockCode("monthly", 2.0), null);
+/* 非法类型 */
+assert.equal(blockCode("bad", 1), "invalid_type");
+assert.equal(blockCode(undefined, 1), "invalid_type");
+/* 各类型默认 N（换类型回默认） */
+assert.equal(Tasks.scheduleDefaultN("everyN"), 2);
+assert.equal(Tasks.scheduleDefaultN("weekly"), 1);
+assert.equal(Tasks.scheduleDefaultN("weeklyOn"), 3);
+assert.equal(Tasks.scheduleDefaultN("monthly"), 1);
+assert.equal(Tasks.scheduleDefaultN("daily"), 1);
+assert.equal(Tasks.scheduleDefaultN("none"), 1);
+
+const fieldCodes = (t) => Tasks.taskFieldErrors(t).map((e) => e.code);
+/* 合法：单次五态 + 周期 todo/archived */
+assert.deepEqual(fieldCodes({ id: "a", title: "x", status: "done", schedType: "none" }), []);
+assert.deepEqual(fieldCodes({ id: "a", title: "x", status: "archived" }), []);
+assert.deepEqual(fieldCodes({ id: "a", title: "x", status: "todo", schedType: "monthly", schedN: 1, dueDate: "2026-12-19", endDate: "2026-12-31", active: true }), []);
+assert.deepEqual(fieldCodes({ id: "a", title: "x", status: "archived", schedType: "weekly", schedN: 2, active: false }), []);
+/* 旧数据缺 schedType/schedN：按单次 / 缺省 N 兼容，不报错 */
+assert.deepEqual(fieldCodes({ id: "a", title: "x", status: "todo" }), []);
+/* 周期 status 脏值：done/inbox/doing 均拒（P0① 不回归） */
+["done", "inbox", "doing"].forEach((s) => {
+  assert.ok(fieldCodes({ id: "a", title: "x", status: s, schedType: "weekly", schedN: 1 }).includes("invalid_recurring_status"), "周期 status=" + s + " 应拒");
+});
+/* 单次非法 status */
+assert.ok(fieldCodes({ id: "a", title: "x", status: "wat", schedType: "none" }).includes("invalid_status"));
+/* schedType 枚举 */
+assert.ok(fieldCodes({ id: "a", title: "x", schedType: "nope" }).includes("invalid_type"));
+/* schedN 类型：daily 下字符串仍按「必须是数字」拒（保留旧导入文案），但数值语义不参与 */
+assert.ok(fieldCodes({ id: "a", title: "x", schedType: "daily", schedN: "2" }).includes("not_number"));
+assert.deepEqual(fieldCodes({ id: "a", title: "x", schedType: "daily", schedN: 1.5 }), []);
+/* schedN 按类型范围 / 整数 */
+assert.ok(fieldCodes({ id: "a", title: "x", schedType: "everyN", schedN: 1 }).includes("out_of_range"));
+assert.ok(fieldCodes({ id: "a", title: "x", schedType: "weekly", schedN: 8 }).includes("out_of_range"));
+assert.ok(fieldCodes({ id: "a", title: "x", schedType: "weeklyOn", schedN: 0 }).includes("out_of_range"));
+assert.ok(fieldCodes({ id: "a", title: "x", schedType: "monthly", schedN: 13 }).includes("out_of_range"));
+assert.ok(fieldCodes({ id: "a", title: "x", schedType: "everyN", schedN: 1.5 }).includes("not_integer"));
+/* active 布尔 */
+assert.ok(fieldCodes({ id: "a", title: "x", schedType: "weekly", schedN: 1, active: "yes" }).includes("not_boolean"));
+assert.deepEqual(fieldCodes({ id: "a", title: "x", schedType: "weekly", schedN: 1 }), []);
+/* endDate：仅周期 / 合法日期 / 不早于锚点 */
+assert.ok(fieldCodes({ id: "a", title: "x", schedType: "none", endDate: "2026-12-31" }).includes("single_not_allowed"));
+assert.ok(fieldCodes({ id: "a", title: "x", schedType: "weekly", schedN: 1, endDate: "2026-13-01" }).includes("invalid_date"));
+assert.ok(fieldCodes({ id: "a", title: "x", schedType: "weekly", schedN: 1, dueDate: "2026-12-31", endDate: "2026-12-20" }).includes("before_anchor"));
+/* 无 dueDate 时锚点回退 createdAt */
+assert.ok(fieldCodes({ id: "a", title: "x", schedType: "monthly", schedN: 1, createdAt: "2026-12-10", endDate: "2026-12-01" }).includes("before_anchor"));
+assert.deepEqual(fieldCodes({ id: "a", title: "x", schedType: "monthly", schedN: 1, createdAt: "2026-12-10", endDate: "2026-12-10" }), []);
+/* dueDate 非空须合法 */
+assert.ok(fieldCodes({ id: "a", title: "x", schedType: "none", dueDate: "2026-13-40" }).includes("invalid_date"));
+/* 纯函数：不改入参 */
+const fieldInput = { id: "a", title: "x", status: "done", schedType: "weekly", schedN: 8, active: "y", dueDate: "2026-12-31", endDate: "2026-12-01" };
+const fieldSnapshot = JSON.stringify(fieldInput);
+Tasks.taskFieldErrors(fieldInput);
+assert.equal(JSON.stringify(fieldInput), fieldSnapshot);
 
 console.log("tasks tests passed");

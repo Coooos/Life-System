@@ -14,6 +14,19 @@
   "use strict";
   const R = global.RULES;
 
+  /* 任务字段校验统一来自 domain/tasks.js（UI 表单 · store.validateDump · MCP 三层同一来源）。
+   * 浏览器里 tasks.js 在 store.js 之后加载，validateDump 只在导入时运行，那时 global.Tasks 已就绪；
+   * node 测试 / server 里懒 require 兜底。 */
+  let tasksDomainCached = null;
+  function tasksDomain() {
+    if (global.Tasks && typeof global.Tasks.taskFieldErrors === "function") return global.Tasks;
+    if (tasksDomainCached) return tasksDomainCached;
+    if (typeof require === "function") {
+      try { tasksDomainCached = require("../domain/tasks.js"); } catch (e) { tasksDomainCached = null; }
+    }
+    return tasksDomainCached;
+  }
+
   const KEYS = R.KEYS;
   const KEY_LIST = Object.keys(KEYS);
 
@@ -527,27 +540,17 @@
       });
     }
     if (Array.isArray(dump.tasks)) dump.tasks.forEach((t, i) => {
-      if (!t || typeof t !== "object" || typeof t.id !== "string" || typeof t.title !== "string") errors.push("tasks[" + i + "] 缺少 id/title");
-      else if (["inbox", "todo", "doing", "done", "archived"].indexOf(t.status || "todo") < 0) errors.push("tasks[" + i + "] status 非法");
-      if (!t || typeof t !== "object") return;
-      if (t.schedType !== undefined && t.schedType !== null &&
-        ["none", "daily", "everyN", "weekly", "weeklyOn", "monthly"].indexOf(t.schedType) < 0)
-        errors.push("tasks[" + i + "] schedType 非法");
-      if (t.schedN !== undefined && t.schedN !== null && (typeof t.schedN !== "number" || !Number.isFinite(t.schedN)))
-        errors.push("tasks[" + i + "] schedN 必须是数字");
-      if (t.active !== undefined && t.active !== null && typeof t.active !== "boolean")
-        errors.push("tasks[" + i + "] active 必须是布尔值");
-      /* endDate：允许缺省 / ""；非空必须是合法 YYYY-MM-DD，且只能属于周期任务、不早于起始日 dueDate */
-      if (t.endDate !== undefined && t.endDate !== "") {
-        if (typeof t.endDate !== "string" || !isValidYmd(t.endDate)) {
-          errors.push("tasks[" + i + "] endDate 必须是合法日期 YYYY-MM-DD 或空串");
-        } else {
-          if (t.schedType === undefined || t.schedType === null || t.schedType === "none")
-            errors.push("tasks[" + i + "] 单次任务不能设置 endDate");
-          if (isValidYmd(t.dueDate) && t.endDate < t.dueDate)
-            errors.push("tasks[" + i + "] endDate 不能早于 dueDate（周期起始日）");
-        }
+      if (!t || typeof t !== "object" || typeof t.id !== "string" || typeof t.title !== "string") {
+        errors.push("tasks[" + i + "] 缺少 id/title");
+        return;
       }
+      /* status / schedType / schedN / active / dueDate / endDate 统一走 domain/tasks.js，
+       * 与 UI 表单、MCP 写入口共用同一套规则（旧备份缺 schedType/schedN 按单次 / 缺省 N 兼容）。 */
+      const TasksApi = tasksDomain();
+      const fieldErrors = (TasksApi && typeof TasksApi.taskFieldErrors === "function")
+        ? TasksApi.taskFieldErrors(t)
+        : [];
+      fieldErrors.forEach((e) => errors.push("tasks[" + i + "] " + e.message));
     });
     if (Array.isArray(dump.taskLists)) dump.taskLists.forEach((l, i) => {
       if (!l || typeof l !== "object" || typeof l.id !== "string" || typeof l.name !== "string") errors.push("taskLists[" + i + "] 缺少 id/name");

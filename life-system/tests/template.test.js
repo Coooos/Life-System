@@ -224,5 +224,17 @@ ok(appSrc.includes('block.code === "ended"') && appSrc.includes('block.code === 
 ok(todayTpl.includes("actionDraft.schedEnd"), "今日页添加表单绑定 actionDraft.schedEnd");
 ok(todayTpl.includes("taskEndLabel(a)"), "今日页周期行 meta 显示 taskEndLabel");
 
+/* ---- P1⑥ 三层校验统一：排程参数输入框按类型动态 min/max，不再硬编码统一 1–365 ---- */
+ok(!acTpl.includes('max="365"') && !todayTpl.includes('max="365"'), "任务排程输入框不再硬编码统一 max=365（习惯表单 max=30 不受影响）");
+ok(acTpl.includes(":min=\"schedMin(") && acTpl.includes(":max=\"schedMax("), "行动中心排程输入框绑定动态 schedMin/schedMax");
+ok(todayTpl.includes(":min=\"schedMin(actionDraft.schedType)\"") && todayTpl.includes(":max=\"schedMax(actionDraft.schedType)\""), "今日页表单排程输入框绑定动态 schedMin/schedMax");
+ok(acTpl.includes("v-if=\"a.schedType === 'weeklyOn'\"") && acTpl.includes("v-for=\"d in 7\""), "weeklyOn 仍是 1–7 星期下拉");
+ok(appSrc.includes("schedLimit(type)") && appSrc.includes("schedMin(type)") && appSrc.includes("schedMax(type)"), "app.js 暴露 schedLimit/schedMin/schedMax 转发到 domain");
+ok((appSrc.match(/Tasks\.scheduleParamBlock\(/g) || []).length >= 2, "createTask 与 setTaskSchedule 写入口都走 Tasks.scheduleParamBlock");
+ok(appSrc.includes("event.target.value = typeChanged ? t.schedType : t.schedN"), "setTaskSchedule 拒绝后复原输入框为原值");
+const schedCalls = acTpl.match(/setTaskSchedule\([^)]*\)/g) || [];
+ok(schedCalls.length >= 6 && schedCalls.every((c) => c.includes("$event")), "行动中心所有 setTaskSchedule 调用都传 $event（拒绝后可复原）", { count: schedCalls.length });
+ok(appSrc.includes("Tasks.scheduleDefaultN(this.actionDraft.schedType)"), "onActionSchedTypeChange 默认 N 走 domain scheduleDefaultN");
+
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);

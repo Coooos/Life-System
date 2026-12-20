@@ -416,6 +416,64 @@ test('recurring task: changing effective schedule clears old taskLogs; same sche
   assert.equal(client.calls.filter((c) => c[0] === 'save').length, savesBeforeBad, 'validation 失败不写库');
 });
 
+test('P1⑥ 三层校验统一：create/update schedule_n 按类型范围严格拒绝，合法边界与换类型默认通过', async () => {
+  /* ---- create：越界整数拒绝且不写库、不新增 ---- */
+  for (const [ty, n] of [['everyN', 1], ['weekly', 8], ['weeklyOn', 0], ['monthly', 13]]) {
+    const h = harness({ tasks: [] });
+    const savesBefore = h.client.calls.filter((c) => c[0] === 'save').length;
+    const err = h.errorOf(await h.call('life_create_task', { title: '越界', schedule_type: ty, schedule_n: n }));
+    assert.equal(err.code, 'validation_error', `${ty}=${n} 应 validation_error`);
+    assert.match(err.message, /schedule_n/, `${ty}=${n} 错误信息指向 schedule_n`);
+    assert.equal(h.client.calls.filter((c) => c[0] === 'save').length, savesBefore, `${ty}=${n} 不写库`);
+    assert.equal(h.client.state.tasks.length, 0, `${ty}=${n} 不新增任务`);
+  }
+  /* 小数被 zod int 拦下，同样 validation_error 且不写库 */
+  const floatH = harness({ tasks: [] });
+  const floatErr = floatH.errorOf(await floatH.call('life_create_task', { title: '小数', schedule_type: 'everyN', schedule_n: 1.5 }));
+  assert.equal(floatErr.code, 'validation_error');
+  assert.equal(floatH.client.state.tasks.length, 0);
+
+  /* ---- create：各类型合法边界通过 ---- */
+  for (const [ty, n] of [['everyN', 2], ['everyN', 365], ['weekly', 1], ['weekly', 7], ['weeklyOn', 1], ['weeklyOn', 7], ['monthly', 1], ['monthly', 12]]) {
+    const h = harness({ tasks: [] });
+    const item = h.dataOf(await h.call('life_create_task', { title: '合法', schedule_type: ty, schedule_n: n }));
+    assert.equal(item.schedType, ty);
+    assert.equal(item.schedN, n);
+  }
+
+  /* ---- update：越界 n 拒绝，tasks / taskLogs 不变、不清旧日志 ---- */
+  const seed = { tasks: [dailyTask({ id: 'w1', schedType: 'weekly', schedN: 1, dueDate: today })], taskLogs: { w1: { [today]: true } } };
+  for (const n of [0, 8, 13]) {
+    const h = harness(structuredClone(seed));
+    const beforeTasks = structuredClone(h.client.state.tasks);
+    const beforeLogs = structuredClone(h.client.state.taskLogs);
+    const err = h.errorOf(await h.call('life_update_task', { id: 'w1', patch: { schedule_type: 'weekly', schedule_n: n } }));
+    assert.equal(err.code, 'validation_error', `update weekly n=${n} 拒绝`);
+    assert.match(err.message, /schedule_n/);
+    assert.deepEqual(h.client.state.tasks, beforeTasks, `update weekly n=${n} tasks 不变`);
+    assert.deepEqual(h.client.state.taskLogs, beforeLogs, `update weekly n=${n} taskLogs 不变`);
+  }
+  /* 同类型合法边界通过 */
+  const okUp = harness(structuredClone(seed));
+  const updated = okUp.dataOf(await okUp.call('life_update_task', { id: 'w1', patch: { schedule_n: 7 } }));
+  assert.equal(updated.schedType, 'weekly');
+  assert.equal(updated.schedN, 7);
+
+  /* ---- update：只换类型不传 n → 新类型默认 N（weeklyOn=3 → monthly=1，与 UI 对齐） ---- */
+  const h2 = harness({ tasks: [dailyTask({ id: 'w2', schedType: 'weeklyOn', schedN: 3, dueDate: today })], taskLogs: { w2: { [today]: true } } });
+  const switched = h2.dataOf(await h2.call('life_update_task', { id: 'w2', patch: { schedule_type: 'monthly' } }));
+  assert.equal(switched.schedType, 'monthly');
+  assert.equal(switched.schedN, 1, '换类型不传 n 走新类型 def');
+
+  /* ---- update：周期 status=dirty 仍拒（P0① 不回归），不写库、不清日志 ---- */
+  const h3 = harness({ tasks: [dailyTask({ id: 'w3', schedType: 'weekly', schedN: 1 })], taskLogs: { w3: { [today]: true } } });
+  const savesBefore = h3.client.calls.filter((c) => c[0] === 'save').length;
+  const dirty = h3.errorOf(await h3.call('life_update_task', { id: 'w3', patch: { status: 'done' } }));
+  assert.equal(dirty.code, 'validation_error');
+  assert.equal(h3.client.calls.filter((c) => c[0] === 'save').length, savesBefore, 'dirty status 不写库');
+  assert.equal(h3.client.state.taskLogs.w3[today], true);
+});
+
 test('recurring task: paused / archived cannot be completed; active toggles lifecycle and archived + active=true restores', async () => {
   const { call, dataOf, client, errorOf } = harness({
     tasks: [
