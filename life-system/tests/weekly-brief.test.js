@@ -276,6 +276,30 @@ function seed(db) {
   ok(db3.read("aiReviews").length === 0, "失败时数据库没有脏记录");
   db3.close();
 
+  /* ---- 10. 结束重复：openDue 排除 endDate < 区间终点的周期任务（endDate === until 当天保留） ---- */
+  console.log("结束重复周期任务统计");
+  {
+    const store = {
+      tasks: [
+        { id: "r-ended", title: "已结束的每天任务", status: "todo", dueDate: "2026-12-01", schedType: "daily", schedN: 1, active: true, endDate: "2026-12-10" },
+        { id: "r-edge", title: "结束日正好是区间终点", status: "todo", dueDate: "2026-12-01", schedType: "daily", schedN: 1, active: true, endDate: "2026-12-13" },
+        { id: "r-future-end", title: "结束日在区间之后", status: "todo", dueDate: "2026-12-02", schedType: "daily", schedN: 1, active: true, endDate: "2026-12-20" },
+        { id: "r-open", title: "永不结束的周期任务", status: "todo", dueDate: "2026-12-05", schedType: "weeklyOn", schedN: 1, active: true },
+        { id: "once", title: "单次待办", status: "todo", dueDate: "2026-12-10" },
+        { id: "r-done", title: "已完成的周期任务", status: "done", dueDate: "2026-12-01", schedType: "daily", schedN: 1, active: true, endDate: "2026-12-10", completedAt: "2026-12-08" }
+      ]
+    };
+    const packet = WB.buildPacket(store, WB.resolveRange({ since: SINCE, until: UNTIL }, TODAY), { today: TODAY });
+    const ids = packet.facts.tasks.openDue.map((t) => t.title);
+    ok(!ids.includes("已结束的每天任务"), "endDate < until 的周期任务排除出 openDue", ids);
+    ok(ids.includes("结束日正好是区间终点"), "endDate === until 当天仍有效，保留", ids);
+    ok(ids.includes("结束日在区间之后"), "endDate >= until 的周期任务保留", ids);
+    ok(ids.includes("永不结束的周期任务"), "无 endDate 的周期任务保留", ids);
+    ok(ids.includes("单次待办"), "单次 todo 照旧进 openDue", ids);
+    ok(!ids.includes("已完成的周期任务"), "done 任务不进 openDue（completed 统计不受 endDate 影响）", ids);
+    ok(packet.facts.tasks.completed.some((t) => t.title === "已完成的周期任务"), "已完成周期任务仍进 completed");
+  }
+
   console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
   try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (e) { /* 临时目录清理失败不影响结论 */ }
   process.exit(fail ? 1 : 0);
