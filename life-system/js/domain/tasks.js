@@ -264,6 +264,20 @@
       state: "rest", due: false, overdue: false, doneToday: false, next: nextAfter
     });
   }
+  /* 周期任务今天能不能记一笔「完成」：null = 可以；否则返回 { code, next }：
+   *   archived：已归档（要先恢复 / 启用，归档期间不接受新的完成记录）
+   *   paused  ：已暂停 active=false（要先启用）
+   *   rest    ：固定日非排程日 / 每周 N 次本周已打满（今天无需，next = 下次排程日）
+   * 暂停 / 归档期间任务不在任何今日列表里，若还允许记完成，会在 taskLogs 里悄悄多出一笔、
+   * 恢复后凭空显示「已完成」——UI 的 completeAction 与 MCP 的 life_complete_task 都必须先过这道闸。 */
+  function recurringCompleteBlock(t, logs, today) {
+    if (!t || !isRecurring(t)) return null;
+    if (t.status === "archived") return { code: "archived", next: "" };
+    if (!isRecurringActive(t)) return { code: "paused", next: "" };
+    const st = recurState(t, logs || {}, today);
+    if (st.state === "rest") return { code: "rest", next: st.next || "" };
+    return null;
+  }
   /* 日历用：某天是否是周期任务的「应做/排程日」（周 N 次的口径：当天之前本周完成 < N 才亮） */
   function isScheduledOn(t, ymd, logs) {
     const sc = taskSchedule(t);
@@ -365,6 +379,7 @@
   const api = {
     migrateActions, weekStart, inWeekRange, todayTasks, isOpenStatus, BOARD_COLUMNS, boardColumnOf, boardSource, sortBoardColumn, boardColumns,
     taskSchedule, scheduleLabel, isRecurring, isRecurringActive, anchorOf, recurState, isScheduledOn, recurringRest, recurringDoneToday,
+    recurringCompleteBlock,
     RECURRING_STATUSES, isRecurringStatusValid, normalizeRecurringStatus,
     daysBetween, weekStartMon, shiftDateDays, weekdayOf, weekdayName
   };

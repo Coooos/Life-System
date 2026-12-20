@@ -18,7 +18,7 @@ function arrayOf(value, key) {
   return value;
 }
 
-const TASK_PATCH_FIELDS = ['title', 'due_date', 'priority', 'note', 'list_id', 'status', 'schedule_type', 'schedule_n'];
+const TASK_PATCH_FIELDS = ['title', 'due_date', 'priority', 'note', 'list_id', 'status', 'schedule_type', 'schedule_n', 'active'];
 
 export function toolDefinitions(client) {
   const today = () => Engine.today();
@@ -315,11 +315,12 @@ export function toolDefinitions(client) {
       list_id: idSchema.optional(),
       status: z.enum(['inbox', 'todo', 'doing', 'done', 'archived']).optional().describe('inbox/todo/doing/done/archived；周期任务只允许 todo 或 archived（设成 done/inbox/doing 会被拒绝：完成用 life_complete_task）。'),
       schedule_type: z.enum(['none', 'daily', 'everyN', 'weekly', 'weeklyOn', 'monthly']).optional(),
-      schedule_n: z.number().int().min(1).max(365).optional()
+      schedule_n: z.number().int().min(1).max(365).optional(),
+      active: z.boolean().optional().describe('仅周期任务：true 启用 / false 暂停（暂停后不进今日任务，记录保留）。对已归档任务传 true 等于「恢复并启用」（status 改回 todo）；单次任务传这个字段会被拒绝。')
     }).strict().describe(`只填要改的字段（${TASK_PATCH_FIELDS.join(', ')}）。`)
   }).strict();
 
-  add('life_update_task', '修改任务的部分字段（只改 patch 里传入的；没传的保持原样）。status 改成 done 会补 completedAt=今天，改成非 done 会清空 completedAt。周期任务的 status 只能是 todo 或 archived：设成 done / inbox / doing 会被拒绝（否则它会从所有列表里消失且无法恢复），完成请用 life_complete_task。',
+  add('life_update_task', '修改任务的部分字段（只改 patch 里传入的；没传的保持原样）。status 改成 done 会补 completedAt=今天，改成非 done 会清空 completedAt。周期任务的 status 只能是 todo 或 archived：设成 done / inbox / doing 会被拒绝（否则它会从所有列表里消失且无法恢复），完成请用 life_complete_task；周期任务可用 active=true/false 启用 / 暂停（对已归档任务传 active=true 等于恢复并启用）。',
     updateTaskSchema, async (a) => {
       const list = arrayOf(await client.getCollection('tasks'), 'tasks').filter(Boolean);
       const idx = list.findIndex((t) => t.id === a.id);
@@ -356,6 +357,15 @@ export function toolDefinitions(client) {
         next.status = p.status;
         next.completedAt = p.status === 'done' ? (cur.completedAt || today()) : '';
       }
+      /* active：周期任务的启用 / 暂停（与界面 toggleRecurringActive 同语义——启用一个已归档任务 = 恢复并启用）。
+       * 单次任务没有这个字段，传了直接拒绝，不做静默忽略。 */
+      if (p.active !== undefined) {
+        if (!Tasks.isRecurring(next)) {
+          throw new LifeSystemError('validation_error', `「${next.title}」不是周期任务，没有 active（启用 / 暂停）字段；先用 schedule_type 设为周期排程再传 active。`);
+        }
+        next.active = !!p.active;
+        if (p.active === true && next.status === 'archived' && p.status === undefined) next.status = 'todo';
+      }
       /* 状态不变量：周期任务的 status 只能是 todo（启用 / 暂停看 active）或 archived。
        * 写成 done / inbox / doing 会让它从今日任务、无需、已完成、暂停池、归档池、看板、日历里同时消失，
        * 界面上没有任何入口能再找到它——这里直接拒绝，不写库。 */
@@ -370,19 +380,22 @@ export function toolDefinitions(client) {
       return next;
     }, { idempotentHint: true });
 
-  add('life_complete_task', '把任务标记为已完成（status=done，completedAt=今天）；周期任务则记为「今天完成」（写 taskLogs，不改 status，下个周期自动回来；固定日任务只在排程日当天可完成，其他日子返回 validation_error）；已完成的任务重复调用无副作用。',
+  add('life_complete_task', '把任务标记为已完成（status=done，completedAt=今天）；周期任务则记为「今天完成」（写 taskLogs，不改 status，下个周期自动回来）。周期任务只有启用中且今天应做才能记：已归档 / 已暂停 / 固定日非排程日 / weekly 打满都返回 validation_error（要记完成先 life_update_task patch active=true 启用）；已完成的任务重复调用无副作用。',
     z.object({ id: idSchema.describe('要完成的任务 id。') }).strict(),
     async (a) => {
       const list = arrayOf(await client.getCollection('tasks'), 'tasks').filter(Boolean);
       const idx = list.findIndex((t) => t.id === a.id);
       if (idx < 0) throw new LifeSystemError('not_found', `找不到 id 为 ${a.id} 的任务。`);
       if (Tasks.isRecurring(list[idx])) {
+        const rec = list[idx];
         const raw = await client.getCollection('taskLogs');
         const logs = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
         const day = today();
-        const st = Tasks.recurState(list[idx], logs[a.id] || {}, day);
-        if (st.state === 'rest') {
-          throw new LifeSystemError('validation_error', `「${list[idx].title}」今天无需（${Tasks.scheduleLabel(list[idx], day)}${st.next ? '，下次 ' + st.next : ''}）；固定日任务只在当天记完成，每周 N 次打满后本周不再记。`);
+        const block = Tasks.recurringCompleteBlock(rec, logs[a.id] || {}, day);
+        if (block) {
+          if (block.code === 'archived') throw new LifeSystemError('validation_error', `周期任务「${rec.title}」已归档，不能记完成；请先恢复并启用（life_update_task patch { active: true } 会把它改回 todo 并启用）。`);
+          if (block.code === 'paused') throw new LifeSystemError('validation_error', `周期任务「${rec.title}」已暂停，不能记完成；请先启用（life_update_task patch { active: true }）。`);
+          throw new LifeSystemError('validation_error', `「${rec.title}」今天无需（${Tasks.scheduleLabel(rec, day)}${block.next ? '，下次 ' + block.next : ''}）；固定日任务只在当天记完成，每周 N 次打满后本周不再记。`);
         }
         if (logs[a.id] && logs[a.id][day]) return Object.assign({}, list[idx], { doneToday: day });
         logs[a.id] = Object.assign({}, logs[a.id] || {}, { [day]: true });
