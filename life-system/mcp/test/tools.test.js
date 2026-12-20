@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stableToolNames } from './tool-contract.js';
 import { toolDefinitions, executeTool } from '../src/tools.js';
-import { Engine } from '../src/domain.js';
+import { Engine, Tasks } from '../src/domain.js';
 
 function fakeClient(initial = {}) {
   const state = structuredClone(initial);
@@ -344,6 +344,68 @@ test('recurring task: status can only be todo or archived (done / inbox / doing 
   assert.equal(converted.completedAt, '');
   const conflict = errorOf(await call('life_update_task', { id: 'once', patch: { status: 'done' } }));
   assert.equal(conflict.code, 'validation_error', '改成周期后不能再打 done');
+});
+
+test('recurring task: changing effective schedule clears old taskLogs; same schedule keeps them; invalid patch never clears', async () => {
+  const { call, dataOf, client, errorOf } = harness({
+    tasks: [
+      { id: 'd1', title: '每天喝水', status: 'todo', dueDate: today, schedType: 'daily', schedN: 1, active: true, completedAt: '', sortOrder: 0 },
+      { id: 'w1', title: '每周电话', status: 'todo', dueDate: today, schedType: 'weekly', schedN: 1, active: true, completedAt: '', sortOrder: 1 },
+      { id: 'n1', title: '每天跑步', status: 'todo', dueDate: today, schedType: 'daily', schedN: 1, active: true, completedAt: '', sortOrder: 2 }
+    ],
+    taskLogs: {
+      d1: { [today]: true },
+      w1: { [today]: true },
+      n1: { [today]: true }
+    }
+  });
+  const logsSaves = () => client.calls.filter((c) => c[0] === 'save' && c[1] === 'taskLogs').length;
+
+  /* daily 今天已完成 → 改 weekly（换类型取默认 N=1）：旧日志整桶删除，任务重新 due、可再次完成 */
+  assert.equal(Tasks.recurState(client.state.tasks[0], client.state.taskLogs.d1, today).state, 'done', '前置：daily 今天已完成');
+  const changed = dataOf(await call('life_update_task', { id: 'd1', patch: { schedule_type: 'weekly' } }));
+  assert.equal(changed.schedType, 'weekly');
+  assert.equal(changed.schedN, 1);
+  assert.equal(client.state.taskLogs.d1, undefined, '改排程类型后旧 taskLogs 整桶删除');
+  const afterChange = Tasks.recurState(client.state.tasks[0], client.state.taskLogs.d1 || {}, today);
+  assert.equal(afterChange.state, 'due', '清日志后 weekly 本周 0/1 重新 due');
+  assert.equal(afterChange.weekDone, 0);
+  assert.equal(afterChange.weekTarget, 1);
+  const reDone = dataOf(await call('life_complete_task', { id: 'd1' }));
+  assert.equal(reDone.doneToday, today, '清日志后可再次完成');
+  assert.equal(client.state.taskLogs.d1[today], true);
+
+  /* 同有效排程重复 patch（weekly 再 weekly、同 N）：不清日志、不额外写 taskLogs */
+  const savesBeforeSame = logsSaves();
+  const same = dataOf(await call('life_update_task', { id: 'd1', patch: { schedule_type: 'weekly', schedule_n: 1 } }));
+  assert.equal(same.schedType, 'weekly');
+  assert.equal(client.state.taskLogs.d1[today], true, '同值重复设置不清日志');
+  assert.equal(logsSaves(), savesBeforeSame, '同值排程不写 taskLogs');
+
+  /* weekly n=1 本周已完成 1 次（打满 done）→ 改 n=2：日志清空，本周 0/2 重新 due（不是 rest/done） */
+  assert.equal(Tasks.recurState(client.state.tasks[1], client.state.taskLogs.w1, today).state, 'done', '前置：weekly 1/1 今天已完成');
+  const w2 = dataOf(await call('life_update_task', { id: 'w1', patch: { schedule_n: 2 } }));
+  assert.equal(w2.schedType, 'weekly');
+  assert.equal(w2.schedN, 2);
+  assert.equal(client.state.taskLogs.w1, undefined, 'weekly 名额参数变化 → 旧日志清空');
+  const wState = Tasks.recurState(client.state.tasks[1], client.state.taskLogs.w1 || {}, today);
+  assert.equal(wState.state, 'due', 'n=1 改 n=2 后本周 0/2 due，而非 2/2 rest');
+  assert.equal(wState.weekDone, 0);
+  assert.equal(wState.weekTarget, 2);
+
+  /* 周期 → 单次（none）同样清空旧日志 */
+  const toNone = dataOf(await call('life_update_task', { id: 'n1', patch: { schedule_type: 'none' } }));
+  assert.equal(toNone.schedType, 'none');
+  assert.equal(toNone.schedN, 0);
+  assert.equal(client.state.taskLogs.n1, undefined, '周期改单次也清空旧 taskLogs');
+
+  /* 非法 status 的 validation_error 在任何写库前失败：不清日志、不写库 */
+  client.state.taskLogs.w1 = { [today]: true };
+  const savesBeforeBad = client.calls.filter((c) => c[0] === 'save').length;
+  const bad = errorOf(await call('life_update_task', { id: 'w1', patch: { status: 'done' } }));
+  assert.equal(bad.code, 'validation_error');
+  assert.equal(client.state.taskLogs.w1[today], true, 'validation 失败不清日志');
+  assert.equal(client.calls.filter((c) => c[0] === 'save').length, savesBeforeBad, 'validation 失败不写库');
 });
 
 test('recurring task: paused / archived cannot be completed; active toggles lifecycle and archived + active=true restores', async () => {
