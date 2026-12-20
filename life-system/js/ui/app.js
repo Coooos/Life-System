@@ -407,6 +407,15 @@
       saveActions() { S.save("tasks", this.tasks); },
       saveTasks() { S.save("tasks", this.tasks); },
       saveTaskLogs() { S.save("taskLogs", this.taskLogs); },
+      /* 自愈：周期任务的 status 只能是 todo / archived（完成记录在 taskLogs）。
+       * 脏状态（done / inbox / doing）会让任务从所有列表消失且没有入口恢复，这里统一纠正并落库。 */
+      normalizeTaskStatuses() {
+        const res = Tasks.normalizeRecurringStatus(this.tasks || []);
+        if (!res.fixed.length) return res.fixed;
+        this.tasks = res.tasks;
+        this.saveTasks();
+        return res.fixed;
+      },
       /* ---- 周期任务（今日任务像习惯一样的排程 / 生命周期） ---- */
       isRecurringTask(t) { return Tasks.isRecurring(t); },
       weekdayName(n) { return Tasks.weekdayName(n); },
@@ -458,8 +467,8 @@
         if (sc.type !== "none") {
           if (t.active === undefined) t.active = true;
           if (!E.isValidDate(String(t.dueDate || ""))) t.dueDate = E.today();
-          /* 单次任务完成后再改成周期：回到待办态，从今天/锚点重新开始 */
-          if (t.status === "done") { t.status = "todo"; t.completedAt = ""; }
+          /* 单次任务（完成 / 收集箱 / 进行中）改成周期：回到待办态，从今天/锚点重新开始 */
+          if (!Tasks.isRecurringStatusValid(t)) { t.status = "todo"; t.completedAt = ""; }
         } else if (t.status === "archived") {
           t.active = true;
         }
@@ -1207,6 +1216,7 @@
         this.tasks = S.load("tasks");
         this.taskLists = S.load("taskLists");
         this.tasks = S.load("tasks"); this.taskLists = S.load("taskLists");
+        this.normalizeTaskStatuses();
         this.funEvents = S.load("funEvents");
         this.transactions = S.load("transactions");
         this.financeSummaries = S.load("financeSummaries");
@@ -1243,6 +1253,8 @@
       this.loadWeekDraft();
       this.loadFinanceTotalInput();
       this.normalizeGoals();
+      const fixedTasks = this.normalizeTaskStatuses();
+      if (fixedTasks.length) this.flash("已自动修复 " + fixedTasks.length + " 条周期任务的状态（完成记录不受影响）");
       this.checkBackup();
     },
 

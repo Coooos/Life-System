@@ -176,12 +176,45 @@ const biMonthlyT = { id: "m3", schedType: "monthly", schedN: 2, dueDate: "2026-1
 assert.deepEqual([Tasks.recurState(biMonthlyT, {}, "2027-01-19").state, Tasks.recurState(biMonthlyT, {}, "2027-01-19").next], ["rest", "2027-02-19"], "每 2 个月：中间那个月不显示");
 assert.equal(Tasks.recurState(biMonthlyT, {}, "2027-02-19").state, "due");
 
-/* 生命周期：停用（active=false）/ 归档（status=archived）都不出现；单次任务转周期后不丢 */
+/* 生命周期：停用（active=false）/ 归档（status=archived）都不出现；
+   脏状态 done / inbox / doing 不再让周期任务从所有列表消失（读侧按启用处理），由 normalizeRecurringStatus 纠正 */
 assert.equal(Tasks.isRecurringActive({ schedType: "daily", status: "todo", active: true }), true);
 assert.equal(Tasks.isRecurringActive({ schedType: "daily", status: "todo", active: false }), false);
 assert.equal(Tasks.isRecurringActive({ schedType: "daily", status: "archived", active: true }), false);
-assert.equal(Tasks.isRecurringActive({ schedType: "daily", status: "done", active: true }), false);
+assert.equal(Tasks.isRecurringActive({ schedType: "daily", status: "done", active: true }), true, "脏状态 done 不再让周期任务消失");
+assert.equal(Tasks.isRecurringActive({ schedType: "daily", status: "inbox", active: true }), true);
+assert.equal(Tasks.isRecurringActive({ schedType: "daily", status: "doing", active: true }), true);
 assert.equal(Tasks.isRecurringActive({ status: "todo" }), false, "单次任务不算周期任务");
+
+/* 状态不变量：周期任务只允许 todo / archived；其余（done / inbox / doing）纠正为 todo 并清 completedAt，单次任务不动 */
+assert.deepEqual(Tasks.RECURRING_STATUSES, ["todo", "archived"]);
+assert.equal(Tasks.isRecurringStatusValid({ schedType: "daily", status: "todo" }), true);
+assert.equal(Tasks.isRecurringStatusValid({ schedType: "daily", status: "archived" }), true);
+assert.equal(Tasks.isRecurringStatusValid({ schedType: "daily", status: "done" }), false);
+assert.equal(Tasks.isRecurringStatusValid({ schedType: "daily", status: "inbox" }), false);
+assert.equal(Tasks.isRecurringStatusValid({ schedType: "daily", status: "doing" }), false);
+assert.equal(Tasks.isRecurringStatusValid({ status: "done", completedAt: "2026-12-19" }), true, "单次任务的 done 是合法的");
+const dirty = [
+  { id: "ok-rec", schedType: "daily", status: "todo", active: true },
+  { id: "arch-rec", schedType: "weekly", status: "archived", active: true },
+  { id: "done-rec", schedType: "weeklyOn", schedN: 3, status: "done", completedAt: "2026-12-19", active: true, dueDate: "2026-12-19" },
+  { id: "inbox-rec", schedType: "monthly", schedN: 1, status: "inbox", active: true, dueDate: "2026-12-19" },
+  { id: "doing-rec", schedType: "everyN", schedN: 3, status: "doing", active: true, dueDate: "2026-12-19" },
+  { id: "done-once", status: "done", completedAt: "2026-12-19" }
+];
+const healedOnce = Tasks.normalizeRecurringStatus(dirty);
+assert.deepEqual(healedOnce.fixed, ["done-rec", "inbox-rec", "doing-rec"]);
+assert.deepEqual(healedOnce.tasks.map(t => t.status), ["todo", "archived", "todo", "todo", "todo", "done"]);
+assert.equal(healedOnce.tasks[2].completedAt, "", "纠正时清掉 completedAt");
+assert.equal(healedOnce.tasks[2].schedType, "weeklyOn", "排程字段不动");
+assert.equal(healedOnce.tasks[5].completedAt, "2026-12-19", "单次任务的完成时间不动");
+assert.equal(dirty[2].status, "done", "原数组与原对象不被改写");
+assert.deepEqual(Tasks.normalizeRecurringStatus(healedOnce.tasks).fixed, [], "幂等：再跑一次没有可修的");
+/* 黑洞回归：脏 done 的每周三任务，周三必须在今日任务里，非排程日进 rest，日历照常显示 */
+const dirtyWed = { id: "dw", schedType: "weeklyOn", schedN: 3, dueDate: "2026-12-19", status: "done", active: true };
+assert.deepEqual(Tasks.todayTasks([dirtyWed], "2026-12-23", {}).map(t => t.id), ["dw"], "脏 done 不再让任务从今日列表消失");
+assert.deepEqual(Tasks.recurringRest([dirtyWed], {}, "2026-12-24").map(t => t.id), ["dw"]);
+assert.equal(Tasks.isScheduledOn(dirtyWed, "2026-12-23", {}), true);
 
 /* 今日任务：单次到期 + 周期当天合并排序；固定日非排程日 / 今日无需 / 已完成 / 暂停 / 归档不进 */
 const mix = [
