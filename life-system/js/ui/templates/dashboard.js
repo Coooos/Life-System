@@ -64,6 +64,19 @@
             </div>
           </div>
 
+          <!-- 本月任务：统一事实源（周期按 taskLogs、单次按完成态；跳过/改期不算完成） -->
+          <div class="dash-box">
+            <div class="db-title">本月任务
+              <span class="db-note">周期任务按 taskLogs 计，单次按完成态计；跳过、改期不算完成</span>
+            </div>
+            <div class="fs-grid">
+              <div class="fs-item"><span>已完成</span><b class="v-green">{{ dash.tasks.counts.done }}</b></div>
+              <div class="fs-item"><span>跳过</span><b>{{ dash.tasks.counts.skipped }}</b></div>
+              <div class="fs-item"><span>改期</span><b>{{ dash.tasks.counts.moved }}</b></div>
+              <div class="fs-item"><span>错过</span><b class="v-red">{{ dash.tasks.counts.missed }}</b></div>
+            </div>
+          </div>
+
           <!-- 坚持 + 评分构成 -->
           <div class="dash-cols">
             <div class="dash-box">

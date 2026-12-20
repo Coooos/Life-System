@@ -4,7 +4,7 @@
  */
 (function () {
   "use strict";
-  const E = window.Engine, R = window.RULES, S = window.Store;
+  const E = window.Engine, R = window.RULES, S = window.Store, T = window.Tasks;
 
   /* ---- 评分趋势折线图（纯 SVG，不引图表库）----
    * buildTrendChart(items)：items = [{key,label,score|null,cur}]，按序等距排布；
@@ -88,6 +88,16 @@
       weekRange() {
         const m = /^(\d{4})-W(\d{2})$/.exec(this.wKey);
         return m ? E.mondayOfWeek(+m[1], +m[2]) : "";
+      },
+      /* 本周任务统计（P1②）：wKey=YYYY-Www → 周一~周日闭区间，走统一事实源
+       * Tasks.taskCompletionSummary（单次按完成态、周期按 taskLogs；skip/moved 不计完成）。
+       * 非法 wKey 或 Tasks 未加载时返回 null，模板按 null 隐藏。 */
+      weekTaskStats() {
+        const m = /^(\d{4})-W(\d{2})$/.exec(this.wKey || "");
+        if (!m || !T || typeof T.taskCompletionSummary !== "function") return null;
+        const mon = E.mondayOfWeek(+m[1], +m[2]);
+        const sun = T.shiftDateDays(mon, 6);
+        return T.taskCompletionSummary(this.tasks, this.taskLogs, mon, sun, E.today());
       },
       /* 周评分统一按 10 分制展示（每颗星 2 分）。存储本来就是 0–10，界面不再 ÷2。 */
       weekAuto() {
