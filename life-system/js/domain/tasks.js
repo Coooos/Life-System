@@ -557,6 +557,123 @@
     };
   }
 
+  /* P1② 任务完成事实源（统一口径，供积分 / 仪表盘 / 月报 / 周报消费）：
+   * 单次任务：status==="done" 且 completedAt 合法，完成日 = completedAt.slice(0,10)；
+   * 周期任务：只看 taskLogs[taskId][date]——isDoneVal（true/"done"）=完成；"skip"=跳过不算；
+   *   "moved:YYYY-MM-DD"=改期源日不算完成（目标日 done 日志才算完成）；
+   *   missed 仅固定日排程（everyN/weeklyOn/monthly）的排程日、<today、无 done/skip/moved、
+   *   且无 moved-in 完成，在 [anchor,endDate] 内、未归档且 active!==false；
+   *   改期移入（movedInFrom）的日期未完成且 <today 也计 missed（与 occurrenceMark 同口径）。
+   * 区间闭区间本地日期串 [from,to]；非法 from/to 或 from>to 返回空结构；扫描最多 800 天。
+   * archived/paused 周期任务的既有 done/skip/moved 仍统计，只有 missed 不判（无法还原暂停期）。 */
+  function summaryToday(today) {
+    if (isValidDate(today)) return today;
+    if (global.Engine && typeof global.Engine.today === "function") return global.Engine.today();
+    const d = new Date();
+    return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+  }
+  function emptySummary(from, to, asOf) {
+    return {
+      from: from == null ? "" : String(from), to: to == null ? "" : String(to), asOf: asOf || "",
+      counts: { done: 0, skipped: 0, moved: 0, missed: 0 },
+      done: [], skipped: [], moved: [], missed: []
+    };
+  }
+  function taskCompletionSummary(tasks, taskLogs, from, to, today) {
+    const asOf = summaryToday(today);
+    if (!isValidDate(from) || !isValidDate(to) || from > to) return emptySummary(from, to, asOf);
+    /* 防误传超大区间：最多扫 800 个闭区间日期（from 起 799 天） */
+    let effTo = to;
+    if (daysBetween(from, effTo) > 800) effTo = shiftDateDays(from, 799);
+
+    const done = [], skipped = [], moved = [], missed = [];
+    const logsAll = (taskLogs && typeof taskLogs === "object") ? taskLogs : {};
+
+    (Array.isArray(tasks) ? tasks : []).forEach((t) => {
+      if (!t || typeof t !== "object" || !t.id) return; // 非任务对象忽略
+      const title = String(t.title || "");
+      if (!isRecurring(t)) {
+        /* 单次任务：完成态 + 合法 completedAt（兼容 "YYYY-MM-DD" 与 ISO 日期时间，取前 10 位） */
+        if (t.status === "done" && t.completedAt) {
+          const d = String(t.completedAt).slice(0, 10);
+          if (isValidDate(d) && d >= from && d <= effTo) {
+            done.push({ taskId: t.id, title: title, date: d, recurring: false });
+          }
+        }
+        return;
+      }
+
+      const lg = (logsAll[t.id] && typeof logsAll[t.id] === "object") ? logsAll[t.id] : {};
+      /* done / skip / moved：直接扫日志键，区间内即收（归档/暂停的历史记录也保留） */
+      Object.keys(lg).forEach((d) => {
+        if (!isValidDate(d) || d < from || d > effTo) return;
+        const v = lg[d];
+        if (isDoneVal(v)) done.push({ taskId: t.id, title: title, date: d, recurring: true });
+        else if (isSkipVal(v)) skipped.push({ taskId: t.id, title: title, date: d });
+        else {
+          const target = moveTargetOf(v);
+          if (target) moved.push({ taskId: t.id, title: title, date: d, to: target });
+        }
+      });
+
+      /* missed：归档 / 暂停不判；日期循环夹在 [anchor,endDate] 与 [from,effTo] 交集，且 < asOf */
+      if (t.status === "archived" || t.active === false) return;
+      const anchor = anchorOf(t, asOf);
+      const end = endDateOf(t);
+      let lo = from, hi = effTo;
+      if (anchor && anchor > lo) lo = anchor;
+      if (end && end < hi) hi = end;
+      if (lo > hi) return;
+      for (let d = lo; d <= hi; d = shiftDateDays(d, 1)) {
+        if (d >= asOf) break; // 未来日期不计 missed
+        /* occurrenceMark 已统一：固定日过去未做 → missed；moved-in 过去未完成 → missed；
+         * daily/weekly 普通排程日返回 scheduled（不判错过）；done/skip/moved 先被拦截 */
+        if (occurrenceMark(t, lg, d, asOf) === "missed") {
+          missed.push({ taskId: t.id, title: title, date: d });
+        }
+      }
+    });
+
+    const byDateTitle = (a, b) =>
+      a.date.localeCompare(b.date) || String(a.title || "").localeCompare(String(b.title || "")) || String(a.taskId).localeCompare(String(b.taskId));
+    done.sort(byDateTitle);
+    skipped.sort(byDateTitle);
+    moved.sort(byDateTitle);
+    missed.sort(byDateTitle);
+
+    return {
+      from: from, to: effTo, asOf: asOf,
+      counts: { done: done.length, skipped: skipped.length, moved: moved.length, missed: missed.length },
+      done: done, skipped: skipped, moved: moved, missed: missed
+    };
+  }
+
+  /* 「每周 N 次」周期任务的自然周目标进度（给积分周目标奖用）：
+   * 仅 taskSchedule.type==="weekly" 返回对象，其他（含单次 / weeklyOn / daily / everyN / monthly）返回 null。
+   * ws=周一，扫 ws..ws+6 内 isDoneVal 日期（且在 anchor..endDate 内）；
+   * metDate = 按日期顺序累计首次达到 target 的那天，未达成为 ""。 */
+  function weeklyGoalProgress(t, logs, ymd) {
+    if (!t || !isRecurring(t)) return null;
+    const sc = taskSchedule(t);
+    if (sc.type !== "weekly") return null;
+    if (!isValidDate(ymd)) return null;
+    const lg = (logs && typeof logs === "object") ? logs : {};
+    const ws = weekStartMon(ymd);
+    const anchor = anchorOf(t, ymd);
+    const end = endDateOf(t);
+    let done = 0, metDate = "";
+    for (let i = 0; i < 7; i++) {
+      const d = shiftDateDays(ws, i);
+      if (anchor && d < anchor) continue;
+      if (end && d > end) continue;
+      if (isDoneVal(lg[d])) {
+        done++;
+        if (!metDate && done >= sc.n) metDate = d;
+      }
+    }
+    return { weekStart: ws, target: sc.n, done: done, met: done >= sc.n, metDate: metDate };
+  }
+
   function todayTasks(tasks, today, taskLogs) {
     const logs = (taskLogs && typeof taskLogs === "object") ? taskLogs : {};
     const rows = [];
@@ -643,8 +760,9 @@
     migrateActions, weekStart, inWeekRange, todayTasks, isOpenStatus, BOARD_COLUMNS, boardColumnOf, boardSource, sortBoardColumn, boardColumns,
     taskSchedule, scheduleLabel, isRecurring, isRecurringActive, anchorOf, anchorChangeBlock, endDateChangeBlock, recurState, isScheduledOn, recurringRest, recurringDoneToday,
     recurringCompleteBlock,
-    isSkipVal, isExceptionVal, moveTargetOf, movedInFrom, endDateOf, isRecurringEnded, endDateLabel,
+    isDoneVal, isSkipVal, isExceptionVal, moveTargetOf, movedInFrom, endDateOf, isRecurringEnded, endDateLabel,
     skipOccurrenceBlock, moveOccurrenceBlock, clearExceptionBlock, exceptionsOf, missedOccurrences, occurrenceMark, upcomingOccurrences, recurrenceSummary,
+    taskCompletionSummary, weeklyGoalProgress,
     RECURRING_STATUSES, isRecurringStatusValid, normalizeRecurringStatus,
     daysBetween, weekStartMon, shiftDateDays, weekdayOf, weekdayName
   };

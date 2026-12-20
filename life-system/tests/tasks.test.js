@@ -502,4 +502,130 @@ assert.deepEqual(Tasks.anchorChangeBlock(p1Rec(), "", P1_TODAY), { code: "empty"
 assert.deepEqual(Tasks.anchorChangeBlock(p1Rec({ schedType: "monthly", dueDate: "2026-12-19" }), "2026-12-01", P1_TODAY), { code: "past" });
 assert.equal(Tasks.recurringCompleteBlock(p1Rec({ status: "archived" }), {}, P1_TODAY).code, "archived");
 
+/* ================= P1② 任务完成事实源：taskCompletionSummary / weeklyGoalProgress ================= */
+const P12_TODAY = "2026-12-21";
+
+/* A. 单次任务：status done + completedAt 取前 10 位（兼容 ISO 日期时间）；非 done / 坏日期 / 区间外忽略 */
+const p12Single = [
+  { id: "s-done", title: "写完周报", status: "done", completedAt: "2026-12-15T09:30:00" },
+  { id: "s-done2", title: "剪头发", status: "done", completedAt: "2026-12-16" },
+  { id: "s-todo", title: "未完成", status: "todo" },
+  { id: "s-bad", title: "坏日期", status: "done", completedAt: "not-a-date" },
+  { id: "s-out", title: "区间外", status: "done", completedAt: "2026-11-30" }
+];
+const p12SumA = Tasks.taskCompletionSummary(p12Single, {}, "2026-12-01", "2026-12-21", P12_TODAY);
+assert.equal(p12SumA.counts.done, 2);
+assert.deepEqual(p12SumA.done.map((x) => x.taskId), ["s-done", "s-done2"]);
+assert.equal(p12SumA.done[0].date, "2026-12-15");
+assert.equal(p12SumA.done[0].recurring, false);
+assert.equal(p12SumA.done[1].date, "2026-12-16");
+assert.equal(p12SumA.counts.skipped + p12SumA.counts.moved + p12SumA.counts.missed, 0);
+
+/* B. 周期：旧布尔 true / "done" 算完成；skip / moved 源日不算完成；moved-in 未完成计 missed */
+const p12RecB = [
+  { id: "r-wo", title: "每周三电话", status: "todo", schedType: "weeklyOn", schedN: 3, dueDate: "2026-12-09", active: true },
+  { id: "r-daily", title: "每天喝水", status: "todo", schedType: "daily", dueDate: "2026-12-19", active: true },
+  { id: "r-mi", title: "改期移入", status: "todo", schedType: "weeklyOn", schedN: 3, dueDate: "2026-12-09", active: true }
+];
+const p12LogsB = {
+  "r-wo": { "2026-12-16": true, "2026-12-09": "skip" },
+  "r-daily": { "2026-12-20": "skip", "2026-12-19": "moved:2026-12-22" },
+  "r-mi": { "2026-12-09": "moved:2026-12-16" }
+};
+const p12SumB = Tasks.taskCompletionSummary(p12RecB, p12LogsB, "2026-12-01", "2026-12-21", P12_TODAY);
+assert.deepEqual(p12SumB.done.map((x) => x.taskId + "@" + x.date), ["r-wo@2026-12-16"]);
+assert.equal(p12SumB.done[0].recurring, true);
+assert.deepEqual(p12SumB.skipped.map((x) => x.taskId + "@" + x.date), ["r-wo@2026-12-09", "r-daily@2026-12-20"]);
+assert.deepEqual(p12SumB.moved.map((x) => x.taskId + "@" + x.date + ">" + x.to), ["r-mi@2026-12-09>2026-12-16", "r-daily@2026-12-19>2026-12-22"]);
+assert.deepEqual(p12SumB.missed.map((x) => x.taskId + "@" + x.date), ["r-mi@2026-12-16"]);
+assert.deepEqual(p12SumB.counts, { done: 1, skipped: 2, moved: 2, missed: 1 });
+
+/* B2. 字符串 "done" 日志兼容 */
+const p12StrDone = Tasks.taskCompletionSummary(
+  [{ id: "rs", title: "字符串done", status: "todo", schedType: "daily", dueDate: "2026-12-19", active: true }],
+  { rs: { "2026-12-20": "done" } }, "2026-12-01", "2026-12-21", P12_TODAY);
+assert.equal(p12StrDone.counts.done, 1);
+assert.equal(p12StrDone.done[0].date, "2026-12-20");
+
+/* C. moved-in 目标日 done → 计完成、不判 missed；源日 moved 仍记录 */
+const p12MiDone = Tasks.taskCompletionSummary(
+  [{ id: "r-mid", title: "移入完成", status: "todo", schedType: "weeklyOn", schedN: 3, dueDate: "2026-12-09", active: true }],
+  { "r-mid": { "2026-12-09": "moved:2026-12-16", "2026-12-16": "done" } },
+  "2026-12-01", "2026-12-21", P12_TODAY);
+assert.deepEqual(p12MiDone.done.map((x) => x.date), ["2026-12-16"]);
+assert.equal(p12MiDone.missed.length, 0);
+assert.equal(p12MiDone.moved.length, 1);
+
+/* D. missed 仅固定日排程；daily/weekly 滚动不判；归档/暂停不判 missed 但既有 done/skip 仍统计 */
+const p12MissedTasks = [
+  { id: "m-wo", title: "每周三", status: "todo", schedType: "weeklyOn", schedN: 3, dueDate: "2026-12-09", active: true },
+  { id: "m-en", title: "每7天", status: "todo", schedType: "everyN", schedN: 7, dueDate: "2026-12-13", active: true },
+  { id: "m-mo", title: "每月19", status: "todo", schedType: "monthly", schedN: 1, dueDate: "2026-12-19", active: true },
+  { id: "m-daily", title: "每天", status: "todo", schedType: "daily", dueDate: "2026-12-19", active: true },
+  { id: "m-weekly", title: "每周2次", status: "todo", schedType: "weekly", schedN: 2, dueDate: "2026-12-14", active: true },
+  { id: "m-arch", title: "已归档", status: "archived", schedType: "weeklyOn", schedN: 3, dueDate: "2026-12-09", active: true },
+  { id: "m-pause", title: "已暂停", status: "todo", schedType: "weeklyOn", schedN: 3, dueDate: "2026-12-09", active: false }
+];
+const p12MissedLogs = {
+  "m-arch": { "2026-12-16": true, "2026-12-09": "skip" },
+  "m-pause": { "2026-12-16": "skip" }
+};
+const p12SumD = Tasks.taskCompletionSummary(p12MissedTasks, p12MissedLogs, "2026-12-01", "2026-12-21", P12_TODAY);
+const p12MissedIds = p12SumD.missed.map((x) => x.taskId);
+assert.ok(p12MissedIds.includes("m-wo"), "weeklyOn 固定日错过");
+assert.ok(p12MissedIds.includes("m-en"), "everyN 固定日错过");
+assert.ok(p12MissedIds.includes("m-mo"), "monthly 固定日错过");
+assert.ok(!p12MissedIds.includes("m-daily"), "daily 滚动不判错过");
+assert.ok(!p12MissedIds.includes("m-weekly"), "weekly 滚动不判错过");
+assert.ok(!p12MissedIds.includes("m-arch"), "归档不判错过");
+assert.ok(!p12MissedIds.includes("m-pause"), "暂停不判错过");
+assert.ok(p12SumD.done.some((x) => x.taskId === "m-arch" && x.date === "2026-12-16"), "归档既有 done 仍统计");
+assert.ok(p12SumD.skipped.some((x) => x.taskId === "m-arch" && x.date === "2026-12-09"), "归档既有 skip 仍统计");
+assert.ok(p12SumD.skipped.some((x) => x.taskId === "m-pause" && x.date === "2026-12-16"), "暂停既有 skip 仍统计");
+
+/* E. 区间闭区间边界 / 非法输入 / 容错 / 超大区间保护 */
+const p12SumE = Tasks.taskCompletionSummary(
+  [{ id: "e1", title: "边界", status: "done", completedAt: "2026-12-15" }],
+  {}, "2026-12-15", "2026-12-15", P12_TODAY);
+assert.equal(p12SumE.counts.done, 1, "from=to 当天闭区间");
+const p12SumE2 = Tasks.taskCompletionSummary(
+  [{ id: "e1", title: "边界", status: "done", completedAt: "2026-12-14" }],
+  {}, "2026-12-15", "2026-12-15", P12_TODAY);
+assert.equal(p12SumE2.counts.done, 0, "区间外排除");
+assert.deepEqual(Tasks.taskCompletionSummary([], {}, "bad", "2026-12-21", P12_TODAY).counts, { done: 0, skipped: 0, moved: 0, missed: 0 });
+assert.equal(Tasks.taskCompletionSummary([], {}, "2026-12-21", "2026-12-01", P12_TODAY).counts.done, 0, "from>to 空结构");
+assert.equal(Tasks.taskCompletionSummary(null, null, "2026-12-01", "2026-12-21", P12_TODAY).counts.done, 0, "tasks/taskLogs 非对象容错");
+const p12BadObjs = Tasks.taskCompletionSummary(
+  [null, "x", { id: "ok", title: "ok", status: "done", completedAt: "2026-12-10" }],
+  null, "2026-12-01", "2026-12-21", P12_TODAY);
+assert.equal(p12BadObjs.counts.done, 1, "非任务对象忽略、taskLogs 非对象按 {}");
+const p12Big = Tasks.taskCompletionSummary([], {}, "2026-01-01", "2030-01-01", P12_TODAY);
+assert.ok(Tasks.daysBetween(p12Big.from, p12Big.to) <= 799, "超大区间截断到 800 天内", p12Big.to);
+
+/* F. 排序：date 升序，同日 title / taskId 升序 */
+const p12Sort = Tasks.taskCompletionSummary([
+  { id: "z", title: "乙", status: "done", completedAt: "2026-12-10" },
+  { id: "a", title: "甲", status: "done", completedAt: "2026-12-10" },
+  { id: "m", title: "丙", status: "done", completedAt: "2026-12-01" }
+], {}, "2026-12-01", "2026-12-21", P12_TODAY);
+assert.deepEqual(p12Sort.done.map((x) => x.taskId), ["m", "a", "z"]);
+
+/* G. weeklyGoalProgress：仅 weekly；目标 / 完成数 / 达成日 / 跨月周 / anchor 与 endDate 截断 */
+assert.equal(Tasks.weeklyGoalProgress({ schedType: "weeklyOn", schedN: 3 }, {}, "2026-12-23"), null);
+assert.equal(Tasks.weeklyGoalProgress({ schedType: "daily" }, {}, "2026-12-21"), null);
+assert.equal(Tasks.weeklyGoalProgress({ schedType: "none" }, {}, "2026-12-21"), null);
+assert.equal(Tasks.weeklyGoalProgress({ schedType: "weekly", schedN: 2 }, {}, "bad"), null);
+const wg1 = Tasks.weeklyGoalProgress({ id: "w", schedType: "weekly", schedN: 2, dueDate: "2026-12-14" }, { "2026-12-14": true, "2026-12-15": true }, "2026-12-16");
+assert.deepEqual(wg1, { weekStart: "2026-12-14", target: 2, done: 2, met: true, metDate: "2026-12-15" });
+const wg2 = Tasks.weeklyGoalProgress({ id: "w", schedType: "weekly", schedN: 3, dueDate: "2026-12-14" }, { "2026-12-14": true, "2026-12-15": true }, "2026-12-16");
+assert.equal(wg2.met, false); assert.equal(wg2.metDate, ""); assert.equal(wg2.done, 2);
+const wg3 = Tasks.weeklyGoalProgress({ id: "w", schedType: "weekly", schedN: 2, dueDate: "2026-12-14" }, { "2026-12-15": true, "2026-12-16": true }, "2026-12-16");
+assert.equal(wg3.metDate, "2026-12-16", "首次累计达标日");
+const wg4 = Tasks.weeklyGoalProgress({ id: "w", schedType: "weekly", schedN: 1, dueDate: "2026-12-28" }, { "2027-01-01": true }, "2026-12-31");
+assert.equal(wg4.weekStart, "2026-12-28"); assert.equal(wg4.done, 1); assert.equal(wg4.metDate, "2027-01-01", "跨月周（周一 12-28 ~ 周日 01-03）");
+const wg5 = Tasks.weeklyGoalProgress({ id: "w", schedType: "weekly", schedN: 2, dueDate: "2026-12-16" }, { "2026-12-14": true, "2026-12-16": true }, "2026-12-16");
+assert.equal(wg5.done, 1); assert.equal(wg5.met, false, "锚点之前的完成不计");
+const wg6 = Tasks.weeklyGoalProgress({ id: "w", schedType: "weekly", schedN: 1, dueDate: "2026-12-14", endDate: "2026-12-15" }, { "2026-12-16": true }, "2026-12-16");
+assert.equal(wg6.done, 0); assert.equal(wg6.met, false, "endDate 之后的完成不计");
+
 console.log("tasks tests passed");

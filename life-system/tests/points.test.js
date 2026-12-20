@@ -6,6 +6,7 @@ global.window = global;
 require("../js/core/rules-config.js");
 require("../js/domain/engine.js");
 require("../js/data/store.js");
+require("../js/domain/tasks.js"); // P1② points 依赖 Tasks（earnTaskWeek / rebuild 第 10 步）
 require("../js/domain/points.js");
 
 const E = global.Engine, R = global.RULES, P = global.Points;
@@ -266,6 +267,68 @@ const red = [{ id: "r1", logId: "p1", date: "2026-09-25", itemId: "d-milktea", n
 const delHist = P.removeShopItem(P.DEFAULT_ITEMS, "d-milktea", []);
 ok(red[0].name === "一杯奶茶/咖啡" && red[0].cost === 10, "删除商品后历史记录的 name/cost 快照仍在");
 ok(!delHist.items.some((i) => i.id === "d-milktea") && red.length === 1, "删除商品不影响兑换记录数组");
+
+/* ================= P1② 任务积分：earnTaskDone / earnTaskWeek / rebuild 第 10 步 ================= */
+/* ---- earnTaskDone：+1、ref 幂等、跨日可再得、taskSince 不回刷、非法入参不发 ---- */
+const ed1 = P.earnTaskDone([], { id: "td1", title: "完成任务" }, "2026-12-21");
+ok(!!ed1.added && ed1.added.source === "taskDone" && ed1.added.points === R.POINTS.taskDone &&
+  ed1.added.ref === "task@td1@2026-12-21" && ed1.added.date === "2026-12-21" &&
+  ed1.added.note.indexOf("完成任务") >= 0, "earnTaskDone +1 / source / ref / date / note", ed1.added);
+const ed2 = P.earnTaskDone(ed1.logs, { id: "td1", title: "完成任务" }, "2026-12-21");
+ok(ed2.added === null, "同任务同日重复完成幂等（ref 去重）");
+const ed3 = P.earnTaskDone(ed1.logs, { id: "td1", title: "完成任务" }, "2026-12-22");
+ok(!!ed3.added && ed3.added.ref === "task@td1@2026-12-22", "同一任务换一天可再得一次");
+ok(P.earnTaskDone([], { id: "td1" }, "2026-12-20").added === null, "date < taskSince 不发分（不回刷旧账）");
+ok(P.earnTaskDone([], null, "2026-12-21").added === null, "task 无效不发分");
+ok(P.earnTaskDone([], { id: "td1" }, "bad-date").added === null, "date 非法不发分");
+
+/* ---- earnTaskWeek：仅 weekly 排程、自然周达标 +5、每周一次、未达标/旧周不发 ---- */
+const wkTask = { id: "tw1", title: "每周两次", schedType: "weekly", schedN: 2, dueDate: "2026-12-14" };
+const wkLogs = { "2026-12-21": true, "2026-12-22": true };
+const ew1 = P.earnTaskWeek([], wkTask, wkLogs, "2026-12-22");
+ok(!!ew1.added && ew1.added.source === "taskWeek" && ew1.added.points === R.POINTS.taskWeek &&
+  ew1.added.ref === "taskWeek@tw1@2026-12-21" && ew1.added.date === "2026-12-22" &&
+  ew1.added.note.indexOf("2 次") >= 0, "earnTaskWeek +5 / ref=周一起 / date=metDate / note", ew1.added);
+const ew2 = P.earnTaskWeek(ew1.logs, wkTask, wkLogs, "2026-12-22");
+ok(ew2.added === null, "同一自然周重复触发幂等（每周最多一次）");
+ok(P.earnTaskWeek([], { id: "x", schedType: "weeklyOn", schedN: 3 }, {}, "2026-12-23").added === null, "weeklyOn 不发周目标奖");
+ok(P.earnTaskWeek([], wkTask, { "2026-12-21": true }, "2026-12-22").added === null, "周目标未达成不发");
+ok(P.earnTaskWeek([], { id: "twold", schedType: "weekly", schedN: 2, dueDate: "2026-12-14" },
+  { "2026-12-15": true, "2026-12-16": true }, "2026-12-16").added === null, "metDate 早于 taskSince 的旧周不发");
+const ew3 = P.earnTaskWeek([], wkTask, { tw1: wkLogs }, "2026-12-22");
+ok(!!ew3.added && ew3.added.ref === "taskWeek@tw1@2026-12-21", "第三参传整个 taskLogs 集合也能取到该任务桶");
+
+/* ---- rebuild 第 10 步：单次 + 周期 done 发分；旧账/skip/moved 不发；weekly 一周一次；幂等；不改 taskLogs ---- */
+const taskRebuildStore = {
+  tasks: [
+    { id: "t-s1", title: "单次今天", status: "done", completedAt: "2026-12-21T09:00:00" },
+    { id: "t-sold", title: "单次旧账", status: "done", completedAt: "2026-12-20" },
+    { id: "t-w", title: "每周两次", schedType: "weekly", schedN: 2, dueDate: "2026-12-14", status: "todo", active: true },
+    { id: "t-wo", title: "每周三", schedType: "weeklyOn", schedN: 3, dueDate: "2026-12-09", status: "todo", active: true }
+  ],
+  taskLogs: {
+    "t-w": { "2026-12-21": true, "2026-12-22": "done", "2026-12-20": true, "2026-12-23": "skip" },
+    "t-wo": { "2026-12-16": true, "2026-12-09": "skip" }
+  },
+  pointLogs: [{ id: "keep1", date: "2026-12-21", kind: "earn", source: "checkin", points: 1, ref: "h1@2026-12-21", note: "旧流水保留" }],
+  settings: { weights: W }
+};
+const taskLogsBefore = JSON.stringify(taskRebuildStore.taskLogs);
+const trb = P.rebuild(taskRebuildStore, "2026-12-22");
+const tHas = (src, ref) => trb.logs.some((l) => l.source === src && l.ref === ref);
+ok(tHas("taskDone", "task@t-s1@2026-12-21"), "rebuild：单次 done（completedAt 日期）发 taskDone");
+ok(!tHas("taskDone", "task@t-sold@2026-12-20"), "rebuild：taskSince 前单次不回刷");
+ok(tHas("taskDone", "task@t-w@2026-12-21") && tHas("taskDone", "task@t-w@2026-12-22"), "rebuild：周期 done 日志日发 taskDone");
+ok(!tHas("taskDone", "task@t-w@2026-12-20"), "rebuild：taskSince 前旧布尔日志不补发");
+ok(!tHas("taskDone", "task@t-w@2026-12-23"), "rebuild：skip 日志不发 taskDone");
+ok(tHas("taskWeek", "taskWeek@t-w@2026-12-21"), "rebuild：weekly 达标发一次 taskWeek +5");
+ok(!trb.logs.some((l) => l.source === "taskWeek" && String(l.ref).indexOf("t-wo") >= 0), "rebuild：weeklyOn 不发周奖");
+ok(trb.logs.some((l) => l.id === "keep1"), "rebuild：已有 pointLogs 不删除");
+ok(JSON.stringify(taskRebuildStore.taskLogs) === taskLogsBefore, "rebuild：不修改 taskLogs 原对象");
+const trb2 = P.rebuild(Object.assign({}, taskRebuildStore, { pointLogs: trb.logs }), "2026-12-22");
+ok(trb2.added.filter((a) => String(a.source).indexOf("task") === 0).length === 0, "rebuild 二次执行任务积分幂等（added 无任务来源）");
+const trbEmpty = P.rebuild({ tasks: [], taskLogs: {}, pointLogs: [], settings: { weights: W } }, "2026-12-22");
+ok(trbEmpty.added.length === 0, "无任务的 store rebuild 不产生任务积分");
 
 console.log("\n==== points: " + pass + " 通过, " + fail + " 失败 ====");
 process.exit(fail ? 1 : 0);

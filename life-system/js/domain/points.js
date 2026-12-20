@@ -6,6 +6,21 @@
   "use strict";
   const E = global.Engine, R = global.RULES;
   const P = R.POINTS;
+  /* 任务积分依赖 Tasks（浏览器里 tasks.js 先于 points.js 加载；node 测试/工具里 require 兜底） */
+  const T = global.Tasks || (typeof require === "function" ? require("./tasks.js") : null);
+
+  /* 合法 YYYY-MM-DD（Tasks 可用时复用其校验，否则本地正则兜底） */
+  function validTaskDate(d) {
+    if (T && typeof T.isValidDate === "function") return T.isValidDate(d);
+    return /^\d{4}-\d{2}-\d{2}$/.test(String(d || ""));
+  }
+  /* earnTaskWeek 第三参兼容两种形状：整个 taskLogs 集合 {taskId:{date:val}}（UI/MCP/rebuild 常用），
+   * 或直接传该任务的日志桶 {date:val}（单测/调用方已取桶）。 */
+  function taskLogBucket(taskLogs, taskId) {
+    if (!taskLogs || typeof taskLogs !== "object") return {};
+    if (taskId && taskLogs[taskId] && typeof taskLogs[taskId] === "object") return taskLogs[taskId];
+    return taskLogs;
+  }
 
   /* 默认商城商品（1 分 ≈ ¥1；cat：放松 / 娱乐 / 餐饮 / 体验 / 实物 / 自定义） */
   const DEFAULT_ITEMS = [
@@ -163,6 +178,37 @@
     /* 打卡 +1（每习惯·每天幂等；取消重打不重复发） */
     earnCheckin(logs, habitId, date) {
       return Points.award(logs, { source: "checkin", points: P.checkin, ref: habitId + "@" + date, date, note: "每日打卡" });
+    },
+
+    /* 任务完成 +1（单次/周期同价；同一任务同一完成日期幂等）。
+     * task 无效 / date 非法 / date < taskSince 直接原样返回；skip/moved 源日不应调用本函数。
+     * ref = task@<taskId>@<date>；只奖不罚，撤销完成不撤回已发积分。 */
+    earnTaskDone(logs, task, date) {
+      const base = logs || [];
+      if (!task || !task.id || !validTaskDate(date)) return { logs: base, added: null };
+      const since = P.taskSince || "";
+      if (since && date < since) return { logs: base, added: null };
+      return Points.award(base, {
+        source: "taskDone", points: P.taskDone, ref: "task@" + task.id + "@" + date,
+        date: date, note: "完成任务：" + (task.title || "")
+      });
+    },
+
+    /* 「每周 N 次」周期任务自然周达标 +5（仅 weekly 排程；weeklyOn/daily/everyN/monthly 不发）。
+     * 内部用 Tasks.weeklyGoalProgress；ref = taskWeek@<taskId>@<weekStart>，每周最多一次；
+     * 未达成或 metDate < taskSince 不发。date 为本次完成日（用于定位自然周）。 */
+    earnTaskWeek(logs, task, taskLogs, date) {
+      const base = logs || [];
+      if (!task || !task.id || !T || typeof T.weeklyGoalProgress !== "function") return { logs: base, added: null };
+      const bucket = taskLogBucket(taskLogs, task.id);
+      const prog = T.weeklyGoalProgress(task, bucket, date);
+      if (!prog || !prog.met) return { logs: base, added: null };
+      const since = P.taskSince || "";
+      if (since && prog.metDate < since) return { logs: base, added: null };
+      return Points.award(base, {
+        source: "taskWeek", points: P.taskWeek, ref: "taskWeek@" + task.id + "@" + prog.weekStart,
+        date: prog.metDate, note: "本周目标达成：" + (task.title || "") + "（" + prog.target + " 次）"
+      });
     },
 
     /* 健康：记一次训练 +2（ref 用训练 id，改几次都只发一次） */
@@ -353,7 +399,7 @@
 
     /* 历史积分补算（幂等）：扫描已有数据，补发所有应得的 earn 流水。
      * 用于积分功能上线后，把本月 / 历史已完成行为一次性补上；重复执行不重发。
-     * store: {habits,habitLogs,goals,yearGoals,weekScores,monthSummaries,pointLogs,settings}
+     * store: {habits,habitLogs,goals,yearGoals,weekScores,monthSummaries,pointLogs,settings,tasks,taskLogs}
      * 返回 { logs, added, points } */
     rebuild(store, today) {
       let list = (store.pointLogs || []).slice();
@@ -472,6 +518,37 @@
       list = rck.logs;
       rck.added.forEach((x) => added.push(x));
 
+      /* 10) 任务（P1②）：单次按 status==="done" + completedAt 日期；周期按 taskLogs 的 done 日志日期。
+       * 全部只处理 >= taskSince && <= today；weekly 任务对每个 done 日期尝试 earnTaskWeek（内部按周幂等）。
+       * 只读 taskLogs、不改历史日志、不删任何已有流水；skip/moved 源日不是 done，自然不发分。 */
+      const taskSince = P.taskSince || "";
+      const taskToday = today;
+      (store.tasks || []).forEach((t) => {
+        if (!t || !t.id) return;
+        if (!T || !T.isRecurring(t)) {
+          if (t.status === "done" && t.completedAt) {
+            const d = String(t.completedAt).slice(0, 10);
+            if (validTaskDate(d) && (!taskSince || d >= taskSince) && d <= taskToday) {
+              const rd = Points.earnTaskDone(list, t, d);
+              list = rd.logs;
+              if (rd.added) added.push(rd.added);
+            }
+          }
+          return;
+        }
+        const lg = (store.taskLogs && store.taskLogs[t.id]) || {};
+        Object.keys(lg).forEach((d) => {
+          if (!validTaskDate(d) || (!taskSince || d < taskSince) || d > taskToday) return;
+          if (!T.isDoneVal(lg[d])) return; // skip / moved: 源日不算完成
+          const rd = Points.earnTaskDone(list, t, d);
+          list = rd.logs;
+          if (rd.added) added.push(rd.added);
+          const rw = Points.earnTaskWeek(list, t, store.taskLogs || {}, d);
+          list = rw.logs;
+          if (rw.added) added.push(rw.added);
+        });
+      });
+
       return { logs: list, added, points: added.reduce((a, b) => a + b.points, 0) };
     }
   };
@@ -479,5 +556,5 @@
   global.Points = Points;
   // node 端（单测）复用
   if (typeof module !== "undefined" && module.exports) module.exports = Points;
-  if (typeof LS !== "undefined" && LS.register) LS.register("domain.points", ["domain.engine", "core.rules"], Points);
+  if (typeof LS !== "undefined" && LS.register) LS.register("domain.points", ["domain.engine", "core.rules", "domain.tasks"], Points);
 })(typeof window !== "undefined" ? window : global);
