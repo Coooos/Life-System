@@ -1,7 +1,7 @@
 # infra · 当前状态
 
 > 跨功能的地基：仓库归属、知识库与文档结构、测试框架、提交流程。
-> 上次更新：2026-12-19
+> 上次更新：2026-12-20
 
 ## 正在做
 
@@ -18,18 +18,19 @@
 | L-016 AI 周评闭环（可插拔） | P1 | **已完成** | — | `tools/weekly-brief.js`（默认上完整 ISO 周 / `--since --until` 任意区间）+ `tools/ai-providers.js`（dry-run / ollama / openai 兼容，命令行 > 环境变量 > `ai.config.json` > 兜底）+ `tools/prompts/weekly-brief.md` + `ai.config.example.json`；`ai_reviews` 表与 `aiReviews` 集合（脚本独占、不进 `RULES.KEYS`，SCHEMA_VERSION 14→15）；回写 Obsidian 访谈记录 `ai-review` 块（改前备份）；`weekly-brief.test.js` 79 条进 run-all（2026-12-15，合回 `dev`） |
 | L-017 图集补 Git 开发流程 | P2 | **已完成** | — | `docs/diagrams/09-Git开发流程.html`（1000×940）：01 日常环（dev ↔ 任务分支 + commit-msg / pre-push 两道闸门）+ 02 发版与 hotfix（tag、回灌）+ 红线脚注；`diagrams/README.md` 登记 09、设计系统改「九张图共用」（2026-12-16） |
 | L-018 MCP Server（`mcp/`） | P1 | **已完成** | — | 新增本地 stdio MCP Server（`@modelcontextprotocol/sdk` + `zod`，仅 `mcp/` 自己的依赖，主应用仍零依赖）：`src/index.js`（stdio 入口 / `--version` / `--help`）、`client.js`（只允许本机回环 + 超时 + 错误映射，接口白名单 `/api/health` 与 `/api/db/*`）、`tools.js`（1 个只读 `life_query` 12 种 type + 10 个写工具；写走整表保存语义）、`domain.js`（复用主应用 `rules-config / engine / tasks / points / health-engine`，规则与积分不另抄）；`mcp/test/` 28 条 `node --test`（含真 SDK stdio + 真 `createServer` + 临时 SQLite 端到端）；`tests/mcp.test.js` 桥接进 run-all（未装 mcp 依赖则跳过，19→20 套件）；README / REQUIREMENTS / `07-地基.md` §5.3 / `00-索引.md` 同步；`feat/mcp-server` 合回 `dev`（2026-12-16） |
-| L-019 商业化对齐加固（数据安全 + UI 完成度） | P0 | **已完成（已合回 `dev`）** | — | 分支 `feat/commercial-hardening`（从 `dev` 出，3 笔提交 + 1 笔文档，已 `--no-ff` 合回 `dev` 并删分支，**未推送远端**）：① UI——全局 ESC + 弹层焦点陷阱 + 焦点归还、4 处 `prompt()` 换统一输入弹层、侧栏 `aria-current`；② 数据并发——每集合 `rev`（`schema_meta` 的 `rev:<集合>`，内容真变才 +1）+ 写入带 `baseRev` + 不一致 409 回填服务端值、跨标签页 `BroadcastChannel`、切回前台 `GET /api/db/revs` 只重拉变化集合；③ 传输——静态 gzip + ETag/304（`app.js` 68.7KB → 20.0KB）；④ 备份恢复——`GET /api/db/backups` + `POST /api/db/restore-file`（恢复前留保护备份）+ 每天首次启动自动快照 + 设置页一键恢复；⑤ 校验/诊断——导出带 `schemaVersion`、导入校验覆盖健康四集合并提示缺失集合、诊断改本地日期 + 周期任务/健康/兑换关联检查。计划与结果见 `docs/商业化对齐迭代计划.md`；21 套件全绿（合回 `dev` 后复跑仍全绿），8848 已重启验证（2026-12-19） |
+| L-019 商业化对齐加固（数据安全 + UI 完成度） | P0 | **已完成（已合回 `dev`）** | — | 分支 `feat/commercial-hardening`（从 `dev` 出，3 笔提交 + 1 笔文档，已 `--no-ff` 合回 `dev` 并删分支，**未推送远端**）：① UI——全局 ESC + 弹层焦点陷阱 + 焦点归还、4 处 `prompt()` 换统一输入弹层、侧栏 `aria-current`；② 数据并发——每集合 `rev`（`schema_meta` 的 `rev:<集合>`，内容真变才 +1）+ 写入带 `baseRev` + 不一致 409 回填服务端值、跨标签页 `BroadcastChannel`、切回前台 `GET /api/db/revs` 只重拉变化集合；③ 传输——静态 gzip + ETag/304（`app.js` 68.7KB → 20.0KB）；④ 备份恢复——`GET /api/db/backups` + `POST /api/db/restore-file`（恢复前留保护备份）+ 每天首次启动自动快照 + 设置页一键恢复；⑤ 校验/诊断——导出带 `schemaVersion`、导入校验覆盖健康四集合并提示缺失集合、诊断改本地日期 + 周期任务/健康/兑换关联检查。计划与结果见 `docs/archive/商业化对齐迭代计划.md`；21 套件全绿（合回 `dev` 后复跑仍全绿），8848 已重启验证（2026-12-19） |
 | L-002 拆 `knowledge.md` 为按页面分册 + 索引 | P1 | **已完成** | — | 首版按技术层拆 7 册 → 用户要求改口径 → **重排为「一页一册」**：6 页面册 + `07-地基.md` + `08–09` 日志，旧 5 册已删（2026-11-13） |
 | L-003 同步改 `sync-knowledge.mjs` 路径与 §7 锚点 | P1 | 等 L-002 | 与 L-002 同批 | `--apply` 能把日志写进 07-changelog，不报缺锚点 |
 | L-004 `experience.md` 建症状索引 | P1 | 待开始 | 无 | 按"现象"能查到条目；旧文件留作归档 |
-| L-006 `docs/` 分层：权威 / specs / archive | P2 | 等拍板 | 先定权威范围 | 每份文档只有一个归属，README 链接全部有效 |
+| L-006 `docs/` 分层：权威 / design / research / archive | P2 | **已完成** | — | 用户拍板「只认 `ARCHITECTURE.md` + `REQUIREMENTS.md`」后执行：根目录留现行权威三份（`ARCHITECTURE.md` / `REQUIREMENTS.md` / `项目逻辑链表.md`），`docs/design/`（理财内联方案、UX-UI 审查建议）、`docs/research/`（前端性能优化调研，未跟踪文件只移动未入库）、`docs/archive/`（产品路线图、迭代执行计划、UI 重设计提示词、商业化对齐迭代计划）、`docs/study/`（学习计划、软件工程实战课并入）；新增 `docs/README.md` 分层索引；被移动文档里的相对引用与 `README.md:153` 一并改好（2026-12-20） |
+| L-020 结构拆分：模板 / 主壳样式 / 复盘 mixin | P1 | **已完成** | — | 分支 `refactor/structure-split`（从 `dev` 出，4 笔提交）：① `js/ui/app-templates.js`（2512 行）按 `T.<key>` 段落逐字拆成 `js/ui/templates/` 下 13 个文件（`_base` 建 `window.TPL` → 各页 → `_full` 组 `TPL.full`），逐键与原文件字符串一致；② `css/style.css`（215,879 字节）按分节**保序**切成 `01-base` … `07-skin`，7 份正文拼回逐字节一致；③ `app-life.mixin.js`（754 行）拆成 life（打卡 / 目标 / 热力图 / 月度概览）+ 新 `app-review.mixin.js`（周月复盘 / 趋势图 / 趣事）；④ `tests/template.test.js` 改为按 `index.html` 真实顺序加载模板与 CSS 并加覆盖 / 顺序断言，`tests/verify-split.mjs` 加 review 文件 + 控制流关键字黑名单。21 套件全绿 + 浏览器 7 页冒烟无报错（2026-12-20） |
 | L-008 清理 `archive/` | P2 | **已完成** | — | 基线 `git mv` 到 `tests/fixtures/app.js.bak`，`verify-split.mjs:13` 改路径，空目录删除；`verify-split` 与 16 套件全绿（2026-11-13） |
 | L-009 生成项目逻辑链表 | P2 | **已完成** | — | 新增 `docs/项目逻辑链表.md`：50 节点 / 32 边 / 12 链 / 20 集合；静态核对登记 2 处字段断点、3 处文档与测试入口不一致；16/16 复跑通过（2026-11-13） |
-| L-010 docs 文件名中文化 | P2 | **已完成** | — | 顶层 7 + study 4 个英文 md 改中文名；正文引用与 study 坏链接（`./docs/` → `./study/`）同步修好；`ARCHITECTURE.md` / `REQUIREMENTS.md` 保留英文（README/AGENTS/skills 硬引用）；16/16 复跑通过。4 份历史文档（`产品路线图.md` / `迭代执行计划.md` / `理财内联方案.md` / `UI重设计提示词.md`）待 L-006 归档拍板（2026-11-26） |
+| L-010 docs 文件名中文化 | P2 | **已完成** | — | 顶层 7 + study 4 个英文 md 改中文名；正文引用与 study 坏链接（`./docs/` → `./study/`）同步修好；`ARCHITECTURE.md` / `REQUIREMENTS.md` 保留英文（README/AGENTS/skills 硬引用）；16/16 复跑通过。4 份历史文档（`产品路线图.md` / `迭代执行计划.md` / `理财内联方案.md` / `UI重设计提示词.md`）已于 L-006 分层归位（2026-12-20） |
 
 ## 下一步
 
-**L-019 已合回 `dev`**（`1de823a` merge，任务分支已删）：**尚未推送 `origin/dev`**——本地 `dev` 领先远端 13 个提交（含此前未推送的任务排程等改动），要推先确认这一批都一起上远端。下一轮候选（都不在本轮）：增量写接口 + 关掉 db 模式 localStorage 镜像、写入时的业务级校验器、软删行的回收站界面、骨架屏 / 列表筛选 / README 过期截图 / CSV 导出。
+**L-019 与 L-020 都已合回 `dev`**（L-019 `1de823a`；L-020 的 `refactor/structure-split` 已 `--no-ff` 合并并删分支）：**尚未推送 `origin/dev`**——本地 `dev` 领先远端一批提交（含此前未推送的任务排程与本轮结构拆分），要推先确认这一批都一起上远端。两件要留意：① `status/health/STATUS.md` 记的 `stash@{0}` 冲突清单含 `app-templates.js` 与 `style.css`，这两个文件已拆分 / 删除，**别直接 `git stash pop`**；② `docs/research/前端性能优化调研.md` 仍是未跟踪文件（本轮只移动位置、未入库）。下一轮候选（都不在本轮）：理财文件收拢到 `js/wealth/`（用户明确暂不做，等理财整体并入系统再说）、增量写接口 + 关掉 db 模式 localStorage 镜像、写入时的业务级校验器、软删行的回收站界面、骨架屏 / 列表筛选 / README 过期截图 / CSV 导出。
 
 开源收尾三件事（都在等拍板，见"未决"1–3）：仓库转 public、历史邮箱重写、目录层级合并。2026-12-14 已把 `dev` 合到 `main` 并发 `v1.0.0` tag，同日推送 `origin dev` / `main` / tag 成功：`feature/ui-commercial-polish` 与 `fix/p0-hardening` 均已合回 `dev` 并删除，`backup/pre-rewrite` 已删。
 
@@ -99,6 +100,9 @@ MCP Server（L-018）已合回 `dev`，同样在等待推送的那批里。用�
 | 文档体检 | `pwsh -File tools/agent-lint.ps1` | `error=0 warn=0`（2026-12-16，MCP 改动之后；worktree 内） |
 | L-019 三批改完全量回归 | `node tests/run-all.js` | **21/21 通过，退出码 0**（2026-12-19；store 50 / store-save 17 / server-http 36 / db 82 / consistency 10） |
 | L-019 真实服务验证 | 重启 8848 后 `Invoke-RestMethod` | `/api/db/backups` 5 份完整性 ok；`/api/db/revs` 正常；`/api/db/diagnose` today=2026-12-19；`app.js` gzip 后 19,966 字节（原文 68,724） |
+| L-020 三笔拆分后全量回归 | `node tests/run-all.js` | **21/21 通过，退出码 0**（2026-12-20；template 147） |
+| L-020 浏览器冒烟 | 8899 起 `createServer()` 只读服务 + 内置浏览器逐页切换 | 7 页全部渲染、9 个样式表与 13 个模板脚本全部加载、控制台无 warn/error（2026-12-20，服务已停） |
+| L-006 分层 + knowledge 同步后文档体检 | `pwsh -File tools/agent-lint.ps1` | `error=0`（2026-12-20；warn 只剩 01 / 07 两册体量超 30KB 预算，属既有状态） |
 
 ## 交付物
 
@@ -109,7 +113,7 @@ MCP Server（L-018）已合回 `dev`，同样在等待推送的那批里。用�
 
 1. ~~**唯一真相仓库**~~ → **已定**（2026-12-03）：`Tools/.git`；旧 `life-system/.git` 移到 `_private/life-system.git.bak`。
 2. ~~**118 项未提交改动**~~ → 已于 2026-11-13 拆 4 笔提交完成（见 L-001）。
-3. **`docs/` 权威范围**：只认 `ARCHITECTURE.md` + `REQUIREMENTS.md`，其余归档？`产品路线图.md` / `迭代执行计划.md` 的职责已被 `status/` 接管。
+3. ~~**`docs/` 权威范围**~~ → **已定**（2026-12-20）：根目录只留 `ARCHITECTURE.md` / `REQUIREMENTS.md` / `项目逻辑链表.md` 三份现行权威，其余按 design / research / archive / study 分层，索引见 `docs/README.md`（L-006）。
 4. ~~`archive/` 去留~~：**已完成**（2026-11-13）——基线 `git mv` 进 `tests/fixtures/`，`verify-split.mjs:13` 改读新路径，`archive/` 空目录已删；同步改掉 8 份文档里的 `archive/` 路径与 `README.md:125` 的过时句。
 5. **仓库转 public**：GitHub Settings → Danger Zone，或授权用 API 改。
 6. **历史邮箱**：`main` 上 6 个提交仍是 `KJM <kjm@zixel.cn>`；要清得重写远端历史 + force push（不可逆）。

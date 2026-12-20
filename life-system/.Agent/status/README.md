@@ -7,7 +7,7 @@
 
 | track | 在做什么 | 状态 | 最近更新 |
 |---|---|---|---|
-| `infra` | 开源改造 + Agent 架构：简版 Git Flow 已落地；2026-12-14 两条任务分支合回 `dev`、发 `v1.0.0` 到 `main` 并推送远端；同日吸收实习期 Git 规约（§九 场景处置 + `tools/git-guard.ps1` 提交自检），分支前缀统一为 `feat/`、`CONTRIBUTING.md` 补 PR 模板；同日修 `store.writeKey` 的 keepalive 64KB 静默失败；2026-12-15 AI 周评闭环（`tools/weekly-brief.js` + `ai_reviews`，SCHEMA_VERSION 15）已合回 `dev`；同日装 `.githooks/`（`commit-msg` 走闸门、`pre-push` 跑全量测试）；2026-12-16 图集新增 `09-Git开发流程.html`；同日新增 `mcp/` 本地 MCP Server（L-018：1 只读 + 10 写工具，28 条 mcp 测试，run-all 20 套件）已合回 `dev`；`stash@{0}` 只剩习惯强度的旧改动待清；GitHub 已恢复连通，本地 `dev` 已推送到 `origin/dev`（`60e9b8b`）；**2026-12-19 L-019 商业化对齐加固**（分支 `feat/commercial-hardening`，从 `dev` 出、3 笔提交，尚未合回）：弹层 ESC/焦点陷阱/焦点归还 + 统一输入弹层 + `aria-current`、集合版本号 `rev` + `baseRev`/409 防覆盖 + 跨标签页同步、静态 gzip + ETag、备份列表与一键恢复 + 每日自动快照、导出 `schemaVersion` + 导入校验扩展 + 诊断改本地日期；21 套件全绿，8848 已重启验证；**已 `--no-ff` 合回 `dev`（`1de823a`）并删掉任务分支，本地 `dev` 领先 `origin/dev` 13 个提交、尚未推送**；剩仓库转 public、历史邮箱、目录层级 3 个决定 | 进行中 · 待推送 · 等 3 个决定 | 2026-12-19 |
+| `infra` | 开源改造 + Agent 架构：简版 Git Flow 已落地；2026-12-14 两条任务分支合回 `dev`、发 `v1.0.0` 到 `main` 并推送远端；同日吸收实习期 Git 规约（§九 场景处置 + `tools/git-guard.ps1` 提交自检），分支前缀统一为 `feat/`、`CONTRIBUTING.md` 补 PR 模板；同日修 `store.writeKey` 的 keepalive 64KB 静默失败；2026-12-15 AI 周评闭环（`tools/weekly-brief.js` + `ai_reviews`，SCHEMA_VERSION 15）已合回 `dev`；同日装 `.githooks/`（`commit-msg` 走闸门、`pre-push` 跑全量测试）；2026-12-16 图集新增 `09-Git开发流程.html`；同日新增 `mcp/` 本地 MCP Server（L-018：1 只读 + 10 写工具，28 条 mcp 测试，run-all 20 套件）已合回 `dev`；`stash@{0}` 只剩习惯强度的旧改动待清；GitHub 已恢复连通，本地 `dev` 已推送到 `origin/dev`（`60e9b8b`）；**2026-12-19 L-019 商业化对齐加固**（分支 `feat/commercial-hardening`，从 `dev` 出、3 笔提交，尚未合回）：弹层 ESC/焦点陷阱/焦点归还 + 统一输入弹层 + `aria-current`、集合版本号 `rev` + `baseRev`/409 防覆盖 + 跨标签页同步、静态 gzip + ETag、备份列表与一键恢复 + 每日自动快照、导出 `schemaVersion` + 导入校验扩展 + 诊断改本地日期；21 套件全绿，8848 已重启验证；**已 `--no-ff` 合回 `dev`（`1de823a`）并删掉任务分支，本地 `dev` 领先 `origin/dev` 一批提交（含本轮结构拆分）、尚未推送**；**2026-12-20 L-020 结构拆分 + L-006 docs 分层**（分支 `refactor/structure-split`，5 笔提交）：模板 `app-templates.js` 拆成 `js/ui/templates/` 13 个文件、主壳 `style.css` 保序拆成 `01-base`…`07-skin`、复盘与趣事拆到 `app-review.mixin.js`、`docs/` 分成 根（权威）/ design / research / archive / study 并补 `docs/README.md` 与 `tools/oneoff/README.md`；21 套件全绿 + 浏览器 7 页冒烟无报错，ARCHITECTURE / README / 项目逻辑链表 / knowledge 8 册 / sync-knowledge 路径已同步；剩仓库转 public、历史邮箱、目录层级 3 个决定 | 进行中 · 待推送 · 等 3 个决定 | 2026-12-20 |
 | `health` | 健康页四件套 + 三围 + 月提醒；2026-12-16 健康积分改版（训练 2 / 周达标 10 / 体检 20 / 按时复检 10）已合入 `dev`；同日顶部四张概览卡宽屏改四列铺满（≤1280px 2×2） | 已完成 · 无在办 | 2026-12-16 |
 | `shell` | 前端商业化改造（线性图标 / 圆角阴影 token / 列表改分隔线）已完成；2026-12-16 侧栏重排 + 设置改嵌入页已合入 `dev`；2026-12-17 LifeOS 暖纸换肤（只换皮肤不动布局，`feat/ui-lifeos-skin`）已交付待验收；2026-12-18 设计 token 收敛到 `css/tokens.css` 单一来源（`refactor/ui-tokens`，零视觉变化）已交付待验收 | 已交付 · 待验收 | 2026-12-18 |
 | `life` | 2026-12-19 习惯生命周期对齐滴答清单：「进行中 / 已归档」两态（旧「停用」并入已归档），归档保留打卡记录与历史统计（按存在期，热力图 / 月评分照常）、不再占名额、一键恢复进行中，删除才清空记录；此前习惯强度分（Loop 指数衰减）+ 弹性排程、复盘页调整（生活趣事卡迁入复盘页 + 周评分 10 分制）已合入 `dev` | 已交付 · 待验收 | 2026-12-19 |
@@ -18,14 +18,14 @@
 
 | track | 覆盖什么 | 代码 | 数据 / 测试 |
 |---|---|---|---|
-| `life` | 习惯打卡、习惯日志、周评月评、目标、年度目标、趣事、生活面板 | `js/domain/engine.js`、`js/ui/app-life.mixin.js` | `habits` `habitLogs` `weekScores` `weekSummaries` `monthSummaries` `goals` `yearGoals` `funEvents` · `engine` `store` 套件 |
+| `life` | 习惯打卡、习惯日志、周评月评、目标、年度目标、趣事、生活面板 | `js/domain/engine.js`、`js/ui/app-life.mixin.js`（打卡 / 目标 / 热力图）、`js/ui/app-review.mixin.js`（周月复盘 / 趣事） | `habits` `habitLogs` `weekScores` `weekSummaries` `monthSummaries` `goals` `yearGoals` `funEvents` · `engine` `store` 套件 |
 | `tasks` | 待办、任务清单、行动项（含依赖链） | `js/domain/tasks.js` | `tasks` `taskLists` `actions` · `tasks` `deps` 套件 |
 | `points` | 积分规则、商城兑换 | `js/domain/points.js`、`js/ui/app-shop.mixin.js` | `points` 套件 · 增删奖励见 SOP-9 |
 | `report` | 报表、看板 | `js/domain/report.js`、`js/domain/dashboard.js` | `report` 套件 |
 | `anniversary` | 纪念日、农历换算 | `js/domain/anniversary.js`、`js/domain/lunar.js` | `anniversary` 套件 |
 | `wealth` | 理财面板、行情、评分规则 | `js/domain/wealth-engine.js`、`js/data/wealth-*.js`、`js/ui/wealth-panel.js`、`js/core/wealth-rules-config.js` | `transactions` `budgets` `financeSummaries` · 规则块改动见 SOP-3 |
 | `health` | 健康页：体重与 BMI、训练周目标、体检复检、伤病复发、健康积分 | `js/domain/health-engine.js`、`js/ui/app-health.mixin.js`、`js/domain/points.js`（健康三类） | `bodyMetrics` `workouts` `bodyChecks` `injuries` · `health` 套件 |
-| `shell` | 主壳、页面路由、渲染模板、样式 | `js/ui/app.js`、`js/ui/app-templates.js`、`js/ui/*.mixin.js`、`index.html`、`css/` | `template` 套件 |
+| `shell` | 主壳、页面路由、渲染模板、样式 | `js/ui/app.js`、`js/ui/templates/`（按页模板）、`js/ui/*.mixin.js`、`index.html`、`css/` | `template` 套件 |
 | `sync` | Obsidian 同步 | `server-sync.js` | `server-sync` 套件 |
 | `infra` | 跨功能的地基：`server.js`、`db/schema.js`、`js/data/store.js`、测试框架、`docs/`、`.Agent/`、仓库与提交 | 上述 + `tests/run-all.js` | `db` `consistency` `data-quality` 套件 |
 

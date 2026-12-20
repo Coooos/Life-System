@@ -74,18 +74,18 @@ life-system/
 │   ├── core/           规则常量、模块注册、日志（rules-config.js 是唯一的数字来源）
 │   ├── domain/         纯函数业务层：engine / dashboard / points / report / tasks / health-engine / wealth-engine
 │   ├── data/           存储层：store（SQLite ↔ localStorage 双写与降级）、行情与种子数据
-│   └── ui/             app.js + 按页拆分的 mixin + 模板
-├── css/                style.css（主壳）+ wealth.css（理财面板）
+│   └── ui/             app.js + 按页拆分的 mixin + templates/（模板按页一个文件）
+├── css/                tokens.css + 01-base…07-skin（主壳按分节保序拆分）+ wealth.css（理财面板）
 ├── db/                 schema.js（表结构与列升级）+ index.js（生命周期、软删、审计）
 ├── server.js           静态服务 + 数据库 API + Obsidian 同步
 ├── server-sync.js      Obsidian 写入纯函数（可单测）
 ├── mcp/                可选：本地 MCP Server（让 Claude / Cursor 等 AI 客户端读写生活系统）
 ├── tools/              备份 / 恢复 / 诊断 / 行情抓取
 ├── tests/              20 个套件，node tests/run-all.js 一键跑
-└── docs/               需求、业务地图、架构图、学习路线
+└── docs/               根目录是现行权威（ARCHITECTURE / REQUIREMENTS / 项目逻辑链表），其余按 design / research / archive / study 分层
 ```
 
-更多：`docs/study/00-项目地图.md`（从这里进入文档）、`docs/diagrams/`（7 张交互式架构/时序/ER 图）、`docs/REQUIREMENTS.md`（功能规则表）。
+更多：`docs/README.md`（文档分层索引）、`docs/study/00-项目地图.md`（从这里进入文档）、`docs/diagrams/`（7 张交互式架构/时序/ER 图）、`docs/REQUIREMENTS.md`（功能规则表）。
 
 ### 数据存在哪
 
