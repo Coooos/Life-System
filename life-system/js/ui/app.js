@@ -314,6 +314,79 @@
       archivedRecurringTasks() { return (this.tasks || []).filter((t) => t && Tasks.isRecurring(t) && t.status === "archived"); },
       /* 单次任务归档池：非周期且 status=archived（归档后从今日列表消失，在这里可恢复 / 删除） */
       archivedOneOffTasks() { return (this.tasks || []).filter((t) => t && !Tasks.isRecurring(t) && t.status === "archived"); },
+      /* P2-C 周期任务总览页（page='recurring'）：汇总 + 四分组（启用中/已暂停/已结束重复/已归档）。
+       * 分类优先级与行动中心底部周期池一致：archived → ended → paused → active；只含周期任务（排除单次 none）。
+       * 纯派生：label/state/next/done/missed/exception 全部复用 js/domain/tasks.js，UI 不另写日期推算。 */
+      recurringOverview() {
+        const today = E.today();
+        const logs = this.taskLogs || {};
+        const groups = [
+          { key: "active", name: "启用中", tasks: [] },
+          { key: "paused", name: "已暂停", tasks: [] },
+          { key: "ended", name: "已结束重复", tasks: [] },
+          { key: "archived", name: "已归档", tasks: [] }
+        ];
+        const byKey = { active: groups[0], paused: groups[1], ended: groups[2], archived: groups[3] };
+        let dueToday = 0;
+        (this.tasks || []).forEach((t) => {
+          if (!t || !Tasks.isRecurring(t)) return;
+          const tlogs = logs[t.id] || {};
+          const st = Tasks.recurState(t, tlogs, today);
+          let key;
+          if (t.status === "archived") key = "archived";
+          else if (Tasks.isRecurringEnded(t, today)) key = "ended";
+          else if (t.active === false) key = "paused";
+          else key = "active";
+
+          let stateText = "";
+          let nextText = "";
+          let endLabel = "";
+          if (key === "active") {
+            if (st.state === "due") {
+              stateText = st.overdue ? "已逾期 · 上次 " + (st.dueSince || "") : "今日该做";
+              dueToday++;
+            } else if (st.state === "done") {
+              stateText = "今日已完成";
+              if (st.next && st.next > today) nextText = st.next;
+            } else if (st.state === "skip") {
+              stateText = "本次已跳过";
+              if (st.next) nextText = st.next;
+            } else if (st.state === "rest") {
+              stateText = st.next ? "下次 " + st.next : "今日无需";
+              if (st.next) nextText = st.next;
+            } else {
+              stateText = "进行中";
+            }
+          } else if (key === "paused") {
+            stateText = "已暂停";
+          } else if (key === "ended") {
+            stateText = "已结束";
+            endLabel = t.endDate ? "止于 " + t.endDate : (Tasks.endDateLabel(t, today) || "");
+          } else {
+            stateText = "已归档";
+          }
+
+          byKey[key].tasks.push({
+            task: t,
+            label: Tasks.scheduleLabel(t, today),
+            stateText,
+            nextText,
+            endLabel,
+            doneCount: Tasks.completionHistory(t, tlogs, 100000).length,
+            missedCount: Tasks.missedOccurrences(t, tlogs, today).length,
+            exceptionCount: (Tasks.exceptionsOf(t, tlogs) || []).length
+          });
+        });
+        const summary = {
+          total: groups.reduce((n, g) => n + g.tasks.length, 0),
+          active: groups[0].tasks.length,
+          paused: groups[1].tasks.length,
+          ended: groups[2].tasks.length,
+          archived: groups[3].tasks.length,
+          dueToday
+        };
+        return { summary, groups: groups.filter((g) => g.tasks.length > 0) };
+      },
       /* 今日页任务段直接展示全部 actionList（不再 slice(0,3) 截断；段标题计数用 sec-count 的 actionList.length） */
       todayActions() { return this.actionList; },
       /* 行动中心习惯列表：今天不该做的沉底，其次已打卡沉底（不改动全局 activeHabits 顺序） */
@@ -855,6 +928,24 @@
         this.saveTasks();
         this.flash("已恢复并启用：" + t.title);
       },
+      /* P2-C 周期任务总览页：包装既有生命周期方法，只做页面跳转 / 转发，不重复造逻辑。
+       * 详情：切回行动中心并打开该任务抽屉（selectedTask 由 selectedTaskId 派生）。 */
+      openTaskFromOverview(t) {
+        if (!t) return;
+        this.goPage("action-center");
+        this.selectedTaskId = t.id;
+      },
+      pauseRecurringFromOverview(t) { this.pauseRecurringTask(t); },
+      resumeRecurringFromOverview(t) {
+        if (!t) return;
+        /* 已结束重复：复用「恢复重复」（清 endDate、保留 active；若仍暂停则自然落回已暂停组） */
+        if (Tasks.isRecurringEnded(t, E.today())) { this.resumeEndedRecurring(t); return; }
+        /* 已暂停：启用（toggleRecurringActive 处理 active=false → true） */
+        this.toggleRecurringActive(t);
+      },
+      archiveRecurringFromOverview(t) { this.archiveTask(t); },
+      /* 已归档「恢复」：取消归档并直接回到启用中（restoreAndEnableRecurringTask：status=todo、active=true） */
+      restoreRecurringFromOverview(t) { this.restoreAndEnableRecurringTask(t); },
       /* ---- 行动中心三视图：列表 / 看板 / 日历 ---- */
       setTaskMode(mode) {
         if (mode !== "list" && mode !== "board" && mode !== "calendar") return;

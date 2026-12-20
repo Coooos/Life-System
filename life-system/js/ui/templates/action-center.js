@@ -20,6 +20,7 @@ T.actionCenter = `
             </button>
             <div v-show="acTaskOpen" class="ac-block-tools">
               <button class="ac-text-link" @click="setTaskMode('board')">全部任务看板 <ui-icon name="arrow-right" /></button>
+              <button class="btn btn-sm btn-ghost rec-entry-btn" @click="goPage('recurring')"><ui-icon name="calendar-days" /> 周期总览</button>
               <button v-if="!actionFormOpen" class="btn btn-sm btn-ghost ac-add-btn" @click="openActionForm"><ui-icon name="plus" /> 添加任务</button>
               <button v-if="!habitFormOpen" class="btn btn-sm btn-ghost ac-add-btn" @click="habitFormOpen=true"><ui-icon name="plus" /> 添加习惯</button>
             </div>
