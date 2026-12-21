@@ -70,18 +70,13 @@ export function toolDefinitions(client) {
       }));
       const goals = (all.goals && all.goals[ym]) || [];
 
-      const txs = (Array.isArray(all.transactions) ? all.transactions : []).filter((t) => t && String(t.date || '').slice(0, 7) === ym);
-      let income = 0;
-      let expense = 0;
-      for (const t of txs) {
-        const value = Number(t.amount) || 0;
-        if (t.type === 'in') income += value;
-        else if (t.type === 'out') expense += value;
-      }
+      /* 月度收支统一走 domain 口径：有 financeSummaries 总账时优先总账，否则回退明细求和，
+       * 与页面 Engine.financeStats 完全一致，避免 MCP overview 与月度收支页对不上。 */
+      const fin = Engine.financeStats(all, ym);
 
-      const metrics = (Array.isArray(all.bodyMetrics) ? all.bodyMetrics : []).filter(Boolean)
-        .slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
-      const latest = metrics[0] || null;
+      /* 最新体重复用 Health 口径：过滤无效体重、按日期升序取最后一条（同日稳定取末条），
+       * 不能只按日期字符串倒序取 [0]（会把 weight 缺失/非法的记录当成最新）。 */
+      const latestWeight = Health.latestWeight(Array.isArray(all.bodyMetrics) ? all.bodyMetrics : []);
 
       const week = Engine.weekKeyOf(day);
       const workoutStats = Health.weekStats(Array.isArray(all.workouts) ? all.workouts : [], week);
@@ -96,10 +91,10 @@ export function toolDefinitions(client) {
         today_habits_done: todayHabits.filter((h) => h.done).length,
         month_goals: goals.map((g) => ({ id: g.id, text: g.text, prio: g.prio || '', status: g.status || '', rating: g.rating || '', dueDate: g.dueDate || '' })),
         month_finance: {
-          income: round2(income), expense: round2(expense), net: round2(income - expense),
+          income: round2(fin.inc), expense: round2(fin.out), net: round2(fin.bal),
           budget: all.budgets && all.budgets[ym] !== undefined ? all.budgets[ym] : null
         },
-        latest_weight: latest ? { date: latest.date, weight: latest.weight } : null,
+        latest_weight: latestWeight ? { date: latestWeight.date, weight: latestWeight.weight } : null,
         workouts_this_week: { week, count: workoutStats.count, target: Health.WEEKLY_TARGET, minutes: workoutStats.minutes },
         points_balance: pointTotals.balance
       };
