@@ -14,7 +14,7 @@
       <span class="badge badge-warn" v-if="staleCount > 0" title="行情数据需要更新">🔔 {{ staleCount }} 项数据待更新</span>
     </div>
     <div class="topbar-right">
-      <span class="total-assets" v-if="totalAssets > 0">总资产 ¥{{ fmt(totalAssets) }}</span>
+      <span class="total-assets" v-if="totalAssets > 0">总资产 <span class="wd-asset-num">¥{{ fmt(totalAssets) }}</span></span>
       <div class="env-switch">
         <button v-for="e in envs" :key="e.key" :class="['env-btn', 'env-'+e.key, {active: settings.env===e.key}]"
                 @click="settings.env=e.key" :title="e.label">{{ e.icon }}</button>
