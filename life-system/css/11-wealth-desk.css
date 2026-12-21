@@ -548,6 +548,8 @@
 /* ≤720：页头纵向、分段铺满、六维单列 */
 @media (max-width: 720px) {
   .wd-page .wd-desk-head { flex-direction: column; align-items: stretch; }
+  /* 纵向主轴下 head-l 的 flex:1 1 320px 会把 320px 当成高度基准，撑出大片空白；重置为内容高 */
+  .wd-page .wd-desk-head-l { flex: 0 0 auto; }
   .wd-page .wd-desk-head-r { align-items: stretch; }
   .wd-page .wd-desk-head .wd-desk-tabs { width: 100%; }
   .wd-page .wd-desk-head .tab-btn { flex: 1 1 0; text-align: center; }
