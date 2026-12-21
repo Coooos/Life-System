@@ -338,7 +338,7 @@
 .ac-board-view .kb-add:hover { background: var(--card); color: var(--accent); }
 .ac-board-view .kb-add-input { padding: 8px 10px; border: 1px solid var(--accent); border-radius: var(--radius-md); background: var(--card); }
 .ac-board-view .kb-composer { margin-top: 8px; }
-.ac-board-view .kb-more-link { margin-top: 6px; padding: 4px 6px 2px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12px; font-weight: 600; text-align: left; cursor: pointer; }
+.ac-board-view .kb-more-link { margin-top: 6px; padding: 4px 6px 2px; border: 0; background: none; color: var(--accent-deep); font: inherit; font-size: 12px; font-weight: 600; text-align: left; cursor: pointer; }
 .ac-board-view .kb-checkmark { width: 15px; height: 15px; border-radius: var(--radius-sm); background: var(--ac-green-soft); color: var(--green); display: inline-flex; align-items: center; justify-content: center; flex: none; margin-top: 3px; }
 .ac-board-view .kb-checkmark .ui-icon { width: 10px; height: 10px; stroke-width: 3; }
 .ac-board-view .kb-prio { width: 7px; height: 7px; border-radius: 50%; flex: none; margin-top: 7px; background: transparent; }
@@ -544,7 +544,7 @@
 .today-countdown-summary { display: flex; align-items: center; gap: 12px; padding: 14px 18px; cursor: pointer; transition: border-color .14s; }
 .today-countdown-summary:hover { border-color: var(--line-hover); }
 .today-countdown-summary b { font-size: 14px; font-weight: 600; color: var(--text); }
-.today-summary-link { margin-left: auto; font-family: var(--mono); font-size: 11.5px; font-weight: 600; color: var(--accent); white-space: nowrap; }
+.today-summary-link { margin-left: auto; font-family: var(--mono); font-size: 11.5px; font-weight: 600; color: var(--accent-deep); white-space: nowrap; }
 .today-week-brief { border-radius: var(--radius-lg); overflow: hidden; }
 .today-week-brief > div { padding: 12px 16px; }
 .today-week-brief span { font-family: var(--mono); font-size: 10.5px; letter-spacing: .05em; color: var(--faint); }

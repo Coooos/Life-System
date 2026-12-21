@@ -33,7 +33,7 @@
   /* ---- 文字梯度 ---- */
   --text: #111B16;
   --muted: #5B6B62;
-  --faint: #7E8E84;
+  --faint: #5E6E64;
   --ink-950: #111B16;
   --ink-900: #1B2821;
   --ink-800: #2A3A31;
@@ -44,7 +44,7 @@
   /* ---- 主色（深灰绿）与同色族 ---- */
   --accent: #4C7A39;
   --accent-deep: #3C642C;
-  --accent-soft: #E6EFDD;
+  --accent-soft: #F0F5EB; /* 微调提亮（原 #E6EFDD）：让 accent 文字落在软底上过 AA（4.57:1） */
   --on-accent: #F7FBF2;
   --green: #3F6E2F;
   --green-soft: #E6EFDD;
@@ -184,7 +184,7 @@
   /* ---- 文字梯度 ---- */
   --text: #E9EFF5;
   --muted: #8B9BAC;
-  --faint: #6B7E91;
+  --faint: #73869A;
   --ink-950: #E9EFF5;
   --ink-900: #DCE6EF;
   --ink-800: #C9D6E2;

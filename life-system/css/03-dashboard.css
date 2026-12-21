@@ -109,7 +109,7 @@
   background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-md);
   padding: 12px 14px; display: flex; flex-direction: column; gap: 2px;
 }
-.ds-grid b { font-family: var(--mono); font-size: 22px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+.ds-grid b { font-family: var(--mono); font-size: 22px; font-weight: 700; color: var(--accent-deep); font-variant-numeric: tabular-nums; }
 .ds-grid b i { font-style: normal; font-size: 13px; font-weight: 600; color: var(--muted); }
 .ds-grid span { font-size: 12px; color: var(--muted); font-weight: 500; }
 
@@ -147,7 +147,7 @@
 .dwk-track { width: 46px; height: 64px; display: flex; align-items: flex-end; justify-content: center; background: var(--mist); border-radius: var(--radius-sm); overflow: hidden; }
 .dwk-track i { display: block; width: 100%; min-height: 2px; background: var(--accent); border-radius: 2px 2px 0 0; }
 .dwk-col.peak .dwk-track i { background: var(--accent); }
-.dwk-col.peak .dwk-pct { color: var(--accent); }
+.dwk-col.peak .dwk-pct { color: var(--accent-deep); }
 .dwk-col.low .dwk-track i { background: var(--rose); }
 .dwk-col.low .dwk-pct { color: var(--rose); }
 .dwk-lab { font-size: 11.5px; color: var(--faint); font-family: var(--mono); }
@@ -191,11 +191,11 @@
 /* 近 6 月积分柱 */
 .dpt-bars { display: flex; align-items: flex-end; gap: 12px; height: 150px; padding-top: 10px; }
 .dpt-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 5px; }
-.dpt-v { font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }
+.dpt-v { font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--accent-deep); font-variant-numeric: tabular-nums; }
 .dpt-bar { width: 60%; max-width: 34px; border-radius: 4px 4px 2px 2px; background: var(--accent); min-height: 2px; display: block; }
 .dpt-col.cur .dpt-bar { background: var(--accent-deep); }
 .dpt-m { font-size: 11.5px; color: var(--muted); font-weight: 500; font-family: var(--mono); font-variant-numeric: tabular-nums; }
-.dpt-col.cur .dpt-m { color: var(--accent); font-weight: 700; }
+.dpt-col.cur .dpt-m { color: var(--accent-deep); font-weight: 700; }
 
 @media (max-width: 980px) {
   .dash-kpi { grid-template-columns: 1fr 1fr; }
@@ -274,7 +274,7 @@
 }
 .hm-history-badge {
   display: inline-flex; align-items: center; padding: 3px 8px; margin-left: 3px;
-  border-radius: var(--radius-sm); background: var(--mist); color: var(--accent);
+  border-radius: var(--radius-sm); background: var(--mist); color: var(--accent-deep);
   font-size: 11px; font-weight: 600; font-family: var(--mono);
 }
 
@@ -377,7 +377,7 @@
 .countdown-page .anni-card + .anni-card { margin-top: 18px; }
 .today-countdown-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; padding: 10px 12px; border-radius: var(--radius-md); }
 .today-countdown-summary:hover { border-color: var(--line-hover); background: var(--mist); }
-.today-summary-link { color: var(--accent); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.today-summary-link { color: var(--accent-deep); font-size: 13px; font-weight: 600; white-space: nowrap; }
 @media (max-width: 640px) {
   .countdown-head { align-items: flex-start; flex-direction: column; gap: 14px; }
   .countdown-head-actions { width: 100%; justify-content: flex-start; }
@@ -627,7 +627,7 @@
 .kb-add { margin-top: 8px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 600; text-align: left; padding: 6px 6px; cursor: pointer; display: flex; align-items: center; gap: 5px; }
 .kb-add:hover { background: var(--card); color: var(--accent); }
 .kb-add .ui-icon { width: 14px; height: 14px; }
-.kb-more-link { margin-top: 6px; padding: 4px 6px 2px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12px; font-weight: 600; text-align: left; cursor: pointer; }
+.kb-more-link { margin-top: 6px; padding: 4px 6px 2px; border: 0; background: none; color: var(--accent-deep); font: inherit; font-size: 12px; font-weight: 600; text-align: left; cursor: pointer; }
 .kb-composer { margin-top: 8px; }
 .kb-add-input { width: 100%; padding: 7px 9px; border: 1px solid var(--accent); border-radius: var(--radius-md); background: var(--card); color: var(--text); font: inherit; font-size: 13px; outline: none; }
 @media (max-width: 1050px) {

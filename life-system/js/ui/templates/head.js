@@ -32,6 +32,16 @@
       <span class="sb-theme-tag">切换</span>
     </button>
     <button class="sb-backup" @click="doExport"><ui-icon name="download" />导出本地备份</button>
+    <div class="sb-status">
+      <div class="save-state" :class="'save-' + saveState.state" role="status" aria-live="polite">
+        <span v-if="saveState.state === 'saving'">保存中…</span>
+        <span v-else-if="saveState.state === 'failed'">保存失败</span>
+        <span v-else-if="saveState.state === 'local'">仅保存在当前浏览器</span>
+        <span v-else>已保存</span>
+        <button v-if="saveState.state === 'failed'" class="btn btn-sm btn-ghost" @click="retrySave">重试</button>
+      </div>
+      <div class="data-source-note" :title="storageHint">{{ storageHint }}</div>
+    </div>
   </aside>
   <div v-if="navOpen" class="nav-mask" @click="navOpen=false"></div>
 
@@ -40,14 +50,6 @@
 
     <div v-if="msg" class="msg msg-ok" role="status" aria-live="polite">{{ msg }}</div>
     <div v-if="err" class="msg msg-err" role="alert">{{ err }}</div>
-    <div class="save-state" :class="'save-' + saveState.state" role="status" aria-live="polite">
-      <span v-if="saveState.state === 'saving'">保存中…</span>
-      <span v-else-if="saveState.state === 'failed'">保存失败</span>
-      <span v-else-if="saveState.state === 'local'">仅保存在当前浏览器</span>
-      <span v-else>已保存</span>
-      <button v-if="saveState.state === 'failed'" class="btn btn-sm btn-ghost" @click="retrySave">重试</button>
-    </div>
-    <div class="data-source-note" :title="storageHint">{{ storageHint }}</div>
     <div v-if="actionUndoRef" class="action-undo-toast" role="status">
       <span>已完成：{{ actionUndoRef.title }}</span>
       <button class="btn btn-sm btn-ghost" @click="undoAction(actionUndoRef)">撤销</button>
