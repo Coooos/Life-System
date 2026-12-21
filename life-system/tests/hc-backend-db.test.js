@@ -82,5 +82,27 @@ const fresh = () => new LifeDb(":memory:").open();
   db.close();
 }
 
+/* 5. replace 形状守卫：null/undefined/错误容器不得被当成空集合静默整表软删 / 删键 */
+{
+  const db = fresh();
+  db.replace("habits", [{ id: "h1", name: "跑步", group: "健康", active: true }]);
+  db.replace("settings", { theme: "dark" });
+  const expectThrow = (fn, re, name) => {
+    let threw = false, msg = "";
+    try { fn(); } catch (e) { threw = true; msg = e.message; }
+    ok(threw && re.test(msg), name, msg);
+  };
+  expectThrow(() => db.replace("habits", null), /不能为空/, "rows 集合传 null 抛错");
+  expectThrow(() => db.replace("habits", undefined), /不能为空/, "rows 集合传 undefined 抛错");
+  expectThrow(() => db.replace("habits", "x"), /必须是数组/, "rows 集合传字符串抛错");
+  expectThrow(() => db.replace("habitLogs", []), /必须是对象/, "nested 集合传数组抛错");
+  expectThrow(() => db.replace("settings", []), /必须是对象/, "kv settings 传数组抛错");
+  ok(db.read("habits").length === 1 && db.read("habits")[0].id === "h1", "非法 replace 后 habits 未被清空");
+  ok(db.read("settings").theme === "dark", "非法 replace 后 settings 键未被删除");
+  const r = db.replace("habits", []);
+  ok(r.written === 0 && db.read("habits").length === 0, "显式 [] 仍是合法清空语义");
+  db.close();
+}
+
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);

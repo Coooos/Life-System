@@ -220,6 +220,14 @@ class LifeDb {
     this.open();
     const def = COLLECTIONS[key];
     if (!def) throw new Error("未知集合：" + key);
+    /* 形状守卫：null/undefined/错误容器不能被 `value || []` 当成「空集合」，
+     * 否则 seen 为空会把整表存活行软删（kv 则删光所有键）。显式 [] / {} 仍是合法的清空语义。 */
+    if (value === undefined || value === null) throw new Error("value 不能为空");
+    if (def.kind === "rows") {
+      if (!Array.isArray(value)) throw new Error("集合 " + key + " 的 value 必须是数组");
+    } else if (typeof value !== "object" || Array.isArray(value)) {
+      throw new Error("集合 " + key + " 的 value 必须是对象");
+    }
     const ts = now();
 
     if (def.kind === "kv") return this._replaceKv(key, value, ts);

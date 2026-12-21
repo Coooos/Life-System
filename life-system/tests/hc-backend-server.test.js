@@ -112,6 +112,23 @@ async function main() {
     ok(r.status === 200 && r.body && typeof r.body.purged === "object", "显式 days=0（立即清理）仍合法", r.status);
     r = await post("/api/db/purge", {});
     ok(r.status === 200, "缺省 days 走默认 30 仍合法", r.status);
+
+    /* 6. POST /api/db/:key 的 value 形状校验：缺字段/null/原始类型不得被当空集合静默清空 */
+    r = await post("/api/db/anniversaries", { value: [{ id: "a1", name: "生日", date: "2026-01-01" }] });
+    ok(r.status === 200, "先写一条倒数日", r.status);
+    r = await post("/api/db/anniversaries", {});
+    ok(r.status === 400, "缺 value 字段返回 400（不能当空集合整表软删）", r.status);
+    r = await post("/api/db/anniversaries", { value: null });
+    ok(r.status === 400, "value=null 返回 400", r.status);
+    r = await post("/api/db/anniversaries", { value: "oops" });
+    ok(r.status === 400, "rows 集合 value 为字符串返回 400", r.status);
+    r = await post("/api/db/habitLogs", { value: [] });
+    ok(r.status === 400, "nested 集合 value 为数组返回 400", r.status);
+    const after = await get("/api/db/anniversaries");
+    ok(after.status === 200 && Array.isArray(after.body.value) && after.body.value.length === 1 && after.body.value[0].id === "a1",
+      "非法写入后原数据完好", after.body);
+    r = await post("/api/db/anniversaries", { value: [] });
+    ok(r.status === 200, "显式 [] 是合法清空（200）", r.status);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     db.close();

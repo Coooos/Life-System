@@ -21,6 +21,7 @@ const { updateMd } = require("./server-sync.js");
 /* SQLite 数据层（db/index.js，可单测：node tests/db.test.js） */
 const { LifeDb } = require("./db/index.js");
 const DB_KEYS = require("./db/schema.js").ALL_KEYS;
+const COLLECTIONS = require("./db/schema.js").COLLECTIONS;
 /* 备份文件的完整性检查与恢复（tools/db-backup.js，命令行与 API 共用同一套） */
 const { integrity, restoreDatabase } = require("./tools/db-backup.js");
 const DB = new LifeDb(path.join(__dirname, "db", "life-system.db"));
@@ -396,6 +397,16 @@ async function handleApi(req, res, urlPath, deps) {
     try { body = await parseBody(); }
     catch (e) { if (e.code === "PAYLOAD_TOO_LARGE") return; return sendJson(res, 400, { ok: false, msg: "请求体不是合法 JSON" }); }
     if (!isRecord(body)) return sendJson(res, 400, { ok: false, msg: "请求体必须是 JSON 对象" });
+    /* 写库前校验 value 形状：缺字段 / null / 原始类型若放行，db.replace 会把它当空集合整表软删（kv 删键）。
+     * 显式 [] / {} 是用户主动清空，合法。 */
+    const valueDef = COLLECTIONS[key];
+    const value = body.value;
+    if (value === undefined || value === null) {
+      return sendJson(res, 400, { ok: false, msg: "value 不能为空；清空集合请显式传 []（数组集合）或 {}（对象集合）" });
+    }
+    if (valueDef.kind === "rows" ? !Array.isArray(value) : (typeof value !== "object" || Array.isArray(value))) {
+      return sendJson(res, 400, { ok: false, msg: "集合 " + key + " 的 value 类型不正确" });
+    }
     /* 并发保护：前端带了自己读到的 baseRev，和当前不一致说明别的标签页 / 外部写入已经改过这个集合。
      * 此时拒绝写入并把当前值一起返回，让前端刷新成最新内容，而不是静默覆盖别人的修改。 */
     if (body.baseRev !== undefined && body.baseRev !== null) {
