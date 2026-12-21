@@ -41,6 +41,7 @@ const SUITES = [
   "hc-backend-weekly.test.js",
   "template.test.js",
   "hc-ui-edge.test.js",
+  "hc2-ui-interaction.test.js",
   "mcp.test.js",
   "verify-split.mjs"
 ];

@@ -344,7 +344,7 @@
                   <button class="tl-del" title="删除" @click="removeFun(e.id)">✕</button>
                 </div>
               </div>
-              <div v-if="editingId===e.id" class="fun-edit-form">
+              <div v-if="reviewEditingId===e.id" class="fun-edit-form">
                 <input v-model="ed.date" type="date" class="fun-edit-date" aria-label="日期">
                 <textarea v-model="ed.content" rows="2" class="fun-edit-content" placeholder="内容"></textarea>
                 <input v-model="ed.tags" class="fun-edit-tags" placeholder="标签">

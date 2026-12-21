@@ -78,9 +78,9 @@
       <!-- ========== 货架：4 列商品卡 ========== -->
       <div v-if="rwGrid.length" class="rw-grid4">
         <div v-for="it in rwGrid" :key="it.id" class="rw-card"
-             :class="{off: !it.affordable, editing: editingId===it.id}">
+             :class="{off: !it.affordable, editing: shopEditingId===it.id}">
           <!-- 浏览态 -->
-          <template v-if="editingId!==it.id">
+          <template v-if="shopEditingId!==it.id">
             <button type="button" class="rw-del" title="删除这个奖励" aria-label="删除这个奖励" @click="removeShopItem(it)"><ui-icon name="trash-2" /></button>
             <span class="rw-em" aria-hidden="true">{{ it.emoji || '🎁' }}</span>
             <span class="rw-catTag">{{ it.cat }}</span>

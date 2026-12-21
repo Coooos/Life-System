@@ -76,7 +76,7 @@
         ff: { date: today, content: "", tags: "" },
         funFilter: "",
         funScope: "month",     // 复盘页趣事卡：month=跟随锚点月份 | all=全部历史
-        editingId: null,       // 正在编辑的趣事 id
+        reviewEditingId: null,       // 正在编辑的趣事 id
         ed: { date: "", content: "", tags: "" },
         weekDraft: null,
         monthDraft: { h: "", s: "", p: "", score: null }
@@ -384,19 +384,19 @@
       },
       /* 趣事编辑：时间、内容、标签都可改 */
       startEditFun(e) {
-        this.editingId = e.id;
+        this.reviewEditingId = e.id;
         this.ed = { date: e.date, content: e.content, tags: e.tags || "" };
       },
-      cancelEditFun() { this.editingId = null; },
+      cancelEditFun() { this.reviewEditingId = null; },
       saveEditFun() {
         const content = (this.ed.content || "").trim();
         if (!content) { this.flashErr("趣事内容不能为空"); return; }
         const date = E.isValidDate(this.ed.date) ? this.ed.date : E.today();
         this.funEvents = this.funEvents.map((e) =>
-          e.id === this.editingId ? Object.assign({}, e, { date, content, tags: (this.ed.tags || "").trim() }) : e
+          e.id === this.reviewEditingId ? Object.assign({}, e, { date, content, tags: (this.ed.tags || "").trim() }) : e
         );
         this.saveFuns();
-        this.editingId = null;
+        this.reviewEditingId = null;
         this.flash("已修改");
       },
       toggleFunScope() {
