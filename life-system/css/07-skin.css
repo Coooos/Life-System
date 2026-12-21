@@ -454,22 +454,8 @@ input[type="number"] { font-family: var(--mono); font-variant-numeric: tabular-n
 .hm-legend .hm-legend-sep { color: var(--line-strong); }
 
 /* ============================================================
-   15. 其他通用块：旧分页导航 / 规则卡 / 同步框 / 任务周期池（07 内已有部分）
+   15. 通用内联提示（旧分页导航 / 规则卡 / 同步框 / 备份列表皮肤已随 01-base 死块清理）
    ============================================================ */
-.page-nav { background: var(--card); border: 1px solid var(--line); box-shadow: none; backdrop-filter: none; }
-.page-btn { color: var(--muted); }
-.page-btn.active { background: var(--accent); color: var(--on-accent); box-shadow: none; }
-[data-theme="dark"] .page-btn.active { background: var(--accent); }
-
-.rules-head { background: var(--card); }
-.rules-toggle { border-radius: var(--radius-sm); font-family: var(--mono); font-size: 11.5px; font-weight: 500; }
-.rules-note { background: var(--bg-1); border: 1px solid var(--line); border-radius: var(--radius-md); }
-.rule-ico { border-radius: 8px; background: var(--mist); border: 1px solid var(--line); }
-
-.sync-box { background: var(--card); border: 1px dashed var(--line-strong); border-radius: var(--radius-md); }
-.db-row { background: var(--bg-1); border: 1px solid var(--line); border-radius: var(--radius-sm); }
-.backup-list li { background: var(--bg-1); border: 1px solid var(--line); border-radius: var(--radius-md); }
-
 .hint-inline { background: var(--bg-1); border: 1px solid var(--line); border-radius: var(--radius-md); }
 
 /* 任务周期排程：行动中心池（原 v6 段保留，颜色走新 token） */
