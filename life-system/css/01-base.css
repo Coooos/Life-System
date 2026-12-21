@@ -256,6 +256,8 @@ body {
 @media (max-width: 620px) {
   .hero-bar .hb-meta .hb-w { display: none; }
   .hero-bar .hb-stats { grid-template-columns: 1fr 1fr; }
+  /* 窄屏统计卡：数值与标签上下排，避免横向 baseline 挤压导致中文逐字换行 */
+  .hero-bar .hb-item { flex-direction: column; align-items: flex-start; gap: 2px; }
 }
 
 /* hero-bar 空态：中性虚线面板，弱化不抢眼 */
@@ -459,7 +461,7 @@ body {
 .goal-del-x {
   width: 30px; height: 30px; border-radius: var(--radius-sm); flex: none;
   border: none; background: transparent; color: var(--muted); cursor: pointer;
-  font-size: 13.5px; transition: all .14s; opacity: .5;
+  font-size: 13.5px; transition: all .14s;
 }
 .goal-del-x:hover { color: var(--rose); background: var(--rose-soft); opacity: 1; }
 .goal-del-x.sm { width: 26px; height: 26px; font-size: 12.5px; }
