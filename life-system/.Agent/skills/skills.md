@@ -11,10 +11,10 @@
 **触发**：任何新功能（新卡片、新分页、新规则、新 API）。
 
 1. **需求落文档**：先在 `REQUIREMENTS.md` 对应小节写功能与规则（✅/🚧/📋 标记），锁定「要什么」。
-2. **规则进唯一来源**：涉及数字/阈值/分类 → 主壳改 `js/rules-config.js`（RULES），理财改 `wealth/js/rules-config.js`（WDRULES），并标注出处。
-3. **计算进 engine**：业务计算写成纯函数加入 `js/engine.js`（或 `wealth/js/engine.js`），不碰 DOM/localStorage。
-4. **存储进 store / db**：新数据模型要**同时**做三件事——① `js/store.js` 的 `defaults` + `RULES.KEYS` 注册；② `db/schema.js` 的 `TABLES` 建表 + `COLLECTIONS` 集合映射（有父子关系再写 `CASCADES`）；③ 需要迁移走 `migrateFromV1` / `importDump` 模式（保留源数据）。
-5. **交互进 app**：`js/app.js` 加 data/computed/methods/模板。
+2. **规则进唯一来源**：涉及数字/阈值/分类 → 主壳改 `js/core/rules-config.js`（RULES），理财改 `js/core/wealth-rules-config.js`（WDRULES），并标注出处。
+3. **计算进 engine**：业务计算写成纯函数加入 `js/domain/engine.js`（或 `js/domain/wealth-engine.js`），不碰 DOM/localStorage。
+4. **存储进 store / db**：新数据模型要**同时**做三件事——① `js/data/store.js` 的 `defaults` + `RULES.KEYS` 注册；② `db/schema.js` 的 `TABLES` 建表 + `COLLECTIONS` 集合映射（有父子关系再写 `CASCADES`）；③ 需要迁移走 `migrateFromV1` / `importDump` 模式（保留源数据）。
+5. **交互进 app**：`js/ui/app.js` 加 data/computed/methods，模板在 `js/ui/templates/`。
 6. **写测试**：纯函数 → `tests/*.test.js` 加断言；浏览器行为 → `tests/test.html` / `tests/wealth-browser.html` 手工用例。
 7. **更新文档**：README（功能表）/ ARCHITECTURE（模块与数据流）同步；用 `git-diff-knowledge-update` 更新 `.Agent/knowledge/` 下对应那一册（脚本会告诉你改哪册）。
 8. **提交**：见 SOP-6。
@@ -30,8 +30,8 @@
 1. **复现**：记录复现步骤与输入数据（谁、什么操作、什么现象）。
 2. **定位**：先判断层级——数据错（store/engine）还是展示错（app/模板）还是写盘错（server）。
 3. **最小修复**：只改问题所在层，不顺手重构。
-4. **补断言**：把该 bug 固化为测试（engine.test.js 或 test.html 用例），防止回归。
-5. **全量回归**：`node engine.test.js` + 相关分页手测。
+4. **补断言**：把该 bug 固化为测试（`tests/*.test.js` 或 `tests/test.html` 用例），防止回归。
+5. **全量回归**：`node tests/run-all.js` 全绿 + 相关分页手测。
 6. **记经验**：在 `.Agent/experience/experience.md` 追加一条（含根因与防再犯）。
 7. **提交**：见 SOP-6。
 
@@ -43,9 +43,9 @@
 
 **触发**：月评分权重、习惯上限、分类、理财阈值等任何数字变化。
 
-1. **只改 rules-config**：主壳 `js/rules-config.js` 或 `wealth/js/rules-config.js`，禁止散落到 engine/app。
+1. **只改 rules-config**：主壳 `js/core/rules-config.js` 或 `js/core/wealth-rules-config.js`，禁止散落到 engine/app。
 2. **同步 settings 默认**：主壳 `settings.weights` 默认值在 rules-config，运行时用户可覆盖——确认改动是「新默认」还是「强制」，前者不动已存数据。
-3. **评估影响**：跑 `engine.test.js` 断言（权重变化会改变 monthScore 结果，先更新断言再改规则）。
+3. **评估影响**：跑 `node tests/engine.test.js`（或 `node tests/run-all.js`）断言（权重变化会改变 monthScore 结果，先更新断言再改规则）。
 4. **同步文档**：REQUIREMENTS.md 规则表 + 相关出处笔记（理财规则必须核对个人理财笔记里的对应文档）。
 5. **提交**：见 SOP-6。
 
@@ -73,17 +73,17 @@
 **触发**：任何影响计算/存储/同步的改动，或版本号变更。
 
 1. **一键全量**：`node tests/run-all.js`（逐个 spawn 独立进程，末行汇总）。
-   套件清单以 `tests/run-all.js` 的 `SUITES` 为准（当前 17 个：deps / tasks / engine / store / store-save / points / report / dashboard / server-sync / consistency / db / data-quality / migrate-handwritten / handwritten-history / server-http / template / verify-split）。
+   套件清单以 `tests/run-all.js` 的 `SUITES` 为准（2026-12-22 体检后共 31 个；以 `SUITES` 实读为准，别从旧文档抄数字）。
    **断言数不写死在这里**——用例会涨，写死必然过时；看每个套件末行摘要即可。新增测试文件必须同步加进 `SUITES`，否则「全绿」是假的（dashboard 套件曾漏在外面很久）。
 2. **浏览器**：开 `http://127.0.0.1:8848/tests/test.html` 与 `/tests/wealth-browser.html` 手测。
-3. **回归清单**：打卡三态、月评分、年度热力图、记账+预算、Obsidian 同步（备份生成）、理财档位/评分、**数据库模式（设置弹窗显示「SQLite 数据库」）、刷新后数据仍在**。
+3. **回归清单**：打卡三态、月评分、年度热力图、记账+预算、Obsidian 同步（备份生成）、理财档位/评分、**数据库模式（设置页「运维终端 · 数据与数据库」显示数据库条数）、刷新后数据仍在**。
 4. **版本**：`rules-config.js` 的 `VERSION` 按语义化 bump（修复=patch，功能=minor）。
 5. **文档**：README/REQUIREMENTS 功能表勾选状态同步；知识册与变更日志追加。
 6. **提交**：见 SOP-6。
 
 **验收**：所有测试通过；版本号已 bump；文档与代码一致。
 
-> 调试前必查：改了 `server.js` 要先确认 8848 上的进程是新的（`netstat -ano | grep 8848`），否则会打到旧进程（端口冲突会自动递进到 8849）。
+> 调试前必查：改了 `server.js` 要先确认 8848 上的进程是新的（PowerShell：`Get-NetTCPConnection -LocalPort 8848 -State Listen | Select-Object OwningProcess`；Git Bash 才用 `netstat -ano | grep 8848`），否则会打到旧进程（端口冲突会自动递进到 8849）。
 
 ---
 
@@ -97,7 +97,7 @@
    - `COLLECTIONS.cols`（+ `bools` / `nums`）补上该字段（给读写用）；
    - **在 `COLUMN_UPGRADES` 里登记一条**（表名 → `{col, ddl}`），open() 的 `ensureColumns()` 会 `PRAGMA table_info` 检查并用 `ALTER TABLE ADD COLUMN` 补齐（幂等）；
    - 新列必须带默认值或允许 NULL（`archived INTEGER NOT NULL DEFAULT 0`），否则旧行违反 NOT NULL。
-3. **同步 `RULES.KEYS`**：前端集合 key 必须也在 `js/rules-config.js` 的 `KEYS` 里注册，否则 store 不会管它。
+3. **同步 `RULES.KEYS`**：前端集合 key 必须也在 `js/core/rules-config.js` 的 `KEYS` 里注册，否则 store 不会管它。
 4. **行为改在 `db/index.js`**：upsert / 软删 / 级联 / 复活 / purge 的规则都在这里，业务代码不写 SQL。
 5. **注意特殊分支**：`settings` 是 kv 表**没有生命周期列**，`read`/`stats`/`purge` 都要跳过 `deleted_at`。
 6. **布尔 / 枚举字段**：值域里可能出现 `true`、字符串或枚举的一律存 TEXT 或布尔列（登记到 `bools`），**绝不做 `Number()` 强转**——强转会让读回值变成 1/0，而判定用的是严格相等（见 experience 的「打卡值语义丢失」）。改到这类字段时，断言必须用严格相等 + `typeof` 往返检查。
@@ -105,7 +105,7 @@
 8. **验写入**：任何 `UPDATE ... SET a=?, b=?` 都要数一遍占位符个数，并用返回的 `changes` 断言，不要只看「没报错」。
 9. **记经验**：新坑进 `.Agent/experience/experience.md`。
 
-**验收**：`node tests/db.test.js` 全绿（含迁移段落）且 `node tests/run-all.js` 全绿；设置弹窗「数据库」区块能正确显示各集合存活/软删条数。
+**验收**：`node tests/db.test.js` 全绿（含迁移段落）且 `node tests/run-all.js` 全绿；设置页「运维终端 · 数据与数据库」区能正确显示各集合存活/软删条数。
 
 ---
 
@@ -114,7 +114,7 @@
 **触发**：加 / 删一个**默认**奖励，或改用户自定义奖励的能力（上限、排序、字段）。
 
 **默认奖励（写进代码）**
-1. **上架**：`js/points.js` 的 `DEFAULT_ITEMS` 加一条（`{id,emoji,name,cost,cat,desc}`，id 用 `d-` 前缀）。老用户刷新时 `mergeDefaultItems` 会自动补齐。
+1. **上架**：`js/domain/points.js` 的 `DEFAULT_ITEMS` 加一条（`{id,emoji,name,cost,cat,desc}`，id 用 `d-` 前缀）。老用户刷新时 `mergeDefaultItems` 会自动补齐。
 2. **下架**：**不能只从 `DEFAULT_ITEMS` 删**——已被补齐进老用户商城的那条会失去「默认商品」身份，被当作自定义商品永远留着。必须同时往 `RETIRED_ITEMS` 加一份**下架前的完整定义快照**（逐字段一致才清理，用户改过的一律保留）。
 3. **上限**：总数受 `RULES.MAX_SHOP_ITEMS`（15）约束，`mergeDefaultItems` 超限的默认项会进 `skipped`。
 
@@ -174,7 +174,7 @@
 1. 读 `.Agent/status/README.md` 的"在办"表 → 确定本次属于哪个 track。
 2. 读 `status/<track>/STATUS.md`：正在做 / 下一步 / 已排除 / 坑。
 3. 一句话复述给用户：「track=X，任务=Y，上次做到 Z，下一步 W」。**用户没反驳才动手。**
-4. 按需加载事实：先看 `00-索引.md` 找册，再读对应章节（不整读）→ `experience/experience.md` 按主题 → 本文件对应 SOP。
+4. 按需加载事实：先看 `00-索引.md` 找册，再读对应章节（不整读）→ `.Agent/experience/experience.md` 按主题 → 本文件对应 SOP。
 
 ### 执行（三条硬规矩）
 
