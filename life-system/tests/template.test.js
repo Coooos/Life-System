@@ -112,8 +112,11 @@ ok(src.includes("仅保存在当前浏览器"), "降级模式明确说明本地�
 ok(src.includes("storageHint"), "显示当前数据源提示");
 ok(src.includes("effectiveSlots"), "年度统计显示有效打卡名额");
 ok(src.includes("monthDraft.score"), "月总结支持独立数值评分");
-ok(src.includes("☀️ 浅色") && src.includes("🌙 深色"), "设置中提供浅色与深色主题");
+ok(src.includes("日间终端") && src.includes("午夜终端") && src.includes("Daylight Terminal") && src.includes("Night Terminal"), "设置中提供日间终端与午夜终端两套主题预览卡");
 ok(src.includes("setTheme('light')") && src.includes("setTheme('dark')"), "主题选择调用 setTheme");
+ok(src.includes('class="sb-theme"') && src.includes("setTheme(settings.theme === 'dark' ? 'light' : 'dark')"), "侧栏底部提供一键切换主题按钮（日间终端 ⇄ 午夜终端）");
+ok(TPL.head.includes('class="sb-theme"') && TPL.head.indexOf('class="sb-theme"') < TPL.head.indexOf('class="sb-backup"'), "侧栏主题切换按钮位于导出备份按钮之上");
+ok(TPL.head.includes("settings.theme === 'dark' ? 'moon' : 'sun'"), "侧栏主题按钮按当前主题切换 sun / moon 图标");
 /* ---- 7. 理财模块内联：不再是 iframe 里的独立应用 ---- */
 ok(!/src="wealth\/index\.html"/.test(src), "主壳模板不再引用 wealth 独立页面");
 ok(count(src, /<iframe/g) === 0, "主壳模板中不再出现 iframe");
@@ -152,9 +155,33 @@ const iTok = posOf("css/tokens.css"), iWea = posOf("css/wealth.css");
 const shellPos = shellCss.map(posOf);
 ok(iTok > 0 && Math.min(...shellPos) > iTok && Math.max(...shellPos) < iWea, "index.html 样式加载顺序：tokens.css → 主壳分块 01–07 → wealth.css", { iTok, first: Math.min(...shellPos), last: Math.max(...shellPos), iWea });
 ok(/^:root\s*\{/m.test(tokensCss) && /^\[data-theme="dark"\]\s*\{/m.test(tokensCss), "tokens.css 含亮色 :root 与暗色 [data-theme=\"dark\"] 两块");
-const mustTokens = ["--bg-0", "--bg-1", "--card", "--line", "--line-strong", "--text", "--muted", "--accent", "--accent-deep", "--accent-soft", "--on-accent", "--amber", "--rose", "--sky", "--sidebar", "--radius-lg", "--radius-md", "--radius-sm", "--radius-pill", "--sp-1", "--sp-8", "--fs-hero", "--fs-num", "--fs-title", "--fs-body", "--fs-note", "--shadow", "--shadow-lift", "--shadow-soft", "--focus-ring", "--font", "--mono", "--serif", "--ink-950", "--rate-excellent", "--ac-paper", "--hb-1-soft"];
+const mustTokens = ["--bg-0", "--bg-1", "--card", "--line", "--line-soft", "--line-strong", "--line-hover", "--text", "--muted", "--faint", "--accent", "--accent-deep", "--accent-soft", "--on-accent", "--amber", "--rose", "--cyan", "--sky", "--sidebar", "--sidebar-soft", "--grid-line", "--panel-highlight", "--overlay", "--hm-1", "--hm-2", "--hm-3", "--blue-1", "--blue-5", "--radius-lg", "--radius-md", "--radius-sm", "--radius-pill", "--sp-1", "--sp-8", "--fs-hero", "--fs-num", "--fs-num3", "--fs-title", "--fs-body", "--fs-note", "--shadow", "--shadow-lift", "--shadow-soft", "--focus-ring", "--font", "--mono", "--serif", "--ink-950", "--rate-excellent", "--rate-good", "--rate-qualified", "--rate-fail", "--ac-paper", "--ac-raise", "--hb-1-soft", "--hb-5-line"];
 const missingTokens = mustTokens.filter((t) => !new RegExp("^\\s*" + t + "\\s*:", "m").test(tokensCss));
-ok(missingTokens.length === 0, "tokens.css 覆盖核心 token（画布 / 文字 / 主色 / 圆角 / 间距 / 字号 / 阴影 / 字体 / 档位 / 行动中心 / 看板）", missingTokens);
+ok(missingTokens.length === 0, "tokens.css 覆盖核心 token（画布 / 文字 / 主色 / 圆角 / 间距 / 字号 / 阴影 / 字体 / 档位 / 行动中心 / 看板 / v7 终极端）", missingTokens);
+/* v7 终极端：亮暗两套值都在 tokens.css，日间终端为 :root，午夜终端为 [data-theme="dark"] */
+const darkBlock = (tokensCss.match(/^\[data-theme="dark"\]\s*\{([\s\S]*?)\n\}/m) || [])[1] || "";
+const v7Pairs = [["--bg-0", "#f1f3ee", "#0b1015"], ["--card", "#fbfcf9", "#111821"], ["--line", "#d8dfd6", "#1e2a36"], ["--accent", "#4c7a39", "#a9cf8e"], ["--on-accent", "#f7fbf2", "#0b1015"], ["--text", "#111b16", "#e9eff5"], ["--radius-lg", "10px", "10px"], ["--radius-md", "6px", "6px"], ["--radius-sm", "4px", "4px"]];
+const badPairs = v7Pairs.filter(([t, light, dark]) => {
+  const reL = new RegExp("^\\s*" + t + "\\s*:\\s*([^;]+);", "m");
+  const ml = tokensCss.match(reL);
+  const md = darkBlock.match(reL);
+  const lv = (ml ? ml[1] : "").trim().toLowerCase(), dv = (md ? md[1] : (t.startsWith("--radius") ? lv : "")).trim().toLowerCase();
+  return lv !== light || dv !== dark;
+});
+ok(badPairs.length === 0, "tokens.css v7 双主题取值正确（日间终端 :root / 午夜终端 [data-theme=\"dark\"]）", badPairs);
+ok(/--radius-lg:\s*10px/.test(tokensCss) && /--radius-md:\s*6px/.test(tokensCss) && /--radius-sm:\s*4px/.test(tokensCss), "v7 圆角四级：10 / 6 / 4 / pill");
+/* 字体：自托管 JetBrains Mono（4 个字重），@font-face 在 01-base.css 顶部，文件真实存在 */
+const baseCss = fs.readFileSync(path.join(ROOT, "css/01-base.css"), "utf8");
+const monoFaces = [...baseCss.matchAll(/@font-face\s*\{[^}]*JetBrains Mono[^}]*\}/g)];
+ok(monoFaces.length === 4, "01-base.css 声明 JetBrains Mono 四个 @font-face 字重", monoFaces.length);
+const monoFiles = ["400", "500", "600", "700"].map((w) => "assets/fonts/jetbrains-mono-latin-" + w + ".woff2");
+ok(monoFiles.every((f) => baseCss.includes(f) && fs.existsSync(path.join(ROOT, f))), "JetBrains Mono woff2 字体文件存在且被 @font-face 引用", monoFiles.filter((f) => !fs.existsSync(path.join(ROOT, f))));
+ok(/--mono:\s*"JetBrains Mono"/.test(tokensCss) && /--serif:\s*var\(--font\)/.test(tokensCss), "等宽 token 首选 JetBrains Mono，衬线别名退回无衬线");
+/* 风格守门：不再出现旧版衬线标题 / 1.5px 粗描边 / 大圆角 999px 胶囊按钮 / 深色渐变实底卡片 */
+const v7Core = ["css/01-base.css", "css/02-layout.css", "css/07-skin.css"].map((f) => fs.readFileSync(path.join(ROOT, f), "utf8")).join("");
+const legacySkin = [/font-family:\s*var\(--serif\)/g, /linear-gradient\(135deg,\s*var\(--accent-deep\)/g, /linear-gradient\(125deg/g, /border:\s*1\.5px/g].map((re) => (v7Core.match(re) || []).length);
+ok(legacySkin.every((n) => n === 0), "基础层（01/02/07）不再用衬线标题 / 深色渐变实底 / 1.5px 粗描边（v7 终端：无衬线 + 1px 描边）", legacySkin);
+ok(styleCss.includes(".sb-theme") && styleCss.includes(".theme-choice") && styleCss.includes(".tc-thumb"), "07-skin.css 含主题切换按钮与外观预览卡样式");
 ok((styleCss.match(/^\s*:root\s*\{/gm) || []).length === 0, "主壳样式分块不再定义 :root token 块（唯一来源 tokens.css）");
 ok((styleCss.match(/^\s*\[data-theme="dark"\]\s*\{/gm) || []).length === 0, "主壳样式分块不再定义 [data-theme=\"dark\"] token 块");
 const wdTokDefs = [...wealthCss.matchAll(/^\s*(--[a-z0-9-]+)\s*:/gm)].map((m) => m[1]).sort();

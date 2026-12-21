@@ -1,7 +1,7 @@
 # shell · 当前状态
 
 > 主壳、页面路由、渲染模板、样式。
-> 上次更新：2026-12-18
+> 上次更新：2026-12-21
 
 ## 正在做
 
@@ -18,11 +18,13 @@
 
 | S-007 LifeOS 暖纸换肤（只换皮肤不动布局） | P1 | **已交付 · 待验收** | — | `feat/ui-lifeos-skin`：`style.css` 末尾 v6 段（+v6.1 补丁）与 `wealth.css` 末尾 v6 段重定义亮/暗 token（暖纸 `#f1eee6` / 奶白卡 `#fcfaf4` / 发丝边 `#ded8c8` / 祖母绿 `#0f9068`；暗色 `#05070a` / `#111825` / `#39e6ad`）、侧栏改暖纸、标题换 `--serif`、`--radius-lg` 18，旧蓝字面量批量重着色为 token；无模板 / JS / DOM 改动，侧栏与各页布局保持原样；`node tests/run-all.js` 21 套件全绿；亮暗 7 页 + countdown / today 截图复核（`.shots/restyle/after1` / `after2` / `after3`），暗色底后续改为暖炭黑 `#131210 / #1d1b17`，390px 无溢出（2026-12-17） |
 
+| S-009 午夜终端 UI 重构（双主题 v7） | P1 | **已交付 · 待验收** | — | `feat/ui-night-terminal`（基础层 `b690cd1` + 三并行子分支 `e867121` 行动域 / `0962c6c` 洞察域 / `3249058` 理财域，`--no-ff` 合入并删 worktree）；按 `docs/design/午夜终端-UI重构方案.md`：重写 `css/tokens.css`（亮 日间终端 / 暗 午夜终端 两套完整 v7 token；`--faint` 亮 #5E6E64 / 暗 #73869A、亮 `--accent-soft` #F0F5EB 为过 AA 微调）、`07-skin.css` 全局终端层 + 外观双主题预览卡 `.theme-choice.t-light/.t-dark`、`01-base.css` JetBrains Mono 4 个 `@font-face` + token 化、`02-layout.css`、`03-dashboard.css`、`05-health.css`、`06-action-center.css`、`wealth.css`（守 12 token）全量重写；`icons.js` +sun/terminal、`head.js` + `.sb-theme` 一键切换 + `.sb-status` 侧栏底栏（`.save-state` / `.data-source-note` 从 fixed 右下收进侧栏）、`tail.js` 外观卡、`today.js` / `dashboard.js` / `wealth-panel.js` 仅内联色 token 化；`tests/template.test.js` 340 通过、`node tests/run-all.js` 21/21 绿；8861 副本 `audit.mjs` 全站审计：亮/暗 12 主页面 + 理财三页签 + 抽屉/弹层截图目检、consoleErrors 0、四档视口（1440/1280/1024/390）overflow 0、主题切换持久化 3 项通过、对比度抽样 0 页低于 AA；knowledge 07 §6 / 06 §1·§4.5 / 08 变更日志已同步（2026-12-21） |
+
 | S-008 设计 token 收敛到 `css/tokens.css`（零视觉变化） | P1 | **已交付 · 待验收** | — | `refactor/ui-tokens`：新增 `css/tokens.css`（亮 `:root` 98 / 暗 `[data-theme="dark"]` 70 覆盖，`index.html` 最先加载）；`style.css` 删 4 段 `:root` + 3 段暗色 token 块；`wealth.css` 4 段 `.wd-page` token 块收成 1 块 12 个（涨红跌绿原样 + 6 个别名 → 主壳 + 自己的 `--radius-md` / `--shadow` / `--font`）；`tests/template.test.js` §10 守门（132 通过）；`node tests/run-all.js` 21 套件全绿；Chrome 前后对比 26 状态（7 页 × 亮暗 + 行动中心三视图 + 理财三 tab）computed-style 0 差异、token 计算值 0 差异、截图像素差 ≤0.004%（同 CSS 连拍噪声同量级）；`agent-lint` error=0（2026-12-18） |
 
 ## 下一步
 
-S-008（token 收敛）已合入 `dev`、待验收；下一步「控件统一」等用户验收后再开。之后加新 token / 改配色只改 `css/tokens.css`（亮 `:root` + 暗 `[data-theme="dark"]` 各写一份）；加暗色下新组件仍先对照 `07-地基.md` §6「暗色主题口径」补变量与表面覆盖。
+S-009（午夜终端 v7 双主题）已合入 `feat/ui-night-terminal` → `dev`，待用户验收。之后改样式只改 `css/tokens.css`（亮 `:root` 日间终端 + 暗 `[data-theme="dark"]` 午夜终端各一套完整 token），`01–07` 只消费 `var()`、不再写 token 块（`template.test.js` §10 会拦）。
 
 遗留（有意没做）：理财面板 `T.wealthPanel` 有自己的设计系统与暗色块，本轮**没纳入图标替换**，里面仍有 emoji（`📝` 备注、`🔔` 待更新、`✅ 全亮 / 🌙 未全亮`、`📆` 定投计划、`🔴` 超预算）。要统一得先确认理财面板是否跟主壳共用同一套 `<ui-icon>`。
 
@@ -41,6 +43,11 @@ S-008（token 收敛）已合入 `dev`、待验收；下一步「控件统一」
 - `year_goals` 表起初没有 `rating` 列，档位写入会被 DB 层静默丢弃（页面内看着对、刷新就丢）；改 schema 必须 TABLES + COLLECTIONS + COLUMN_UPGRADES 三处齐改并重启 node。
 - token 定义已统一收进 `css/tokens.css`（2026-12-18）：`style.css` 里一个 `:root` 都不剩，改配色别再去那里找变量；`template.test.js` §10 会拦回归。
 - bu 的自动化 Chrome 窗口一旦被关掉就 `window binding timed out`，重开只是普通 profile，接不回去；此时改用 `chrome --headless=new --screenshot` + 同源 iframe 包一层强制 `data-theme="dark"` 取暗色图，比在桌面里点坐标稳。
+- headless Playwright 读 Vue 根实例：`document.querySelector("#app").__vue_app__._instance` 为 null，必须用 `.__vue_app__._container._vnode.component.proxy` 再调 `goPage(key)`；`today` 无 UI 导航入口只能这样切，`countdown` / `recurring` 有按钮可点。
+- v7 后 accent 小字不要落在 `--bg-1 / --mist` 或亮色 `--accent-soft` 上（`--accent #4C7A39` 在 `--bg-1` 上仅 4.36、在 `--mist` 上 4.27）：这类小字用 `var(--accent-deep)`（5.5+），或用 `var(--accent)` 落在 `--card` 上（4.9+）。`hm-mark.hist.on` 必须实底 accent，不能 `color-mix(accent 62%, card)`（亮 1.83 / 暗 2.5）。
+- 01/02 有三处源色被 03 以同特异性后加载覆盖（`.svg-m/.sw-m` amber→cyan、`.kick-*` green→accent、`.ps-v` text→accent）；改这三处要么改 03 的覆盖要么同改两份，别只改 01/02。
+- `03-dashboard.css` 与 `06-action-center.css` 在 today / countdown 有同特异性规则，靠 06 后加载生效；调整 `index.html` 加载顺序前先回归这两页。
+- 固定/绝对定位的状态条（`.save-state` / `.data-source-note`）别贴视口右下，会压住滚动内容；v7 已收进侧栏 `.sb-status`（`position: static`），模板测试断言 `save-state` 与文案「仅保存在当前浏览器」仍在（`head.js`）。
 
 ## 验证
 
@@ -54,4 +61,7 @@ S-008（token 收敛）已合入 `dev`、待验收；下一步「控件统一」
 | 暗色逐页目检 | bu 截图 `shots/fix-0*.png` | 六页 + 设置弹层文字可读、无白板；浅色 `light-regress.png` 回归正常 |
 | 年度目标档位 | 浏览器截图 `shots/yg-01/02/03.png` | 点档常亮 + 分色；排序未评价→不合格→合格→良好→优秀；同档后点在前；再点取消；暗色可读 |
 | 全量回归（token 收敛后） | `node tests/run-all.js` | **21/21 通过，退出码 0**（2026-12-18） |
+| 全量回归（午夜终端 v7 后） | `node tests/run-all.js` | **21/21 通过，退出码 0**，template 340 / 0（2026-12-21） |
+| v7 全站审计（8861 副本） | `node .shots/ui-terminal/audit.mjs .shots/ui-terminal/after http://127.0.0.1:8861/` | 亮/暗 12 主页面 + 理财三页签 + 抽屉/弹层 + full 截图 90 张；consoleErrors 0；四档视口 1440/1280/1024/390 overflow 0；主题切换（侧栏 `.sb-theme` 与设置页两张 `.theme-choice` 卡）即时生效且刷新保持；对比度抽样 0 页低于 AA（`audit-report.json`，2026-12-21） |
+| v7 对比度修复前后 | `audit.mjs` 对比度抽样（`contrast` 字段） | 修前 32 个页面有低于 4.5 项（`--faint` 3.09–3.35、accent on `--accent-soft` 4.28、`hm-mark.hist.on` 1.83/2.5）→ 修后 0 页（亮 `--faint #5E6E64` / 暗 `#73869A`、亮 `--accent-soft #F0F5EB`、accent-on-bg1/mist 小字改 `--accent-deep`、`hm-mark.hist.on` 实底；2026-12-21） |
 | token 收敛零视觉变化 | `.shots/tokens-refactor/verify-tokens.mjs`（Playwright 拦截 CSS 前后对比） | 26 状态 computed-style 0 差异、token 计算值 0 差异、截图像素差 ≤0.004% 像素（Δ≤5，同 CSS 连拍噪声同量级）（2026-12-18） |

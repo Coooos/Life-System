@@ -43,12 +43,42 @@
       <section class="settings-sec">
         <div class="settings-sec-head">
           <h2>外观</h2>
-          <p>亮色或暗色主题，切换后立即生效</p>
+          <p>两套终端主题：日间终端（冷灰绿浅色，白天用）与午夜终端（冷黑蓝暗色，晚上用）。点选即时切换并记住选择，侧栏底部也有一键切换。</p>
         </div>
         <div class="settings-sec-body">
           <div class="theme-choices" role="group" aria-label="选择外观主题">
-            <button type="button" class="theme-choice" :class="{active: settings.theme === 'light'}" @click="setTheme('light')" :aria-pressed="settings.theme === 'light'">☀️ 浅色</button>
-            <button type="button" class="theme-choice" :class="{active: settings.theme === 'dark'}" @click="setTheme('dark')" :aria-pressed="settings.theme === 'dark'">🌙 深色</button>
+            <button type="button" class="theme-choice t-light" :class="{active: settings.theme === 'light'}" @click="setTheme('light')" :aria-pressed="settings.theme === 'light'">
+              <span class="tc-thumb" aria-hidden="true">
+                <span class="tc-side"><i class="tc-logo"></i><i class="tc-nav on"></i><i class="tc-nav"></i><i class="tc-nav"></i></span>
+                <span class="tc-main">
+                  <span class="tc-bar"></span>
+                  <span class="tc-row"><span class="tc-panel"></span><span class="tc-panel"></span></span>
+                  <span class="tc-btn"></span>
+                </span>
+              </span>
+              <span class="tc-meta">
+                <span class="tc-name">日间终端</span>
+                <span class="tc-en">Daylight Terminal</span>
+                <span class="tc-desc">冷灰绿浅色画布 · 白天使用</span>
+              </span>
+              <span class="tc-radio" aria-hidden="true"><ui-icon name="check" /></span>
+            </button>
+            <button type="button" class="theme-choice t-dark" :class="{active: settings.theme === 'dark'}" @click="setTheme('dark')" :aria-pressed="settings.theme === 'dark'">
+              <span class="tc-thumb" aria-hidden="true">
+                <span class="tc-side"><i class="tc-logo"></i><i class="tc-nav on"></i><i class="tc-nav"></i><i class="tc-nav"></i></span>
+                <span class="tc-main">
+                  <span class="tc-bar"></span>
+                  <span class="tc-row"><span class="tc-panel"></span><span class="tc-panel"></span></span>
+                  <span class="tc-btn"></span>
+                </span>
+              </span>
+              <span class="tc-meta">
+                <span class="tc-name">午夜终端</span>
+                <span class="tc-en">Night Terminal</span>
+                <span class="tc-desc">冷黑蓝暗色画布 · 晚上使用</span>
+              </span>
+              <span class="tc-radio" aria-hidden="true"><ui-icon name="check" /></span>
+            </button>
           </div>
         </div>
       </section>
