@@ -1610,8 +1610,14 @@
           })
           .catch((e) => { this.flashErr("SQLite 备份失败：" + e.message); return null; });
       },
-      /* 生命周期终态：物理清除 30 天前软删的记录 */
-      purgeDb() {
+      /* 生命周期终态：物理清除 30 天前软删的记录（不可逆，先确认；取消则不发请求） */
+      async purgeDb() {
+        const ok = await this.askConfirm(
+          "清理 30 天前已删记录？",
+          "将物理删除 30 天前软删的记录，删除后无法恢复。建议先点「备份 SQLite」留一份快照。",
+          { confirmText: "清理", danger: true }
+        );
+        if (!ok) return;
         fetch("/api/db/purge", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -1715,9 +1721,19 @@
       },
       removeInCat(i) { this.settings.inCats.splice(i, 1); this.saveSettings(); },
       saveWeights() {
+        if (!this.settings.weights) this.settings.weights = { week: 0, goal: 0, habit: 0 };
         const w = this.settings.weights;
-        const sum = (+w.week || 0) + (+w.goal || 0) + (+w.habit || 0);
+        const nums = { week: +w.week, goal: +w.goal, habit: +w.habit };
+        /* 空输入按 0 处理；拒绝 NaN / 负数（负数会让月评分反向，且能凑出和=100 绕过旧校验） */
+        for (const k of ["week", "goal", "habit"]) {
+          if (!Number.isFinite(nums[k]) || nums[k] < 0) {
+            this.flashErr("权重必须是不小于 0 的数字");
+            return;
+          }
+        }
+        const sum = nums.week + nums.goal + nums.habit;
         if (sum !== 100) { this.flashErr("三项权重之和必须为 100，当前 " + sum); return; }
+        w.week = nums.week; w.goal = nums.goal; w.habit = nums.habit;
         this.saveSettings();
         this.flash("权重已保存");
       },

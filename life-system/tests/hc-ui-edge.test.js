@@ -169,5 +169,56 @@ const keyedOpts = (wealthTpl.match(/<option v-for="t in targetOptions"[^>]*:key=
 ok(keyedOpts === 3, "wealth-panel 3 处 targetOptions option 均补 :key", keyedOpts);
 ok(!/<option v-for="t in targetOptions" :value="t">/.test(wealthTpl), "wealth-panel 不再存在缺 :key 的 targetOptions option");
 
-console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
-process.exit(fail ? 1 : 0);
+/* ---------- 6. saveWeights 表单校验（负数 / NaN / 和≠100 / 缺对象） ---------- */
+const saveWeights = CapturedApp.methods.saveWeights;
+function weightCtx(weights) {
+  const calls = { err: 0, save: 0, ok: 0 };
+  return {
+    settings: { weights },
+    flashErr() { calls.err++; }, saveSettings() { calls.save++; }, flash() { calls.ok++; },
+    calls
+  };
+}
+let w = weightCtx({ week: 120, goal: -20, habit: 0 });
+saveWeights.call(w);
+ok(w.calls.err === 1 && w.calls.save === 0, "saveWeights 拒绝负数权重（即使三项和凑成 100）");
+w = weightCtx({ week: 50, goal: 40, habit: 0 });
+saveWeights.call(w);
+ok(w.calls.err === 1 && w.calls.save === 0, "saveWeights 拒绝三项和≠100");
+w = weightCtx({ week: 50, goal: 30, habit: 20 });
+saveWeights.call(w);
+ok(w.calls.save === 1 && w.calls.ok === 1, "saveWeights 合法权重保存并提示");
+w = weightCtx({ week: NaN, goal: 50, habit: 50 });
+saveWeights.call(w);
+ok(w.calls.err === 1 && w.calls.save === 0, "saveWeights 拒绝 NaN 权重");
+const wMissing = { settings: {}, flashErr() {}, saveSettings() {}, flash() {} };
+saveWeights.call(wMissing);
+ok(!!wMissing.settings.weights && wMissing.settings.weights.week === 0, "saveWeights 在 weights 缺失时补默认对象且不抛错");
+ok(/Number\.isFinite\(nums\[k\]\)/.test(appCode) && /nums\[k\] < 0/.test(appCode), "saveWeights 源码含有限性与非负校验");
+
+/* ---------- 7. purgeDb 物理清理必须先经确认（取消不发请求） ---------- */
+let purgeFetchCalls = 0;
+appSandbox.fetch = (url, opts) => {
+  purgeFetchCalls++;
+  return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, purged: { tasks: 2 } }) });
+};
+const purgeDb = CapturedApp.methods.purgeDb;
+(async () => {
+  let ask = 0;
+  const cancelCtx = { askConfirm: async () => { ask++; return false; }, flash() {}, flashErr() {}, loadDbStats() {} };
+  await purgeDb.call(cancelCtx);
+  ok(ask === 1 && purgeFetchCalls === 0, "purgeDb 取消确认时不发送清理请求");
+
+  let flashed = null, stats = 0;
+  const okCtx = {
+    askConfirm: async () => true,
+    flash(m) { flashed = m; }, flashErr() {}, loadDbStats() { stats++; }
+  };
+  await purgeDb.call(okCtx);
+  await new Promise((r) => setTimeout(r, 0));
+  ok(purgeFetchCalls === 1 && stats === 1 && /2/.test(flashed || ""), "purgeDb 确认后发请求、刷新统计并提示清理条数", { purgeFetchCalls, stats, flashed });
+  ok(/async purgeDb\(\)/.test(appCode) && /await this\.askConfirm\(/.test(appCode), "purgeDb 源码先 await askConfirm 再发请求");
+
+  console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
+  process.exit(fail ? 1 : 0);
+})();
