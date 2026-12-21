@@ -32,6 +32,7 @@ const SUITES = [
   "weekly-brief.test.js",
   "agent-brief.test.js",
   "template.test.js",
+  "hc-ui-edge.test.js",
   "mcp.test.js",
   "verify-split.mjs"
 ];

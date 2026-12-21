@@ -169,7 +169,7 @@
       funList() {
         const ym = this.funFilter || this.anchorYM;
         let list = this.funEvents.slice().sort((a, b) => (a.date < b.date ? 1 : -1));
-        if (ym) list = list.filter((e) => e.date.slice(0, 7) === ym);
+        if (ym) list = list.filter((e) => String(e.date || "").slice(0, 7) === ym);
         return list.slice(0, 30);
       },
       /* 行动中心用的趣事列表：默认跟随锚点月份取最近 5 条；切到全部时按日期倒序取最近 100 条 */
@@ -179,13 +179,13 @@
           .sort((a, b) => (a.date === b.date ? (a.id < b.id ? 1 : -1) : (a.date < b.date ? 1 : -1)));
         const list = this.funScope === "all"
           ? sorted
-          : sorted.filter((e) => e.date.slice(0, 7) === this.anchorYM);
+          : sorted.filter((e) => String(e.date || "").slice(0, 7) === this.anchorYM);
         return list.slice(0, this.funScope === "all" ? 100 : 5);
       },
       /* 标题用的数量：当前范围下有多少条 */
       centerFunTotal() {
         if (this.funScope === "all") return this.funEvents.length;
-        return this.funEvents.filter((e) => e.date.slice(0, 7) === this.anchorYM).length;
+        return this.funEvents.filter((e) => String(e.date || "").slice(0, 7) === this.anchorYM).length;
       },
       centerFunLabel() {
         return this.funScope === "all" ? "全部" : this.anchorYM;

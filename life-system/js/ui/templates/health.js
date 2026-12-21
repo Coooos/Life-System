@@ -134,7 +134,7 @@
               <div v-for="(w, i) in hrRecent3" :key="w.id" class="hr-rec-row">
                 <span class="hr-chip" :class="'hr-chip-' + (i % 3)">{{ w.type }}</span>
                 <b class="hr-rec-note">{{ w.note || '未填备注' }}</b>
-                <span class="hr-rec-meta">{{ w.date.slice(5) }} · {{ w.minutes }}′</span>
+                <span class="hr-rec-meta">{{ (w.date || '').slice(5) }} · {{ w.minutes }}′</span>
               </div>
               <div v-if="!hrRecent3.length" class="hr-empty-inline">还没有训练记录，点右上角「+ 记一笔」开始</div>
             </div>
@@ -165,7 +165,7 @@
               <span class="hr-injury-range">旧伤复发时记一条，能看出诱因与恢复需要几天</span>
             </div>
             <div class="hr-injury-side">
-              <span class="hr-chip hr-chip-plain" v-if="hrLatestWorkout">最近训练 {{ hrLatestWorkout.date.slice(5) }} {{ hrLatestWorkout.type }} {{ hrLatestWorkout.minutes }}′</span>
+              <span class="hr-chip hr-chip-plain" v-if="hrLatestWorkout && hrLatestWorkout.date">最近训练 {{ (hrLatestWorkout.date || '').slice(5) }} {{ hrLatestWorkout.type }} {{ hrLatestWorkout.minutes }}′</span>
               <span class="hr-chip" :class="hInjury.active.length ? 'hr-chip-warn' : 'hr-chip-plain'">进行中伤病 {{ hInjury.active.length }} 项</span>
               <button type="button" class="btn btn-sm" @click="hrOpenForm('inj')">记伤病</button>
             </div>
