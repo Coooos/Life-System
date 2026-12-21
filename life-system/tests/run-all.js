@@ -23,6 +23,7 @@ const SUITES = [
   "report.test.js",
   "dashboard.test.js",
   "hc2-data-month-guard.test.js",
+  "hc2-data-health-weight.test.js",
   "health.test.js",
   "server-sync.test.js",
   "consistency.test.js",
