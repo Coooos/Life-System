@@ -442,7 +442,7 @@ ok(shopTpl.includes("rwRetiredNames.join('、')") && shopTpl.includes("shopRetir
  ["保存", "saveEditItem"], ["编辑", "startEditItem(it)"], ["删除", "removeShopItem(it)"], ["立即兑换", "doRedeem(it)"], ["撤销", "revokeRedeem(l)"]].forEach(([name, needle]) => {
   ok(shopTpl.includes(needle), "奖励 B 保留交互：" + name + " → " + needle);
 });
-ok(shopTpl.includes('v-if="isAddingItem"') && shopTpl.includes('class="rw-editcard"') && shopTpl.includes("editingId===it.id"), "新增 / 编辑态保留（isAddingItem 编辑卡 + 行内 editing 态）");
+ok(shopTpl.includes('v-if="isAddingItem"') && shopTpl.includes('class="rw-editcard"') && shopTpl.includes("shopEditingId===it.id"), "新增 / 编辑态保留（isAddingItem 编辑卡 + 行内 editing 态）");
 ok(shopTpl.includes('v-model="ef.emoji"') && shopTpl.includes('v-model="ef.name"') && shopTpl.includes('v-model.number="ef.cost"') && shopTpl.includes('v-model="ef.desc"') && shopTpl.includes('v-for="c in shopCats"'), "编辑表单字段齐全（emoji / name / cost / cat / desc）");
 ok(shopTpl.includes(":disabled=\"!it.affordable\"") && shopTpl.includes("差 ' + (it.cost - pointTotals.balance) + ' 分'"), "积分不足卡片：按钮禁用并显示还差多少分");
 ok(shopTpl.includes("feedList") && shopTpl.includes("rwFeed") && shopTpl.includes("rwFeedOpen") && shopTpl.includes("pointLogs.length") && shopTpl.includes("formatPointTime(l.at)") && shopTpl.includes("l.kind==='spend'"), "积分流水保留：rwFeed 折叠 / feedList / 总条数 / 时间格式化 / 兑换行");

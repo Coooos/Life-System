@@ -14,7 +14,7 @@
         shopItems: S.load("shopItems"),
         redemptions: S.load("redemptions"),
         shopCats: ["放松", "娱乐", "餐饮", "体验", "实物", "自定义"],
-        editingId: null,
+        shopEditingId: null,
         shopTab: "rewards",
         ef: { emoji: "", name: "", cost: null, cat: "放松", desc: "" },
         rulesOpen: false,         // 积分规则折叠区：默认收起，点击展开
@@ -34,7 +34,7 @@
       },
       canAddItem() { return P.canAddShopItem(this.shopItems); },
       shopLimit() { return P.maxShopItems(); },
-      isAddingItem() { return this.editingId === "__new__"; },
+      isAddingItem() { return this.shopEditingId === "__new__"; },
       shopGrid() {
         return this.shopItems.map((it) => Object.assign({}, it, {
           affordable: this.pointTotals.balance >= it.cost
@@ -189,14 +189,14 @@
           this.flashErr("最多 " + P.maxShopItems() + " 个奖励，先删掉一个再添加");
           return;
         }
-        this.editingId = "__new__";
+        this.shopEditingId = "__new__";
         this.ef = { emoji: "", name: "", cost: null, cat: "自定义", desc: "" };
       },
       addShopItem() {
         const r = P.addShopItem(this.shopItems, this.ef);
         if (!r.ok) { this.flashErr(r.msg); return; }
         this.shopItems = r.items;
-        this.editingId = null;
+        this.shopEditingId = null;
         this.saveShopItems();
         this.flash(r.msg);
       },
@@ -206,7 +206,7 @@
         if (!r.item) return;
         this.shopItems = r.items;
         this.shopRetired = r.retired;   // setter 会写回 settings 并落库
-        this.editingId = null;
+        this.shopEditingId = null;
         this.saveShopItems();
         this.flash("已删除：" + r.item.name);
       },
@@ -322,21 +322,21 @@
 
       /* ---- 商品编辑（固定 10 个，只改不增删） ---- */
       startEditItem(it) {
-        this.editingId = it.id;
+        this.shopEditingId = it.id;
         this.ef = { emoji: it.emoji || "", name: it.name, cost: it.cost, cat: it.cat || "放松", desc: it.desc || "" };
       },
-      cancelEdit() { this.editingId = null; },
+      cancelEdit() { this.shopEditingId = null; },
       saveEditItem() {
         const name = this.ef.name.trim();
         const cost = +this.ef.cost;
         if (!name) { this.flashErr("奖励名称不能为空"); return; }
         if (!cost || cost <= 0) { this.flashErr("积分必须大于 0"); return; }
         this.shopItems = this.shopItems.map((x) =>
-          x.id === this.editingId
+          x.id === this.shopEditingId
             ? Object.assign({}, x, { emoji: this.ef.emoji.trim(), name, cost, cat: this.ef.cat || "放松", desc: this.ef.desc.trim() })
             : x
         );
-        this.editingId = null;
+        this.shopEditingId = null;
         this.saveShopItems();
         this.flash("已保存：" + name);
       },
