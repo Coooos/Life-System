@@ -102,7 +102,8 @@ function pt(id, date, kind, points) { return { id, date, kind, points, source: "
 /* ============ 3. 未来月：elapsed 0、无打卡率 ============ */
 {
   const today = E.today();
-  const future = E.shiftMonth(today, 1);
+  /* shiftMonth 只认 YYYY-MM 月份键（体检第二轮前这里误传完整日期，靠字符串比较侥幸通过） */
+  const future = E.shiftMonth(today.slice(0, 7), 1);
   const store = { habits: [{ id: "h1", active: true }], habitLogs: {}, goals: {}, pointLogs: [], settings: {}, weekScores: {} };
   const m = D.month(store, future, today);
   ok(m.isFuture && m.elapsed === 0, "未来月 elapsed=0", m.elapsed);
