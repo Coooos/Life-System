@@ -576,7 +576,13 @@ class LifeDb {
   /* days：只清理软删时间早于 N 天前的；days=0 表示立刻清理全部软删行 */
   purge(days, reason = "unknown") {
     this.open();
-    const cutoff = new Date(Date.now() - Number(days || 0) * 864e5)
+    /* db 层也守一道：server 路由已拦 null/布尔/负数/NaN，但直接函数调用（CLI / 脚本 / 测试）
+     * 不经 HTTP。旧写法 Number(days || 0) 会把 null / true / NaN / undefined 全变成 0，
+     * 而 days=0 表示「立即物理清除全部软删行」，等于一个静默清空全表的后门。 */
+    if (typeof days !== "number" || !Number.isFinite(days) || days < 0) {
+      throw new TypeError("purge 的 days 必须是 >= 0 的有限数字，收到：" + String(days));
+    }
+    const cutoff = new Date(Date.now() - days * 864e5)
       .toISOString().slice(0, 19).replace("T", " ");
     const purged = {};
     /* 先子后父，外键 ON DELETE CASCADE 兜底。settings 无生命周期列，跳过 */

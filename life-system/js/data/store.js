@@ -382,10 +382,25 @@
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ dump, onlyIfEmpty: true, source: "migration" })
     })
-      .then((r) => r.json())
-      .then((d) => {
-        log("历史数据已入库: " + JSON.stringify(d.report || {}));
-        try { global.localStorage.setItem(MIGRATE_FLAG, "1"); } catch (e) { /* 忽略 */ }
+      .then((r) => r.json().then((d) => ({ status: r.status, d })))
+      .then(({ status, d }) => {
+        const report = (d && d.report) || {};
+        /* 失败集合双保险识别：新服务端给 failed:[{key,error}]；旧服务端只有 report[key]={error} */
+        const reportFailed = Object.keys(report).filter((k) => report[k] && typeof report[k] === "object" && typeof report[k].error === "string");
+        const failedKeys = Array.from(new Set([].concat(
+          Array.isArray(d && d.failed) ? d.failed.map((f) => f && f.key).filter(Boolean) : [],
+          reportFailed
+        )));
+        if (d && d.ok && status >= 200 && status < 300 && failedKeys.length === 0) {
+          log("历史数据已入库: " + JSON.stringify(report));
+          try { global.localStorage.setItem(MIGRATE_FLAG, "1"); } catch (e) { /* 忽略 */ }
+        } else {
+          /* 部分集合失败 / HTTP 500 / ok:false 时绝不打标：旧逻辑无条件 setItem，
+           * 失败集合会被永久跳过，且只有 Logger.debug 一条日志，用户无感知。
+           * 不打标 → 下次启动重新走 onlyIfEmpty 迁移（已成功的集合会被跳过，不会重复写）。 */
+          warn("历史数据入库未完全成功，本次不打迁移标记，下次启动重试: " +
+            (failedKeys.length ? "失败集合=" + failedKeys.join(",") : ((d && d.msg) || ("HTTP " + status))));
+        }
         return d;
       })
       .catch((e) => { warn("历史数据入库失败: " + e.message); return null; });

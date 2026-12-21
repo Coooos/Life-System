@@ -65,6 +65,11 @@ function isSensitiveStatic(relativePath) {
 }
 
 function serveStatic(req, res, urlPath, root = ROOT) {
+  /* 静态资源只接受 GET/HEAD；POST/PUT/OPTIONS 等一律 405，
+   * 避免对静态路径无意义读文件，也不给 OPTIONS 回 200 造成「支持预检」的错觉。 */
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    return sendJson(res, 405, { ok: false, msg: "method not allowed" });
+  }
   let p = urlPath === "/" ? "/index.html" : urlPath;
   const full = path.normalize(path.join(root, p));
   const resolvedBase = path.resolve(root);
@@ -74,8 +79,10 @@ function serveStatic(req, res, urlPath, root = ROOT) {
     /* 统一回 404，不确认文件是否存在，避免泄露备份/库的文件名 */
     return sendJson(res, 404, { ok: false, msg: "not found" });
   }
-  fs.stat(full, (statErr, stat) => {
-    if (statErr || !stat.isFile()) return sendJson(res, 404, { ok: false, msg: "not found: " + p });
+  /* lstat 不跟随符号链接：根目录内的软链 / junction 即使名字不敏感，
+   * 也不能借静态路由把指向库文件 / 目录的目标内容吐出去（本地已能写目录时的纵深防御）。 */
+  fs.lstat(full, (statErr, stat) => {
+    if (statErr || !stat.isFile() || stat.isSymbolicLink()) return sendJson(res, 404, { ok: false, msg: "not found: " + p });
     /* ETag = 大小 + 修改时间：内容变了就一定变，没变就能 304 省掉整个传输 */
     const etag = '"' + stat.size.toString(16) + "-" + Math.trunc(stat.mtimeMs).toString(16) + '"';
     const ext = path.extname(full).toLowerCase();
@@ -87,6 +94,11 @@ function serveStatic(req, res, urlPath, root = ROOT) {
     };
     if (req.headers["if-none-match"] === etag) {
       res.writeHead(304, headers);
+      return res.end();
+    }
+    /* HEAD 只回响应头（含 Content-Length），不传输 body；ETag/304 已在上面处理。 */
+    if (req.method === "HEAD") {
+      res.writeHead(200, Object.assign({}, headers, { "Content-Length": stat.size }));
       return res.end();
     }
     fs.readFile(full, (err, buf) => {
@@ -352,7 +364,13 @@ async function handleApi(req, res, urlPath, deps) {
       const report = db.importDump(body.dump, body.onlyIfEmpty !== false, {
         source: body.source || "migration", sourceRef: body.sourceRef || "", importBatchId: body.importBatchId || ""
       });
-      return sendJson(res, 200, { ok: true, report });
+      /* 部分集合失败时 HTTP 仍是 200（请求本身合法、其余集合已落库），
+       * 但必须把失败集合显式列出来：旧响应只有 report[key]={error}，
+       * 调用方若只看 ok:true 就会把「部分失败」当成功，迁移标志也会被错误打上。 */
+      const failed = Object.entries(report)
+        .filter(([, v]) => v && typeof v === "object" && typeof v.error === "string")
+        .map(([key, v]) => ({ key, error: v.error }));
+      return sendJson(res, 200, { ok: true, report, failedCount: failed.length, failed });
     } catch (e) { return sendJson(res, 500, { ok: false, msg: "导入失败：" + e.message }); }
   }
 
@@ -379,6 +397,9 @@ async function handleApi(req, res, urlPath, deps) {
     try { body = await parseBody(); } catch (e) { if (e.code === "PAYLOAD_TOO_LARGE") return; return sendJson(res, 400, { ok: false, msg: "请求体不是合法 JSON" }); }
     if (!isRecord(body) || typeof body.collection !== "string" || !Array.isArray(body.ids) || !body.ids.every((x) => typeof x === "string"))
       return sendJson(res, 400, { ok: false, msg: "collection 和 ids 参数不合法" });
+    /* 未知集合不能静默返回 {softDeleted:0} 还回 200：调用方会误以为删除/恢复成功。 */
+    if (!dbKeys.includes(body.collection))
+      return sendJson(res, 400, { ok: false, msg: "未知集合：" + body.collection });
     try {
       const result = urlPath.endsWith("restore")
         ? db.restore(body.collection, body.ids, String(body.reason || "unknown"))
@@ -414,12 +435,13 @@ async function handleApi(req, res, urlPath, deps) {
     /* 并发保护：前端带了自己读到的 baseRev，和当前不一致说明别的标签页 / 外部写入已经改过这个集合。
      * 此时拒绝写入并把当前值一起返回，让前端刷新成最新内容，而不是静默覆盖别人的修改。 */
     if (body.baseRev !== undefined && body.baseRev !== null) {
-      const baseRev = Number(body.baseRev);
-      /* 传了 baseRev 却不是合法数字（"abc" / {} / NaN）时必须 400：
-       * 旧逻辑 Number.isFinite 为 false 会直接跳过冲突校验，等于给并发保护开了个盲写后门。 */
-      if (!Number.isFinite(baseRev)) {
+      /* 只接受 JSON number：字符串 "3" / 布尔 true 经 Number() 强转可能恰好等于当前 rev，
+       * 等于给并发保护留类型混淆口子；前端 store 与 MCP client 都只发 number。
+       * 浮点（如 3.5）是合法 number 但永远不等于整数 rev，走下面的 409 过期分支。 */
+      if (typeof body.baseRev !== "number" || !Number.isFinite(body.baseRev)) {
         return sendJson(res, 400, { ok: false, code: "bad_base_rev", msg: "baseRev 必须是数字" });
       }
+      const baseRev = body.baseRev;
       const currentRev = db.revision(key);
       if (baseRev !== currentRev) {
         let value = null;
@@ -554,7 +576,13 @@ function createServer(options = {}) {
           }
           if (!localHost || (origin && !localOrigin)) return sendJson(res, 403, { ok: false, msg: "forbidden origin" });
         }
-        return handleApi(req, res, urlPath, deps);
+        /* handleApi 是 async：同步 try/catch 接不住它返回的 Promise rejection
+         * （例如 restore-file 的 finally 里 db.open() 抛错），这里补一道兜底，
+         * 避免 unhandledRejection 直接崩掉整个 node 进程。 */
+        return handleApi(req, res, urlPath, deps).catch((e) => {
+          try { sendJson(res, 500, { ok: false, msg: "server error: " + e.message }); }
+          catch (_) { /* 响应头已发出，无法再改状态码 */ }
+        });
       }
       return serveStatic(req, res, urlPath, root);
     } catch (e) {

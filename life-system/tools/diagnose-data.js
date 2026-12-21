@@ -6,8 +6,16 @@ const { LifeDb, DEFAULT_FILE } = require("../db");
 function parseArgs(args) {
   const out = { dbPath: DEFAULT_FILE };
   for (let i = 0; i < args.length; i++) {
-    if (args[i] === "--db" && args[i + 1]) out.dbPath = args[++i];
-    else if (args[i] === "--help") out.help = true;
+    if (args[i] === "--db") {
+      /* 缺值（--db 是最后一个参数）或下一个 token 是另一个 flag（如 --db --help）
+       * 都必须报错：旧写法 args[i+1] 真值判断会把 "--help" 当成数据库路径，
+       * 直到 existsSync 失败才报「数据库不存在」，误导排查。 */
+      const value = args[i + 1];
+      if (value === undefined || String(value).startsWith("--")) {
+        throw new Error("--db 缺少值（需跟一个数据库文件路径）");
+      }
+      out.dbPath = args[++i];
+    } else if (args[i] === "--help") out.help = true;
     else throw new Error("未知参数：" + args[i]);
   }
   return out;
