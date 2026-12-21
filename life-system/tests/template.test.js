@@ -154,7 +154,7 @@ ok(src.includes("settings-page") && !src.includes("showSettings"), "设置是嵌
 ok(appSrc.includes("this.goPage(\"mine\")"), "openSettings 走页面切换而不是打开弹层");
 
 /* ---- 10. 设计 token 单一来源：css/tokens.css（亮 :root / 暗 [data-theme="dark"]） ---- */
-/* 主壳样式按 index.html 的真实 <link> 顺序读入并拼接（01–07 分块，层叠顺序即加载顺序） */
+/* 主壳样式按 index.html 的真实 <link> 顺序读入并拼接（01–14 分块，层叠顺序即加载顺序） */
 const cssFiles = fs.readdirSync(path.join(ROOT, "css")).filter((f) => f.endsWith(".css")).map((f) => "css/" + f);
 const linkedCss = [...indexHtml.matchAll(/<link rel="stylesheet" href="(css\/[^"]+)">/g)].map((m) => m[1]);
 ok(linkedCss.length === cssFiles.length && cssFiles.every((f) => linkedCss.includes(f)), "index.html 覆盖 css/ 下全部样式文件", { linked: linkedCss.length, files: cssFiles.length });
@@ -164,7 +164,7 @@ const tokensCss = fs.readFileSync(path.join(ROOT, "css/tokens.css"), "utf8");
 const posOf = (f) => indexHtml.indexOf('href="' + f + '"');
 const iTok = posOf("css/tokens.css"), iWea = posOf("css/wealth.css");
 const shellPos = shellCss.map(posOf);
-ok(iTok > 0 && Math.min(...shellPos) > iTok && Math.max(...shellPos) < iWea, "index.html 样式加载顺序：tokens.css → 主壳分块 01–07 → 五页排版层 08–12 → wealth.css", { iTok, first: Math.min(...shellPos), last: Math.max(...shellPos), iWea });
+ok(iTok > 0 && Math.min(...shellPos) > iTok && Math.max(...shellPos) < iWea, "index.html 样式加载顺序：tokens.css → 主壳分块 01–07 → 排版层 08–14 → wealth.css", { iTok, first: Math.min(...shellPos), last: Math.max(...shellPos), iWea });
 ok(/^:root\s*\{/m.test(tokensCss) && /^\[data-theme="dark"\]\s*\{/m.test(tokensCss), "tokens.css 含亮色 :root 与暗色 [data-theme=\"dark\"] 两块");
 const mustTokens = ["--bg-0", "--bg-1", "--card", "--line", "--line-soft", "--line-strong", "--line-hover", "--text", "--muted", "--faint", "--accent", "--accent-deep", "--accent-soft", "--on-accent", "--amber", "--rose", "--cyan", "--sky", "--sidebar", "--sidebar-soft", "--grid-line", "--panel-highlight", "--overlay", "--hm-1", "--hm-2", "--hm-3", "--blue-1", "--blue-5", "--radius-lg", "--radius-md", "--radius-sm", "--radius-pill", "--sp-1", "--sp-8", "--fs-hero", "--fs-num", "--fs-num3", "--fs-title", "--fs-body", "--fs-note", "--shadow", "--shadow-lift", "--shadow-soft", "--focus-ring", "--font", "--mono", "--serif", "--ink-950", "--rate-excellent", "--rate-good", "--rate-qualified", "--rate-fail", "--ac-paper", "--ac-raise", "--hb-1-soft", "--hb-5-line"];
 const missingTokens = mustTokens.filter((t) => !new RegExp("^\\s*" + t + "\\s*:", "m").test(tokensCss));
