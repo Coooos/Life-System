@@ -468,7 +468,7 @@
   color: var(--accent);
   font-variant-numeric: tabular-nums;
 }
-.action-center-page .ac-deck-goal-line .goal-del-x { flex: none; opacity: .55; }
+.action-center-page .ac-deck-goal-line .goal-del-x { flex: none; }
 .action-center-page .ac-deck-goal-line2 {
   display: flex;
   align-items: center;
