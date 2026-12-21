@@ -21,6 +21,7 @@ const { updateMd } = require("./server-sync.js");
 /* SQLite 数据层（db/index.js，可单测：node tests/db.test.js） */
 const { LifeDb } = require("./db/index.js");
 const DB_KEYS = require("./db/schema.js").ALL_KEYS;
+const COLLECTIONS = require("./db/schema.js").COLLECTIONS;
 /* 备份文件的完整性检查与恢复（tools/db-backup.js，命令行与 API 共用同一套） */
 const { integrity, restoreDatabase } = require("./tools/db-backup.js");
 const DB = new LifeDb(path.join(__dirname, "db", "life-system.db"));
@@ -51,12 +52,28 @@ function acceptsGzip(req) {
   return !!req && /\bgzip\b/.test(String(req.headers["accept-encoding"] || ""));
 }
 
+/* 静态托管只放行前端资源。db/ 目录里是全部个人数据（life-system.db 与 db/backups 备份），
+ * .Agent/ 是内部工作文档，都不能经 HTTP 下载；数据库/备份扩展名也一律拦截，
+ * 防止有人把库文件放到别的目录后被静态路由直接吐出去。 */
+const SENSITIVE_DIR_SEGMENT = /^(db|\.agent|\.git|\.shots)$/i;
+const SENSITIVE_FILE_NAME = /\.(db|sqlite|sqlite3|bak)([.-]|$)|\.before-restore-|^[.-]/i;
+function isSensitiveStatic(relativePath) {
+  const segs = String(relativePath || "").split(/[\\/]/).filter(Boolean);
+  if (segs.some((s) => SENSITIVE_DIR_SEGMENT.test(s))) return true;
+  const base = segs[segs.length - 1] || "";
+  return SENSITIVE_FILE_NAME.test(base);
+}
+
 function serveStatic(req, res, urlPath, root = ROOT) {
   let p = urlPath === "/" ? "/index.html" : urlPath;
   const full = path.normalize(path.join(root, p));
   const resolvedBase = path.resolve(root);
   const resolvedFull = path.resolve(full);
   if (resolvedFull !== resolvedBase && !resolvedFull.startsWith(resolvedBase + path.sep)) return sendJson(res, 403, { ok: false, msg: "forbidden" });
+  if (isSensitiveStatic(path.relative(resolvedBase, resolvedFull))) {
+    /* 统一回 404，不确认文件是否存在，避免泄露备份/库的文件名 */
+    return sendJson(res, 404, { ok: false, msg: "not found" });
+  }
   fs.stat(full, (statErr, stat) => {
     if (statErr || !stat.isFile()) return sendJson(res, 404, { ok: false, msg: "not found: " + p });
     /* ETag = 大小 + 修改时间：内容变了就一定变，没变就能 304 省掉整个传输 */
@@ -345,8 +362,13 @@ async function handleApi(req, res, urlPath, deps) {
     let body = {};
     try { body = await parseBody(); } catch (e) { if (e.code === "PAYLOAD_TOO_LARGE") return; return sendJson(res, 400, { ok: false, msg: "请求体不是合法 JSON" }); }
     if (!isRecord(body)) return sendJson(res, 400, { ok: false, msg: "请求体必须是 JSON 对象" });
-    const days = body.days === undefined ? 30 : Number.isFinite(+body.days) && +body.days >= 0 ? +body.days : null;
-    if (days === null) return sendJson(res, 400, { ok: false, msg: "days 必须是大于等于 0 的数字" });
+    /* days 缺省 30；显式 null / 布尔 / 非数字字符串一律 400。
+     * 旧写法 +body.days 会把 null 强转成 0、true 强转成 1，导致 {days:null} 被当成「立即清空全部软删行」。 */
+    let days;
+    if (body.days === undefined) days = 30;
+    else if (body.days === null || typeof body.days === "boolean" || !Number.isFinite(Number(body.days)) || Number(body.days) < 0)
+      return sendJson(res, 400, { ok: false, msg: "days 必须是大于等于 0 的数字" });
+    else days = Number(body.days);
     try { return sendJson(res, 200, { ok: true, purged: db.purge(days, String(body.reason || "unknown")) }); }
     catch (e) { return sendJson(res, 500, { ok: false, msg: "清理失败：" + e.message }); }
   }
@@ -379,12 +401,27 @@ async function handleApi(req, res, urlPath, deps) {
     try { body = await parseBody(); }
     catch (e) { if (e.code === "PAYLOAD_TOO_LARGE") return; return sendJson(res, 400, { ok: false, msg: "请求体不是合法 JSON" }); }
     if (!isRecord(body)) return sendJson(res, 400, { ok: false, msg: "请求体必须是 JSON 对象" });
+    /* 写库前校验 value 形状：缺字段 / null / 原始类型若放行，db.replace 会把它当空集合整表软删（kv 删键）。
+     * 显式 [] / {} 是用户主动清空，合法。 */
+    const valueDef = COLLECTIONS[key];
+    const value = body.value;
+    if (value === undefined || value === null) {
+      return sendJson(res, 400, { ok: false, msg: "value 不能为空；清空集合请显式传 []（数组集合）或 {}（对象集合）" });
+    }
+    if (valueDef.kind === "rows" ? !Array.isArray(value) : (typeof value !== "object" || Array.isArray(value))) {
+      return sendJson(res, 400, { ok: false, msg: "集合 " + key + " 的 value 类型不正确" });
+    }
     /* 并发保护：前端带了自己读到的 baseRev，和当前不一致说明别的标签页 / 外部写入已经改过这个集合。
      * 此时拒绝写入并把当前值一起返回，让前端刷新成最新内容，而不是静默覆盖别人的修改。 */
     if (body.baseRev !== undefined && body.baseRev !== null) {
       const baseRev = Number(body.baseRev);
+      /* 传了 baseRev 却不是合法数字（"abc" / {} / NaN）时必须 400：
+       * 旧逻辑 Number.isFinite 为 false 会直接跳过冲突校验，等于给并发保护开了个盲写后门。 */
+      if (!Number.isFinite(baseRev)) {
+        return sendJson(res, 400, { ok: false, code: "bad_base_rev", msg: "baseRev 必须是数字" });
+      }
       const currentRev = db.revision(key);
-      if (Number.isFinite(baseRev) && baseRev !== currentRev) {
+      if (baseRev !== currentRev) {
         let value = null;
         try { value = db.read(key); } catch (e) { value = null; }
         return sendJson(res, 409, { ok: false, code: "stale", key, rev: currentRev, value, msg: "这个集合已被其他页面修改，已刷新为最新内容，请重试刚才的操作" });
@@ -469,6 +506,11 @@ async function handleApi(req, res, urlPath, deps) {
     return;
   }
 
+  /* 只允许 GET（摘要）与 POST（同步）；PUT/DELETE/PATCH 不能落到 GET 分支被当成查询处理 */
+  if (req.method !== "GET") {
+    return sendJson(res, 405, { ok: false, msg: "method not allowed" });
+  }
+
   // GET：返回文件是否存在与摘要
   const dir = new URL(req.url, "http://x").searchParams.get("dir") || "";
   const f = dir ? monthFile(dir, ym) : null;
@@ -490,7 +532,14 @@ function createServer(options = {}) {
   const server = http.createServer((req, res) => {
     try {
       const url = new URL(req.url, "http://x");
-      const urlPath = decodeURIComponent(url.pathname);
+      /* 畸形百分号编码（如 /api/db/%zz）decodeURIComponent 会抛 URIError；
+       * 旧逻辑被外层 catch 成 500，这里明确回 400，避免把客户端错误当成服务端异常。 */
+      let urlPath;
+      try {
+        urlPath = decodeURIComponent(url.pathname);
+      } catch (e) {
+        return sendJson(res, 400, { ok: false, msg: "非法 URL 编码" });
+      }
       if (urlPath.startsWith("/api/")) {
         if (req.method !== "GET") {
           const origin = req.headers.origin;

@@ -83,9 +83,20 @@ function parseArgs(args) {
 
 function writeFile(dir, name, content) {
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, name);
+  /*  containment：name 可能来自 --provider 等外部输入，禁止 ../ 或绝对路径把文件写到 outDir 之外 */
+  const base = path.resolve(dir);
+  const file = path.resolve(base, name);
+  if (file !== base && !file.startsWith(base + path.sep)) {
+    throw new Error("拒绝写出产物目录之外的文件：" + name);
+  }
   fs.writeFileSync(file, content, "utf8");
   return file;
+}
+
+/* 文件名片段消毒：provider 会进评语副本文件名，只保留文件名安全字符（DB 里的 record.id 仍用原值） */
+function safeFileToken(s, fallback) {
+  const cleaned = String(s == null ? "" : s).replace(/[^0-9A-Za-z._-]/g, "_").slice(0, 60);
+  return cleaned || fallback;
 }
 
 function readTextFile(file, label) {
@@ -143,7 +154,8 @@ function submitReview(opts = {}) {
 
     const outDir = path.resolve(opts.out || WB.DEFAULT_OUT);
     const safeKey = range.key.replace(/[^0-9A-Za-z~.-]/g, "_");
-    const reviewPath = writeFile(outDir, safeKey + "." + provider + ".review.md", review + "\n");
+    const safeProvider = safeFileToken(provider, "provider");
+    const reviewPath = writeFile(outDir, safeKey + "." + safeProvider + ".review.md", review + "\n");
 
     const result = { range, record, reviewPath, wroteDb: true, wroteMd: null };
     if (!opts.noMd && mdDir) result.wroteMd = WB.upsertReviewBlock(mdDir, record, range.since);

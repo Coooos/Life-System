@@ -57,6 +57,17 @@
    * 留 4KB 余量给请求头，别卡在 65536 这个整数上。 */
   const KEEPALIVE_LIMIT = 60000;
 
+  /* keepalive 的 64KB 配额按请求体的 UTF-8 字节数算，不是 JS 字符串的 UTF-16 码元数。
+   * 中文一个字在 payload.length 里只算 1，在 UTF-8 里占 3 字节；直接用 .length 会把
+   * 2 万汉字（约 6 万字节）误判成小请求，带上 keepalive 后被浏览器直接 Failed to fetch，
+   * 而重试仍按同一错误判断继续带 keepalive，整集合一直写不出去。 */
+  function utf8Bytes(s) {
+    try {
+      if (typeof TextEncoder !== "undefined") return new TextEncoder().encode(s).length;
+    } catch (e) { /* 老环境没有 TextEncoder 时退回码元长度（偏保守，可能少带 keepalive，不影响正确性） */ }
+    return s.length;
+  }
+
   function log(m) { if (global.Logger) global.Logger.debug("[store] " + m); }
   function warn(m) { if (global.Logger) global.Logger.warn("[store] " + m); }
 
@@ -280,7 +291,7 @@
     const metadata = dirtyMeta.get(key) || { source: "manual" };
     /* baseRev：自己读到的版本号。服务端发现已经变了就返回 409，绝不静默覆盖别人的修改 */
     const payload = JSON.stringify(Object.assign({ value }, metadata, typeof revs[key] === "number" ? { baseRev: revs[key] } : {}));
-    const keepalive = payload.length < KEEPALIVE_LIMIT;
+    const keepalive = utf8Bytes(payload) < KEEPALIVE_LIMIT;
     const request = Promise.resolve().then(() => fetch("/api/db/" + key, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -526,6 +537,24 @@
           const okVal = v === true || v === "done" || v === "skip" ||
             (typeof v === "string" && /^moved:/.test(v) && isValidYmd(v.slice("moved:".length)));
           if (!okVal) errors.push("taskLogs." + taskId + "." + date + " 值非法");
+        });
+      });
+    }
+    /* habitLogs 嵌套集合：habitId → 日期键 → 值；值只允许 true / "done" / "miss"（兼容旧版 1/0）。
+     * 旧实现只校验了 taskLogs，habitLogs 传成字符串/数组会被服务端 nested 分支按字符拆成脏行。 */
+    if (dump.habitLogs && typeof dump.habitLogs === "object" && !Array.isArray(dump.habitLogs)) {
+      Object.keys(dump.habitLogs).forEach((habitId) => {
+        const bucket = dump.habitLogs[habitId];
+        if (!bucket || typeof bucket !== "object" || Array.isArray(bucket)) {
+          errors.push("habitLogs." + habitId + " 必须是对象");
+          return;
+        }
+        Object.keys(bucket).forEach((date) => {
+          if (!isValidYmd(date)) { errors.push("habitLogs." + habitId + " 日期键非法：" + date); return; }
+          const v = bucket[date];
+          /* 0 是旧版遗留值（db 层刻意保留 0，分不清空与 miss），导入时放行 */
+          const okVal = v === true || v === 1 || v === 0 || v === "done" || v === "miss";
+          if (!okVal) errors.push("habitLogs." + habitId + "." + date + " 值非法");
         });
       });
     }

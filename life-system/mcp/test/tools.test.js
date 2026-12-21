@@ -1247,3 +1247,35 @@ test('P2-E 三层一致：domain.taskFieldErrors 与 MCP create 写前校验对�
     assert.equal(h.client.state.tasks.length, 0, 'MCP 拒绝时不新增任务');
   }
 });
+
+/* hc-backend 跨域线索 1：overview 月度收支必须与页面 Engine.financeStats 同口径——
+ * 有 financeSummaries 总账时优先总账，不能只对 transactions 明细求和。 */
+test('hc overview month_finance prefers financeSummaries total over transaction detail', async () => {
+  const ym = Engine.today().slice(0, 7);
+  const h = harness({
+    transactions: [
+      { id: 'x1', date: Engine.today(), type: 'out', category: '餐饮', amount: 330 },
+      { id: 'x2', date: Engine.today(), type: 'in', category: '工资', amount: 1000 }
+    ],
+    financeSummaries: { [ym]: { totalIncome: 5000, totalExpense: 1735 } },
+    budgets: { [ym]: 3000 }
+  });
+  const data = h.dataOf(await h.call('life_query', { type: 'overview' }));
+  assert.deepEqual(data.month_finance, { income: 5000, expense: 1735, net: 3265, budget: 3000 });
+});
+
+/* hc-backend 跨域线索 2：latest_weight 必须过滤无效体重并按日期取最新有效记录，
+ * 不能按日期字符串倒序取 [0]（null/非法 weight 会被误当成最新）。 */
+test('hc overview latest_weight filters invalid weight and picks latest valid date', async () => {
+  const today = Engine.today();
+  const h = harness({
+    bodyMetrics: [
+      { id: 'm1', date: '2026-12-01', weight: 80 },
+      { id: 'm-bad-null', date: today, weight: null },
+      { id: 'm2', date: '2026-12-10', weight: 78.2 },
+      { id: 'm-bad-str', date: '2026-12-11', weight: 'oops' }
+    ]
+  });
+  const data = h.dataOf(await h.call('life_query', { type: 'overview' }));
+  assert.deepEqual(data.latest_weight, { date: '2026-12-10', weight: 78.2 });
+});

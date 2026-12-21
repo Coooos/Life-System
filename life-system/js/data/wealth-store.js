@@ -30,13 +30,24 @@
     manual: {}
   };
 
+  const ARRAY_KEYS = ["positions", "trades", "scores"];
+  const OBJECT_KEYS = ["settings", "meta", "manual"];
+  function isPlainObject(v) { return !!v && typeof v === "object" && !Array.isArray(v); }
+
   function load(key) {
     try {
       const raw = global.localStorage.getItem(KEYS[key]);
       if (!raw) return JSON.parse(JSON.stringify(defaults[key]));
       const v = JSON.parse(raw);
       // settings 结构合并（新增字段给默认值）
-      if (key === "settings") return Object.assign(JSON.parse(JSON.stringify(defaults.settings)), v, { filter: Object.assign({}, defaults.settings.filter, v.filter || {}) });
+      if (key === "settings") {
+        const base = JSON.parse(JSON.stringify(defaults.settings));
+        if (!isPlainObject(v)) return base; // 脏数据（数组/字符串）不合并，直接回默认
+        return Object.assign(base, v, { filter: Object.assign({}, defaults.settings.filter, v.filter || {}) });
+      }
+      // 数组集合：存储里若是对象/字符串等脏类型，回退空数组，避免 UI 调 .filter/.forEach 崩溃
+      if (ARRAY_KEYS.indexOf(key) >= 0) return Array.isArray(v) ? v : JSON.parse(JSON.stringify(defaults[key]));
+      if (OBJECT_KEYS.indexOf(key) >= 0) return isPlainObject(v) ? v : JSON.parse(JSON.stringify(defaults[key]));
       return v;
     } catch (e) {
       return JSON.parse(JSON.stringify(defaults[key]));
@@ -59,9 +70,16 @@
     Object.keys(KEYS).forEach((k) => (dump[k] = load(k)));
     return dump;
   }
-  /* 导入（字段校验：至少含 positions 数组） */
+  /* 导入（先全量校验类型，通过后再写，避免写一半留下脏数据；至少含 positions 数组） */
   function importAll(dump) {
-    if (!dump || typeof dump !== "object" || !Array.isArray(dump.positions)) throw new Error("文件格式不对：缺少 positions");
+    if (!dump || typeof dump !== "object" || Array.isArray(dump)) throw new Error("文件格式不对：根节点必须是对象");
+    if (!Array.isArray(dump.positions)) throw new Error("文件格式不对：缺少 positions 数组");
+    ARRAY_KEYS.forEach((k) => {
+      if (dump[k] !== undefined && !Array.isArray(dump[k])) throw new Error("文件格式不对：" + k + " 必须是数组");
+    });
+    OBJECT_KEYS.forEach((k) => {
+      if (dump[k] !== undefined && !isPlainObject(dump[k])) throw new Error("文件格式不对：" + k + " 必须是对象");
+    });
     Object.keys(KEYS).forEach((k) => { if (dump[k] !== undefined) global.localStorage.setItem(KEYS[k], JSON.stringify(dump[k])); });
     return true;
   }

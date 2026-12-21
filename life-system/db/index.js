@@ -220,6 +220,14 @@ class LifeDb {
     this.open();
     const def = COLLECTIONS[key];
     if (!def) throw new Error("未知集合：" + key);
+    /* 形状守卫：null/undefined/错误容器不能被 `value || []` 当成「空集合」，
+     * 否则 seen 为空会把整表存活行软删（kv 则删光所有键）。显式 [] / {} 仍是合法的清空语义。 */
+    if (value === undefined || value === null) throw new Error("value 不能为空");
+    if (def.kind === "rows") {
+      if (!Array.isArray(value)) throw new Error("集合 " + key + " 的 value 必须是数组");
+    } else if (typeof value !== "object" || Array.isArray(value)) {
+      throw new Error("集合 " + key + " 的 value 必须是对象");
+    }
     const ts = now();
 
     if (def.kind === "kv") return this._replaceKv(key, value, ts);
@@ -287,8 +295,11 @@ class LifeDb {
     });
     const metadataChanges = options && options.source
       ? changedRecords.map((w) => this._recordKey(def, w.row)) : [];
-    const tx = this.db.exec.bind(this.db);
-    tx("BEGIN");
+    /* upsert + 软删缺失行 + 级联 + 来源元数据 + rev 必须在同一个事务里：
+     * 旧实现 upsert 先 COMMIT，之后软删/级联/元数据/rev 若失败，会留下「新行已写入、
+     * 旧行没软删、rev 没涨」的半成品，且 catch 里无条件 ROLLBACK 会在无事务时二次抛错。 */
+    this.db.exec("BEGIN");
+    let committed = false;
     try {
       let written = 0;
       for (const w of writes) {
@@ -305,7 +316,6 @@ class LifeDb {
         this.db.prepare(sql).run(...cols.map((c) => this._bind(w.row[c])), ts, ts);
         written++;
       }
-      this.db.exec("COMMIT");
       /* 3) 本次没带上的旧行 → 软删（含级联） */
       const del = this._softDeleteMissing(def, seen, ts, options.reason || "replace-missing");
       if (options && options.source) {
@@ -318,12 +328,14 @@ class LifeDb {
       /* 级联实际动了哪个子集合，就只 bump 那个子集合的 rev；没有子集合变化时绝不 bump，
        * 避免无意义版本抖动（另一标签页靠子集合 rev 检测级联写入）。 */
       const cascadeRevs = this._bumpCascadeRevs(del.cascadeChanges);
+      this.db.exec("COMMIT");
+      committed = true;
       return {
         written, softDeleted: del.softDeleted, cascaded: del.cascaded, rev, changed,
         ...(Object.keys(cascadeRevs).length ? { cascadeRevs } : {})
       };
     } catch (e) {
-      this.db.exec("ROLLBACK");
+      if (!committed) { try { this.db.exec("ROLLBACK"); } catch (_) { /* 事务已不在，忽略 */ } }
       throw e;
     }
   }
@@ -494,44 +506,70 @@ class LifeDb {
     return out;
   }
 
-  /* 显式删除某集合的若干 id（软删 + 级联）。供「删除一个习惯」这类单对象操作用 */
+  /* 显式删除某集合的若干 id（软删 + 级联）。供「删除一个习惯」这类单对象操作用。
+   * 父行 UPDATE、审计、级联、rev 必须同事务：级联失败时父行不能单独留在已删状态。 */
   softDelete(key, ids, reason = "unknown") {
     this.open();
     const def = COLLECTIONS[key];
     if (!def || !ids || !ids.length) return { softDeleted: 0, cascaded: 0 };
     const ts = now();
     const ph = ids.map(() => "?").join(", ");
-    const r = this.db.prepare(
-      "UPDATE " + def.table + " SET deleted_at=?, updated_at=? WHERE id IN (" + ph + ") AND deleted_at IS NULL"
-    ).run(ts, ts, ...ids);
-    for (const id of ids) this._writeAudit("soft-delete", def.table, id, reason, "显式删除");
-    const cascade = this._cascade(def.table, ids, ts, false);
-    if (r.changes || cascade.total) this._bumpRevision(key);
-    const cascadeRevs = this._bumpCascadeRevs(cascade.byKey);
-    return {
-      softDeleted: r.changes, cascaded: cascade.total,
-      ...(Object.keys(cascadeRevs).length ? { cascadeRevs } : {})
-    };
+    this.db.exec("BEGIN");
+    let committed = false;
+    try {
+      /* 先查出真正命中（存活）的 id：不存在 / 已删的 id 不写审计，避免审计日志被无效 id 刷屏 */
+      const matched = this.db.prepare(
+        "SELECT id FROM " + def.table + " WHERE id IN (" + ph + ") AND deleted_at IS NULL"
+      ).all(...ids).map((r) => r.id);
+      const r = this.db.prepare(
+        "UPDATE " + def.table + " SET deleted_at=?, updated_at=? WHERE id IN (" + ph + ") AND deleted_at IS NULL"
+      ).run(ts, ts, ...ids);
+      for (const id of matched) this._writeAudit("soft-delete", def.table, id, reason, "显式删除");
+      const cascade = this._cascade(def.table, ids, ts, false);
+      if (r.changes || cascade.total) this._bumpRevision(key);
+      const cascadeRevs = this._bumpCascadeRevs(cascade.byKey);
+      this.db.exec("COMMIT");
+      committed = true;
+      return {
+        softDeleted: r.changes, cascaded: cascade.total,
+        ...(Object.keys(cascadeRevs).length ? { cascadeRevs } : {})
+      };
+    } catch (e) {
+      if (!committed) { try { this.db.exec("ROLLBACK"); } catch (_) { /* 事务已不在 */ } }
+      throw e;
+    }
   }
 
-  /* 复活：把软删的行重新置为有效，并复活它的子表行 */
+  /* 复活：把软删的行重新置为有效，并复活它的子表行。同样整体事务。 */
   restore(key, ids, reason = "unknown") {
     this.open();
     const def = COLLECTIONS[key];
     if (!def || !ids || !ids.length) return { restored: 0, cascaded: 0 };
     const ts = now();
     const ph = ids.map(() => "?").join(", ");
-    const r = this.db.prepare(
-      "UPDATE " + def.table + " SET deleted_at=NULL, updated_at=? WHERE id IN (" + ph + ") AND deleted_at IS NOT NULL"
-    ).run(ts, ...ids);
-    for (const id of ids) this._writeAudit("restore", def.table, id, reason, "恢复软删除记录");
-    const cascade = this._cascade(def.table, ids, ts, true);
-    if (r.changes || cascade.total) this._bumpRevision(key);
-    const cascadeRevs = this._bumpCascadeRevs(cascade.byKey);
-    return {
-      restored: r.changes, cascaded: cascade.total,
-      ...(Object.keys(cascadeRevs).length ? { cascadeRevs } : {})
-    };
+    this.db.exec("BEGIN");
+    let committed = false;
+    try {
+      const matched = this.db.prepare(
+        "SELECT id FROM " + def.table + " WHERE id IN (" + ph + ") AND deleted_at IS NOT NULL"
+      ).all(...ids).map((r) => r.id);
+      const r = this.db.prepare(
+        "UPDATE " + def.table + " SET deleted_at=NULL, updated_at=? WHERE id IN (" + ph + ") AND deleted_at IS NOT NULL"
+      ).run(ts, ...ids);
+      for (const id of matched) this._writeAudit("restore", def.table, id, reason, "恢复软删除记录");
+      const cascade = this._cascade(def.table, ids, ts, true);
+      if (r.changes || cascade.total) this._bumpRevision(key);
+      const cascadeRevs = this._bumpCascadeRevs(cascade.byKey);
+      this.db.exec("COMMIT");
+      committed = true;
+      return {
+        restored: r.changes, cascaded: cascade.total,
+        ...(Object.keys(cascadeRevs).length ? { cascadeRevs } : {})
+      };
+    } catch (e) {
+      if (!committed) { try { this.db.exec("ROLLBACK"); } catch (_) { /* 事务已不在 */ } }
+      throw e;
+    }
   }
 
   /* ---------- 生命周期终态：物理清除软删记录 ---------- */
@@ -689,8 +727,14 @@ class LifeDb {
     for (const key of ALL_KEYS) {
       if (dump[key] === undefined) continue;
       if (onlyIfEmpty) {
-        const t = COLLECTIONS[key].table;
-        const n = this.db.prepare("SELECT COUNT(*) AS n FROM " + t).get().n;
+        const def = COLLECTIONS[key];
+        const t = def.table;
+        /* 只数存活行：集合里只剩软删墓碑时，对用户而言仍是「空集合」。
+         * 旧实现 COUNT(*) 把墓碑算进去，会在「用户删光后从 localStorage 迁移」时误判非空而跳过，
+         * 旧数据灌不进来。settings 是 kv 表、没有 deleted_at 列，按全表计数。 */
+        const n = def.kind === "kv"
+          ? this.db.prepare("SELECT COUNT(*) AS n FROM " + t).get().n
+          : this.db.prepare("SELECT COUNT(*) AS n FROM " + t + " WHERE deleted_at IS NULL").get().n;
         if (n > 0) { report[key] = "skipped"; continue; }
       }
       /* 单个集合失败（例如子表引用了不存在的父行）不中断整体导入 */
