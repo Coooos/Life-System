@@ -401,5 +401,83 @@ ok(/resumeRecurringFromOverview\(t\)\s*\{[\s\S]*?Tasks\.isRecurringEnded\(t, E\.
 ok(/archiveRecurringFromOverview\(t\)\s*\{[^}]*this\.archiveTask\(t\)/.test(appSrc), "archiveRecurringFromOverview 转发 archiveTask");
 ok(/restoreRecurringFromOverview\(t\)\s*\{[^}]*this\.restoreAndEnableRecurringTask\(t\)/.test(appSrc), "restoreRecurringFromOverview 转发 restoreAndEnableRecurringTask（取消归档回启用中）");
 
+/* ---- 17. 2026-12-22 奖励 B「货架橱窗」+ 设置 C「运维终端」排版层 ---- */
+const shopTpl = TPL.shop, tailTpl = TPL.tail;
+const css13 = fs.readFileSync(path.join(ROOT, "css/13-rewards-showcase.css"), "utf8");
+const css14 = fs.readFileSync(path.join(ROOT, "css/14-settings-ops.css"), "utf8");
+const stripCmt = (c) => c.replace(/\/\*[\s\S]*?\*\//g, "");
+ok(indexHtml.includes('href="css/13-rewards-showcase.css"') && indexHtml.includes('href="css/14-settings-ops.css"'), "index.html 挂载 13 / 14 两个排版层");
+ok(indexHtml.indexOf("css/12-data-bento.css") < indexHtml.indexOf("css/13-rewards-showcase.css") && indexHtml.indexOf("css/13-rewards-showcase.css") < indexHtml.indexOf("css/14-settings-ops.css") && indexHtml.indexOf("css/14-settings-ops.css") < indexHtml.indexOf("css/wealth.css"), "13 / 14 依次排在 12 之后、wealth.css 之前");
+[["13-rewards-showcase.css", css13], ["14-settings-ops.css", css14]].forEach(([name, c]) => {
+  ok(!/^\s*:root\s*\{/m.test(c) && !/^\s*\[data-theme="dark"\]\s*\{/m.test(c), name + " 不定义 token 块（只消费 tokens.css 变量）");
+});
+ok((css13.match(/\.shop-page\b/g) || []).length >= 60 && css13.includes(".shop-page .rw-grid4") && css13.includes(".shop-page .rw-balbar") && css13.includes(".shop-page .rw-bottom"), "13-rewards-showcase.css 规则全部限定在 .shop-page 下，含余额条 / 4 列网格 / 底部两栏");
+ok((css14.match(/\.ops-page\b/g) || []).length >= 60 && css14.includes(".ops-page .ops-grid") && css14.includes(".ops-page .ops-dbgrid") && css14.includes(".ops-page .ops-cmdbar"), "14-settings-ops.css 规则全部限定在 .ops-page 下，含 12 栏网格 / 数据库 7+5 / 命令行");
+ok(!/#[0-9a-fA-F]{3,8}\b/.test(stripCmt(css13)), "13-rewards-showcase.css 不写 hex 颜色（全部走 token）");
+ok(css13.includes("@media (max-width: 1100px)") && css13.includes("@media (max-width: 640px)") && css13.includes("@media (max-width: 460px)"), "13 含 1100 / 640 / 460 响应式断点");
+ok(css14.includes("@media (max-width: 1100px)") && css14.includes("@media (max-width: 860px)") && css14.includes("@media (max-width: 640px)"), "14 含 1100 / 860 / 640 响应式断点");
+/* —— 奖励 B 模板结构 —— */
+ok(shopTpl.includes('class="shop-page"') && shopTpl.includes('class="rw-top"') && shopTpl.includes("rw-kick"), "奖励页根 section 带 .shop-page，页头 kicker + 大标题 + 摘要");
+ok(shopTpl.includes('class="rw-balbar"') && shopTpl.includes("rw-bb-big") && shopTpl.includes("rw-bb-next") && shopTpl.includes('class="rw-bar"'), "余额条：可兑换 / 今日 / 总积分 / 已兑换 / 下一奖励 + 进度条");
+ok(shopTpl.includes('class="rw-cats"') && shopTpl.includes('class="rw-grid4"') && shopTpl.includes('class="rw-card"') && shopTpl.includes('class="rw-bottom"'), "分类筛选 chips + 4 列商品卡 + 底部两栏（流水 + 规则）");
+ok(shopTpl.includes('class="rw-panel rw-feedp"') && shopTpl.includes('class="rw-panel rw-rulesp"'), "底部左 7 列积分流水（rw-feedp）+ 右 5 列积分获取规则（rw-rulesp）");
+ok(shopTpl.includes("rwCat='全部'") && shopTpl.includes("rwCat=c.name") && shopTpl.includes('class="rw-chip"') && shopTpl.includes(":aria-pressed"), "分类筛选 chips 绑定 rwCat（全部 / 各分类），带 aria-pressed");
+ok(shopTpl.includes("@click=\"rwToggleSort\"") && shopTpl.includes("rwSortLabel"), "排序 chip 绑定 rwToggleSort，文案走 rwSortLabel");
+ok(shopTpl.includes("pointTotals.balance") && shopTpl.includes("pointTotals.todayEarned") && shopTpl.includes("pointTotals.earned") && shopTpl.includes("pointTotals.spent") && shopTpl.includes("rwSpendCount"), "余额条 / 摘要数字全部绑定真实 pointTotals（另加 rwSpendCount 次数）");
+ok(shopTpl.includes("nextReward") && shopTpl.includes("rwNextGap") && shopTpl.includes("rwNextPct") && shopTpl.includes('role="progressbar"'), "下一奖励：名称 / 还差分 / 进度条（rwNextGap / rwNextPct）");
+ok(shopTpl.includes("rwRetiredNames.join('、')") && shopTpl.includes("shopRetired.length"), "已删默认奖励提示走 rwRetiredNames");
+/* 交互逐一保留 */
+[["恢复默认", "restoreDefaultItems"], ["补算历史积分", "rebuildPoints(false)"], ["新增奖励", "openAddItem"], ["添加", "addShopItem"], ["取消", "cancelEdit"],
+ ["保存", "saveEditItem"], ["编辑", "startEditItem(it)"], ["删除", "removeShopItem(it)"], ["立即兑换", "doRedeem(it)"], ["撤销", "revokeRedeem(l)"]].forEach(([name, needle]) => {
+  ok(shopTpl.includes(needle), "奖励 B 保留交互：" + name + " → " + needle);
+});
+ok(shopTpl.includes('v-if="isAddingItem"') && shopTpl.includes('class="rw-editcard"') && shopTpl.includes("editingId===it.id"), "新增 / 编辑态保留（isAddingItem 编辑卡 + 行内 editing 态）");
+ok(shopTpl.includes('v-model="ef.emoji"') && shopTpl.includes('v-model="ef.name"') && shopTpl.includes('v-model.number="ef.cost"') && shopTpl.includes('v-model="ef.desc"') && shopTpl.includes('v-for="c in shopCats"'), "编辑表单字段齐全（emoji / name / cost / cat / desc）");
+ok(shopTpl.includes(":disabled=\"!it.affordable\"") && shopTpl.includes("差 ' + (it.cost - pointTotals.balance) + ' 分'"), "积分不足卡片：按钮禁用并显示还差多少分");
+ok(shopTpl.includes("feedList") && shopTpl.includes("rwFeed") && shopTpl.includes("rwFeedOpen") && shopTpl.includes("pointLogs.length") && shopTpl.includes("formatPointTime(l.at)") && shopTpl.includes("l.kind==='spend'"), "积分流水保留：rwFeed 折叠 / feedList / 总条数 / 时间格式化 / 兑换行");
+ok(shopSrc.includes("rwFeed()") && /rwFeed\(\)\s*\{\s*const list = this\.feedList[\s\S]*?this\.rwFeedOpen \? list : list\.slice\(0, 10\)/.test(shopSrc), "rwFeed：默认最近 10 条，rwFeedOpen 展开完整 feedList");
+ok(appSrc.includes("this.lastDbBackup = new Date().toISOString()") && appSrc.includes("const newest = this.backups[0]") && appSrc.includes("const when = this.fmtStamp(backup.mtime)"), "备份时间：backupDbNow 不再把 {file,removed,integrity} 对象塞进 lastDbBackup；loadBackups 用最新备份 mtime 回填；恢复确认用 fmtStamp 本地时间");
+ok(shopTpl.includes("rw-empty") && shopTpl.includes("查看全部奖励") && shopTpl.includes("还没有积分记录"), "空态：分类无奖励（可回全部）+ 流水为空");
+ok(shopTpl.includes("rulesOpen") && shopTpl.includes("rwRulesBrief") && shopTpl.includes("rwRuleGroups") && shopTpl.includes("pointRules.length"), "规则折叠：收起速览 rwRulesBrief / 展开分组 rwRuleGroups（20 条）");
+ok(shopTpl.includes("只奖不罚：加分自动判定、不重复发放；在商城兑换奖励会扣除对应积分。"), "积分规则说明文案保留");
+/* —— 设置 C 模板结构 —— */
+ok(tailTpl.includes('class="settings-page ops-page"') && tailTpl.includes('class="ops-top"') && tailTpl.includes("ops-kick"), "设置页根 section 追加 .ops-page（兼容旧 .settings-page 钩子），页头 ops-top");
+ok(tailTpl.includes("SETTINGS · OPS TERMINAL") && tailTpl.includes("dbFileName") && tailTpl.includes("dbVersion"), "页头 kicker：SETTINGS · OPS TERMINAL · db/文件名 · schema vN");
+ok(tailTpl.includes('class="ops-grid"') && (tailTpl.match(/class="ops-card ops-c4"/g) || []).length === 3, "12 栏网格 + 3 张 4 列窄卡（外观 / 复盘评分 / 收支分类）");
+ok(tailTpl.includes('class="ops-card ops-c12 ops-cmd"') && tailTpl.includes("› SYNC · OBSIDIAN") && tailTpl.includes("› BACKUP · MIGRATE"), "两条命令行：Obsidian 同步 / 备份与迁移");
+ok(tailTpl.includes('class="ops-card ops-c12 ops-db"') && tailTpl.includes('class="ops-dbgrid"') && tailTpl.includes('class="ops-dbmain"') && tailTpl.includes('class="ops-dbside"'), "数据库主区：ops-dbgrid 7+5（集合统计表 + 备份时间线）");
+ok(tailTpl.includes("dbOverview.left") && tailTpl.includes("dbOverview.right") && tailTpl.includes("dbOverview.topCount") && tailTpl.includes("dbOverview.restCount") && tailTpl.includes("dbOverview.restAlive"), "集合统计表两列各 7 行 + 其余集合汇总（dbOverview）");
+ok(tailTpl.includes('class="ops-dbt"') && tailTpl.includes('class="ops-bkl"') && tailTpl.includes("fmtStamp(b.mtime)") && tailTpl.includes("restoreFromBackup(b)") && tailTpl.includes("b.integrity === 'ok'"), "备份列表：时间走 fmtStamp、恢复按钮绑定 restoreFromBackup、完整性异常禁用");
+ok(tailTpl.includes("dbOverview.totalAlive.toLocaleString()") && tailTpl.includes("dbOverview.totalDeleted") && tailTpl.includes("dbOverview.count"), "页头摘要与状态 chips 走 dbOverview 聚合（集合数 / 行 / 已删）");
+ok(tailTpl.includes("dbDiagnosis.errors.length") && tailTpl.includes("dbDiagnosis.warnings.length") && tailTpl.includes("dbDiagnosisAt") && tailTpl.includes('v-for="(w,i) in dbDiagnosis.warnings"'), "诊断：计数 + 时刻 + 明细列表（errors / warnings）");
+ok(tailTpl.includes('v-if="dbMode !== \'db\'" class="ops-degrade"') && tailTpl.includes("启动生活系统.bat"), "localStorage 降级态保留提示（ops-degrade）");
+/* 设置交互逐一保留 */
+[["外观日间", "setTheme('light')"], ["外观午夜", "setTheme('dark')"], ["周维度删除", "removeDim(i)"], ["周维度添加", "addDim"], ["权重保存", "saveWeights"],
+ ["支出分类删除", "removeCat(i)"], ["支出分类添加", "addCat"], ["收入分类删除", "removeInCat(i)"], ["收入分类添加", "addInCat"],
+ ["Obsidian 目录", 'v-model="obsDir"'], ["Obsidian 保存", "saveObsDir"], ["导出备份", "doExport"], ["导入备份", "onImportFile"], ["旧版迁移", "doMigrate"],
+ ["刷新状态", "loadDbStats"], ["运行诊断", "runDbDiagnosis"], ["备份 SQLite", "backupDbNow"], ["清理已删", "purgeDb"], ["刷新备份列表", "loadBackups"]].forEach(([name, needle]) => {
+  ok(tailTpl.includes(needle), "设置 C 保留交互：" + name + " → " + needle);
+});
+ok(tailTpl.includes("settings.weekDims") && tailTpl.includes("settings.outCats") && tailTpl.includes("settings.inCats") && tailTpl.includes("settings.weights.week") && tailTpl.includes("settings.weights.goal") && tailTpl.includes("settings.weights.habit"), "评分维度 / 收支分类 / 权重输入全部绑定 settings");
+ok(tailTpl.includes("opsWeightSum") && tailTpl.includes("opsMonthScore") && tailTpl.includes("= {{ opsMonthScore }} 月评分"), "权重和提示（opsWeightSum）+ 实时月评分预览（opsMonthScore）");
+ok(tailTpl.includes("storageHint") && tailTpl.includes("lastDbBackup ? fmtStamp(lastDbBackup)") && tailTpl.includes("最近 SQLite 备份：{{ fmtStamp(lastDbBackup) }}"), "存储提示与最近备份时刻（fmtStamp 本地时区）");
+/* —— app.js 新增成员 —— */
+[["dbOverview()", "dbOverview 聚合"], ["opsWeightSum()", "opsWeightSum 权重和"], ["opsMonthScore()", "opsMonthScore 月评分预览"], ["dbFileName()", "dbFileName 文件名"], ["fmtStamp(v)", "fmtStamp 时间戳→本地 MM-DD HH:MM"]].forEach(([needle, name]) => {
+  ok(appSrc.includes(needle), "app.js 定义：" + name);
+});
+ok(appSrc.includes("this.dbVersion = d.stats.version || null") && appSrc.includes("this.dbDiagnosisAt = this.fmtStamp(new Date().toISOString()).slice(6)"), "loadDbStats 记录 dbVersion / dbLoadedAt，runDbDiagnosis 记录 dbDiagnosisAt");
+ok(/dbOverview\(\)\s*\{[\s\S]*?rows\.sort\(\(a, b\) => \(b\.alive - a\.alive\)[\s\S]*?top = rows\.slice\(0, 14\)[\s\S]*?left: top\.slice\(0, 7\), right: top\.slice\(7, 14\)/.test(appSrc), "dbOverview 按存活数降序取前 14 并切左右各 7 行");
+/* —— 商城 mixin 新增 rw* computed —— */
+[["rwSpendCount()", "rwSpendCount 兑换次数"], ["rwNextGap()", "rwNextGap 还差分"], ["rwNextPct()", "rwNextPct 进度"], ["rwRetiredNames()", "rwRetiredNames 已删默认名"], ["rwCats()", "rwCats 分类计数"], ["rwGrid()", "rwGrid 筛选排序后的货架"], ["rwSortLabel()", "rwSortLabel 排序文案"], ["rwRulesBrief()", "rwRulesBrief 规则速览"], ["rwRuleGroups()", "rwRuleGroups 规则分组"]].forEach(([needle, name]) => {
+  ok(shopSrc.includes(needle), "app-shop.mixin.js 定义：" + name);
+});
+ok(shopSrc.includes('rwToggleSort() { this.rwSort = this.rwSort === "desc" ? "asc" : "desc"; }'), "rwToggleSort 切换升降序");
+const ruleNames = [...shopSrc.matchAll(/\{ ico: "[^"]+", name: "([^"]+)"/g)].map((m) => m[1]);
+const gStart = shopSrc.indexOf("rwRuleGroups() {");
+const gEnd = shopSrc.indexOf("methods: {", gStart);
+const grpSeg = shopSrc.slice(gStart, gEnd > gStart ? gEnd : undefined);
+const missingInGroups = ruleNames.filter((n) => !grpSeg.includes('"' + n + '"'));
+ok(ruleNames.length === 20 && missingInGroups.length === 0, "rwRuleGroups 按 name 覆盖 pointRules 全部 20 条（一条都不丢）", { total: ruleNames.length, missing: missingInGroups });
+ok(shopSrc.includes("rwRulesBrief") && shopSrc.includes("p.checkin") && shopSrc.includes("p.taskDone") && shopSrc.includes("p.taskWeek") && shopSrc.includes("p.streak[100]") && shopSrc.includes("p.monthScore[9]") && shopSrc.includes("p.healthCheckupOnTime"), "rwRulesBrief 分值全部取 RULES.POINTS（不写死数字）");
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);

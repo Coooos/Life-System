@@ -1,6 +1,8 @@
 /* templates/tail.js — 设置页与收尾（弹层、页脚）
+ * 2026-12-22 方案 C「运维终端 OPS TERMINAL」：页头 → 三张窄卡（外观 / 复盘评分 / 收支分类）→ 命令行（Obsidian / 备份迁移）
+ * → 数据库主区（集合统计表 + 诊断清理 + 备份时间线）。原有全部绑定逐一保留；
+ * 布局样式在 css/14-settings-ops.css（作用域 .settings-page.ops-page）。
  * 依赖：js/ui/templates/_base.js（提供 window.TPL）。
- * 段落内容逐字来自拆分前的 app-templates.js。
  */
 (function () {
   "use strict";
@@ -31,180 +33,199 @@
       </div>
     </div>
 
-    <section v-if="page==='mine'" class="settings-page">
-      <header class="settings-hero">
-        <span class="settings-hero-ico"><ui-icon name="settings" /></span>
-        <div>
-          <h1>设置</h1>
-          <p>外观、评分规则、收支分类与数据管理</p>
+    <section v-if="page==='mine'" class="settings-page ops-page">
+      <!-- ========== 页头 ========== -->
+      <header class="ops-top">
+        <div class="ops-top-copy">
+          <span class="ops-kick">SETTINGS · OPS TERMINAL · {{ dbMode === 'db' ? (dbFileName ? 'db/' + dbFileName : 'SQLite') : 'LOCALSTORAGE' }}<template v-if="dbMode === 'db'"> · schema v{{ dbVersion || '—' }}</template></span>
+          <h1 class="ops-title">设置<span class="ops-cur">_</span></h1>
+          <p class="ops-sub">
+            <template v-if="dbMode === 'db' && dbOverview.ready">存储 <b>SQLite</b> · <b>{{ dbOverview.count }}</b> 集合 · <b>{{ dbOverview.totalAlive.toLocaleString() }}</b> 行 · 已删 <b>{{ dbOverview.totalDeleted }}</b> · 诊断 <b>{{ dbDiagnosis ? dbDiagnosis.errors.length + ' 错 ' + dbDiagnosis.warnings.length + ' 提醒' : '未运行' }}</b> · 最近备份 <b>{{ lastDbBackup ? fmtStamp(lastDbBackup) : '—' }}</b></template>
+            <template v-else-if="dbMode === 'db'">存储 <b>SQLite</b> · 正在读取数据库状态…</template>
+            <template v-else>存储 <b>localStorage（降级）</b> · 未连接本地 SQLite 服务</template>
+          </p>
+        </div>
+        <div class="ops-top-act" v-if="dbMode === 'db'">
+          <button type="button" class="btn btn-sm" @click="runDbDiagnosis"><ui-icon name="shield" /> 运行数据诊断</button>
+          <button type="button" class="btn btn-sm btn-primary" @click="backupDbNow"><ui-icon name="database" /> 备份 SQLite</button>
         </div>
       </header>
 
-      <section class="settings-sec">
-        <div class="settings-sec-head">
-          <h2>外观</h2>
-          <p>两套终端主题：日间终端（冷灰绿浅色，白天用）与午夜终端（冷黑蓝暗色，晚上用）。点选即时切换并记住选择，侧栏底部也有一键切换。</p>
-        </div>
-        <div class="settings-sec-body">
-          <div class="theme-choices" role="group" aria-label="选择外观主题">
-            <button type="button" class="theme-choice t-light" :class="{active: settings.theme === 'light'}" @click="setTheme('light')" :aria-pressed="settings.theme === 'light'">
-              <span class="tc-thumb" aria-hidden="true">
-                <span class="tc-side"><i class="tc-logo"></i><i class="tc-nav on"></i><i class="tc-nav"></i><i class="tc-nav"></i></span>
-                <span class="tc-main">
-                  <span class="tc-bar"></span>
-                  <span class="tc-row"><span class="tc-panel"></span><span class="tc-panel"></span></span>
-                  <span class="tc-btn"></span>
-                </span>
-              </span>
-              <span class="tc-meta">
-                <span class="tc-name">日间终端</span>
-                <span class="tc-en">Daylight Terminal</span>
-                <span class="tc-desc">冷灰绿浅色画布 · 白天使用</span>
-              </span>
-              <span class="tc-radio" aria-hidden="true"><ui-icon name="check" /></span>
+      <div class="ops-grid">
+        <!-- ========== ① 外观 ========== -->
+        <div class="ops-card ops-c4">
+          <div class="ops-ph">
+            <div class="ops-pht"><b>外观</b><em>APPEARANCE</em></div>
+            <span class="ops-phr">{{ settings.theme === 'dark' ? '午夜 ✓' : '日间 ✓' }}</span>
+          </div>
+          <div class="ops-thc" role="group" aria-label="选择外观主题">
+            <button type="button" class="ops-th ops-th-light" :class="{on: settings.theme === 'light'}" :aria-pressed="settings.theme === 'light'" @click="setTheme('light')">
+              <span class="ops-sw" aria-hidden="true"><span class="ops-sw-sd"><i></i><i></i><i></i></span><span class="ops-sw-mn"><i class="b1"></i><i class="b2"></i><i class="b3"></i></span></span>
+              <span class="ops-thm"><b>日间终端</b><em>Daylight Terminal</em><small>冷灰绿浅色画布</small></span>
+              <span class="ops-rd" aria-hidden="true"><ui-icon name="check" /></span>
             </button>
-            <button type="button" class="theme-choice t-dark" :class="{active: settings.theme === 'dark'}" @click="setTheme('dark')" :aria-pressed="settings.theme === 'dark'">
-              <span class="tc-thumb" aria-hidden="true">
-                <span class="tc-side"><i class="tc-logo"></i><i class="tc-nav on"></i><i class="tc-nav"></i><i class="tc-nav"></i></span>
-                <span class="tc-main">
-                  <span class="tc-bar"></span>
-                  <span class="tc-row"><span class="tc-panel"></span><span class="tc-panel"></span></span>
-                  <span class="tc-btn"></span>
-                </span>
-              </span>
-              <span class="tc-meta">
-                <span class="tc-name">午夜终端</span>
-                <span class="tc-en">Night Terminal</span>
-                <span class="tc-desc">冷黑蓝暗色画布 · 晚上使用</span>
-              </span>
-              <span class="tc-radio" aria-hidden="true"><ui-icon name="check" /></span>
+            <button type="button" class="ops-th ops-th-dark" :class="{on: settings.theme === 'dark'}" :aria-pressed="settings.theme === 'dark'" @click="setTheme('dark')">
+              <span class="ops-sw" aria-hidden="true"><span class="ops-sw-sd"><i></i><i></i><i></i></span><span class="ops-sw-mn"><i class="b1"></i><i class="b2"></i><i class="b3"></i></span></span>
+              <span class="ops-thm"><b>午夜终端</b><em>Night Terminal</em><small>冷黑蓝暗色画布</small></span>
+              <span class="ops-rd" aria-hidden="true"><ui-icon name="check" /></span>
             </button>
           </div>
+          <p class="ops-note">点选即时切换并记住选择，侧栏底部也有一键切换。</p>
         </div>
-      </section>
 
-      <section class="settings-sec">
-        <div class="settings-sec-head">
-          <h2>复盘评分</h2>
-          <p>周评分维度与月评分权重</p>
-        </div>
-        <div class="settings-sec-body settings-cols">
-          <div class="settings-field">
-            <h3>周评分维度</h3>
-            <div class="chip-list">
-              <span v-for="(d,i) in settings.weekDims" :key="d" class="chip">{{ d }}<button class="x" @click="removeDim(i)">✕</button></span>
-              <button class="btn btn-sm btn-ghost" @click="addDim">+ 添加</button>
-            </div>
+        <!-- ========== ② 复盘评分 ========== -->
+        <div class="ops-card ops-c4">
+          <div class="ops-ph">
+            <div class="ops-pht"><b>复盘评分</b><em>SCORING</em></div>
+            <span class="ops-phr">{{ settings.weekDims.length }} 维 · {{ settings.weights.week }} / {{ settings.weights.goal }} / {{ settings.weights.habit }}</span>
           </div>
-          <div class="settings-field">
-            <h3>月评分权重 <em>三项之和须为 100</em></h3>
-            <div class="weight-grid">
-              <label class="weight-item"><span>周评分平均</span><span class="weight-input"><input type="number" v-model.number="settings.weights.week"><i>%</i></span></label>
-              <label class="weight-item"><span>目标完成度</span><span class="weight-input"><input type="number" v-model.number="settings.weights.goal"><i>%</i></span></label>
-              <label class="weight-item"><span>习惯强度</span><span class="weight-input"><input type="number" v-model.number="settings.weights.habit"><i>%</i></span></label>
-            </div>
-            <button class="btn btn-primary btn-sm" @click="saveWeights">保存权重</button>
+          <div class="ops-h5">周评分维度<em>WEEK DIMS</em></div>
+          <div class="ops-chips">
+            <span v-for="(d,i) in settings.weekDims" :key="d" class="ops-chip">{{ d }}<button type="button" class="ops-x" :aria-label="'删除维度 ' + d" @click="removeDim(i)">✕</button></span>
+            <button type="button" class="ops-chip ops-chip-add" @click="addDim">＋ 添加</button>
+          </div>
+          <div class="ops-h5">月评分权重<em>WEIGHTS</em></div>
+          <div class="ops-wts">
+            <label class="ops-wt"><span>周评分</span><span class="ops-inp"><input type="number" v-model.number="settings.weights.week" aria-label="周评分平均权重"><b>%</b></span></label>
+            <label class="ops-wt"><span>目标完成</span><span class="ops-inp"><input type="number" v-model.number="settings.weights.goal" aria-label="目标完成度权重"><b>%</b></span></label>
+            <label class="ops-wt"><span>习惯强度</span><span class="ops-inp"><input type="number" v-model.number="settings.weights.habit" aria-label="习惯强度权重"><b>%</b></span></label>
+            <span class="ops-wsum" :class="{bad: opsWeightSum !== 100}">{{ opsWeightSum }}% {{ opsWeightSum === 100 ? '✓' : '≠ 100' }}</span>
+          </div>
+          <div class="ops-wrow">
+            <span class="ops-prev">= {{ opsMonthScore }} 月评分</span>
+            <button type="button" class="btn btn-primary btn-sm" @click="saveWeights">保存权重</button>
           </div>
         </div>
-      </section>
 
-      <section class="settings-sec">
-        <div class="settings-sec-head">
-          <h2>收支分类</h2>
-          <p>记账可用的支出与收入分类</p>
-        </div>
-        <div class="settings-sec-body settings-cols">
-          <div class="settings-field">
-            <h3>支出分类</h3>
-            <div class="chip-list">
-              <span v-for="(c,i) in settings.outCats" :key="c" class="chip">{{ c }}<button class="x" @click="removeCat(i)">✕</button></span>
-              <button class="btn btn-sm btn-ghost" @click="addCat">+ 添加</button>
-            </div>
+        <!-- ========== ③ 收支分类 ========== -->
+        <div class="ops-card ops-c4">
+          <div class="ops-ph">
+            <div class="ops-pht"><b>收支分类</b><em>CATEGORIES</em></div>
+            <span class="ops-phr">支出 {{ settings.outCats.length }} · 收入 {{ settings.inCats.length }}</span>
           </div>
-          <div class="settings-field">
-            <h3>收入分类</h3>
-            <div class="chip-list">
-              <span v-for="(c,i) in settings.inCats" :key="'in'+c" class="chip">{{ c }}<button class="x" @click="removeInCat(i)">✕</button></span>
-              <button class="btn btn-sm btn-ghost" @click="addInCat">+ 添加</button>
-            </div>
+          <div class="ops-h5">支出<em>EXPENSE</em></div>
+          <div class="ops-chips">
+            <span v-for="(c,i) in settings.outCats" :key="c" class="ops-chip">{{ c }}<button type="button" class="ops-x" :aria-label="'删除支出分类 ' + c" @click="removeCat(i)">✕</button></span>
+            <button type="button" class="ops-chip ops-chip-add" @click="addCat">＋ 添加</button>
+          </div>
+          <div class="ops-h5">收入<em>INCOME</em></div>
+          <div class="ops-chips">
+            <span v-for="(c,i) in settings.inCats" :key="'in' + c" class="ops-chip">{{ c }}<button type="button" class="ops-x" :aria-label="'删除收入分类 ' + c" @click="removeInCat(i)">✕</button></span>
+            <button type="button" class="ops-chip ops-chip-add" @click="addInCat">＋ 添加</button>
           </div>
         </div>
-      </section>
 
-      <section class="settings-sec">
-        <div class="settings-sec-head">
-          <h2>Obsidian 同步</h2>
-          <p>月度收支与复盘报告的导出目录</p>
-        </div>
-        <div class="settings-sec-body">
-          <div class="settings-inline">
-            <input class="settings-path-input" v-model="obsDir" placeholder="例如 D:\Obsidian\月度收支" aria-label="Obsidian 财务目录">
-            <button class="btn btn-primary btn-sm" @click="saveObsDir">保存</button>
+        <!-- ========== ④ 两条命令行：Obsidian 同步 / 备份与迁移 ========== -->
+        <div class="ops-card ops-c12 ops-cmd">
+          <div class="ops-cmdbar">
+            <span class="ops-lab">› SYNC · OBSIDIAN</span>
+            <input class="ops-cmdinp" v-model="obsDir" placeholder="例如 D:\Obsidian\月度收支" aria-label="Obsidian 财务目录">
+            <button type="button" class="btn btn-sm btn-primary" @click="saveObsDir">保存</button>
+            <span class="ops-cmdhint">留空则不同步 · 写入 YYYY-MM月度收支.md / 月度复盘报告.md</span>
           </div>
-          <p class="settings-note">存放「YYYY-MM月度收支.md / 月度复盘报告.md」的文件夹；填你自己的 Obsidian 库路径，留空则不同步。</p>
+          <div class="ops-cmdbar">
+            <span class="ops-lab">› BACKUP · MIGRATE</span>
+            <button type="button" class="btn btn-sm" @click="doExport"><ui-icon name="download" /> 导出备份 JSON</button>
+            <label class="btn btn-sm ops-filebtn"><ui-icon name="upload" /> 导入备份<input type="file" accept=".json" style="display:none" @change="onImportFile"></label>
+            <button type="button" class="btn btn-sm" @click="doMigrate">从旧网页版迁移</button>
+            <span class="ops-cmdhint">读旧版 localStorage（lifeSystem_v1）· {{ dbMode === 'db' ? 'SQLite 是主存储，仍建议定期导出 JSON 备份' : '数据保存在当前浏览器，换浏览器或清缓存前先导出备份' }}</span>
+          </div>
         </div>
-      </section>
 
-      <section class="settings-sec">
-        <div class="settings-sec-head">
-          <h2>备份与迁移</h2>
-          <p>导出备份，或导入旧数据</p>
-        </div>
-        <div class="settings-sec-body">
-          <div class="settings-actions">
-            <button class="btn btn-primary btn-sm" @click="doExport">导出备份 JSON</button>
-            <label class="btn btn-sm" style="cursor:pointer">导入备份 <input type="file" accept=".json" style="display:none" @change="onImportFile"></label>
-            <span class="settings-divider" aria-hidden="true"></span>
-            <button class="btn btn-sm" @click="doMigrate">从旧网页版迁移</button>
-            <span class="settings-hint">读取旧版 localStorage（lifeSystem_v1）</span>
+        <!-- ========== ⑤ 数据库主区 ========== -->
+        <div class="ops-card ops-c12 ops-db">
+          <div class="ops-ph">
+            <div class="ops-pht"><b>数据库</b><em>DATABASE · SQLITE</em></div>
+            <span class="ops-phr">{{ dbMode === 'db' ? (dbFileName ? 'db/' + dbFileName : 'SQLite') + ' · schema v' + (dbVersion || '—') + (dbLoadedAt ? ' · 已读取 ' + dbLoadedAt : '') : 'localStorage 降级' }}</span>
           </div>
-          <p class="settings-note">{{ dbMode === 'db' ? 'SQLite 是主存储，仍建议定期导出 JSON 备份。' : '数据保存在当前浏览器，换浏览器或清缓存前先导出备份。' }}</p>
-        </div>
-      </section>
 
-      <section class="settings-sec">
-        <div class="settings-sec-head">
-          <h2>数据库</h2>
-          <p>存储状态、数据量与备份恢复</p>
-        </div>
-        <div class="settings-sec-body">
-          <div class="settings-status">
-            <span class="settings-pill" :class="{ok: dbMode === 'db'}">{{ dbMode === 'db' ? 'SQLite 数据库' : 'localStorage（降级）' }}</span>
-            <button v-if="dbMode === 'db'" class="btn btn-sm" @click="loadDbStats">刷新状态</button>
+          <!-- 降级态：浏览器 localStorage -->
+          <div v-if="dbMode !== 'db'" class="ops-degrade">
+            <p class="ops-note">用 启动生活系统.bat 启动本地服务即自动切到 SQLite 数据库模式。</p>
+            <p class="ops-note ops-path">{{ storageHint }}</p>
           </div>
-          <p class="settings-note settings-path">{{ storageHint }}</p>
-          <div v-if="dbMode === 'db'" class="db-stats">
-            <div v-for="(s,k) in dbStats" :key="k" class="db-row">
-              <span class="db-k">{{ k }}</span>
-              <span class="db-n">{{ s.alive }}</span>
-              <span class="db-d" v-if="s.deleted">已删 {{ s.deleted }}</span>
+
+          <div v-else class="ops-dbgrid">
+            <div class="ops-dbmain">
+              <div class="ops-dbhead">
+                <div class="ops-dbchips">
+                  <span class="ops-chip ops-chip-on">● SQLite 数据库</span>
+                  <template v-if="dbOverview.ready">
+                    <span class="ops-chip">{{ dbOverview.count }} 集合</span>
+                    <span class="ops-chip">{{ dbOverview.totalAlive.toLocaleString() }} 行</span>
+                    <span v-if="dbOverview.totalDeleted" class="ops-chip ops-chip-warn">已删 {{ dbOverview.totalDeleted }}</span>
+                  </template>
+                </div>
+                <button type="button" class="btn btn-sm" @click="loadDbStats"><ui-icon name="refresh" /> 刷新状态</button>
+              </div>
+              <p class="ops-note ops-path">{{ storageHint }}</p>
+
+              <div v-if="!dbOverview.ready" class="ops-note ops-wait">正在读取数据库状态…</div>
+              <template v-else>
+                <div class="ops-dbcols">
+                  <table class="ops-dbt">
+                    <tbody>
+                      <tr v-for="r in dbOverview.left" :key="r.k">
+                        <td class="ops-k2">{{ r.k }}</td>
+                        <td class="ops-n">{{ r.alive.toLocaleString() }}</td>
+                        <td class="ops-dd" :class="{has: r.deleted > 0}">{{ r.deleted > 0 ? '删 ' + r.deleted : '—' }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <table class="ops-dbt">
+                    <tbody>
+                      <tr v-for="r in dbOverview.right" :key="r.k">
+                        <td class="ops-k2">{{ r.k }}</td>
+                        <td class="ops-n">{{ r.alive.toLocaleString() }}</td>
+                        <td class="ops-dd" :class="{has: r.deleted > 0}">{{ r.deleted > 0 ? '删 ' + r.deleted : '—' }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <div class="ops-dbsum">
+                  <span>以上 {{ dbOverview.topCount }} 个 · 其余 {{ dbOverview.restCount }} 个集合共 {{ dbOverview.restAlive.toLocaleString() }} 行 · 合计 {{ dbOverview.count }} 集合 / {{ dbOverview.totalAlive.toLocaleString() }} 行 / 已删 {{ dbOverview.totalDeleted }} 行</span>
+                  <span>诊断：{{ dbDiagnosis ? dbDiagnosis.errors.length + ' 错 · ' + dbDiagnosis.warnings.length + ' 提醒' : '未运行' }}{{ dbDiagnosisAt ? '（' + dbDiagnosisAt + '）' : '' }}</span>
+                </div>
+              </template>
+
+              <div class="ops-actions">
+                <button type="button" class="btn btn-sm" @click="runDbDiagnosis"><ui-icon name="shield" /> 运行数据诊断</button>
+                <button type="button" class="btn btn-sm" @click="backupDbNow"><ui-icon name="database" /> 备份 SQLite</button>
+                <button type="button" class="btn btn-sm" @click="purgeDb"><ui-icon name="trash-2" /> 清理 30 天前已删记录</button>
+                <span class="ops-hint">软删可恢复；清理只动 30 天前的旧数据</span>
+              </div>
+              <p v-if="lastDbBackup" class="ops-note">最近 SQLite 备份：{{ fmtStamp(lastDbBackup) }}</p>
+
+              <!-- 诊断明细：只在跑了诊断且有错 / 提醒时出现 -->
+              <div v-if="dbDiagnosis && (dbDiagnosis.errors.length || dbDiagnosis.warnings.length)" class="ops-diag">
+                <div v-for="(e,i) in dbDiagnosis.errors" :key="'e' + i" class="ops-diagrow err">
+                  <span class="ops-diagt">错误</span><span class="ops-diagm">{{ e.message }}<template v-if="e.details"> · {{ e.details }}</template></span>
+                </div>
+                <div v-for="(w,i) in dbDiagnosis.warnings" :key="'w' + i" class="ops-diagrow warn">
+                  <span class="ops-diagt">提醒</span><span class="ops-diagm">{{ w.message }}<template v-if="w.details"> · {{ w.details }}</template></span>
+                </div>
+              </div>
+            </div>
+
+            <!-- 备份时间线 -->
+            <div class="ops-dbside">
+              <div class="ops-sidehead">
+                <div class="ops-h5">备份<em>BACKUPS · {{ backups.length }} 份</em></div>
+                <button type="button" class="btn btn-xs btn-ghost ops-bkrefresh" @click="loadBackups"><ui-icon name="refresh" /> 刷新</button>
+              </div>
+              <p v-if="!backups.length" class="ops-note">还没有备份文件。点「备份 SQLite」先存一份。</p>
+              <ul v-else class="ops-bkl">
+                <li v-for="b in backups" :key="b.file" class="ops-bl">
+                  <span class="ops-w">{{ fmtStamp(b.mtime) }}</span>
+                  <span class="ops-m">{{ Math.round(b.size / 1024) }} KB · {{ b.kind === 'guard' ? '恢复前保护备份' : '快照' }} · <span :class="b.integrity === 'ok' ? 'ops-ok' : 'ops-bad'">{{ b.integrity === 'ok' ? '完整性正常' : '完整性异常' }}</span></span>
+                  <button type="button" class="btn btn-sm ops-dng" :disabled="b.integrity !== 'ok'" @click="restoreFromBackup(b)">恢复</button>
+                </li>
+              </ul>
+              <p class="ops-note">每天首次启动自动存一份快照；恢复前先给当前库留一份「恢复前保护备份」，恢复后页面重新载入。</p>
             </div>
           </div>
-          <div v-if="dbMode === 'db'" class="settings-actions">
-            <button class="btn btn-sm" @click="runDbDiagnosis">运行数据诊断</button>
-            <button class="btn btn-sm" @click="backupDbNow">备份 SQLite</button>
-            <button class="btn btn-sm" @click="purgeDb">清理 30 天前已删记录</button>
-            <span class="settings-hint">删除走软删，可恢复；这里只清理长期躺在回收站里的旧数据。</span>
-          </div>
-          <p v-if="dbMode === 'db' && dbDiagnosis" class="settings-note">诊断：错误 {{ dbDiagnosis.errors.length }} 项，提醒 {{ dbDiagnosis.warnings.length }} 项</p>
-          <p v-if="dbMode === 'db' && lastDbBackup" class="settings-note">最近 SQLite 备份：{{ lastDbBackup }}</p>
-          <div v-if="dbMode === 'db'" class="backup-panel">
-            <div class="settings-actions">
-              <button class="btn btn-sm" @click="loadBackups">刷新备份列表</button>
-              <span class="settings-hint">每天首次启动会自动存一份快照；恢复前会先给当前库留一份保护备份，恢复后页面重新载入。</span>
-            </div>
-            <p v-if="!backups.length" class="settings-note">还没有备份文件。点上面的「备份 SQLite」先存一份。</p>
-            <ul v-else class="backup-list">
-              <li v-for="b in backups" :key="b.file">
-                <span class="bk-when">{{ b.mtime.replace('T', ' ').slice(0, 16) }}</span>
-                <span class="bk-meta">{{ Math.round(b.size / 1024) }} KB · {{ b.kind === 'guard' ? '恢复前保护备份' : '快照' }} · {{ b.integrity === 'ok' ? '完整性正常' : '完整性异常' }}</span>
-                <button class="btn btn-sm btn-danger" :disabled="b.integrity !== 'ok'" @click="restoreFromBackup(b)">恢复</button>
-              </li>
-            </ul>
-          </div>
-          <p v-if="dbMode !== 'db'" class="settings-note">用 启动生活系统.bat 启动本地服务即自动切到 SQLite 数据库模式。</p>
         </div>
-      </section>
+      </div>
     </section>
 
     <div v-if="confirmDialog" class="overlay confirm-overlay" @click.self="resolveConfirm(false)">

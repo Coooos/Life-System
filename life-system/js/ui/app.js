@@ -62,6 +62,9 @@
         saveState: S.getSaveState(),
         saveStateUnsubscribe: null,
         dbFile: "",
+        dbVersion: null,      /* /api/db/stats 的 schema version（设置页 C「运维终端」页头 kicker 用） */
+        dbLoadedAt: "",       /* 最近一次成功读取 /api/db/stats 的时刻 HH:MM */
+        dbDiagnosisAt: "",    /* 最近一次运行数据诊断的时刻 HH:MM */
         dbDiagnosis: null,
         lastDbBackup: null,
         /* 设置页「从备份恢复」列表：[{ name, file, size, mtime, kind, integrity }] */
@@ -277,6 +280,41 @@
         return this.dbMode === "db"
           ? (this.dbFile ? "数据主存储：SQLite · " + this.dbFile : "数据主存储：SQLite")
           : "当前数据仅保存在此浏览器，未写入 SQLite";
+      },
+      /* ===== 2026-12-22 设置页 C「运维终端 OPS TERMINAL」新增 computed（全部新增成员，不改既有语义） ===== */
+      /* 数据库文件名（去掉目录）：页头 kicker 与数据库卡标题用 */
+      dbFileName() {
+        const parts = String(this.dbFile || "").split(/[\\/]/).filter(Boolean);
+        return parts.length ? parts[parts.length - 1] : "";
+      },
+      /* 数据库总览：从 dbStats（{ 集合: { alive, deleted } }）聚合 ——
+       * 集合数 / 总行数 / 已删 / 前 14 个集合（两列各 7 行）/ 其余集合汇总 */
+      dbOverview() {
+        const cols = this.dbStats || {};
+        const rows = Object.keys(cols).map((k) => ({
+          k, alive: +((cols[k] && cols[k].alive) || 0), deleted: +((cols[k] && cols[k].deleted) || 0)
+        }));
+        rows.sort((a, b) => (b.alive - a.alive) || (b.deleted - a.deleted) || (a.k < b.k ? -1 : a.k > b.k ? 1 : 0));
+        const totalAlive = rows.reduce((s, r) => s + r.alive, 0);
+        const totalDeleted = rows.reduce((s, r) => s + r.deleted, 0);
+        const top = rows.slice(0, 14);
+        const rest = rows.slice(14);
+        return {
+          ready: rows.length > 0,
+          count: rows.length, totalAlive, totalDeleted,
+          left: top.slice(0, 7), right: top.slice(7, 14), topCount: top.length,
+          restCount: rest.length, restAlive: rest.reduce((s, r) => s + r.alive, 0)
+        };
+      },
+      /* 月评分权重之和（≠ 100 时提示，和 saveWeights 的校验同一口径） */
+      opsWeightSum() {
+        const w = (this.settings && this.settings.weights) || {};
+        return (+w.week || 0) + (+w.goal || 0) + (+w.habit || 0);
+      },
+      /* 权重改动后的实时月评分（overview.score 走 Engine.monthScore，吃 settings.weights） */
+      opsMonthScore() {
+        const v = Number(this.overview && this.overview.score);
+        return Number.isFinite(v) ? v.toFixed(1) : "—";
       },
       ringStats() {
         const o = this.overview;
@@ -1457,11 +1495,26 @@
         this.goPage("mine");
       },
 
+      /* 时间戳 → 本地「MM-DD HH:MM」：备份 mtime / lastDbBackup 都是 UTC ISO，必须走 Date 转本地时区 */
+      fmtStamp(v) {
+        if (typeof v !== "string" || !v) return "—";
+        const d = new Date(v);
+        if (Number.isNaN(d.getTime())) return String(v).replace("T", " ").slice(0, 16);
+        const p = (n) => String(n).padStart(2, "0");
+        return p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+      },
       /* 数据库状态：各集合存活 / 软删条数 */
       loadDbStats() {
         fetch("/api/db/stats")
           .then((r) => r.json())
-          .then((d) => { if (d && d.ok) { this.dbStats = d.stats.collections; this.dbFile = d.stats.file || ""; } })
+          .then((d) => {
+            if (d && d.ok) {
+              this.dbStats = d.stats.collections;
+              this.dbFile = d.stats.file || "";
+              this.dbVersion = d.stats.version || null;
+              this.dbLoadedAt = this.fmtStamp(new Date().toISOString()).slice(6);
+            }
+          })
           .catch((e) => { if (window.Logger) Logger.warn("数据库状态读取失败:", e.message); });
       },
       /* 备份列表（快照 + 恢复前保护备份），设置页「从备份恢复」用 */
@@ -1469,13 +1522,21 @@
         if (this.dbMode !== "db") return;
         fetch("/api/db/backups")
           .then((r) => r.json())
-          .then((d) => { this.backups = (d && d.ok && d.backups) || []; })
+          .then((d) => {
+            this.backups = (d && d.ok && d.backups) || [];
+            /* 服务端已按 mtime 倒序：把最新一份的 mtime 当作「最近备份」，
+             * 这样首次打开设置页也能显示真实时间，而不是只有本地点过备份才有值 */
+            const newest = this.backups[0];
+            if (newest && newest.mtime && (!this.lastDbBackup || new Date(newest.mtime) > new Date(this.lastDbBackup))) {
+              this.lastDbBackup = newest.mtime;
+            }
+          })
           .catch((e) => { this.flashErr("读取备份列表失败：" + e.message); });
       },
       /* 从备份恢复：服务端先给当前库留一份保护备份再覆盖；恢复后整页重载（内存镜像已过期） */
       restoreFromBackup(backup) {
         if (!backup || !backup.file) return;
-        const when = String(backup.mtime || "").replace("T", " ").slice(0, 16);
+        const when = this.fmtStamp(backup.mtime);   /* 与备份列表同一口径：本地 MM-DD HH:MM（以前直接截 UTC 串） */
         this.askConfirm("从备份恢复？", "当前数据库会先自动留一份保护备份，然后被「" + when + "」这份备份覆盖。\n\n恢复后页面会重新载入，这期间不要操作。", { confirmText: "恢复", danger: true })
           .then((ok) => {
             if (!ok) return null;
@@ -1500,6 +1561,7 @@
           .then((d) => {
             if (!d || !d.ok) throw new Error((d && d.msg) || "诊断失败");
             this.dbDiagnosis = d.report;
+            this.dbDiagnosisAt = this.fmtStamp(new Date().toISOString()).slice(6);
             const n = d.report.errors.length + d.report.warnings.length;
             this.flash(n ? "诊断完成：发现 " + n + " 项需要关注" : "诊断完成：未发现问题");
           })
@@ -1511,8 +1573,11 @@
           .then((r) => r.json())
           .then((d) => {
             if (!d || !d.ok) throw new Error((d && d.msg) || "备份失败");
-            this.lastDbBackup = d.backup;
-            try { localStorage.setItem("ls_lastDbBackup", new Date().toISOString()); } catch (e) { /* ignore */ }
+            /* d.backup 是 { file, removed, integrity } 对象（无 mtime）——
+             * 以前把对象直接塞给 lastDbBackup，旧模板调 .replace() 会抛 TypeError。
+             * 这里先记当前时刻，等 loadBackups 回来再按最新备份文件的 mtime 校准。 */
+            this.lastDbBackup = new Date().toISOString();
+            try { localStorage.setItem("ls_lastDbBackup", this.lastDbBackup); } catch (e) { /* ignore */ }
             this.flash("SQLite 备份已创建");
             this.loadBackups();
             return d.backup;
