@@ -235,6 +235,16 @@ ok(wdValid.settings.dripPlan.enabled === true && wdValid.scores.length === 1 && 
 const wealthTpl2 = fs.readFileSync(path.join(ROOT, "js", "ui", "templates", "wealth-panel.js"), "utf8");
 ok(/\(scores \|\| \[\]\)\.slice\(\)\.reverse\(\)/.test(wealthTpl2), "台账 scores 列表用 (scores||[]).slice() 防护");
 ok(/\(s\.form \|\| \{\}\)\.name/.test(wealthTpl2), "台账行 s.form.name 加空对象兜底");
+/* UTC+8 凌晨 0–8 点：toISOString 仍是前一天，交易/评分默认日期必须取本地当天 */
+wealthSandbox.Date = class FakeDate {
+  getFullYear() { return 2026; }
+  getMonth() { return 11; }
+  getDate() { return 22; }
+};
+const wdEarly = WealthPanel.data.call({});
+ok(wdEarly.tf.date === "2026-12-22", "UTC+8 凌晨交易默认日期取本地当天而非 UTC 前一天");
+ok(!/toISOString\(\)\.slice\(0,\s*10\)/.test(wealthCode), "wealth-panel 记录日期统一走本地 wdToday");
+ok(/beforeUnmount[\s\S]*?clearTimeout\(this\._flashTimer\)/.test(wealthCode), "wealth beforeUnmount 清理 _flashTimer 避免卸载后写实例");
 
 /* ---------- 7. purgeDb 物理清理必须先经确认（取消不发请求） ---------- */
 let purgeFetchCalls = 0;

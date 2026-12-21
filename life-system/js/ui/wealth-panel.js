@@ -7,6 +7,15 @@
   "use strict";
   const E = window.WDEngine, R = window.WDRULES, S = window.WDStore, D = window.WDData;
 
+  /* 本地时区日期 YYYY-MM-DD：toISOString 取 UTC，UTC+8 凌晨 0–8 点会错成前一天；
+     交易/评分/定投/备份日期统一用本地日期，与主壳 E.today() 口径一致。 */
+  function wdToday() {
+    const d = new Date();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return d.getFullYear() + "-" + m + "-" + day;
+  }
+
   /* 原 app.js 的 options 原样迁入：data / computed / methods / watch 一字未改（仅去掉 hash 路由） */
   const OPTIONS = {
     data() {
@@ -52,7 +61,7 @@
           { key: "position", name: "仓位", hint: "未超总仓位上限", on: false }
         ],
         posForm: { name: "红利低波", manualAmount: null, costAmount: null },
-        tf: { date: new Date().toISOString().slice(0, 10), op: "买入", name: "红利低波", amount: null, note: "" },
+        tf: { date: wdToday(), op: "买入", name: "红利低波", amount: null, note: "" },
         sellReasons: R.sellReasons,
       }
     },
@@ -193,7 +202,7 @@
       dripOn() { const p = this.settings.dripPlan || {}; return !!p.enabled && p.daily > 0 && !!p.target; },
       dripToday() {
         const p = this.settings.dripPlan || {};
-        const today = new Date().toISOString().slice(0, 10);
+        const today = wdToday();
         return this.trades.some((t) => t.date === today && t.op === "定投" && t.name === p.target);
       },
 
@@ -459,7 +468,7 @@
         });
         S.save("trades", this.trades);
         const hit = E.cooldownCheck(this.trades, this.tf.name, this.tf.date);
-        this.tf = { date: new Date().toISOString().slice(0, 10), op: "买入", name: "红利低波", amount: null, note: "" };
+        this.tf = { date: wdToday(), op: "买入", name: "红利低波", amount: null, note: "" };
         this.flash("交易流水已记录");
         if (hit) this.flashErr("⚠ " + hit);
       },
@@ -473,22 +482,22 @@
 
       saveScore() {
         const r = this.scoreResult;
-        this.scores.push({ id: S.uid(), mode: "buy", date: new Date().toISOString().slice(0, 10), form: { ...this.sf }, total: r.total, grade: r.grade, advice: r.advice, deductions: r.deductions });
+        this.scores.push({ id: S.uid(), mode: "buy", date: wdToday(), form: { ...this.sf }, total: r.total, grade: r.grade, advice: r.advice, deductions: r.deductions });
         S.save("scores", this.scores);
         this.flash(`买入评分已保存：${r.total} 分 / ${r.grade}`);
       },
       saveSellScore() {
         const r = this.sellResult;
-        this.scores.push({ id: S.uid(), mode: "sell", date: new Date().toISOString().slice(0, 10), form: { ...this.sfS }, total: r.total, grade: r.grade, advice: r.advice, deductions: r.deductions });
+        this.scores.push({ id: S.uid(), mode: "sell", date: wdToday(), form: { ...this.sfS }, total: r.total, grade: r.grade, advice: r.advice, deductions: r.deductions });
         S.save("scores", this.scores);
         this.flash(`卖出评分已保存：${r.total} 分 / ${r.grade}`);
       },
       bySystemLabel(v) { return { ok: "✅ 完全", partial: "⚠️ 部分", no: "❌ 未按" }[v] || v; },
 
       exportJSON() {
-        const name = `wealth-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        const name = `wealth-backup-${wdToday()}.json`;
         S.downloadJSON(S.exportAll(), name);
-        this.meta.backupExportedAt = new Date().toISOString().slice(0, 10);
+        this.meta.backupExportedAt = wdToday();
         S.save("meta", this.meta);
         this.flash(`备份已导出：${name}`);
       },
@@ -598,7 +607,7 @@
       const st = S.load("settings");
       const plan = st.dripPlan || {};
       if (plan && plan.enabled && plan.daily > 0 && plan.target) {
-        const today = new Date().toISOString().slice(0, 10);
+        const today = wdToday();
         const trades = S.load("trades");
         const dup = trades.some((t) => t.date === today && t.op === "定投" && t.name === plan.target);
         if (!dup) {
@@ -615,6 +624,8 @@
 
   Panel.beforeUnmount = function () {
     window.removeEventListener("keydown", this.onPanelKeydown);
+    /* flash/flashErr 的延时提示在切走理财页后仍可能触发，卸载时清掉避免写已卸载实例 */
+    if (this._flashTimer) { clearTimeout(this._flashTimer); this._flashTimer = null; }
   };
 
   window.WealthPanel = Panel;
