@@ -31,6 +31,16 @@ function count(src, re) { return (src.match(re) || []).length; }
 /* ---- 1. 模板段落齐全（目标页已并入行动中心，goals/finance 段落移除；任务工作台已并入行动中心，tasks 段落移除） ---- */
 ok(tplScripts.length === tplFiles.length && tplFiles.every((f) => tplScripts.includes(f)), "index.html 覆盖 js/ui/templates/ 下全部模板文件", { scripts: tplScripts.length, files: tplFiles.length });
 ok(tplScripts[0] === "js/ui/templates/_base.js" && tplScripts[tplScripts.length - 1] === "js/ui/templates/_full.js", "模板加载顺序：_base.js 在最前、_full.js 在最后", tplScripts);
+
+/* ---- 1b. index.html 本地资源引用完整性：每个 src/href 都真实落盘；js/ui 下每个 mixin 都被加载 ---- */
+const localRefs = [...indexHtml.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1])
+  .filter((u) => !/^(https?:|mailto:|#|data:)/.test(u));
+const missingRefs = localRefs.filter((u) => !fs.existsSync(path.join(ROOT, u.split("#")[0].split("?")[0])));
+ok(missingRefs.length === 0, "index.html 所有本地 src/href 均存在（无 404 引用）", missingRefs);
+const mixinFiles = fs.readdirSync(path.join(ROOT, "js", "ui")).filter((f) => f.endsWith(".mixin.js")).map((f) => "js/ui/" + f);
+const missingMixins = mixinFiles.filter((f) => !indexHtml.includes('src="' + f + '"'));
+ok(missingMixins.length === 0, "js/ui 下全部 mixin 都被 index.html 加载", { mixins: mixinFiles.length, missing: missingMixins });
+
 ["head", "actionCenter", "today", "review", "wealth", "shop", "tail", "full"].forEach((k) => {
   ok(typeof TPL[k] === "string" && TPL[k].length > 0, "模板段落存在：" + k);
 });

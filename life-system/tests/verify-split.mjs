@@ -9,13 +9,18 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, "..");
+/* 与 index.html 实际加载、app.js mixins:[...] 装配的 7 个 mixin 保持一致；
+ * 新增 mixin 时必须同步登记到这里，否则跨文件重名冲突不会被守卫发现。 */
 const files = {
   bak: readFileSync(path.join(ROOT, "tests", "fixtures", "app.js.bak"), "utf8"),
   app: readFileSync(path.join(ROOT, "js", "ui", "app.js"), "utf8"),
   life: readFileSync(path.join(ROOT, "js", "ui", "app-life.mixin.js"), "utf8"),
   review: readFileSync(path.join(ROOT, "js", "ui", "app-review.mixin.js"), "utf8"),
   fin: readFileSync(path.join(ROOT, "js", "ui", "app-finance.mixin.js"), "utf8"),
-  shop: readFileSync(path.join(ROOT, "js", "ui", "app-shop.mixin.js"), "utf8")
+  shop: readFileSync(path.join(ROOT, "js", "ui", "app-shop.mixin.js"), "utf8"),
+  anni: readFileSync(path.join(ROOT, "js", "ui", "app-anniversary.mixin.js"), "utf8"),
+  dash: readFileSync(path.join(ROOT, "js", "ui", "app-dashboard.mixin.js"), "utf8"),
+  health: readFileSync(path.join(ROOT, "js", "ui", "app-health.mixin.js"), "utf8")
 };
 
 /* 提取键：methods → { methods: Set, data: Set } */
@@ -41,6 +46,9 @@ const perFile = {
   review: extractKeys(files.review),
   fin: extractKeys(files.fin),
   shop: extractKeys(files.shop),
+  anni: extractKeys(files.anni),
+  dash: extractKeys(files.dash),
+  health: extractKeys(files.health),
   app: extractKeys(files.app)
 };
 const allNew = new Set([
@@ -48,6 +56,9 @@ const allNew = new Set([
   ...perFile.review.methods, ...perFile.review.data,
   ...perFile.fin.methods, ...perFile.fin.data,
   ...perFile.shop.methods, ...perFile.shop.data,
+  ...perFile.anni.methods, ...perFile.anni.data,
+  ...perFile.dash.methods, ...perFile.dash.data,
+  ...perFile.health.methods, ...perFile.health.data,
   ...perFile.app.methods, ...perFile.app.data
 ]);
 
@@ -71,7 +82,7 @@ const KNOWN_REMOVED = new Set([
 const missing = [...oldKeys.methods, ...oldKeys.data].filter((k) => !allNew.has(k) && !KNOWN_REMOVED.has(k));
 /* 真冲突 = 同一个方法名在两个及以上文件出现（data() 是各 mixin 生命周期钩子，排除） */
 const conflicts = [];
-const OWNERS = ["life", "review", "fin", "shop", "app"];
+const OWNERS = ["life", "review", "fin", "shop", "anni", "dash", "health", "app"];
 for (const k of new Set(OWNERS.flatMap((f) => [...perFile[f].methods]))) {
   if (k === "data" || k === "mounted") continue;
   const owners = OWNERS.filter((f) => perFile[f].methods.has(k));
