@@ -69,7 +69,9 @@ const allNew = new Set([
  * streak —— 习惯展示口径换成强度分（Loop 指数衰减）后，overview 不再返回连续天数；
  *           连续天数仍由 Engine.calcStreak 保留给积分里程碑（7/30/100 天）
  * showSettings —— 设置从弹层改为嵌入页 page='mine' 后移除
- * toggleActive / restoreAndActivateHabit —— 习惯按滴答清单收敛为「进行中 / 已归档」两态后移除（归档区一键恢复即可） */
+ * toggleActive / restoreAndActivateHabit —— 习惯按滴答清单收敛为「进行中 / 已归档」两态后移除（归档区一键恢复即可）
+ * 体检第二轮死方法清理（2026-12-22，全仓 grep 零引用 + 模板/测试无断言）：
+ * checkinRate / recentWeeks / ringStats / monthDots / fmtMoney / focusAdd —— 旧版单体遗留，拆分后无调用方 */
 const KNOWN_REMOVED = new Set([
   "pages",
   "pageMeta", "search", "searchFocus", "searchResults", "blurSearch",
@@ -77,7 +79,8 @@ const KNOWN_REMOVED = new Set([
   "_ensureWdFit", "_stopWdFit", "fitWd", "wealthLoaded", "wdH",
   "streak",
   "showSettings",
-  "toggleActive"
+  "toggleActive",
+  "checkinRate", "recentWeeks", "ringStats", "monthDots", "fmtMoney", "focusAdd"
 ]);
 const missing = [...oldKeys.methods, ...oldKeys.data].filter((k) => !allNew.has(k) && !KNOWN_REMOVED.has(k));
 /* 真冲突 = 同一个方法名在两个及以上文件出现（data() 是各 mixin 生命周期钩子，排除） */

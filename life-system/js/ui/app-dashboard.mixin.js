@@ -215,13 +215,6 @@
     },
     methods: {
       shiftDash(d) { this.shiftAnchorMonth(d); },
-      /* 每日打卡柱高度（%）：未来天 0；有打卡保底 6% 可见，全勤 100% */
-      dashH(d) {
-        if (d.isFuture) return 0;
-        return Math.max(d.done > 0 ? 6 : 0, Math.round(d.pct * 100));
-      },
-      /* 周几中文（0=周日…6=周六），周一列用 W 周标替代 */
-      wkDay(w) { return ["日", "一", "二", "三", "四", "五", "六"][w] || ""; },
       /* 近 6 月积分柱高度（%） */
       ptH(v) { return Math.round((v / this.ptMax) * 100); },
       pctText(r) { return r === null || r === undefined ? "—" : Math.round(r * 100) + "%"; },

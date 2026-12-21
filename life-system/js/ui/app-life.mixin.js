@@ -100,9 +100,6 @@
         Object.values(this.habitLogs || {}).forEach((days) => Object.values(days || {}).forEach((v) => { if (E.isDoneVal(v)) n++; }));
         return n;
       },
-      checkinRate() {
-        return E.monthHabitRate({ habits: this.habits, habitLogs: this.habitLogs }, this.cYM);
-      },
       /* 习惯统计上下文（存在期等）缓存一份：强度分与应做日判定都要用，别在 v-for 里反复重算 */
       habitCtxNow() {
         return E.habitCtx({ habits: this.habits, habitLogs: this.habitLogs });
@@ -164,14 +161,6 @@
         return { done, total: list.length, avg, pct: list.length ? done / list.length : 0 };
       },
       canAddYear() { return this.yearGoals.length < this.MAX_YEAR_GOALS; },
-      // 进度横幅鼓励文案（随完成进度变化，增加温度）
-      goalEncourage() {
-        const t = this.goalStats;
-        if (!t.total) return "设定本月第一个目标";
-        if (t.pct >= 1) return "全部完成，太棒了！🎉";
-        if (t.done > 0) return "已完成 " + t.done + " 个，继续保持～";
-        return "新的一月，从第一个目标开始";
-      },
       yearData() {
         return E.yearHeatmap({ habits: this.habits, habitLogs: this.habitLogs }, +this.yYM);
       },
@@ -515,21 +504,7 @@
         this.saveHabits();
         this.flash("已恢复：" + h.name + "（已回到进行中）");
       },
-      monthDots(id) {
-        const p = E.parseMonth(this.cYM); if (!p) return "";
-        const days = E.daysInMonth(p.y, p.m);
-        let s = "";
-        for (let d = 1; d <= days; d++) {
-          const ds = E.monthKey(p.y, p.m) + "-" + String(d).padStart(2, "0");
-          const v = this.habitLogs[id] ? this.habitLogs[id][ds] : undefined;
-          s += E.isDoneVal(v) ? "●" : (E.isMissVal(v) ? "×" : "·");
-          if (d % 7 === 0) s += " ";
-        }
-        return s;
-      },
-
       /* ---- 目标 ---- */
-      shiftG(d) { this.shiftAnchorMonth(d); },
       addGoal() {
         const text = this.gf.text.trim();
         if (!text) { this.flashErr("目标内容不能为空"); return; }
@@ -564,7 +539,6 @@
         g.rating = rating;
         this.saveGoals();
       },
-      clearGoalState(g) { g.status = ""; this.saveGoals(); },
       async removeGoal(id) {
         if (!(await this.askConfirm("删除该目标？", "删除后目标及其当前进度会从本月列表中移除。", { confirmText: "删除", danger: true }))) return;
         this.goals[this.gYM] = (this.goals[this.gYM] || []).filter((x) => x.id !== id);
