@@ -478,8 +478,8 @@ function upsertReviewBlock(dir, record, since) {
 
   if (!file) {
     file = path.join(dir, since + "-AI周评.md");
-    fs.writeFileSync(file, "# " + since + " AI 周评\n\n> 由 tools/weekly-brief.js 生成；覆盖区间 " +
-      record.since + " ~ " + record.until + "。\n", "utf8");
+    fs.writeFileSync(file, "# " + since + " AI 周评\n\n- 覆盖周：" + record.since + " ~ " + record.until +
+      "\n\n> 由 AI 周评脚本（tools/weekly-brief.js 或 tools/agent-brief.js）生成。\n", "utf8");
     created = true;
   }
 

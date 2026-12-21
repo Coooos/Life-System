@@ -60,6 +60,73 @@ test('getCollection / saveCollection use the local API correctly', async () => {
   await assert.rejects(client.getCollection('bad-key'), (error) => error.code === 'invalid_key');
 });
 
+test('getCollection remembers rev and saveCollection sends it as baseRev', async () => {
+  const seen = [];
+  let rev = 7;
+  const client = createClient({
+    baseUrl: 'http://localhost:8848',
+    fetchImpl: async (url, options) => {
+      seen.push({ url: String(url), options });
+      if (options.method === 'GET') return jsonResponse({ ok: true, value: [{ id: 't1' }], rev });
+      rev += 1;
+      return jsonResponse({ ok: true, written: 1, softDeleted: 0, rev });
+    }
+  });
+  await client.getCollection('tasks');
+  assert.equal(client.cachedRevision('tasks'), 7);
+
+  await client.saveCollection('tasks', [{ id: 't2' }], { reason: 'rev-test' });
+  assert.deepEqual(JSON.parse(seen[1].options.body), { value: [{ id: 't2' }], source: 'mcp', reason: 'rev-test', baseRev: 7 });
+  assert.equal(client.cachedRevision('tasks'), 8, '写成功后用响应里的新 rev 刷新缓存');
+
+  /* 显式 baseRev 优先于缓存；不先 GET 的集合不带 baseRev（服务端保持兼容） */
+  await client.saveCollection('tasks', [{ id: 't3' }], { baseRev: 8 });
+  assert.equal(JSON.parse(seen[2].options.body).baseRev, 8);
+  await client.saveCollection('habits', []);
+  assert.equal('baseRev' in JSON.parse(seen[3].options.body), false);
+});
+
+test('HTTP 409 maps to conflict, clears the cached rev, and the next save after a fresh GET works', async () => {
+  let rev = 7;
+  let rejectOnce = true;
+  const seen = [];
+  const client = createClient({
+    baseUrl: 'http://localhost:8848',
+    fetchImpl: async (url, options) => {
+      seen.push({ url: String(url), options });
+      if (options.method === 'GET') return jsonResponse({ ok: true, value: [{ id: 't1' }], rev });
+      const body = JSON.parse(options.body);
+      if (rejectOnce) {
+        rejectOnce = false;
+        rev = 9;
+        return jsonResponse({ ok: false, code: 'stale', msg: '这个集合已被其他页面修改，已刷新为最新内容，请重试刚才的操作。', rev, value: [] }, 409);
+      }
+      if ('baseRev' in body) assert.equal(body.baseRev, rev);
+      rev += 1;
+      return jsonResponse({ ok: true, written: 1, rev });
+    }
+  });
+  await client.getCollection('tasks');
+  await assert.rejects(
+    client.saveCollection('tasks', [{ id: 't2' }]),
+    (error) => error.code === 'conflict' && error.status === 409
+      && /已被其他页面修改/.test(error.message) && /本次写入未落库/.test(error.message)
+  );
+  assert.equal(client.cachedRevision('tasks'), null, '冲突后清掉旧 rev，避免下意识重发脏写入');
+
+  /* 没有缓存 rev 时保存不带 baseRev（兼容旧行为），成功后拿到新 rev */
+  await client.saveCollection('tasks', [{ id: 't2' }]);
+  assert.equal('baseRev' in JSON.parse(seen[2].options.body), false);
+  assert.equal(client.cachedRevision('tasks'), 10);
+
+  /* 重新 GET → 带最新 rev → 成功 */
+  rev = 11;
+  await client.getCollection('tasks');
+  await client.saveCollection('tasks', [{ id: 't3' }]);
+  assert.equal(JSON.parse(seen[4].options.body).baseRev, 11);
+  assert.equal(client.cachedRevision('tasks'), 12);
+});
+
 test('getAll rejects a response without a data object', async () => {
   const client = createClient({ fetchImpl: async () => jsonResponse({ ok: true }) });
   await assert.rejects(client.getAll(), (error) => error.code === 'malformed_response');

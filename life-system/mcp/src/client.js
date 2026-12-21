@@ -39,6 +39,9 @@ export function createClient({
   }
 
   const origin = base.origin;
+  /* 最近一次 GET 读到的集合版本号：写回时自动作为 baseRev 带上，和前端同享 409 并发保护。
+   * 没 GET 过（或刚写完已被清掉）就不带 baseRev——服务端保持兼容，允许不带版本号的写入。 */
+  const revisions = new Map();
 
   async function request(method, path, { body, query } = {}) {
     if (typeof path !== 'string' || !PATH_WHITELIST.test(path)) {
@@ -84,7 +87,12 @@ export function createClient({
         const message = payload && typeof payload.msg === 'string' && payload.msg
           ? payload.msg
           : `生活系统请求失败（HTTP ${response.status}）。`;
-        if (!response.ok) throw new LifeSystemError('http_error', message, response.status);
+        if (!response.ok) {
+          if (response.status === 409) {
+            throw new LifeSystemError('conflict', `${message} 本次写入未落库：请重新查询最新数据后再重试。`, 409);
+          }
+          throw new LifeSystemError('http_error', message, response.status);
+        }
         throw new LifeSystemError('malformed_response', '生活系统返回的结构不符合预期（缺少 ok:true）。', response.status);
       }
       return payload;
@@ -122,11 +130,29 @@ export function createClient({
     async getCollection(key) {
       assertKey(key);
       const result = await request('GET', `/api/db/${key}`);
+      if (typeof result.rev === 'number' && Number.isFinite(result.rev)) revisions.set(key, result.rev);
+      else revisions.delete(key);
       return result.value;
     },
-    async saveCollection(key, value, { reason = 'mcp' } = {}) {
+    async saveCollection(key, value, { reason = 'mcp', baseRev } = {}) {
       assertKey(key);
-      return request('POST', `/api/db/${key}`, { body: { value, source: 'mcp', reason } });
+      const base = baseRev !== undefined ? baseRev : revisions.get(key);
+      const body = { value, source: 'mcp', reason };
+      if (typeof base === 'number' && Number.isFinite(base)) body.baseRev = base;
+      let result;
+      try {
+        result = await request('POST', `/api/db/${key}`, { body });
+      } catch (error) {
+        if (error instanceof LifeSystemError && error.code === 'conflict') revisions.delete(key);
+        throw error;
+      }
+      if (typeof result.rev === 'number' && Number.isFinite(result.rev)) revisions.set(key, result.rev);
+      else revisions.delete(key);
+      return result;
+    },
+    /* 测试 / 诊断用：当前缓存的版本号（只读快照） */
+    cachedRevision(key) {
+      return revisions.has(key) ? revisions.get(key) : null;
     }
   };
 }

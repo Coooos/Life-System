@@ -30,6 +30,7 @@ const SUITES = [
   "handwritten-history.test.js",
   "server-http.test.js",
   "weekly-brief.test.js",
+  "agent-brief.test.js",
   "template.test.js",
   "mcp.test.js",
   "verify-split.mjs"

@@ -120,6 +120,20 @@ node tools/weekly-brief.js --provider ollama --model qwen2.5:7b   # 换本地模
 - **配置**：`tools/ai.config.example.json` 复制为 `tools/ai.config.json`（已在 `.gitignore`，可放 apiKey）；也可用 `AI_PROVIDER`、`OLLAMA_BASE_URL`、`OPENAI_BASE_URL`、`OPENAI_API_KEY` 等环境变量覆盖。
 - **回写两处**：数据库 `ai_reviews` 集合（一次区间 × provider × 模型一条，重跑覆盖、换模型并存）+ Obsidian 访谈记录里追加 `ai-review` 块（没有对应访谈就新建 `-AI周评.md`，改前自动备份）。
 
+### AI 周评（豆包 Agent 交互式回写）
+
+没有模型 API key、或想先和 AI 聊几轮再落盘时，用 `tools/agent-brief.js` 把「数据包 → Agent 写评语 → 对话 → 回写」接起来。它与 `weekly-brief.js` 共用同一套数据包、记录 id 与 Obsidian 标记块，不新增表、不改 schema：
+
+```bash
+node tools/agent-brief.js packet --week 2026-W51        # 1. 出数据包 + 提示词（不调模型、不回写）
+# 2. 让 AI 按 tools/out/<区间>.prompt.md 写评语；聊完把纪要另存一个 md
+node tools/agent-brief.js submit --week 2026-W51 --file tools/out/2026-W51.review.md --dialogue tools/out/2026-W51.dialogue.md
+node tools/agent-brief.js list                          # 看已回写的评语
+node tools/agent-brief.js show --week 2026-W51          # 看某区间最近一条评语
+```
+
+默认记录 id 为 `区间|doubao-agent|agent`（`--provider` / `--model` 可改），`--no-md` 可只写库不碰 Obsidian。完整流程（含对话节奏与回写后的任务落地）见 [`docs/AI-BRIDGE.md`](docs/AI-BRIDGE.md)。
+
 ### MCP Server（让 AI 客户端直接读写生活系统）
 
 `mcp/` 是一个本地 stdio MCP Server（可选组件，主应用仍然零 npm 依赖）：Claude Desktop / Cursor 等客户端拉起它之后，可以查今日概览、任务、习惯、目标、收支、健康数据，也能建任务、打卡、记账、记体重/训练。它只通过本机 HTTP API（`http://127.0.0.1:8848`）读写，不直接碰数据库文件；规则与积分复用 `js/domain/` 的同一套纯函数。
