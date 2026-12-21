@@ -248,9 +248,9 @@
             </div>
           </div>
           <div class="hm-legend">
-            <span><span class="sw" style="background:#eef2f8"></span>无</span>
-            <span><span class="sw" style="background:#cfe2f5"></span>部分</span>
-            <span><span class="sw" style="background:#8fb8e0"></span>过半</span>
+            <span><span class="sw" style="background:var(--hm-1)"></span>无</span>
+            <span><span class="sw" style="background:var(--hm-2)"></span>部分</span>
+            <span><span class="sw" style="background:var(--hm-3)"></span>过半</span>
             <span><span class="sw" style="background:var(--accent)"></span>全完成</span>
             <span class="tip">点格子里的 1/2/3 循环 ✓→×→空 · 启用中的习惯过期没打会自动标 × · 排程不用做的日子是灰点</span>
           </div>
