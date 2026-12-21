@@ -115,7 +115,10 @@ function habitStats(store, days, today) {
   const per = {};
   let done = 0, miss = 0, blank = 0;
   for (const day of counted) {
-    for (const h of Engine.habitsOn(store, day, ctx)) {
+    /* 只统计当天「应做」的习惯：habitsOn 只过滤在场（启用/未归档/存在期），
+     * 休息日（如每周一三五的习惯在周末）不能算成未打卡，否则分母虚高、完成率被拉低。
+     * 与页面/Engine.dueHabitsOn 同一口径。 */
+    for (const h of Engine.dueHabitsOn(store, day, ctx)) {
       const p = per[h.id] || (per[h.id] = { id: h.id, name: h.name, done: 0, miss: 0, blank: 0 });
       const v = ((store.habitLogs || {})[h.id] || {})[day];
       if (Engine.isDoneVal(v)) { p.done++; done++; }
