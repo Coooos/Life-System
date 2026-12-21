@@ -584,7 +584,7 @@ T.actionCenter = `
 
       <!-- 任务详情抽屉（列表 / 看板 / 日历共用，右侧滑出） -->
       <div v-if="selectedTask" class="ac-drawer-mask" @click="selectedTaskId=''"></div>
-      <aside class="task-detail ac-drawer" :class="{open: !!selectedTask}">
+      <aside class="task-detail ac-drawer" :class="{open: !!selectedTask}" role="dialog" aria-modal="true" :aria-hidden="!selectedTask" aria-label="任务详情" tabindex="-1">
         <template v-if="selectedTask">
           <div class="ac-drawer-head">
             <b>任务详情</b>

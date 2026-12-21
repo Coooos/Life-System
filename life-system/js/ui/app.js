@@ -508,9 +508,9 @@
     },
 
     watch: {
-      /* 任务详情抽屉由 selectedTask 派生：打开时锁背景滚动，关闭时恢复，
-         避免抽屉打开时背景跟随滚动；切页清选中态后 selectedTask 变 null 也会走恢复分支。 */
-      selectedTask(open) {
+      /* 任务详情抽屉由 selectedTask 派生：打开时锁背景滚动 + 焦点进抽屉，关闭时恢复滚动 + 归还焦点，
+         避免抽屉打开时背景跟随滚动、焦点留在 BODY；切页清选中态后 selectedTask 变 null 也会走恢复分支。 */
+      selectedTask(open, oldOpen) {
         if (open) {
           if (this._drawerPrevOverflow === undefined) {
             this._drawerPrevOverflow = {
@@ -521,10 +521,32 @@
             document.body.style.overflow = "hidden";
             document.documentElement.style.overflow = "hidden";
           }
-        } else if (this._drawerPrevOverflow !== undefined) {
-          document.body.style.overflow = this._drawerPrevOverflow.body;
-          document.documentElement.style.overflow = this._drawerPrevOverflow.html;
-          this._drawerPrevOverflow = undefined;
+          /* 焦点可达性：仅在 false→true 打开时记录归还目标并把焦点移入抽屉容器（模板带 tabindex="-1"）。
+             鼠标点无 tabindex 的行时 activeElement 是 BODY，用捕获阶段记下的触发行 _lastTaskTrigger 兜底。 */
+          if (!oldOpen) {
+            const active = document.activeElement;
+            this._drawerReturnEl = (active && active !== document.body) ? active : (this._lastTaskTrigger || null);
+            this.$nextTick(() => {
+              const d = document.querySelector(".ac-drawer.open");
+              if (d) { try { d.focus({ preventScroll: true }); } catch (e) { /* 容器不可聚焦时忽略 */ } }
+            });
+          }
+        } else {
+          if (this._drawerPrevOverflow !== undefined) {
+            document.body.style.overflow = this._drawerPrevOverflow.body;
+            document.documentElement.style.overflow = this._drawerPrevOverflow.html;
+            this._drawerPrevOverflow = undefined;
+          }
+          /* 关闭 / ESC / 遮罩 / 切页：把焦点还给打开前元素（触发行或原 activeElement）；
+             触发元素已随切页移除时 document.contains 为 false，安全跳过。 */
+          if (oldOpen) {
+            const ret = this._drawerReturnEl;
+            this._drawerReturnEl = null;
+            this._lastTaskTrigger = null;
+            if (ret && document.contains(ret) && typeof ret.focus === "function") {
+              this.$nextTick(() => { try { ret.focus({ preventScroll: true }); } catch (e) { /* 元素已不可聚焦则忽略 */ } });
+            }
+          }
         }
       }
     },
@@ -1487,8 +1509,10 @@
         )).filter((n) => n.offsetParent !== null || n === document.activeElement);
         if (!nodes.length) return;
         const first = nodes[0], last = nodes[nodes.length - 1];
-        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+        /* 焦点在弹层容器本身（如抽屉打开后聚焦 tabindex="-1" 容器）时，Tab/Shift+Tab 也循环到首尾控件，
+           避免焦点从容器逃逸到遮罩后的背景页 */
+        if (e.shiftKey && (document.activeElement === first || document.activeElement === modal)) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && (document.activeElement === last || document.activeElement === modal)) { e.preventDefault(); first.focus(); }
       },
       focusFun() {
         const input = document.querySelector('.fun-input');
@@ -1873,6 +1897,13 @@
         if (state && state.stale && state.stale.length) this.onStoreStale(state.stale);
       });
       window.addEventListener("keydown", this.onGlobalKeydown);
+      /* 捕获阶段记录最近点击的任务触发行（列表行 / 池行 / 看板卡 / 日历任务钮），
+         供抽屉关闭时把焦点还给触发元素；行本身无 tabindex，鼠标点击时 activeElement 为 BODY。 */
+      this._onDrawerTriggerClick = (e) => {
+        const t = e.target && e.target.closest ? e.target.closest(".ac-task-row,.ac-pool-row,.kb-card,.ac-cal-task") : null;
+        if (t) this._lastTaskTrigger = t;
+      };
+      document.addEventListener("click", this._onDrawerTriggerClick, true);
       this.applyTheme(this.settings.theme);
       try {
         const saved = localStorage.getItem("ls_obsDir");
@@ -1891,6 +1922,7 @@
     beforeUnmount() {
       if (this.saveStateUnsubscribe) this.saveStateUnsubscribe();
       window.removeEventListener("keydown", this.onGlobalKeydown);
+      if (this._onDrawerTriggerClick) document.removeEventListener("click", this._onDrawerTriggerClick, true);
       if (this._remindTimer) { clearInterval(this._remindTimer); this._remindTimer = null; }
       if (this._drawerPrevOverflow !== undefined) {
         document.body.style.overflow = this._drawerPrevOverflow.body;

@@ -85,7 +85,10 @@ ok(!/e\.tags\.split\(/.test(reviewTpl) && !/e\.tags\.split\(/.test(todayTpl), "r
 
 /* ---------- 4. 任务详情抽屉：ESC 关闭 / 滚动锁 / 切页清理（app.js 行为） ---------- */
 let CapturedApp = null;
-const appDoc = { body: { style: { overflow: "" } }, documentElement: { style: { overflow: "" } } };
+const appDoc = {
+  body: { style: { overflow: "" } }, documentElement: { style: { overflow: "" } },
+  activeElement: null, querySelector: () => null, contains: () => false
+};
 const appSandbox = {
   console, Promise, Date, Math, JSON, Object, Array, String, Number, Boolean, RegExp,
   setTimeout, clearTimeout, setInterval, clearInterval,
@@ -137,7 +140,7 @@ ok(escThrew === null, "无弹层/抽屉时 ESC 不抛错", escThrew);
 
 /* 4.4 selectedTask watcher：开抽屉锁 body 滚动，关抽屉恢复 */
 ok(!!(CapturedApp.watch && typeof CapturedApp.watch.selectedTask === "function"), "app.js 注册 selectedTask watcher 管理滚动锁");
-const wCtx = { document: appDoc, _drawerPrevOverflow: undefined };
+const wCtx = { document: appDoc, _drawerPrevOverflow: undefined, $nextTick: () => {} };
 CapturedApp.watch.selectedTask.call(wCtx, { id: "t1" }, null);
 ok(appDoc.body.style.overflow === "hidden" && appDoc.documentElement.style.overflow === "hidden" &&
    wCtx._drawerPrevOverflow && wCtx._drawerPrevOverflow.body === "" && wCtx._drawerPrevOverflow.html === "",
@@ -145,6 +148,34 @@ ok(appDoc.body.style.overflow === "hidden" && appDoc.documentElement.style.overf
 CapturedApp.watch.selectedTask.call(wCtx, null, { id: "t1" });
 ok(appDoc.body.style.overflow === "" && appDoc.documentElement.style.overflow === "" && wCtx._drawerPrevOverflow === undefined,
    "抽屉关闭时恢复 body/documentElement 滚动");
+
+/* 4.4b 抽屉焦点：打开时聚焦容器并记录归还目标，关闭时把焦点还给触发元素。
+ * 注意 watcher 内 document 解析到 vm 沙箱全局 appDoc（不是 this.document），故在 appDoc 上打桩。 */
+const focusCalls = [];
+const drawerEl = { focus() { focusCalls.push("drawer"); } };
+const triggerEl = { focus() { focusCalls.push("trigger"); } };
+const savedDoc = { active: appDoc.activeElement, qs: appDoc.querySelector, contains: appDoc.contains };
+appDoc.activeElement = triggerEl;
+appDoc.querySelector = (sel) => (sel === ".ac-drawer.open" ? drawerEl : null);
+appDoc.contains = (el) => el === triggerEl;
+const fCtx = { _drawerPrevOverflow: undefined, $nextTick: (fn) => fn() };
+CapturedApp.watch.selectedTask.call(fCtx, { id: "t1" }, null);
+ok(focusCalls.includes("drawer"), "打开抽屉后 nextTick 聚焦抽屉容器");
+ok(fCtx._drawerReturnEl === triggerEl, "打开时把 activeElement 记录为关闭后的归还目标");
+CapturedApp.watch.selectedTask.call(fCtx, null, { id: "t1" });
+ok(focusCalls.includes("trigger"), "关闭抽屉后把焦点归还到触发元素");
+/* 触发元素已随切页移除（document.contains=false）时不得调用 focus 抛错 */
+appDoc.contains = () => false;
+const goneCtx = {
+  _drawerPrevOverflow: undefined, _drawerReturnEl: { focus() { throw new Error("不应聚焦已移除元素"); } },
+  $nextTick: (fn) => fn()
+};
+let restoreThrew = null;
+try { CapturedApp.watch.selectedTask.call(goneCtx, null, { id: "t1" }); } catch (e) { restoreThrew = e.message; }
+ok(restoreThrew === null, "归还目标已不在 DOM 时安全跳过 focus", restoreThrew);
+appDoc.activeElement = savedDoc.active;
+appDoc.querySelector = savedDoc.qs;
+appDoc.contains = savedDoc.contains;
 
 /* 4.5 goPage 离开行动中心清空 selectedTaskId；进入行动中心保留（openTaskFromOverview 随后赋值） */
 const goPage = CapturedApp.methods.goPage;
@@ -161,7 +192,7 @@ ok(gLegacy.page === "action-center", "旧 tasks 入口兼容重定向到 action-
 /* 源码防回归：ESC 分支与 goPage 清理、watcher 均在 */
 ok(/if \(this\.selectedTask\) \{ e\.preventDefault\(\); this\.selectedTaskId = ""; return; \}/.test(appCode), "onGlobalKeydown ESC 分支含抽屉关闭");
 ok(/if \(key !== "action-center"\) this\.selectedTaskId = "";/.test(appCode), "goPage 离开行动中心清理 selectedTaskId");
-ok(/selectedTask\(open\)/.test(appCode), "app.js 含 selectedTask watcher");
+ok(/selectedTask\(open,\s*oldOpen\)/.test(appCode), "app.js 含 selectedTask watcher（带 oldOpen 区分打开/切换）");
 
 /* ---------- 5. wealth-panel 下拉 option 的 v-for key ---------- */
 const wealthTpl = fs.readFileSync(path.join(ROOT, "js", "ui", "templates", "wealth-panel.js"), "utf8");
