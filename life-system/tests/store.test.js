@@ -15,8 +15,10 @@ global.window = global; // store.js 的 IIFE 挂到 global
 global.Logger = { debug(){}, info(){}, warn(){}, error(){}, setLevel(){} };
 
 require("../js/core/rules-config.js");
+require("../js/domain/tasks.js");
 require("../js/data/store.js");
 const Store = global.Store;
+const Tasks = global.Tasks;
 
 let pass = 0, fail = 0;
 function ok(cond, name, extra) {
@@ -198,6 +200,36 @@ ok(Store.previewImport({ habits: [], tasks: [baseTask({ schedType: "none", remin
 ok(hasTaskErr(baseTask({ schedType: "none", remindTime: "25:00" }), "remindTime"), "remindTime 25:00 报错");
 ok(hasTaskErr(baseTask({ schedType: "none", remindTime: "9:30" }), "remindTime"), "remindTime 9:30 非两位报错");
 ok(Store.previewImport({ habits: [], tasks: [baseTask({ schedType: "weeklyOn", schedN: 3 })] }).ok, "旧备份周期任务无 schedExtra/remindTime 兼容");
+
+/* ---- 16. P2-E 三层校验一致（domain.tasks ↔ store.validateDump）：同一非法载荷两层都拒、合法都过 ---- */
+const crossInvalid = [
+  { id: "c1", title: "x", status: "todo", schedType: "everyN", schedN: 1 },
+  { id: "c2", title: "x", status: "todo", schedType: "weekly", schedN: 8 },
+  { id: "c3", title: "x", status: "todo", schedType: "weeklyDays", schedExtra: "1,8" },
+  { id: "c4", title: "x", status: "todo", schedType: "monthlyWeekday", schedN: 6, schedExtra: "3" },
+  { id: "c5", title: "x", status: "todo", schedType: "yearly", schedExtra: "x" },
+  { id: "c6", title: "x", status: "todo", schedType: "lunarYearly", schedExtra: "13-1" },
+  { id: "c7", title: "x", status: "todo", schedType: "none", remindTime: "25:00" },
+  { id: "c8", title: "x", schedType: "weekly", schedN: 1, status: "done" },
+  { id: "c9", title: "x", status: "todo", schedType: "none", endDate: "2026-12-31" }
+];
+crossInvalid.forEach((t) => {
+  const domainErrs = Tasks.taskFieldErrors(t);
+  ok(domainErrs.length > 0, "domain 层拦截非法任务 " + t.id, domainErrs.map((e) => e.code));
+  const preview = Store.previewImport({ habits: [], tasks: [t] });
+  ok(preview.ok === false, "store.validateDump 同样拒绝 " + t.id, preview.errors);
+});
+const crossValid = [
+  { id: "v1", title: "x", status: "todo", schedType: "weeklyDays", schedN: 1, schedExtra: "1,3,5", dueDate: "2026-12-21" },
+  { id: "v2", title: "x", status: "todo", schedType: "monthlyWeekday", schedN: 5, schedExtra: "3", dueDate: "2026-12-01" },
+  { id: "v3", title: "x", status: "todo", schedType: "lunarYearly", schedExtra: "8-15", dueDate: "2026-09-25" },
+  { id: "v4", title: "x", status: "todo", schedType: "none", remindTime: "09:30" },
+  { id: "v5", title: "x", status: "todo", schedType: "weekly", schedN: 2, active: true }
+];
+crossValid.forEach((t) => {
+  ok(Tasks.taskFieldErrors(t).length === 0, "domain 层放行合法任务 " + t.id);
+  ok(Store.previewImport({ habits: [], tasks: [t] }).ok === true, "store.validateDump 同样放行 " + t.id);
+});
 
 async function verifyTaskMigration() {
   Store.save("actions", [{ id: "m1", title: "旧行动", status: "next", source: "goal", sourceId: "g1" }]);

@@ -545,6 +545,24 @@ function fresh() { return new LifeDb(":memory:").open(); }
   db.close();
 }
 
+/* ---- 16b. 级联 rev 只对 changes>0 的子集合 bump：子行已全部软删时父软删不再动子 rev ---- */
+{
+  const db = fresh();
+  db.replace("habits", [{ id: "h1", name: "跑步", group: "健康", active: true }]);
+  db.replace("habitLogs", { h1: { "2026-09-01": true, "2026-09-02": true } });
+  /* 先整表替换空桶，把 h1 的两条打卡全部软删（子集合 rev 因此 +1） */
+  db.replace("habitLogs", {});
+  const lAfterEmpty = db.revision("habitLogs");
+  ok(db.stats().collections.habitLogs.deleted === 2, "空桶替换后两条打卡均已软删", db.stats().collections.habitLogs);
+  /* 再软删父习惯：级联 UPDATE 命中 0 行（deleted_at IS NULL 过滤），changes=0 */
+  const sd = db.softDelete("habits", ["h1"]);
+  ok(sd.softDeleted === 1, "父习惯软删 1 行", sd);
+  ok(sd.cascaded === 0 && !sd.cascadeRevs, "子行已全部软删时级联 changes=0、不返回 cascadeRevs", sd);
+  ok(db.revision("habitLogs") === lAfterEmpty, "changes=0 的子集合 habitLogs rev 不再 bump",
+    { before: lAfterEmpty, after: db.revision("habitLogs") });
+  db.close();
+}
+
 /* ---- 17. tasks→taskLogs：replace 与 softDelete 两条路径的级联 rev ---- */
 {
   const db = fresh();
