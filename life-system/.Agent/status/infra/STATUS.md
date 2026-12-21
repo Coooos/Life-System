@@ -1,12 +1,13 @@
 # infra · 当前状态
 
 > 跨功能的地基：仓库归属、知识库与文档结构、测试框架、提交流程。
-> 上次更新：2026-12-20
+> 上次更新：2026-12-21
 
 ## 正在做
 
 | 任务 | 优先级 | 状态 | 依赖 | 怎么算做完 |
 |---|---|---|---|---|
+| L-021 AI 桥接（豆包 Agent 周评闭环 + MCP 并发保护） | P1 | **已完成（已合回 `dev`）** | — | 分支 `feat/ai-bridge`（从 `dev` 出，已 `--no-ff` 合回 `dev`、未推送）：① `tools/agent-brief.js`（`packet` / `submit` / `list` / `show`，把交互式 Agent 写的评语 + 对话纪要按 weekly-brief 同格式回写 `aiReviews` + Obsidian，记录 id `区间\|doubao-agent\|agent`，`source=agent-brief`），`tests/agent-brief.test.js` 38 条进 run-all（22 套件）；② 修 `upsertReviewBlock` 新建 `{起}-AI周评.md` 缺「覆盖周：」导致第二次找不到、会重写覆盖的缺口；③ MCP `client.js`：GET 记住 `rev`、`saveCollection` 自动带 `baseRev`、409 → `conflict` 错误并清缓存（mcp 测试 63→65）；④ 新增 `docs/AI-BRIDGE.md` + 豆包本地 Skill `life-system-bridge`；⑤ `docs/research/2026-12-21-产品成熟度对标与AI桥接方案.md`（商业对标 / 开源 LifeOS / MCP 成熟度评估 / 路线图）。22 套件全绿（2026-12-21） |
 | L-001 冻结未提交改动 | P0 | **已完成** | — | 2026-11-13 拆 4 笔提交（`fbba573` / `2a90965` / `e2b6541` / `45476c6`），`git status` 干净，16/16 绿 |
 | L-007 定唯一真相仓库 | P0 | **已完成** | — | 2026-12-03 定为 `Tools/.git`（远端 `Coooos/Life-System`）；`life-system/.git` 移到 `_private/life-system.git.bak` 后 `git -C life-system` 正确落到外层仓库 |
 | L-011 开源化改造 | P0 | **已发版** | — | 4 笔提交落 dev（脱敏 / 功能 / 开源物料 / 文档）；80 提交作者统一为 `Coooos@users.noreply.github.com`；2026-12-14 dev → `main` 合并并打 `v1.0.0` tag，已回灌 dev（2026-12-14） |
@@ -37,6 +38,8 @@
 AI 周评（L-016）代码已合回 `dev`，还剩两件要你定：① 真跑一次评语——本机没装 Ollama，也没给 API key，现在只能 `--no-llm` 出数据包；② `dev` 领先 `origin/dev` 一批提交待推，推之前先确认 Clash 7897 在跑。
 
 MCP Server（L-018）已合回 `dev`，同样在等待推送的那批里。用户侧还要做两步才会真正用上：`cd mcp && npm install`，再把 `mcp/README.md` 里的 `mcpServers` 配置贴进 Claude Desktop / Cursor；使用时 `node server.js`（8848）要先起着。
+
+**2026-12-21 AI 桥接（L-021）**：豆包 Agent 侧已配好本地 Skill `C:\Users\kuangjingmu\.agents\skills\life-system-bridge\SKILL.md`，下次说「做本周复盘」就会走 packet → 评语 → 对话 → `agent-brief.js submit` 回写；`aiReviews` 目前仍是 0 条，第一次真回写等用户聊完由 Agent 触发。MCP 并发保护补上（`rev`→`baseRev`、409→`conflict`）。本地 Claude / Codex 配置里**还没有**注册 `life-system` MCP（见 `docs/research/2026-12-21-产品成熟度对标与AI桥接方案.md`）。
 
 ## 已排除
 

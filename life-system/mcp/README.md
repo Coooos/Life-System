@@ -88,10 +88,10 @@ npx @modelcontextprotocol/inspector node src/index.js
 
 ## 行为与注意
 
-- **整表保存语义**：写操作先 GET 整个集合 → 只改目标那一条 → 把整表 POST 回 `/api/db/{集合}`（`db.replace` 会把「不在表里的行」软删）。所以请在浏览器里**刷新一下再继续编辑**，避免旧页面的内存镜像把外部改动覆盖回去——这和同时开两个标签页编辑是一回事。
+- **整表保存语义 + 并发保护（2026-12-21）**：写操作先 GET 整个集合（记住服务端返回的 `rev`）→ 只改目标那一条 → 把整表 POST 回 `/api/db/{集合}`，并自动带上 `baseRev`（`db.replace` 会把「不在表里的行」软删）。若期间浏览器或另一个客户端已经改过这个集合，服务端返回 409，MCP 转成 `conflict` 错误且**本次写入不落库**；按错误提示重新读一遍再重试即可，不会静默覆盖别人刚保存的内容。没有先 GET 的集合不带 `baseRev`（服务端保持兼容）。
 - **积分**：打卡 / 称重 / 训练 / 完成任务会和界面操作走同一套 `Points` 规则补积分并做幂等去重（任务完成：单次/周期每次 +1，每周 N 次达标 +5；跳过、改期不发，只奖不罚）；`life_uncheckin_habit` 不回收积分（界面也不回收）。
 - **日期**：全部是本机时区的 `YYYY-MM-DD`；不传默认今天。
-- **报错**：统一返回 `{ "error": { "code", "message" } }`。常见 code：`validation_error`、`not_found`、`habit_archived`、`habit_inactive`、`connection_error`（生活系统服务没启动）、`timeout`、`configuration_error`。
+- **报错**：统一返回 `{ "error": { "code", "message" } }`。常见 code：`validation_error`、`not_found`、`habit_archived`、`habit_inactive`、`conflict`（并发冲突，重新查询后重试）、`connection_error`（生活系统服务没启动）、`timeout`、`configuration_error`。
 - **安全边界**：只允许本机回环 `http://`；接口白名单只有 `/api/health` 和 `/api/db/*`；`redirect: 'error'` 不跟随重定向；不暴露任何文件 / 任意 SQL 能力。
 
 ## 环境变量
@@ -108,9 +108,9 @@ cd life-system/mcp
 npm test
 ```
 
-`node --test` 跑 28 条：CLI 参数、HTTP 客户端（配置校验 / 超时 / 错误映射）、工具逻辑（用假客户端跑读写与幂等）、以及真实 SDK stdio + 真实 `server.js` + 真实 SQLite 的端到端。
+`node --test` 跑 65 条：CLI 参数、HTTP 客户端（配置校验 / 超时 / 错误映射 / `rev`→`baseRev` 与 409 `conflict`）、工具逻辑（用假客户端跑读写与幂等）、以及真实 SDK stdio + 真实 `server.js` + 真实 SQLite 的端到端。
 
-仓库根的 `node tests/run-all.js` 里有一个 `tests/mcp.test.js` 桥接：装了 `mcp/node_modules` 就自动带上这 28 条，没装就打印跳过。
+仓库根的 `node tests/run-all.js` 里有一个 `tests/mcp.test.js` 桥接：装了 `mcp/node_modules` 就自动带上这 65 条，没装就打印跳过。
 
 ## 目录
 
