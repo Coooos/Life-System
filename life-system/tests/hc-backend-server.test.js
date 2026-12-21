@@ -1,0 +1,93 @@
+/* hc-backend-server.test.js — 后端/数据域体检：HTTP 层回归
+ * 运行：node tests/hc-backend-server.test.js
+ * 覆盖：
+ *  1. 静态托管不得下载 db/ 目录、.db/.bak 等敏感文件（个人数据/备份泄露）；
+ *  2. /api/db/:key 的 baseRev 传非数字必须 400，不能跳过并发冲突校验；
+ *  3. /api/finance/:ym 只允许 GET/POST，PUT/DELETE 返回 405 而不是被当 GET。
+ */
+"use strict";
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { LifeDb } = require("../db/index.js");
+const { ALL_KEYS } = require("../db/schema.js");
+const { createServer } = require("../server.js");
+
+let pass = 0, fail = 0;
+function ok(cond, name, extra) {
+  if (cond) { pass++; console.log("✓ " + name); }
+  else { fail++; console.log("✗ " + name + (extra !== undefined ? "  (实际: " + JSON.stringify(extra) + ")" : "")); }
+}
+
+async function main() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "life-hc-server-"));
+  fs.mkdirSync(path.join(dir, "db", "backups"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "index.html"), "<!doctype html><title>t</title>", "utf8");
+  fs.writeFileSync(path.join(dir, "app.js"), "console.log(1)", "utf8");
+  /* 伪装成 SQLite 库与备份：若静态路由放行，GET 会拿到 200 + 二进制 */
+  fs.writeFileSync(path.join(dir, "db", "life-system.db"), "SQLite format 3\u0000fake", "utf8");
+  fs.writeFileSync(path.join(dir, "db", "backups", "life-system.db.bak-20261222"), "BAK", "utf8");
+  fs.writeFileSync(path.join(dir, "fixture.db"), "SQLite format 3\u0000fake", "utf8");
+
+  const dbPath = path.join(dir, "fixture-data.db");
+  const db = new LifeDb(dbPath).open();
+  const server = createServer({ root: dir, db, dbKeys: ALL_KEYS });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const base = "http://127.0.0.1:" + server.address().port;
+  const get = async (route, init) => {
+    const r = await fetch(base + route, init);
+    const text = await r.text();
+    let body = null;
+    try { body = JSON.parse(text); } catch (e) { body = null; }
+    return { status: r.status, body, text };
+  };
+  const post = (route, payload) => fetch(base + route, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
+  }).then(async (r) => ({ status: r.status, body: await r.json() }));
+
+  try {
+    /* 1. 静态敏感文件拦截 */
+    let r = await get("/db/life-system.db");
+    ok(r.status === 404, "db/ 下的 SQLite 库不能经静态路由下载（404）", r.status);
+    r = await get("/db/backups/life-system.db.bak-20261222");
+    ok(r.status === 404, "db/backups 下的备份不能下载（404）", r.status);
+    r = await get("/fixture.db");
+    ok(r.status === 404, "根目录 .db 文件按扩展名拦截（404）", r.status);
+    r = await get("/app.js");
+    ok(r.status === 200 && r.text.includes("console.log"), "正常前端资源仍可访问", r.status);
+    r = await get("/index.html");
+    ok(r.status === 200, "index.html 仍可访问", r.status);
+    r = await get("/%2e%2e/%2e%2e/server.js");
+    ok(r.status === 403 || r.status === 404, "编码路径穿越被拦截（403/404）", r.status);
+
+    /* 2. baseRev 非法值 */
+    r = await post("/api/db/habits", { value: [{ id: "h1", name: "跑步" }] });
+    ok(r.status === 200, "先写入一条习惯", r.status);
+    const revBefore = db.revision("habits");
+
+    r = await post("/api/db/habits", { value: [{ id: "h2", name: "盲写" }], baseRev: "not-a-number" });
+    ok(r.status === 400 && r.body && r.body.code === "bad_base_rev", "baseRev 非数字返回 400 且不跳过校验", r);
+    ok(db.all().habits.length === 1 && db.all().habits[0].id === "h1", "非法 baseRev 没有写入", db.all().habits.map((h) => h.id));
+
+    r = await post("/api/db/habits", { value: [{ id: "h2", name: "盲写" }], baseRev: {} });
+    ok(r.status === 400 && r.body.code === "bad_base_rev", "baseRev 为对象返回 400", r.status);
+
+    r = await post("/api/db/habits", { value: [{ id: "h1", name: "过期改" }], baseRev: revBefore - 1 });
+    ok(r.status === 409 && r.body.code === "stale", "合法但过期的 baseRev 仍返回 409（并发保护不回归）", r.status);
+    ok(db.all().habits[0].name === "跑步", "409 时数据不变", db.all().habits[0].name);
+
+    /* 3. finance 方法语义 */
+    r = await get("/api/finance/2026-12", { method: "DELETE" });
+    ok(r.status === 405, "DELETE /api/finance/:ym 返回 405 而不是被当 GET", r.status);
+    r = await get("/api/finance/2026-12");
+    ok(r.status === 200 && r.body && r.body.exists === false, "GET /api/finance/:ym 仍正常返回摘要", r.status);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
+  process.exit(fail ? 1 : 0);
+}
+main().catch((e) => { console.error(e); process.exit(1); });

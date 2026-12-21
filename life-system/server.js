@@ -47,12 +47,28 @@ function acceptsGzip(req) {
   return !!req && /\bgzip\b/.test(String(req.headers["accept-encoding"] || ""));
 }
 
+/* 静态托管只放行前端资源。db/ 目录里是全部个人数据（life-system.db 与 db/backups 备份），
+ * .Agent/ 是内部工作文档，都不能经 HTTP 下载；数据库/备份扩展名也一律拦截，
+ * 防止有人把库文件放到别的目录后被静态路由直接吐出去。 */
+const SENSITIVE_DIR_SEGMENT = /^(db|\.agent|\.git|\.shots)$/i;
+const SENSITIVE_FILE_NAME = /\.(db|sqlite|sqlite3|bak)([.-]|$)|\.before-restore-|^[.-]/i;
+function isSensitiveStatic(relativePath) {
+  const segs = String(relativePath || "").split(/[\\/]/).filter(Boolean);
+  if (segs.some((s) => SENSITIVE_DIR_SEGMENT.test(s))) return true;
+  const base = segs[segs.length - 1] || "";
+  return SENSITIVE_FILE_NAME.test(base);
+}
+
 function serveStatic(req, res, urlPath, root = ROOT) {
   let p = urlPath === "/" ? "/index.html" : urlPath;
   const full = path.normalize(path.join(root, p));
   const resolvedBase = path.resolve(root);
   const resolvedFull = path.resolve(full);
   if (resolvedFull !== resolvedBase && !resolvedFull.startsWith(resolvedBase + path.sep)) return sendJson(res, 403, { ok: false, msg: "forbidden" });
+  if (isSensitiveStatic(path.relative(resolvedBase, resolvedFull))) {
+    /* 统一回 404，不确认文件是否存在，避免泄露备份/库的文件名 */
+    return sendJson(res, 404, { ok: false, msg: "not found" });
+  }
   fs.stat(full, (statErr, stat) => {
     if (statErr || !stat.isFile()) return sendJson(res, 404, { ok: false, msg: "not found: " + p });
     /* ETag = 大小 + 修改时间：内容变了就一定变，没变就能 304 省掉整个传输 */
@@ -379,8 +395,13 @@ async function handleApi(req, res, urlPath, deps) {
      * 此时拒绝写入并把当前值一起返回，让前端刷新成最新内容，而不是静默覆盖别人的修改。 */
     if (body.baseRev !== undefined && body.baseRev !== null) {
       const baseRev = Number(body.baseRev);
+      /* 传了 baseRev 却不是合法数字（"abc" / {} / NaN）时必须 400：
+       * 旧逻辑 Number.isFinite 为 false 会直接跳过冲突校验，等于给并发保护开了个盲写后门。 */
+      if (!Number.isFinite(baseRev)) {
+        return sendJson(res, 400, { ok: false, code: "bad_base_rev", msg: "baseRev 必须是数字" });
+      }
       const currentRev = db.revision(key);
-      if (Number.isFinite(baseRev) && baseRev !== currentRev) {
+      if (baseRev !== currentRev) {
         let value = null;
         try { value = db.read(key); } catch (e) { value = null; }
         return sendJson(res, 409, { ok: false, code: "stale", key, rev: currentRev, value, msg: "这个集合已被其他页面修改，已刷新为最新内容，请重试刚才的操作" });
@@ -463,6 +484,11 @@ async function handleApi(req, res, urlPath, deps) {
       sendJson(res, 500, { ok: false, msg: "同步失败：" + e.message });
     }
     return;
+  }
+
+  /* 只允许 GET（摘要）与 POST（同步）；PUT/DELETE/PATCH 不能落到 GET 分支被当成查询处理 */
+  if (req.method !== "GET") {
+    return sendJson(res, 405, { ok: false, msg: "method not allowed" });
   }
 
   // GET：返回文件是否存在与摘要
