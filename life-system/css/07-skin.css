@@ -141,8 +141,8 @@ body {
    3. 标题：全部无衬线（不再用衬线标题），中文优先
    ============================================================ */
 h1, h2, h3, h4,
-.card-title h3, .db-title, .cp-name, .settings-hero h1, .settings-sec-head h2,
-.modal-head h3, .confirm-title, .ac-block-title, .ac-cal-month,
+.card-title h3, .db-title,
+.modal-head h3, .ac-block-title, .ac-cal-month,
 .wd-page .card-head h3, .countdown-head h1, .countdown-hero-copy h2 {
   font-family: var(--font);
   letter-spacing: 0;
