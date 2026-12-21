@@ -31,6 +31,16 @@ function count(src, re) { return (src.match(re) || []).length; }
 /* ---- 1. 模板段落齐全（目标页已并入行动中心，goals/finance 段落移除；任务工作台已并入行动中心，tasks 段落移除） ---- */
 ok(tplScripts.length === tplFiles.length && tplFiles.every((f) => tplScripts.includes(f)), "index.html 覆盖 js/ui/templates/ 下全部模板文件", { scripts: tplScripts.length, files: tplFiles.length });
 ok(tplScripts[0] === "js/ui/templates/_base.js" && tplScripts[tplScripts.length - 1] === "js/ui/templates/_full.js", "模板加载顺序：_base.js 在最前、_full.js 在最后", tplScripts);
+
+/* ---- 1b. index.html 本地资源引用完整性：每个 src/href 都真实落盘；js/ui 下每个 mixin 都被加载 ---- */
+const localRefs = [...indexHtml.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1])
+  .filter((u) => !/^(https?:|mailto:|#|data:)/.test(u));
+const missingRefs = localRefs.filter((u) => !fs.existsSync(path.join(ROOT, u.split("#")[0].split("?")[0])));
+ok(missingRefs.length === 0, "index.html 所有本地 src/href 均存在（无 404 引用）", missingRefs);
+const mixinFiles = fs.readdirSync(path.join(ROOT, "js", "ui")).filter((f) => f.endsWith(".mixin.js")).map((f) => "js/ui/" + f);
+const missingMixins = mixinFiles.filter((f) => !indexHtml.includes('src="' + f + '"'));
+ok(missingMixins.length === 0, "js/ui 下全部 mixin 都被 index.html 加载", { mixins: mixinFiles.length, missing: missingMixins });
+
 ["head", "actionCenter", "today", "review", "wealth", "shop", "tail", "full"].forEach((k) => {
   ok(typeof TPL[k] === "string" && TPL[k].length > 0, "模板段落存在：" + k);
 });
@@ -144,7 +154,7 @@ ok(src.includes("settings-page") && !src.includes("showSettings"), "设置是嵌
 ok(appSrc.includes("this.goPage(\"mine\")"), "openSettings 走页面切换而不是打开弹层");
 
 /* ---- 10. 设计 token 单一来源：css/tokens.css（亮 :root / 暗 [data-theme="dark"]） ---- */
-/* 主壳样式按 index.html 的真实 <link> 顺序读入并拼接（01–07 分块，层叠顺序即加载顺序） */
+/* 主壳样式按 index.html 的真实 <link> 顺序读入并拼接（01–14 分块，层叠顺序即加载顺序） */
 const cssFiles = fs.readdirSync(path.join(ROOT, "css")).filter((f) => f.endsWith(".css")).map((f) => "css/" + f);
 const linkedCss = [...indexHtml.matchAll(/<link rel="stylesheet" href="(css\/[^"]+)">/g)].map((m) => m[1]);
 ok(linkedCss.length === cssFiles.length && cssFiles.every((f) => linkedCss.includes(f)), "index.html 覆盖 css/ 下全部样式文件", { linked: linkedCss.length, files: cssFiles.length });
@@ -154,7 +164,7 @@ const tokensCss = fs.readFileSync(path.join(ROOT, "css/tokens.css"), "utf8");
 const posOf = (f) => indexHtml.indexOf('href="' + f + '"');
 const iTok = posOf("css/tokens.css"), iWea = posOf("css/wealth.css");
 const shellPos = shellCss.map(posOf);
-ok(iTok > 0 && Math.min(...shellPos) > iTok && Math.max(...shellPos) < iWea, "index.html 样式加载顺序：tokens.css → 主壳分块 01–07 → 五页排版层 08–12 → wealth.css", { iTok, first: Math.min(...shellPos), last: Math.max(...shellPos), iWea });
+ok(iTok > 0 && Math.min(...shellPos) > iTok && Math.max(...shellPos) < iWea, "index.html 样式加载顺序：tokens.css → 主壳分块 01–07 → 排版层 08–14 → wealth.css", { iTok, first: Math.min(...shellPos), last: Math.max(...shellPos), iWea });
 ok(/^:root\s*\{/m.test(tokensCss) && /^\[data-theme="dark"\]\s*\{/m.test(tokensCss), "tokens.css 含亮色 :root 与暗色 [data-theme=\"dark\"] 两块");
 const mustTokens = ["--bg-0", "--bg-1", "--card", "--line", "--line-soft", "--line-strong", "--line-hover", "--text", "--muted", "--faint", "--accent", "--accent-deep", "--accent-soft", "--on-accent", "--amber", "--rose", "--cyan", "--sky", "--sidebar", "--sidebar-soft", "--grid-line", "--panel-highlight", "--overlay", "--hm-1", "--hm-2", "--hm-3", "--blue-1", "--blue-5", "--radius-lg", "--radius-md", "--radius-sm", "--radius-pill", "--sp-1", "--sp-8", "--fs-hero", "--fs-num", "--fs-num3", "--fs-title", "--fs-body", "--fs-note", "--shadow", "--shadow-lift", "--shadow-soft", "--focus-ring", "--font", "--mono", "--serif", "--ink-950", "--rate-excellent", "--rate-good", "--rate-qualified", "--rate-fail", "--ac-paper", "--ac-raise", "--hb-1-soft", "--hb-5-line"];
 const missingTokens = mustTokens.filter((t) => !new RegExp("^\\s*" + t + "\\s*:", "m").test(tokensCss));
@@ -182,7 +192,8 @@ ok(/--mono:\s*"JetBrains Mono"/.test(tokensCss) && /--serif:\s*var\(--font\)/.te
 const v7Core = ["css/01-base.css", "css/02-layout.css", "css/07-skin.css"].map((f) => fs.readFileSync(path.join(ROOT, f), "utf8")).join("");
 const legacySkin = [/font-family:\s*var\(--serif\)/g, /linear-gradient\(135deg,\s*var\(--accent-deep\)/g, /linear-gradient\(125deg/g, /border:\s*1\.5px/g].map((re) => (v7Core.match(re) || []).length);
 ok(legacySkin.every((n) => n === 0), "基础层（01/02/07）不再用衬线标题 / 深色渐变实底 / 1.5px 粗描边（v7 终端：无衬线 + 1px 描边）", legacySkin);
-ok(styleCss.includes(".sb-theme") && styleCss.includes(".theme-choice") && styleCss.includes(".tc-thumb"), "07-skin.css 含主题切换按钮与外观预览卡样式");
+ok(styleCss.includes(".sb-theme"), "07-skin.css 含侧栏主题切换按钮 .sb-theme 样式");
+ok(!styleCss.includes(".theme-choice"), "旧主题预览卡 .theme-choice 已移除（现行主题切换走侧栏 .sb-theme）");
 ok((styleCss.match(/^\s*:root\s*\{/gm) || []).length === 0, "主壳样式分块不再定义 :root token 块（唯一来源 tokens.css）");
 ok((styleCss.match(/^\s*\[data-theme="dark"\]\s*\{/gm) || []).length === 0, "主壳样式分块不再定义 [data-theme=\"dark\"] token 块");
 const wdTokDefs = [...wealthCss.matchAll(/^\s*(--[a-z0-9-]+)\s*:/gm)].map((m) => m[1]).sort();

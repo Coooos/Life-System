@@ -57,7 +57,11 @@ foreach ($file in $docs) {
     $rel = Rel $file
     $text = Get-Content -LiteralPath $file -Raw -ErrorAction SilentlyContinue
     if (-not $text) { continue }
-    foreach ($m in [regex]::Matches($text, '\[[^\]]*\]\(([^)\s]+)\)')) {
+    # 跳过 fenced code block 与行内代码里的链接样例（文档常演示 [x](path) 写法），避免把示例当真实断链误报
+    $scan = [regex]::Replace($text, '(?s)```.*?```', '')
+    $scan = [regex]::Replace($scan, '(?s)~~~.*?~~~', '')
+    $scan = [regex]::Replace($scan, '`[^`]*`', '')
+    foreach ($m in [regex]::Matches($scan, '\[[^\]]*\]\(([^)\s]+)\)')) {
         $target = $m.Groups[1].Value
         if ($target -match '^(https?:|mailto:|#)') { continue }
         if ($target.Contains('{{')) { continue }
@@ -84,7 +88,11 @@ if (-not (Test-Path -LiteralPath $statusReadme)) {
         $m = [regex]::Match($line, '^\|\s*`([a-z0-9_-]+)`\s*\|')
         if ($m.Success) {
             $tracks += $m.Groups[1].Value
-            $d = [regex]::Match($line, '(\d{4}-\d{2}-\d{2})\s*\|\s*$')
+            # 日期在最后一列；末列可能带尾注（如「2026-12-21 待验收」），按 | 切分取最后一个非空单元格再抽日期，
+            # 不能锚定「日期后直接 | 行尾」，否则尾注会让该 track 日期静默丢失、一致性检查被跳过。
+            $cells = @($line -split '\|' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+            $lastCell = if ($cells.Count -gt 0) { $cells[-1] } else { '' }
+            $d = [regex]::Match($lastCell, '(\d{4}-\d{2}-\d{2})')
             if ($d.Success) { $trackDates[$m.Groups[1].Value] = $d.Groups[1].Value }
         }
     }
