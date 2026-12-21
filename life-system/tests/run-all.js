@@ -39,6 +39,7 @@ const SUITES = [
   "hc-backend-tools.test.js",
   "hc-backend-sync.test.js",
   "hc-backend-wealth.test.js",
+  "hc2-data-wealth-store.test.js",
   "hc-backend-weekly.test.js",
   "template.test.js",
   "hc-ui-edge.test.js",
