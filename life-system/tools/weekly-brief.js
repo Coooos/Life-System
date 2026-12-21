@@ -506,7 +506,12 @@ function upsertReviewBlock(dir, record, since) {
 
 function writeFile(dir, name, content) {
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, name);
+  /* containment：文件名片段（如 provider）若含 ../ 或绝对路径，禁止写到产物目录之外 */
+  const base = path.resolve(dir);
+  const file = path.resolve(base, name);
+  if (file !== base && !file.startsWith(base + path.sep)) {
+    throw new Error("拒绝写出产物目录之外的文件：" + name);
+  }
   fs.writeFileSync(file, content, "utf8");
   return file;
 }
