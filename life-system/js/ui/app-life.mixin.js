@@ -200,6 +200,176 @@
           w: this.settings.weights
         };
       },
+
+      /* ============ 行动中心「今日主舱」方案 A：右栏 / 页头数据（2026-12-22 新增，纯派生） ============
+       * 口径：
+       * - deckKicker：anchorDate（默认今天）的 YYYY.MM.DD · 周X · ISO 第 N 周；点周节奏格子会改锚点。
+       * - deckTodayProgress：今日任务 = actionList（未完成待办）+ doneTodayActions（今日已完成）；
+       *   今日习惯 = E.dueHabitsOn 当天应做（含已打卡），完成数取 habitLogs 当天 done。
+       *   remainingPoints = 剩余待办任务数 × RULES.POINTS.taskDone + 剩余应做习惯数 × RULES.POINTS.checkin（不写死分值）。
+       * - deckWeekRhythm：anchorDate 所在自然周（周一~周日）。每天 total = 当天到期任务
+       *   （单次 dueDate=当天且未归档 + 周期 Tasks.isScheduledOn）+ 当天应做习惯；
+       *   done = 单次 completedAt=当天 / 周期 taskLogs 当天 done + 习惯 habitLogs 当天 done。
+       *   日均 = 本周完成 / 本周已过天数（周一到今天；过去整周按 7；未来周为 0 → 显示 —）；
+       *   比上周 = 本周完成 - 上一自然周（同口径）完成。
+       * - deckStreakDays：截至今天连续有完成记录（任务或习惯）的天数；今天还没完成则从昨天起算，不把当天未完成算断。
+       * - deckArchivedCount：已归档任务 + 已归档习惯总数。
+       * - deckEventRest：倒数日 hero（anniNext）之外未发生的 2–3 条（anniAll 已按天数升序）。
+       * 缺数据一律 0 / null / []，模板显示「—」或空态，不抛错。 */
+      deckKicker() {
+        const d = this.anchorDate || this.todayStr;
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || "");
+        if (!m) return "";
+        const wk = E.weekKeyOf(d) || "";
+        const wn = wk.indexOf("-W") >= 0 ? Number(wk.split("-W")[1]) : "";
+        const wd = E.weekdayLabel(d) || "";
+        return m[1] + "." + m[2] + "." + m[3] + " · " + wd + (wn ? " · 第 " + wn + " 周" : "");
+      },
+      deckHeadSummary() {
+        const p = this.deckTodayProgress;
+        const w = this.deckWeekRhythm;
+        return "今日 已完成 " + p.done + " / " + p.total + " 项 · 本周 " + w.done + " / " + w.total + " · 连续 " + this.deckStreakDays + " 天";
+      },
+      deckTodayProgress() {
+        const today = this.todayStr;
+        const openTasks = (this.actionList || []).length;
+        const doneTasks = (this.doneTodayActions || []).length;
+        const dueHabits = E.dueHabitsOn(
+          { habits: this.habits || [], habitLogs: this.habitLogs || {} },
+          today,
+          this.habitCtxNow
+        );
+        const doneHabits = dueHabits.filter((h) => E.isDoneVal((this.habitLogs[h.id] || {})[today])).length;
+        const total = openTasks + doneTasks + dueHabits.length;
+        const done = doneTasks + doneHabits;
+        const pct = total ? Math.round((done / total) * 100) : 0;
+        const remainPoints =
+          openTasks * (R.POINTS.taskDone || 1) +
+          (dueHabits.length - doneHabits) * (R.POINTS.checkin || 1);
+        return { done, total, pct, remainingPoints: remainPoints };
+      },
+      deckWeekRhythm() {
+        const today = this.todayStr;
+        const anchor = this.anchorDate || today;
+        const mon = E.weekStartOf(anchor) || E.weekStartOf(today);
+        const store = { habits: this.habits || [], habitLogs: this.habitLogs || {} };
+        const taskLogs = this.taskLogs || {};
+        const habitLogs = this.habitLogs || {};
+        const tasks = this.tasks || [];
+        // 今天这一格与左侧「今日行动」卡同口径（含未设截止日的待办与今日已完成），避免页头 1/7 与周格 0/3 打架
+        const todayProgress = this.deckTodayProgress;
+        const dayStat = (d) => {
+          if (d === today) return { done: todayProgress.done, total: todayProgress.total };
+          let taskDue = 0, taskDone = 0;
+          tasks.forEach((t) => {
+            if (!t) return;
+            if (window.Tasks.isRecurring(t)) {
+              if (t.status === "archived") return;
+              const lg = taskLogs[t.id] || {};
+              if (E.isDoneVal(lg[d])) { taskDone++; taskDue++; return; }
+              if (window.Tasks.isScheduledOn(t, d, lg)) taskDue++;
+            } else {
+              if (t.status === "archived") return;
+              if (t.dueDate === d) {
+                taskDue++;
+                if (t.status === "done" && t.completedAt === d) taskDone++;
+              }
+            }
+          });
+          const dueHabits = E.dueHabitsOn(store, d, this.habitCtxNow);
+          let habitDone = 0;
+          dueHabits.forEach((h) => { if (E.isDoneVal((habitLogs[h.id] || {})[d])) habitDone++; });
+          return { done: taskDone + habitDone, total: taskDue + dueHabits.length };
+        };
+        const days = [];
+        let done = 0, total = 0;
+        for (let i = 0; i < 7; i++) {
+          const d = E.shiftDateDays(mon, i);
+          const s = dayStat(d);
+          done += s.done;
+          total += s.total;
+          const dt = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
+          days.push({
+            date: d,
+            weekday: ["一", "二", "三", "四", "五", "六", "日"][i],
+            dayNum: dt ? +dt[3] : "",
+            done: s.done,
+            total: s.total,
+            pct: s.total ? Math.round((s.done / s.total) * 100) : 0,
+            isToday: d === today,
+            isAnchor: d === anchor
+          });
+        }
+        const prevMon = E.shiftDateDays(mon, -7);
+        let elapsed = 0;
+        const sun = E.shiftDateDays(mon, 6);
+        if (today >= mon && today <= sun) elapsed = E.daysBetween(mon, today) + 1;
+        else if (today > sun) elapsed = 7;
+        const avg = elapsed ? Math.round((done / elapsed) * 10) / 10 : null;
+        // 比上周只比同一已过窗口（本周一~今天 vs 上周一~同星期），避免拿周二对整周造成 -11 的假落差；未来周为 null
+        let prevDone = 0;
+        for (let i = 0; i < elapsed; i++) prevDone += dayStat(E.shiftDateDays(prevMon, i)).done;
+        const delta = elapsed ? done - prevDone : null;
+        return {
+          days,
+          done,
+          total,
+          pct: total ? Math.round((done / total) * 100) : 0,
+          avg,
+          prevDone,
+          delta,
+          rangeLabel: mon.slice(5).replace("-", ".") + " – " + sun.slice(5).replace("-", ".")
+        };
+      },
+      deckStreakDays() {
+        const today = this.todayStr;
+        const taskLogs = this.taskLogs || {};
+        const habitLogs = this.habitLogs || {};
+        const hasDone = (d) => {
+          for (const h of (this.habits || [])) {
+            if (E.isDoneVal((habitLogs[h.id] || {})[d])) return true;
+          }
+          for (const t of (this.tasks || [])) {
+            if (!t) continue;
+            if (window.Tasks.isRecurring(t)) {
+              if (E.isDoneVal((taskLogs[t.id] || {})[d])) return true;
+            } else if (t.status === "done" && t.completedAt === d) {
+              return true;
+            }
+          }
+          return false;
+        };
+        let start = today;
+        if (!hasDone(today)) start = E.shiftDateDays(today, -1);
+        let n = 0;
+        for (let i = 0; i < 366; i++) {
+          const d = E.shiftDateDays(start, -i);
+          if (hasDone(d)) n++;
+          else break;
+        }
+        return n;
+      },
+      deckArchivedCount() {
+        const tasks = (this.tasks || []).filter((t) => t && t.status === "archived").length;
+        const habits = (this.habits || []).filter((h) => h && h.archived).length;
+        return tasks + habits;
+      },
+      deckEventRest() {
+        return (this.anniAll || []).filter((a) => a && !a.passed).slice(1, 4);
+      },
+      // hero 倒数日：anniNext 的 meta 可能是对象 {ico,label,recurring} 或字符串，统一成干净副标题，避免把 JSON 渲染到页面
+      deckEventHero() {
+        const a = this.countdownSummary;
+        if (!a) return null;
+        let sub = a.dateLabel || "";
+        const m = a.meta;
+        if (m && typeof m === "object") {
+          if (m.label) sub += (sub ? " · " : "") + String(m.label);
+        } else if (m) {
+          sub += (sub ? " · " : "") + String(m);
+        }
+        return { id: a.id, name: a.name, days: a.days, sub };
+      },
     },
 
     methods: {
