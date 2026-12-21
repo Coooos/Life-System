@@ -1349,25 +1349,29 @@
         Object.keys(this.goals || {}).forEach((ym) => {
           (this.goals[ym] || []).forEach((g) => {
             const hasProgress = g.progress && typeof g.progress === "object";
-            if (!hasProgress) {
+            let current, target;
+            if (hasProgress) {
+              current = Number(g.progress.current);
+              target = Number(g.progress.target);
+              if (!Number.isFinite(current) || current < 0 || !Number.isFinite(target) || target <= 0) {
+                current = 0; target = 1;
+              }
+            } else {
+              /* db 的 goals 是 mapList 扁平列（progress_current/target），不持久化嵌套 progress；
+               * 这里先按扁平字段 / 状态推导出运行时 progress 对象供 UI 渲染。 */
               const targetValue = Number(g.progress_target);
               const currentValue = Number(g.progress_current);
-              const target = Number.isFinite(targetValue) && targetValue > 0 ? targetValue : 1;
-              const current = Number.isFinite(currentValue) && currentValue >= 0
+              target = Number.isFinite(targetValue) && targetValue > 0 ? targetValue : 1;
+              current = Number.isFinite(currentValue) && currentValue >= 0
                 ? Math.min(currentValue, target)
                 : g.status === "done" ? target : g.status === "partial" ? target * 0.5 : 0;
-              g.progress = { kind: "count", current, target };
-              changed = true;
-            } else {
-              const current = Number(g.progress.current);
-              const target = Number(g.progress.target);
-              if (!Number.isFinite(current) || current < 0 || !Number.isFinite(target) || target <= 0) {
-                g.progress = { kind: "count", current: 0, target: 1 };
-                changed = true;
-              }
             }
-            g.progress_current = g.progress.current;
-            g.progress_target = g.progress.target;
+            /* 运行时对象每次启动重建，db 不存它，不能因此触发整表写库 */
+            g.progress = { kind: "count", current, target };
+            /* 只有持久化列（progress_current/target/dueDate）真的缺失或不一致时才落库，
+             * 否则每次启动都 POST /api/db/goals 且嵌套 progress 永远写不进去、永不收敛 */
+            if (Number(g.progress_current) !== current) { g.progress_current = current; changed = true; }
+            if (Number(g.progress_target) !== target) { g.progress_target = target; changed = true; }
             if (g.dueDate === undefined) { g.dueDate = ""; changed = true; }
             this.syncGoalStatus(g);
           });

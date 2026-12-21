@@ -351,8 +351,19 @@
   /* 迁移必须从 localStorage 直接读（readLocal），不能用 load()——
      load() 读的是内存镜像，此时镜像已被 /api/db/all 覆盖成数据库的数据，
      拿它去「导入」等于用数据库自己覆盖自己，localStorage 的历史数据永远进不了库。 */
+  /* 迁移只应发生一次：db 模式下 Store.save 也会持续写 localStorage 镜像，
+     若每次启动都全量 POST /api/db/import，会产生无谓的大请求与服务端整表校验。
+     ls_db_migrated_v1 打标：成功（含服务端 onlyIfEmpty 跳过）后不再跑；网络失败不打标，下次重试。 */
+  const MIGRATE_FLAG = "ls_db_migrated_v1";
   function migrateLocalToDb() {
-    if (!hasLocalData()) return Promise.resolve(null);
+    let done = false;
+    try { done = global.localStorage.getItem(MIGRATE_FLAG) === "1"; } catch (e) { done = false; }
+    if (done) return Promise.resolve(null);
+    if (!hasLocalData()) {
+      /* 没有旧 localStorage 数据：db 模式已就绪，直接标记，避免后续启动空跑 /api/db/import */
+      try { global.localStorage.setItem(MIGRATE_FLAG, "1"); } catch (e) { /* 隐私模式忽略 */ }
+      return Promise.resolve(null);
+    }
     const dump = {};
     KEY_LIST.forEach((k) => (dump[k] = readLocal(k)));
     return fetch("/api/db/import", {
@@ -361,7 +372,11 @@
       body: JSON.stringify({ dump, onlyIfEmpty: true, source: "migration" })
     })
       .then((r) => r.json())
-      .then((d) => { log("历史数据已入库: " + JSON.stringify(d.report || {})); return d; })
+      .then((d) => {
+        log("历史数据已入库: " + JSON.stringify(d.report || {}));
+        try { global.localStorage.setItem(MIGRATE_FLAG, "1"); } catch (e) { /* 忽略 */ }
+        return d;
+      })
       .catch((e) => { warn("历史数据入库失败: " + e.message); return null; });
   }
 
