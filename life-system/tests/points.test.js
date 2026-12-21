@@ -330,5 +330,52 @@ ok(trb2.added.filter((a) => String(a.source).indexOf("task") === 0).length === 0
 const trbEmpty = P.rebuild({ tasks: [], taskLogs: {}, pointLogs: [], settings: { weights: W } }, "2026-12-22");
 ok(trbEmpty.added.length === 0, "无任务的 store rebuild 不产生任务积分");
 
+/* ================= 回归：streakAwards 里程碑每个连续段每档一次（BUG-2） ================= */
+/* 连续打卡 31 天：旧实现每天以新日期 ref 重发 7/30 档（合成复现 27 条/350 分，
+ * 真实库曾出现连续 9 天每天 +10、连续 4 天每天 +50）；修复后只在第 7、30 天各发一次。 */
+let contLogs = [];
+for (let day = 1; day <= 31; day++) {
+  const d = "2026-01-" + String(day).padStart(2, "0");
+  contLogs = P.streakAwards(contLogs, day, d).logs;
+}
+const contStreak = contLogs.filter((l) => l.source === "streak");
+ok(contStreak.length === 2, "连续 31 天只发 7/30 两个里程碑（不逐日重复）", contStreak.length);
+ok(contStreak.reduce((a, l) => a + l.points, 0) === 60, "连续 31 天里程碑总分 60（10+50）", contStreak.reduce((a, l) => a + l.points, 0));
+ok(contStreak.some((l) => l.ref === "streak7@2026-01-07") && contStreak.some((l) => l.ref === "streak30@2026-01-30"),
+  "里程碑 ref 落在恰好达标当天", contStreak.map((l) => l.ref).join(","));
+
+/* 越过阈值后的日常打卡不再重发该档；同一天重复调用由 award 的 source+ref 幂等兜底 */
+const dLogs = P.streakAwards([], 7, "2026-01-07").logs;
+ok(P.streakAwards(dLogs, 8, "2026-01-08").added.length === 0, "越过 7 档后的次日不重发");
+const d30 = P.streakAwards(dLogs, 30, "2026-01-30");
+ok(d30.added.length === 1 && d30.added[0].ref === "streak30@2026-01-30", "到 30 当天补发 30 档（7 档已得不重复）", d30.added.map((a) => a.ref));
+ok(P.streakAwards(d30.logs, 31, "2026-01-31").added.length === 0, "越过 30 档后的次日不重发");
+ok(P.streakAwards(dLogs, 7, "2026-01-07").added.length === 0, "同一天重复触发幂等（同 ref 去重）");
+
+/* 断档后新连续段重新到达 7 档：允许用新日期再得（保留既有 s3 语义） */
+const br = P.streakAwards([], 30, "2026-01-30").logs;
+const br2 = P.streakAwards(br, 7, "2026-03-07");
+ok(br2.added.length === 1 && br2.added[0].ref === "streak7@2026-03-07", "断档后新段到 7 可再得", br2.added.map((a) => a.ref));
+
+/* 一次跳到 100：7/30/100 三档同发；次日不重发 */
+const j100 = P.streakAwards([], 100, "2026-04-10");
+ok(j100.added.length === 3 && j100.added.reduce((a, l) => a + l.points, 0) === 210, "跳到 100 一次补 7+30+100=210", j100.added.map((a) => a.points));
+ok(P.streakAwards(j100.logs, 101, "2026-04-11").added.length === 0, "100 档次日不重发");
+
+/* ================= 回归：revokeByLogId 只删兑换支出流水（BUG-4） ================= */
+{
+  const earnLogs = P.award([], { source: "checkin", points: 1, ref: "h1@2026-12-22", date: "2026-12-22" }).logs;
+  const earnId = earnLogs[0].id;
+  const rvEarn = P.revokeByLogId(earnLogs, [], earnId);
+  ok(rvEarn.refunded === 0 && rvEarn.logs.length === 1 && rvEarn.logs[0].id === earnId,
+    "误传 earn 流水 id 不删除、不退款（旧实现会无条件 filter 掉）", rvEarn.logs.length);
+  /* 正常兑换撤销仍删除 spend 并退分（回归既有行为） */
+  const spend = P.redeem(P.award([], { source: "test", points: 100, ref: "init2", date: "2026-12-22" }).logs, [],
+    { id: "d-x", name: "X", cost: 30 }, "2026-12-22");
+  const spendId = spend.logs.find((l) => l.kind === "spend").id;
+  const rvOk = P.revokeByLogId(spend.logs, spend.redemptions, spendId);
+  ok(rvOk.refunded === 30 && rvOk.logs.length === 1 && rvOk.redemptions.length === 0, "正常撤销兑换仍删流水+记录并退 30 分");
+}
+
 console.log("\n==== points: " + pass + " 通过, " + fail + " 失败 ====");
 process.exit(fail ? 1 : 0);

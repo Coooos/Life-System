@@ -6,7 +6,7 @@
  */
 (function (global) {
   "use strict";
-  const E = global.Engine, R = global.RULES;
+  const E = global.Engine;
   /* 任务汇总依赖 Tasks（浏览器 tasks.js 先加载；node 测试 require 兜底） */
   const Tasks = global.Tasks || (typeof require === "function" ? require("./tasks.js") : null);
 
@@ -32,7 +32,7 @@
     /* 生成月度复盘报告（Markdown）；非法 ym 返回 null */
     build(store, ym) {
       const p = E.parseMonth(ym); if (!p || p.m < 1 || p.m > 12) return null;
-      const w = (store.settings && store.settings.weights) ? store.settings.weights : R.WEIGHTS;
+      const w = E.weightsOf(store);
       const L = [];
       const push = (s) => L.push(s);
 
@@ -63,7 +63,9 @@
       push("");
       push("## 二、本月事实");
       push("- 月评分：**" + score.toFixed(1) + " / 10**" + (a !== null ? "（周评分平均 " + a.toFixed(1) + "，目标完成度 " + g.toFixed(1) + "，习惯强度 " + h.toFixed(1) + "）" : "（本月还没有周评分，评分仅来自目标/习惯或为 0）"));
-      push("- 打卡完成率：**" + E.monthHabitRate(store, ym).toFixed(0) + "%**" + (habits.length ? "（习惯：" + habits.map((x) => x.name).join("、") + "）" : "（还没有启用习惯）"));
+      /* 整数百分比用未舍入原始率一次性 toFixed(0)：monthHabitRate 已 r1 到 1 位小数，
+       * 再 toFixed(0) 会二次进位（如 64.47→64.5→65，与数据分析页单次四舍五入的 64 不一致）。 */
+      push("- 打卡完成率：**" + E.monthHabitRateRaw(store, ym).toFixed(0) + "%**" + (habits.length ? "（习惯：" + habits.map((x) => x.name).join("、") + "）" : "（还没有启用习惯）"));
       push("- 本月目标：" + (goals.length ? goals.map((gg) => {
         const pct = Math.round(E.goalProgress(gg) * 100);
         return (pct >= 100 ? "✓" : "○") + gg.text + "（进度 " + pct + "%）";

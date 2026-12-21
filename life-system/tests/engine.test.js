@@ -515,5 +515,21 @@ ok(SE.baseScheduleLabel({ type: "everyN", n: 2 }) === "隔天", "共享标签 ev
 ok(SE.baseScheduleLabel({ type: "everyN", n: 3 }) === "每 3 天", "共享标签 everyN3=每 3 天");
 ok(SE.baseScheduleLabel({ type: "weekly", n: 3 }) === "每周 3 次", "共享标签 weekly3=每周 3 次");
 
+/* ================= BUG-5：settings.weights 部分键时月评分不得 NaN（逐键回退默认） ================= */
+ok(JSON.stringify(E.weightsOf({})) === JSON.stringify({ week: 60, goal: 20, habit: 20 }), "无 settings → 默认 60/20/20");
+ok(JSON.stringify(E.weightsOf({ settings: { weights: { week: 50 } } })) === JSON.stringify({ week: 50, goal: 20, habit: 20 }), "只存 week → goal/habit 回退 20");
+ok(JSON.stringify(E.weightsOf({ settings: { weights: { week: 50, goal: 30, habit: 20 } } })) === JSON.stringify({ week: 50, goal: 30, habit: 20 }), "完整自定义权重原样保留");
+ok(E.weightsOf({ settings: { weights: { week: "bad", goal: 30, habit: 20 } } }).week === 60, "非有限 week 回退默认 60");
+/* 部分权重 + 当月有周评分：修前 w.goal=undefined → 加权和 NaN；修后按 50/20/20 算得 4.0 */
+const partialWStore = {
+  habits: [], habitLogs: {}, goals: {},
+  weekScores: { "2026-W50": { 健康: 8, 学习工作: 8, 情绪: 8, 社交: 8, 财务: 8 } },
+  weekSummaries: {}, transactions: [], budgets: {},
+  settings: { weights: { week: 50 } }
+};
+const partialScore = E.monthScore(partialWStore, "2026-12");
+ok(Number.isFinite(partialScore), "部分权重月评分仍为有限数（修前 NaN）", partialScore);
+ok(partialScore === 4.0, "部分权重按 50/20/20 加权 = 4.0", partialScore);
+
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);

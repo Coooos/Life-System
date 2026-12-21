@@ -318,20 +318,29 @@
     },
 
     /* 连续里程碑：传入当前连续天数，跨过 7/30/100 阈值即发（可多个）。
-     * ref 带日期：同一天不重复；中断后重新达成（不同日期）可再得。返回 { logs, added } */
+     * 每个「连续段」每档只发一次（与 rebuild 第 2 段 len===k 当天发奖、rules-config
+     * 「里程碑一次性」一致）：
+     *  - 该档从未发过（首次达成 / 跳档补算）→ 发；
+     *  - 已发过且本次 streak 恰好等于 k（断档后新连续段重新到达该档）→ 用新日期 ref 再发；
+     *  - 已发过且 streak > k（同一连续段越过该档后的日常打卡）→ 不重发。
+     * 旧实现 ref 带当天日期且每次打卡都调用，streak≥k 后每天都以新 ref 重发，
+     * 真实库曾出现连续 9 天每天 +10、连续 4 天每天 +50 的重复流水。
+     * 同一天重复调用由 award 的 source+ref 幂等兜底。返回 { logs, added } */
     streakAwards(logs, streak, date) {
       let list = (logs || []).slice();
       const added = [];
       Object.keys(P.streak).forEach((n) => {
         const k = +n;
-        if (streak >= k) {
-          const r = Points.award(list, {
-            source: "streak", points: P.streak[n],
-            ref: "streak" + k + "@" + date, date, note: "连续打卡 " + k + " 天"
-          });
-          list = r.logs;
-          if (r.added) added.push(r.added);
-        }
+        if (streak < k) return;
+        const already = list.some((l) => l.source === "streak"
+          && new RegExp("^streak" + k + "@").test(String(l.ref || "")));
+        if (already && streak !== k) return;
+        const r = Points.award(list, {
+          source: "streak", points: P.streak[n],
+          ref: "streak" + k + "@" + date, date, note: "连续打卡 " + k + " 天"
+        });
+        list = r.logs;
+        if (r.added) added.push(r.added);
       });
       return { logs: list, added };
     },
@@ -389,8 +398,10 @@
     /* 撤销兑换（回撤）：按 spend 流水 id 删除该笔兑换支出流水与对应兑换记录，余额自动退回。
      * 幂等：记录不存在/已撤销时原样返回、refunded=0。返回 { logs, redemptions, refunded } */
     revokeByLogId(logs, redemptions, logId) {
-      const hit = (logs || []).find((l) => l.id === logId && l.kind === "spend" && l.source === "redeem");
-      const list = (logs || []).filter((l) => l.id !== logId);
+      const src = logs || [];
+      const hit = src.find((l) => l.id === logId && l.kind === "spend" && l.source === "redeem");
+      /* 只有命中兑换支出流水才删流水；传入 earn 等无关 id 时原样返回，避免误删积分流水 */
+      const list = hit ? src.filter((l) => l.id !== logId) : src.slice();
       const rds = (redemptions || []).filter(
         (r) => !(r.logId === logId || r.id === "r" + logId)
       );

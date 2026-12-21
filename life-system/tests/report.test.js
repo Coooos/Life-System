@@ -163,5 +163,32 @@ function makeStore(over = {}) {
     has(md3, "- 本月任务：已完成 0 次（单次 0 · 周期 0）；跳过 0；改期 0；错过 0"));
 }
 
+/* 9. 打卡率整数百分比单次舍入（BUG-3：r1 后再 toFixed(0) 会二次进位，与数据分析页不一致） */
+{
+  console.log("打卡率取整口径");
+  /* 2026-02 共 28 天 × 3 个每日习惯 = 84 个应做格，完成 13 → 15.476%。
+   * 先 r1 得 15.5 再 toFixed(0) 会错误进位成 16%；单次四舍五入应为 15%。 */
+  const logs = { h1: {}, h2: {}, h3: {} };
+  const fill = (hid, n) => { for (let d = 1; d <= n; d++) logs[hid]["2026-02-" + String(d).padStart(2, "0")] = true; };
+  fill("h1", 5); fill("h2", 4); fill("h3", 4);
+  const trap = makeStore({
+    habits: [{ id: "h1", name: "A", active: true }, { id: "h2", name: "B", active: true }, { id: "h3", name: "C", active: true }],
+    habitLogs: logs
+  });
+  const raw = Engine.monthHabitRateRaw(trap, "2026-02");
+  const r1 = Engine.monthHabitRate(trap, "2026-02");
+  ok("raw 保留未舍入比例（≈15.476）", Math.abs(raw - 15.476190476) < 1e-6, raw);
+  ok("monthHabitRate 仍返回 r1=15.5（界面一位小数口径不变）", r1 === 15.5, r1);
+  const md = Report.build(trap, "2026-02");
+  const m = /打卡完成率：\*\*(\d+)%\*\*/.exec(md);
+  ok("月报打卡率单次舍入为 15%（不是二次进位的 16%）", !!m && m[1] === "15", m ? m[1] : "未匹配");
+  ok("月报整数与 Math.round(raw) 一致", !!m && Number(m[1]) === Math.round(raw), m ? m[1] : "");
+
+  /* 无习惯月：raw=0，月报显示 0%，不出现 NaN/undefined */
+  const emptyMd = Report.build(makeStore(), "2026-02");
+  const em = /打卡完成率：\*\*(\d+)%\*\*/.exec(emptyMd);
+  ok("无习惯月打卡率显示 0%", !!em && em[1] === "0", em ? em[1] : "未匹配");
+}
+
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);

@@ -383,10 +383,18 @@
     habitScore(store, ym, todayStr) {
       return Engine.r1(Engine.habitStrengthMonth(store, ym, todayStr).value * 10);
     },
-    // 月评分 = 周均*60% + 目标*20% + 习惯*20%（权重读 settings）
+    /* 月评分权重：settings.weights 逐键回退默认（缺键 / 非有限值用 R.WEIGHTS）。
+     * 只存了部分键（旧数据 / 导入 / 手工改库）时，直接取 w.goal/w.habit 会得到 undefined，
+     * 月评分加权和变成 NaN 并扩散到今日页 / 仪表盘 / 月报。 */
+    weightsOf(store) {
+      const saved = (store && store.settings && store.settings.weights) || {};
+      const def = R.WEIGHTS || { week: 60, goal: 20, habit: 20 };
+      const pick = (v, d) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
+      return { week: pick(saved.week, def.week), goal: pick(saved.goal, def.goal), habit: pick(saved.habit, def.habit) };
+    },
+    // 月评分 = 周均*60% + 目标*20% + 习惯*20%（权重读 settings，缺键逐键回退默认）
     monthScore(store, ym) {
-      const w = store.settings && store.settings.weights
-        ? store.settings.weights : R.WEIGHTS;
+      const w = Engine.weightsOf(store);
       const a = Engine.monthWeekAvg(store, ym) || 0;
       const g = Engine.goalScore(store, ym);
       const h = Engine.habitScore(store, ym);
@@ -394,11 +402,12 @@
     },
 
     /* ============ 统计 ============ */
-    /* 当月打卡率（0-100）：已完成格 / 应做格。
-     * 分母只算「应做日」——隔天、每周 3 次的习惯在不该做的日子既不进分母也不算漏打。
-     * 界面上的「习惯打卡率」卡用它；月评分里的习惯分量用 habitScore（强度分），两者口径不同。 */
-    monthHabitRate(store, ym) {
-      const p = Engine.parseMonth(ym); if (!p) return 0;
+    /* 当月打卡率原始分子/分母（0-100 未舍入）：分母只算「应做日」——隔天、每周 3 次的习惯
+     * 在不该做的日子既不进分母也不算漏打。界面上的「习惯打卡率」卡用 monthHabitRate（r1）；
+     * 月报等需要整数百分比的场景用 monthHabitRateRaw 一次性舍入，避免 r1 后再 toFixed(0) 二次进位。 */
+    habitRateParts(store, ym) {
+      const p = Engine.parseMonth(ym);
+      if (!p) return { done: 0, total: 0, rate: 0 };
       const ctx = Engine.habitCtx(store);
       const today = Engine.today();
       const days = Engine.daysInMonth(p.y, p.m);
@@ -414,7 +423,17 @@
           if (Engine.isDoneVal(logs[h.id] && logs[h.id][ds])) done++;
         }
       }
-      return total ? Engine.r1((done / total) * 100) : 0;
+      return { done, total, rate: total ? (done / total) * 100 : 0 };
+    },
+    /* 当月打卡率（0-100，保留 1 位小数）：已完成格 / 应做格。
+     * 分母只算「应做日」——隔天、每周 3 次的习惯在不该做的日子既不进分母也不算漏打。
+     * 界面上的「习惯打卡率」卡用它；月评分里的习惯分量用 habitScore（强度分），两者口径不同。 */
+    monthHabitRate(store, ym) {
+      return Engine.r1(Engine.habitRateParts(store, ym).rate);
+    },
+    /* 当月打卡率原始值（0-100，未四舍五入），供月报整数百分比单次舍入 */
+    monthHabitRateRaw(store, ym) {
+      return Engine.habitRateParts(store, ym).rate;
     },
     /* 全局连续天数：任一习惯当天有打卡就算连续。
      * 界面已经换成强度分，这个函数只留给积分里程碑（7/30/100 天）用，口径不动，

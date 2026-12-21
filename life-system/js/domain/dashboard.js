@@ -58,7 +58,10 @@
   };
 
   /* 所选月每日打卡明细（截至 today，未来天标 isFuture）
-   * weekday: 0=周日…6=周六（周一是 1）；week: 该日在当月内的周序号（以周一为一周开始） */
+   * weekday: 0=周日…6=周六（周一是 1）；week: 该日在当月内的周序号（以周一为一周开始）
+   * done 只统计「应做格」里的完成（marks 中 due && done）：隔天/每周 N 次的休息日补卡
+   * 不计入打卡率分子，与 Engine.monthHabitRate 严格同口径；monthHeatmap 的 c.done 含
+   * 非应做日补卡（热力图色阶刻意保留并封顶），不能直接拿来当率的分子，否则率会 >100%。 */
   Dash.habitDaily = function (store, ym, today) {
     const todayStr = today || E.today();
     const heat = E.monthHeatmap(store, ym) || [];
@@ -67,10 +70,12 @@
     return heat.map((c) => {
       const weekday = new Date(c.date + "T00:00:00").getDay();
       const week = c.day < firstMonday ? 1 : Math.ceil((c.day - firstMonday + 1) / 7);
+      const total = c.total || 0;
+      const done = (c.marks || []).filter((m) => m && m.due && m.done).length;
       return {
         day: c.day, date: c.date, weekday, week,
-        done: c.done, total: c.total,
-        pct: c.total ? c.done / c.total : 0,
+        done, total,
+        pct: total ? done / total : 0,
         isToday: c.date === todayStr,
         isFuture: c.date > todayStr
       };
@@ -209,8 +214,8 @@
     const points = Object.assign({ balance: Dash.balance(logs) }, Dash.monthPoints(logs, ym));
     const pointsTrend = Dash.pointsByMonth(logs, ym, 6);
 
-    /* ---- 月评分构成 ---- */
-    const weights = (s.settings && s.settings.weights) ? s.settings.weights : (R && R.WEIGHTS) || { week: 60, goal: 20, habit: 20 };
+    /* ---- 月评分构成（逐键回退默认，避免部分权重对象导致展示 undefined / 月评分 NaN） ---- */
+    const weights = E.weightsOf(s);
     const weekAvg = E.monthWeekAvg(s, ym);
     const goalScore10 = E.goalScore(s, ym);
     /* 手写月总结评分（monthSummaries[ym].score，/10）：有则作为月评分主体，无则回退自动加权分 */
