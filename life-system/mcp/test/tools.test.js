@@ -1221,3 +1221,29 @@ test('P2-A life_query 返回 schedExtra / remindTime', async () => {
   assert.equal(row.schedExtra, '1,3,5');
   assert.equal(row.remindTime, '09:30');
 });
+
+test('P2-E 三层一致：domain.taskFieldErrors 与 MCP create 写前校验对同一批非法载荷结论一致', async () => {
+  /* MCP 入参（snake_case）与 domain 任务（camelCase）一一对应；全部为显式非法值，
+     不依赖 MCP 写前默认值补全，保证 domain 与 MCP 两层都应拒绝。 */
+  const battery = [
+    { args: { title: 'a', schedule_type: 'weeklyDays', schedule_extra: '1,8' }, domain: { schedType: 'weeklyDays', schedExtra: '1,8' } },
+    { args: { title: 'a', schedule_type: 'weeklyDays', schedule_extra: 'abc' }, domain: { schedType: 'weeklyDays', schedExtra: 'abc' } },
+    { args: { title: 'a', schedule_type: 'monthlyWeekday', schedule_n: 6, schedule_extra: '3' }, domain: { schedType: 'monthlyWeekday', schedN: 6, schedExtra: '3' } },
+    { args: { title: 'a', schedule_type: 'monthlyWeekday', schedule_n: 2, schedule_extra: '9' }, domain: { schedType: 'monthlyWeekday', schedN: 2, schedExtra: '9' } },
+    { args: { title: 'a', schedule_type: 'yearly', schedule_extra: 'x' }, domain: { schedType: 'yearly', schedExtra: 'x' } },
+    { args: { title: 'a', schedule_type: 'lunarYearly', schedule_extra: '13-1' }, domain: { schedType: 'lunarYearly', schedExtra: '13-1' } },
+    { args: { title: 'a', schedule_type: 'lunarYearly', schedule_extra: '8-31' }, domain: { schedType: 'lunarYearly', schedExtra: '8-31' } },
+    { args: { title: 'a', schedule_type: 'none', remind_time: '25:00' }, domain: { schedType: 'none', remindTime: '25:00' } },
+    { args: { title: 'a', schedule_type: 'none', remind_time: '9:30' }, domain: { schedType: 'none', remindTime: '9:30' } }
+  ];
+  for (const { args, domain } of battery) {
+    const domainErrs = Tasks.taskFieldErrors(Object.assign({ id: 'x', title: 'a', status: 'todo' }, domain));
+    assert.ok(domainErrs.length > 0, 'domain 层应拦截 ' + JSON.stringify(args), domainErrs.map((e) => e.code));
+    const h = harness({ tasks: [], taskLists: defaultLists });
+    const savesBefore = h.client.calls.filter((c) => c[0] === 'save').length;
+    const err = h.errorOf(await h.call('life_create_task', args));
+    assert.equal(err.code, 'validation_error', JSON.stringify(args));
+    assert.equal(h.client.calls.filter((c) => c[0] === 'save').length, savesBefore, 'MCP 拒绝时不写库');
+    assert.equal(h.client.state.tasks.length, 0, 'MCP 拒绝时不新增任务');
+  }
+});

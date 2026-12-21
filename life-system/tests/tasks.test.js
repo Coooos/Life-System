@@ -1030,4 +1030,72 @@ assert.deepEqual(Tasks.dueReminders([], {}, RT, ""), []);
 assert.deepEqual(Tasks.dueReminders([{ id: "x" }], {}, RT, RN), [], "缺 title 跳过");
 assert.deepEqual(Tasks.dueReminders([{ title: "x" }], {}, RT, RN), [], "缺 id 跳过");
 
+/* ============ 15. P2-E 补测：异常数据 / 农历与周序边界 / 提醒边界 / 共享原语一致性 ============ */
+
+/* 15.1 completionHistory 异常数据与 limit 边界（P1③ 抽屉完成历史） */
+const histT2 = p1Rec({ schedType: "daily", dueDate: "2026-12-01" });
+const dirtyLogs = {
+  "2026-12-20": true,
+  "2026-12-19": "done",
+  "2026-13-99": true,      /* 非法日期键 */
+  "not-a-date": true,      /* 非法日期键 */
+  "2026-12-18": 1,         /* 非 done 真值（数字） */
+  "2026-12-17": "yes",     /* 非 done 真值（字符串） */
+  "2026-12-16": {},        /* 非 done 真值（对象） */
+  "2026-12-15": false,     /* 假值 */
+  "2026-12-14": "skip"     /* 例外值不计完成 */
+};
+assert.deepEqual(Tasks.completionHistory(histT2, dirtyLogs), ["2026-12-20", "2026-12-19"], "异常键 / 非 done 真值 / skip 均被过滤");
+assert.deepEqual(Tasks.completionHistory(histT2, histLogs, 2.9), ["2026-12-20", "2026-12-19"], "小数 limit 向下取整");
+assert.deepEqual(Tasks.completionHistory(histT2, histLogs, ""), ["2026-12-20", "2026-12-19", "2026-12-16", "2026-12-15"], "空串 limit 回退默认 12（样本 4 条全收）");
+const many15 = {};
+for (let i = 1; i <= 15; i++) many15["2026-12-" + String(i).padStart(2, "0")] = true;
+assert.equal(Tasks.completionHistory(histT2, many15, 99999).length, 15, "超大 limit 不报错且收全部（内部上限 10000）");
+assert.deepEqual(Tasks.completionHistory(histT2, histLogs, -3), [], "负 limit → []");
+
+/* 15.2 monthlyWeekday 第 5 个 = 当月最后一个该星期（当月仅 4 个时仍成立） */
+const mw4 = { schedType: "monthlyWeekday", schedN: 5, schedExtra: "3", dueDate: "2026-11-01" };
+assert.equal(on(mw4, "2026-11-25"), true, "2026-11 仅 4 个周三，最后一个 11-25 仍算 n=5（最后一个）");
+assert.equal(on(mw4, "2026-11-18"), false, "非最后一个周三不匹配 n=5");
+
+/* 15.3 yearly 2-29 闰年正日（平年回退已在 13.6 覆盖） */
+assert.equal(on(leapYr, "2024-02-29"), true, "闰年锚点正日 2024-02-29 匹配");
+assert.equal(on(leapYr, "2028-02-29"), true, "下一个闰年 2028-02-29 匹配");
+
+/* 15.4 lunarYearly 跨年正月初一 / 月小三十回退廿九 / 闰月按非闰月匹配 */
+const luCNY = { schedType: "lunarYearly", schedN: 1, schedExtra: "1-1", dueDate: "2026-01-01" };
+assert.equal(on(luCNY, "2026-02-17"), true, "农历正月初一 2026 = 公历 02-17（跨年公历）");
+assert.equal(on(luCNY, "2026-02-16"), false, "正月初一前一天不匹配");
+assert.equal(on(luCNY, "2027-02-06"), true, "2027 正月初一 = 公历 02-06");
+const luSmall = { schedType: "lunarYearly", schedN: 1, schedExtra: "2-30", dueDate: "2026-01-01" };
+assert.equal(on(luSmall, "2026-04-16"), true, "农历二月小（29 天）三十回退到廿九 2026-04-16");
+assert.equal(on(luSmall, "2026-04-15"), false, "回退日前一天不匹配");
+const luLeap = { schedType: "lunarYearly", schedN: 1, schedExtra: "6-1", dueDate: "2025-01-01" };
+assert.equal(on(luLeap, "2025-06-25"), true, "lunarYearly 匹配正常六月初一 2025-06-25");
+assert.equal(on(luLeap, "2025-07-25"), false, "闰六月初一 2025-07-25 不按闰月匹配（lookup 固定非闰月）");
+
+/* 15.5 dueReminders 边界补充：weekly 打满 rest / monthly 非排程日 / null 日志 / 非法提醒时间 */
+const capped = rtask("r-capped", "每周打满", { schedType: "weekly", schedN: 1, remindTime: "09:00" });
+assert.deepEqual(Tasks.dueReminders([capped], { "r-capped": { "2026-12-21": true } }, "2026-12-22", "10:00"), [], "weekly 本周打满后 rest 不提醒");
+const monthlyRest = rtask("r-monthrest", "每月 15", { schedType: "monthly", schedN: 15, dueDate: "2026-12-15", remindTime: "09:00" });
+assert.deepEqual(Tasks.dueReminders([monthlyRest], {}, "2026-12-21", "10:00"), [], "monthly 非排程日 rest 不提醒");
+assert.deepEqual(Tasks.dueReminders([rtask("r-null", "空日志", { remindTime: "09:00" })], null, RT, RN).map((r) => r.id), ["r-null"], "taskLogs=null 按空对象处理且正常提醒");
+assert.deepEqual(Tasks.dueReminders([rtask("r-badrm", "坏提醒", { remindTime: "9:30" })], {}, RT, RN), [], "非法 remindTime 归一为空、不产生提醒");
+
+/* 15.6 weeklyDays 多选：集合内周五 due、集合外周六 rest */
+const wdFri = { schedType: "weeklyDays", schedN: 1, schedExtra: "1,3,5", dueDate: "2026-12-21" };
+assert.equal(Tasks.recurState(wdFri, {}, "2026-12-25").state, "due", "周五在多选集合内 → due");
+assert.equal(Tasks.recurState(wdFri, {}, "2026-12-26").state, "rest", "周六不在集合 → rest");
+
+/* 15.7 P2-D 共享日期原语：Tasks 委托层与 ScheduleEngine 同输入同输出 */
+const probeDates = ["2026-01-01", "2026-02-28", "2026-03-01", "2026-12-31", "2027-01-01", "2024-02-29", "2026-12-21", "2026-12-20"];
+probeDates.forEach((d) => {
+  assert.strictEqual(Tasks.shiftDateDays(d, 1), SE.shiftDateDays(d, 1), "shiftDateDays +1 一致 " + d);
+  assert.strictEqual(Tasks.shiftDateDays(d, -3), SE.shiftDateDays(d, -3), "shiftDateDays -3 一致 " + d);
+  assert.strictEqual(Tasks.weekStartMon(d), SE.weekStartOf(d), "weekStart 一致 " + d);
+  assert.strictEqual(Tasks.weekdayOf(d), SE.weekdayMon1(d), "weekday 周一=1 一致 " + d);
+  assert.strictEqual(Tasks.daysBetween(d, "2026-12-31"), SE.daysBetween(d, "2026-12-31"), "daysBetween 一致 " + d);
+});
+assert.strictEqual(Tasks.shiftDateDays("bad", 1), SE.shiftDateDays("bad", 1), "非法日期两侧都返回空串");
+
 console.log("tasks tests passed");
