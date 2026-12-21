@@ -177,31 +177,6 @@
 .pool-item .btn-sm { min-height: 32px; }
 .pool-item .btn-x:hover { color: var(--rose); border-color: var(--rose); background: var(--rose-soft); }
 
-/* ---------- 积分中心三统计卡 ---------- */
-.ps-card {
-  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-lg);
-  padding: 18px 20px; box-shadow: inset 0 1px 0 var(--panel-highlight);
-}
-.ps-k {
-  display: flex; align-items: center; gap: var(--sp-2);
-  font-size: var(--fs-note); color: var(--muted); font-weight: 500;
-}
-.ps-k .t-ico {
-  width: 17px; height: 17px; flex: none;
-  display: inline-flex; align-items: center; justify-content: center;
-}
-/* 等宽大数字 */
-.ps-v {
-  font-family: var(--mono);
-  font-size: var(--fs-num); font-weight: 600; color: var(--text); margin-top: 4px;
-  letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.1;
-}
-.ps-u { font-size: 14px; font-weight: 500; color: var(--muted); font-family: var(--mono); }
-.ps-sub { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
-.ps-next { margin-top: 7px; color: var(--accent); font-size: 12px; line-height: 1.4; font-family: var(--mono); }
-.ps-next-ok { color: var(--green); }
-
-/* ---------- 商品网格 ---------- */
 /* 标题栏右侧工具区：计数 / 新增 / 恢复默认 / 补算 */
 .shop-tools { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
 .shop-count {
