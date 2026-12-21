@@ -116,7 +116,7 @@
             <div v-else class="muted">还没有持仓，用下面表单添加。</div>
             <form class="pos-add" @submit.prevent="addPosition">
               <select v-model="posForm.name">
-                <option v-for="t in targetOptions" :value="t">{{ t }}</option>
+                <option v-for="t in targetOptions" :key="t" :value="t">{{ t }}</option>
               </select>
               <input v-model.number="posForm.manualAmount" type="number" step="any" placeholder="当前金额¥" required>
               <input v-model.number="posForm.costAmount" type="number" step="any" placeholder="成本¥(可选)">
@@ -254,7 +254,7 @@
           <form class="trade-form" @submit.prevent="addTrade">
             <input v-model.trim="tf.date" type="date" required>
             <select v-model="tf.op"><option>买入</option><option>加仓</option><option>减仓</option><option>卖出</option><option>清仓</option><option>定投</option></select>
-            <select v-model="tf.name" required><option v-for="t in targetOptions" :value="t">{{ t }}</option></select>
+            <select v-model="tf.name" required><option v-for="t in targetOptions" :key="t" :value="t">{{ t }}</option></select>
             <input v-model.number="tf.amount" type="number" step="any" placeholder="金额" required>
             <input v-model.trim="tf.note" placeholder="备注(可选)">
             <button class="btn" type="submit">记一笔</button>
@@ -323,7 +323,7 @@
           <div class="sf-row">
             <label>启用自动定投<select v-model="settings.dripPlan.enabled"><option :value="false">停用</option><option :value="true">启用</option></select></label>
             <label>定投标的
-              <select v-model="settings.dripPlan.target"><option v-for="t in targetOptions" :value="t">{{ t }}</option></select>
+              <select v-model="settings.dripPlan.target"><option v-for="t in targetOptions" :key="t" :value="t">{{ t }}</option></select>
             </label>
             <label>每日定投额度¥<input v-model.number="settings.dripPlan.daily" type="number" step="any" placeholder="如 100"></label>
           </div>

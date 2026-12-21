@@ -83,5 +83,91 @@ ok(reviewTpl.includes("(e.tags || '').split(',')"), "review 趣事标签用 (e.t
 ok(todayTpl.includes("(e.tags || '').split(',')"), "today 趣事标签用 (e.tags || '').split(',') 防护");
 ok(!/e\.tags\.split\(/.test(reviewTpl) && !/e\.tags\.split\(/.test(todayTpl), "review/today 模板不再裸调 e.tags.split");
 
+/* ---------- 4. 任务详情抽屉：ESC 关闭 / 滚动锁 / 切页清理（app.js 行为） ---------- */
+let CapturedApp = null;
+const appDoc = { body: { style: { overflow: "" } }, documentElement: { style: { overflow: "" } } };
+const appSandbox = {
+  console, Promise, Date, Math, JSON, Object, Array, String, Number, Boolean, RegExp,
+  setTimeout, clearTimeout, setInterval, clearInterval,
+  document: appDoc,
+  localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+  Vue: { createApp: () => ({ component() {}, mount() {} }) },
+  Engine: {}, RULES: {},
+  Store: {
+    boot: () => Promise.resolve("local"),
+    migrateActionsToTasks: () => Promise.resolve(),
+    mode: () => "local"
+  },
+  TPL: { full: "" },
+  LifeMixin: {}, ReviewMixin: {}, FinanceMixin: {}, ShopMixin: {},
+  AnniMixin: {}, DashMixin: {}, HealthMixin: {}, WealthPanel: {}, Icons: { component: () => ({}) },
+  Logger: { info() {}, error() {}, debug() {}, warn() {} },
+  LS: { register: (name, deps, app) => { if (name === "ui.app") CapturedApp = app; } }
+};
+appSandbox.window = appSandbox;
+vm.createContext(appSandbox);
+const appCode = fs.readFileSync(path.join(ROOT, "js", "ui", "app.js"), "utf8");
+vm.runInContext(appCode, appSandbox, { filename: "app.js" });
+ok(!!CapturedApp && !!CapturedApp.methods && !!CapturedApp.methods.onGlobalKeydown, "app.js 经 LS.register 暴露 App.methods.onGlobalKeydown");
+
+const onKey = CapturedApp.methods.onGlobalKeydown;
+const escEv = () => ({ key: "Escape", preventDefault() {} });
+const drawerCtx = (over) => Object.assign({
+  promptDialog: null, confirmDialog: null, quickOpen: false, navOpen: false,
+  selectedTask: null, selectedTaskId: "",
+  closeQuick() {}, resolvePrompt() {}, resolveConfirm() {}
+}, over);
+
+/* 4.1 抽屉可见时 ESC 关闭 */
+const cDrawer = drawerCtx({ selectedTask: { id: "t1" }, selectedTaskId: "t1" });
+let escPrevented = false;
+onKey.call(cDrawer, { key: "Escape", preventDefault() { escPrevented = true; } });
+ok(cDrawer.selectedTaskId === "" && escPrevented, "ESC 关闭打开的任务详情抽屉");
+
+/* 4.2 prompt 弹层优先于抽屉（高层弹层先处理） */
+let promptResolved = false;
+const cPrompt = drawerCtx({ promptDialog: {}, selectedTask: { id: "t1" }, selectedTaskId: "t1", resolvePrompt() { promptResolved = true; } });
+onKey.call(cPrompt, escEv());
+ok(promptResolved && cPrompt.selectedTaskId === "t1", "prompt 弹层打开时 ESC 优先关弹层、不动抽屉");
+
+/* 4.3 无任何弹层/抽屉时 ESC 不抛错 */
+let escThrew = null;
+try { onKey.call(drawerCtx(), escEv()); } catch (e) { escThrew = e.message; }
+ok(escThrew === null, "无弹层/抽屉时 ESC 不抛错", escThrew);
+
+/* 4.4 selectedTask watcher：开抽屉锁 body 滚动，关抽屉恢复 */
+ok(!!(CapturedApp.watch && typeof CapturedApp.watch.selectedTask === "function"), "app.js 注册 selectedTask watcher 管理滚动锁");
+const wCtx = { document: appDoc, _drawerPrevOverflow: undefined };
+CapturedApp.watch.selectedTask.call(wCtx, { id: "t1" }, null);
+ok(appDoc.body.style.overflow === "hidden" && appDoc.documentElement.style.overflow === "hidden" &&
+   wCtx._drawerPrevOverflow && wCtx._drawerPrevOverflow.body === "" && wCtx._drawerPrevOverflow.html === "",
+   "抽屉打开时同时锁定 body/documentElement 滚动并记录原值");
+CapturedApp.watch.selectedTask.call(wCtx, null, { id: "t1" });
+ok(appDoc.body.style.overflow === "" && appDoc.documentElement.style.overflow === "" && wCtx._drawerPrevOverflow === undefined,
+   "抽屉关闭时恢复 body/documentElement 滚动");
+
+/* 4.5 goPage 离开行动中心清空 selectedTaskId；进入行动中心保留（openTaskFromOverview 随后赋值） */
+const goPage = CapturedApp.methods.goPage;
+const gLeave = { page: "action-center", navOpen: true, selectedTaskId: "t1", loadDbStats() {}, loadBackups() {} };
+goPage.call(gLeave, "today");
+ok(gLeave.page === "today" && gLeave.selectedTaskId === "" && gLeave.navOpen === false, "离开行动中心时收起任务抽屉");
+const gEnter = { page: "today", navOpen: false, selectedTaskId: "t1", loadDbStats() {}, loadBackups() {} };
+goPage.call(gEnter, "action-center");
+ok(gEnter.selectedTaskId === "t1", "进入行动中心时保留 selectedTaskId");
+const gLegacy = { page: "today", navOpen: false, selectedTaskId: "", loadDbStats() {}, loadBackups() {} };
+goPage.call(gLegacy, "tasks");
+ok(gLegacy.page === "action-center", "旧 tasks 入口兼容重定向到 action-center");
+
+/* 源码防回归：ESC 分支与 goPage 清理、watcher 均在 */
+ok(/if \(this\.selectedTask\) \{ e\.preventDefault\(\); this\.selectedTaskId = ""; return; \}/.test(appCode), "onGlobalKeydown ESC 分支含抽屉关闭");
+ok(/if \(key !== "action-center"\) this\.selectedTaskId = "";/.test(appCode), "goPage 离开行动中心清理 selectedTaskId");
+ok(/selectedTask\(open\)/.test(appCode), "app.js 含 selectedTask watcher");
+
+/* ---------- 5. wealth-panel 下拉 option 的 v-for key ---------- */
+const wealthTpl = fs.readFileSync(path.join(ROOT, "js", "ui", "templates", "wealth-panel.js"), "utf8");
+const keyedOpts = (wealthTpl.match(/<option v-for="t in targetOptions"[^>]*:key="t"/g) || []).length;
+ok(keyedOpts === 3, "wealth-panel 3 处 targetOptions option 均补 :key", keyedOpts);
+ok(!/<option v-for="t in targetOptions" :value="t">/.test(wealthTpl), "wealth-panel 不再存在缺 :key 的 targetOptions option");
+
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);
