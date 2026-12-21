@@ -192,7 +192,8 @@ ok(/--mono:\s*"JetBrains Mono"/.test(tokensCss) && /--serif:\s*var\(--font\)/.te
 const v7Core = ["css/01-base.css", "css/02-layout.css", "css/07-skin.css"].map((f) => fs.readFileSync(path.join(ROOT, f), "utf8")).join("");
 const legacySkin = [/font-family:\s*var\(--serif\)/g, /linear-gradient\(135deg,\s*var\(--accent-deep\)/g, /linear-gradient\(125deg/g, /border:\s*1\.5px/g].map((re) => (v7Core.match(re) || []).length);
 ok(legacySkin.every((n) => n === 0), "基础层（01/02/07）不再用衬线标题 / 深色渐变实底 / 1.5px 粗描边（v7 终端：无衬线 + 1px 描边）", legacySkin);
-ok(styleCss.includes(".sb-theme") && styleCss.includes(".theme-choice") && styleCss.includes(".tc-thumb"), "07-skin.css 含主题切换按钮与外观预览卡样式");
+ok(styleCss.includes(".sb-theme"), "07-skin.css 含侧栏主题切换按钮 .sb-theme 样式");
+ok(!styleCss.includes(".theme-choice"), "旧主题预览卡 .theme-choice 已移除（现行主题切换走侧栏 .sb-theme）");
 ok((styleCss.match(/^\s*:root\s*\{/gm) || []).length === 0, "主壳样式分块不再定义 :root token 块（唯一来源 tokens.css）");
 ok((styleCss.match(/^\s*\[data-theme="dark"\]\s*\{/gm) || []).length === 0, "主壳样式分块不再定义 [data-theme=\"dark\"] token 块");
 const wdTokDefs = [...wealthCss.matchAll(/^\s*(--[a-z0-9-]+)\s*:/gm)].map((m) => m[1]).sort();

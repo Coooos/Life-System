@@ -476,69 +476,6 @@ input[type="number"] { font-family: var(--mono); font-variant-numeric: tabular-n
 .settings-pill { border-radius: var(--radius-sm); font-family: var(--mono); font-size: 11.5px; font-weight: 500; padding: 3px 8px; border: 1px solid color-mix(in srgb, currentColor 28%, transparent); }
 .settings-pill.ok { background: var(--green-soft); color: var(--green); }
 
-/* 外观：两张主题预览卡（左 日间终端 / 右 午夜终端） */
-.theme-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.theme-choice {
-  position: relative; display: flex; flex-direction: column; gap: 10px;
-  min-width: 0; padding: 12px 12px 11px; margin: 0;
-  border: 1px solid var(--line); border-radius: var(--radius-lg);
-  background: var(--card); color: var(--text); cursor: pointer;
-  font: inherit; text-align: left; box-shadow: none;
-  transition: border-color .14s, background .14s, box-shadow .14s;
-}
-.theme-choice:hover { border-color: var(--line-hover); color: var(--text); background: var(--card); }
-.theme-choice.active {
-  border-color: var(--accent); color: var(--text); background: var(--card);
-  box-shadow: inset 0 0 0 1px var(--accent); font-weight: 400;
-}
-.theme-choice:focus-visible { box-shadow: var(--focus-ring); }
-
-/* 16:9 迷你界面缩略图（纯 CSS，两套配色各自写死，不随当前主题变化） */
-.tc-thumb {
-  position: relative; display: flex; gap: 5px; width: 100%; aspect-ratio: 16 / 9;
-  padding: 7px; border-radius: 6px; overflow: hidden;
-  border: 1px solid #D8DFD6; background: #F1F3EE;
-  background-image: linear-gradient(rgba(23, 38, 30, .035) 1px, transparent 1px), linear-gradient(90deg, rgba(23, 38, 30, .035) 1px, transparent 1px);
-  background-size: 12px 12px;
-}
-.theme-choice.t-dark .tc-thumb {
-  border-color: #1E2A36; background-color: #0B1015;
-  background-image: linear-gradient(rgba(140, 170, 200, .03) 1px, transparent 1px), linear-gradient(90deg, rgba(140, 170, 200, .03) 1px, transparent 1px);
-}
-.tc-side { display: flex; flex-direction: column; gap: 4px; width: 22%; padding: 4px; border-radius: 4px; background: #F4F6F1; border: 1px solid #D8DFD6; }
-.t-dark .tc-side { background: #0D131A; border-color: #1E2A36; }
-.tc-logo { width: 9px; height: 9px; border-radius: 3px; background: #FBFCF9; border: 1px solid #4C7A39; margin-bottom: 2px; }
-.t-dark .tc-logo { background: #111821; border-color: #A9CF8E; }
-.tc-nav { display: block; height: 4px; border-radius: 1.5px; background: #D8DFD6; }
-.t-dark .tc-nav { background: #1E2A36; }
-.tc-nav.on { background: #4C7A39; }
-.t-dark .tc-nav.on { background: #A9CF8E; }
-.tc-main { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.tc-bar { display: block; width: 52%; height: 5px; border-radius: 2px; background: #111B16; opacity: .78; }
-.t-dark .tc-bar { background: #E9EFF5; opacity: .88; }
-.tc-row { flex: 1; display: flex; gap: 4px; min-height: 0; }
-.tc-panel { flex: 1; border-radius: 3px; background: #FBFCF9; border: 1px solid #D8DFD6; }
-.t-dark .tc-panel { background: #111821; border-color: #1E2A36; }
-.tc-btn { display: block; width: 36%; height: 7px; border-radius: 2.5px; background: #4C7A39; }
-.t-dark .tc-btn { background: #A9CF8E; }
-
-.tc-meta { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 0 2px 1px; }
-.tc-name { font-size: 14px; font-weight: 600; color: var(--text); line-height: 1.4; }
-.tc-en { font-family: var(--mono); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
-.tc-desc { font-size: 12px; color: var(--muted); margin-top: 3px; }
-
-.tc-radio {
-  position: absolute; top: 16px; right: 16px; width: 18px; height: 18px; border-radius: 50%;
-  display: grid; place-items: center; background: var(--card);
-  border: 1px solid var(--line-strong); color: transparent; transition: background .14s, border-color .14s;
-}
-.tc-radio .ui-icon { width: 11px; height: 11px; }
-.tc-radio .ui-icon svg { stroke-width: 2.8; }
-.theme-choice.t-light .tc-radio { background: #FBFCF9; border-color: #B6C3B8; }
-.theme-choice.t-dark .tc-radio { background: #111821; border-color: #2A3846; }
-.theme-choice.active .tc-radio { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-@media (max-width: 640px) { .theme-choices { grid-template-columns: 1fr; } }
-
 /* ============================================================
    15. 其他通用块：旧分页导航 / 规则卡 / 同步框 / 任务周期池（07 内已有部分）
    ============================================================ */
