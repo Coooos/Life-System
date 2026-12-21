@@ -31,6 +31,10 @@ const SUITES = [
   "server-http.test.js",
   "weekly-brief.test.js",
   "agent-brief.test.js",
+  "hc-backend-store.test.js",
+  "hc-backend-db.test.js",
+  "hc-backend-server.test.js",
+  "hc-backend-tools.test.js",
   "template.test.js",
   "mcp.test.js",
   "verify-split.mjs"
