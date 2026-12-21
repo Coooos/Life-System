@@ -653,12 +653,6 @@ input[type="number"] { font-variant-numeric: tabular-nums; font-family: var(--mo
 .goal-add-number, .goal-add-date { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .goal-add-number input, .goal-add-date input { min-height: 32px; padding: 4px 6px; }
 
-/* 分段标签：把奖励浏览和流水查看分成两个明确任务（终端分段控件：激活项 accent 实底）。 */
-.seg-tabs { display: flex; gap: 2px; width: fit-content; margin: 0 0 14px; padding: 3px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg-1); }
-.seg-tab { border: 0; border-radius: var(--radius-sm); padding: 6px 14px; background: transparent; color: var(--muted); cursor: pointer; font: inherit; font-size: 13px; font-weight: 500; }
-.seg-tab:hover { color: var(--text); }
-.seg-tab.active { color: var(--on-accent); background: var(--accent); box-shadow: none; font-weight: 600; }
-
 /* ---------- 进度条：细 4–6px、--mist 轨道、纯色 accent 填充 ---------- */
 .progress { height: 5px; background: var(--mist); border-radius: 2px; overflow: hidden; }
 .progress > i { display: block; height: 100%; background: var(--accent); border-radius: 2px; transition: width .3s; }
@@ -819,8 +813,6 @@ input[type="number"] { font-variant-numeric: tabular-nums; font-family: var(--mo
 .confirm-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px; }
 .confirm-actions .btn-danger { background: var(--rose); color: var(--on-rose); border-color: var(--rose); }
 .confirm-actions .btn-danger:hover { background: color-mix(in srgb, var(--rose) 86%, #000); border-color: transparent; color: var(--on-rose); }
-.setting-block { margin-bottom: 18px; }
-.setting-block h4 { font-size: 13.5px; color: var(--muted); margin-bottom: 8px; font-weight: 600; }
 .chip-list { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip {
   display: inline-flex; align-items: center; gap: 6px; background: var(--bg-1); border: 1px solid var(--line);

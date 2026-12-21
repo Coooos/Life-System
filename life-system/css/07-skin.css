@@ -228,17 +228,17 @@ input[type="number"] { font-family: var(--mono); font-variant-numeric: tabular-n
 /* ============================================================
    7. 分段控件：容器 --bg-1 + 1px --line；激活项 accent 实底 + on-accent 字（终端签名）
    ============================================================ */
-.seg-tabs, .seg {
+.seg {
   background: var(--bg-1); border: 1px solid var(--line);
   border-radius: var(--radius-md); padding: 3px; gap: 2px; box-shadow: none;
 }
-.seg-tab, .seg button {
+.seg button {
   border-radius: var(--radius-sm); padding: 6px 13px;
   font-size: 13px; font-weight: 500; color: var(--muted);
   transition: background .14s, color .14s;
 }
-.seg-tab:hover, .seg button:hover { color: var(--text); }
-.seg-tab.active, .seg button.on {
+.seg button:hover { color: var(--text); }
+.seg button.on {
   background: var(--accent); color: var(--on-accent); font-weight: 600; box-shadow: none;
 }
 

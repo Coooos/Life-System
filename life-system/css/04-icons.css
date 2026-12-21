@@ -12,8 +12,6 @@
 /* 按钮 / 胶囊里的图标跟着字号走 */
 .quick-btn { display: inline-flex; align-items: center; gap: 5px; }
 .nav-toggle .ui-icon { width: 20px; height: 20px; }
-.goods-del { display: inline-flex; align-items: center; justify-content: center; }
-.goods-del .ui-icon { width: 16px; height: 16px; }
 .modal-head h3 { display: inline-flex; align-items: center; gap: 7px; }
 /* 行内文字里的图标：基线略抬一点，跟汉字视觉中心对齐 */
 .tag .ui-icon, .year-collapsed .ui-icon { vertical-align: -0.16em; }
