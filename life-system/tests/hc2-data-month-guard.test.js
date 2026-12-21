@@ -129,5 +129,24 @@ ok(em.ym === "2026-13" && em.days === 0 && em.pointsTrend.length === 0, "Dash.em
 ok(D.isEmpty(D.emptyMonth({}, "2026-13", TODAY)) === true, "空 store 非法月被 Dash.isEmpty 判为空态");
 ok(em.habits.activeCount === 1, "非法月 activeCount 仍按 store 实算（不丢字段语义）", em.habits.activeCount);
 
+/* 线索7：Dash.weekdayStats 对脏 weekday（NaN/越界/字符串）不抛、不产 NaN，合法行照常归桶 */
+let wsThrew = false, ws;
+try {
+  ws = D.weekdayStats([
+    { weekday: NaN, done: 1, total: 1, isFuture: false },
+    { weekday: "x", done: 1, total: 1, isFuture: false },
+    { weekday: null, done: 1, total: 1, isFuture: false },
+    { weekday: 2, done: 2, total: 3, isFuture: false }, // JS getDay 周二=2 → 桶下标 1
+    { weekday: 2, done: 0, total: 1, isFuture: true },  // 未来行跳过
+    { weekday: 0, done: 1, total: 1, isFuture: false } // 周日=0 → 桶下标 6
+  ]);
+} catch (e) { wsThrew = true; }
+ok(wsThrew === false, "weekdayStats 脏 weekday 不抛 TypeError");
+ok(Array.isArray(ws) && ws.length === 7, "weekdayStats 仍返回 7 个桶");
+const tue = ws[1]; // 周一=0，周二=1
+ok(tue.done === 2 && tue.total === 3 && tue.days === 1, "合法周二行归桶且未来行跳过", tue);
+ok(ws[6].done === 1 && ws[6].days === 1, "周日行归入桶 6", ws[6]);
+ok(ws.every((a) => Number.isFinite(a.done) && Number.isFinite(a.total) && (a.rate === null || Number.isFinite(a.rate))), "weekdayStats 无 NaN");
+
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);

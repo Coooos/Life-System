@@ -142,9 +142,13 @@
     const acc = LAB.map((label, i) => ({ w: i, label, done: 0, total: 0, days: 0 }));
     (daily || []).forEach((d) => {
       if (!d || d.isFuture) return;
-      const idx = (d.weekday + 6) % 7; // 0=周一
-      acc[idx].done += d.done;
-      acc[idx].total += d.total;
+      /* weekday 约定为 JS getDay（0=周日…6=周六）；非法值（NaN/null/字符串/越界）无法归桶，
+         跳过该行而不是 acc[NaN] 抛 TypeError，也避免 null 被算术强转成 0 混入周日桶 */
+      const wd = d.weekday;
+      if (typeof wd !== "number" || !Number.isInteger(wd) || wd < 0 || wd > 6) return;
+      const idx = (wd + 6) % 7; // 0=周一
+      acc[idx].done += Number.isFinite(+d.done) ? +d.done : 0;
+      acc[idx].total += Number.isFinite(+d.total) ? +d.total : 0;
       acc[idx].days++;
     });
     acc.forEach((a) => {
