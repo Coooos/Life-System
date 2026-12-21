@@ -127,9 +127,6 @@
         return !(this.pointLogs || []).some((l) => l && l.ref === ref);
       },
       reviewPointValue() { return R.POINTS.weekReview; },
-      recentWeeks() {
-        return E.recentWeekScores({ weekScores: this.weekScores, settings: this.settings }, 8);
-      },
       /* 近 8 自然周评分趋势：无评分周 score=null，折线直接略过（不置 0、不断开） */
       weekTrend() {
         const cur = E.currentWeekKey(), n = 8, items = [];

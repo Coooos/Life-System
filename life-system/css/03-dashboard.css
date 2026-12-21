@@ -220,31 +220,9 @@
 /* 趋势双面板嵌在 .card 内，用 bg-1 拉出层级 */
 .trend-panel { background: var(--bg-1); }
 
-/* ========== 三、复盘 · 财务补充 / 历史热力导航 ========== */
-.finance-tx-review {
-  margin: -8px 34px 8px 0; padding: 8px 10px;
-  border-left: 2px solid var(--line); background: var(--mist);
-  border-radius: 0 var(--radius-md) var(--radius-md) 0;
-}
+/* ========== 三、复盘 · 历史热力导航（财务复盘旧弹层样式已随 D 批方法清理；.point-time / .finance-month-review-card 仍在用） ========== */
 .point-time { min-width: 150px; font-variant-numeric: tabular-nums; }
-.finance-review-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.review-chip { padding: 3px 8px; border-radius: var(--radius-sm); font-size: 12px; font-weight: 600; font-family: var(--mono); }
-.review-worth { background: var(--green-soft); color: var(--green); }
-.review-mixed { background: var(--amber-soft); color: var(--amber); }
-.review-not_worth { background: var(--rose-soft); color: var(--rose); }
-.review-defer { background: var(--accent-soft); color: var(--accent); }
-.finance-review-form { display: flex; align-items: end; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
-.finance-review-form label { display: grid; gap: 3px; font-size: 12px; color: var(--muted); }
-.finance-review-form select, .finance-review-form input { min-height: 31px; }
-.finance-review-note { flex: 1 1 220px; min-width: 180px; }
 .finance-month-review-card { border-top: 1px solid var(--line-soft); padding-top: 14px; }
-.finance-review-summary { display: flex; align-items: baseline; gap: 10px; margin: -4px 0 12px; color: var(--muted); }
-.finance-review-summary b { color: var(--accent); font-family: var(--mono); }
-@media (max-width: 720px) {
-  .finance-tx-review { margin-right: 0; }
-  .finance-review-summary { display: block; }
-  .finance-review-summary span { display: block; margin-top: 4px; }
-}
 
 /* 历史热力图导航（今日页导入记录回看） */
 .hm-month-select {
@@ -278,38 +256,8 @@
   font-size: 11px; font-weight: 600; font-family: var(--mono);
 }
 
-/* ========== 五、设置页（page='mine'）· 布局与分组；视觉主体在 07-skin.css ========== */
+/* ========== 五、设置页根容器（page='mine'）；旧内层设置块已清理，活样式见 14-settings-ops.css / 07-skin.css；weight-* 暂保留待确认 ========== */
 .settings-page { display: flex; flex-direction: column; gap: 14px; max-width: 1080px; }
-.settings-hero { display: flex; align-items: center; gap: 14px; padding: 18px 22px; }
-.settings-hero-ico {
-  width: 42px; height: 42px; flex: none; border-radius: var(--radius-md);
-  display: flex; align-items: center; justify-content: center;
-}
-.settings-hero-ico .ui-icon { width: 22px; height: 22px; }
-.settings-hero h1 { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: 0; }
-.settings-hero p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
-
-.settings-sec {
-  display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 10px 28px;
-  padding: 20px 22px;
-}
-.settings-sec-head h2 { margin: 0; font-size: 14.5px; font-weight: 600; color: var(--text); letter-spacing: 0; }
-.settings-sec-head p { margin: 5px 0 0; font-size: 12.5px; line-height: 1.55; color: var(--muted); }
-.settings-sec-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.settings-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 28px; align-items: start; }
-.settings-field { min-width: 0; }
-.settings-field h3 { margin: 0 0 9px; font-size: 13px; font-weight: 600; color: var(--text); }
-.settings-field h3 em { font-style: normal; font-weight: 500; color: var(--muted); font-size: 12.5px; margin-left: 8px; }
-
-.settings-note { margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--muted); }
-.settings-hint { font-size: 12.5px; color: var(--muted); }
-.settings-path { word-break: break-all; font-family: var(--mono); font-size: 12px; color: var(--muted); }
-
-.settings-inline { display: flex; gap: 10px; align-items: center; }
-.settings-path-input { flex: 1; min-width: 0; font-family: var(--mono); font-size: 13px; padding: 8px 12px; }
-
-.settings-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
-.settings-divider { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
 
 .weight-grid { display: flex; flex-wrap: wrap; gap: 10px 14px; margin-bottom: 12px; }
 .weight-item { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
@@ -325,29 +273,6 @@
 }
 .weight-input input:focus { box-shadow: none; }
 .weight-input i { font-style: normal; font-size: 12.5px; color: var(--muted); margin-left: 2px; }
-
-.settings-status { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.settings-pill {
-  display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px;
-  border-radius: var(--radius-sm); font-size: 11.5px; font-weight: 500; font-family: var(--mono);
-  background: var(--amber-soft); color: var(--amber);
-}
-.settings-pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-.settings-pill.ok { background: var(--green-soft); color: var(--green); }
-
-.settings-sec .db-stats { margin: 0; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-.settings-sec .db-row { background: var(--bg-1); border: 1px solid var(--line); padding: 7px 10px; }
-
-@media (max-width: 1000px) {
-  .settings-sec { grid-template-columns: 1fr; gap: 14px; padding: 18px; }
-  .settings-cols { grid-template-columns: 1fr; gap: 16px; }
-}
-@media (max-width: 650px) {
-  .settings-hero { padding: 16px; }
-  .settings-inline { flex-wrap: wrap; }
-  .settings-path-input { flex-basis: 100%; }
-  .settings-divider { display: none; }
-}
 
 /* ========== 六、今日 / 倒数日 / 复盘 共享骨架（布局与节奏；视觉主体在 01/02/07） ========== */
 .countdown-page > .card { border-radius: var(--radius-lg); border-color: var(--line); }

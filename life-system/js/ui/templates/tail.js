@@ -217,7 +217,7 @@
               <ul v-else class="ops-bkl">
                 <li v-for="b in backups" :key="b.file" class="ops-bl">
                   <span class="ops-w">{{ fmtStamp(b.mtime) }}</span>
-                  <span class="ops-m">{{ Math.round(b.size / 1024) }} KB · {{ b.kind === 'guard' ? '恢复前保护备份' : '快照' }} · <span :class="b.integrity === 'ok' ? 'ops-ok' : 'ops-bad'">{{ b.integrity === 'ok' ? '完整性正常' : '完整性异常' }}</span></span>
+                  <span class="ops-m">{{ Math.round((b.size || 0) / 1024) }} KB · {{ b.kind === 'guard' ? '恢复前保护备份' : '快照' }} · <span :class="b.integrity === 'ok' ? 'ops-ok' : 'ops-bad'">{{ b.integrity === 'ok' ? '完整性正常' : '完整性异常' }}</span></span>
                   <button type="button" class="btn btn-sm ops-dng" :disabled="b.integrity !== 'ok'" @click="restoreFromBackup(b)">恢复</button>
                 </li>
               </ul>

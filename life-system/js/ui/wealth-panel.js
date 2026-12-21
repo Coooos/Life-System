@@ -152,11 +152,6 @@
           return { ...p, amount, pct, cost, gain, gainPct, over1w: amount > 10000 };
         });
       },
-      overTotal() { return this.settings.tradeFunds != null && this.envCapAmount != null && this.totalAssets > this.envCapAmount; },
-      totalCapPct() {
-        if (this.settings.tradeFunds == null || !this.envCapAmount) return null;
-        return Math.round((this.totalAssets / this.envCapAmount) * 1000) / 10;
-      },
       /* 目标总仓位：设了目标后按 纳指50% / 创红50% 拆额度，显示实际超/欠 */
       targetRows() {
         const t = this.settings.targetCapital;
@@ -205,10 +200,6 @@
         const today = wdToday();
         return this.trades.some((t) => t.date === today && t.op === "定投" && t.name === p.target);
       },
-
-      /* ---- 评分台账（原评分页已并入台账，买卖判断由三标的档位 + 绿灯承担） ---- */
-      scoreResult() { return null; },
-      sellResult() { return null; },
 
       /* ---- 台账 ---- */
       visibleTrades() {
@@ -427,7 +418,6 @@
         return type === "buy" ? "badge-ok" : type === "sell" ? "badge-danger" : "badge-wait";
       },
       typeLabel(t) { return ({ trend: "趋势仓", swing: "波段仓", observe: "观察仓", long: "长期仓" })[t] || t; },
-      errorLabel(t) { return ({ cog: "认知错", disc: "纪律错", info: "信息错" })[t] || t; },
 
       posAmount(p) {
         if (p.shares && p.code && this.navMap[p.code]) return p.shares * this.navMap[p.code];
@@ -479,20 +469,6 @@
         S.save("trades", this.trades);
         this.flash("交易流水已删除");
       },
-
-      saveScore() {
-        const r = this.scoreResult;
-        this.scores.push({ id: S.uid(), mode: "buy", date: wdToday(), form: { ...this.sf }, total: r.total, grade: r.grade, advice: r.advice, deductions: r.deductions });
-        S.save("scores", this.scores);
-        this.flash(`买入评分已保存：${r.total} 分 / ${r.grade}`);
-      },
-      saveSellScore() {
-        const r = this.sellResult;
-        this.scores.push({ id: S.uid(), mode: "sell", date: wdToday(), form: { ...this.sfS }, total: r.total, grade: r.grade, advice: r.advice, deductions: r.deductions });
-        S.save("scores", this.scores);
-        this.flash(`卖出评分已保存：${r.total} 分 / ${r.grade}`);
-      },
-      bySystemLabel(v) { return { ok: "✅ 完全", partial: "⚠️ 部分", no: "❌ 未按" }[v] || v; },
 
       exportJSON() {
         const name = `wealth-backup-${wdToday()}.json`;

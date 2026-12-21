@@ -7,12 +7,6 @@
 /* ==================== 健康页 ==================== */
 .health-page { display: grid; gap: 0; min-width: 0; }
 .health-page > .card { min-width: 0; }
-/* 四张概览卡：宽屏一行四列铺满（不留 3+1 的空格），中线以下改 2×2 */
-.health-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-@media (max-width: 1280px) { .health-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.health-stats .ps-v { font-size: 32px; color: var(--accent); }
-.health-stats .ps-u { color: var(--muted); }
-.health-stats .h-v-text { font-size: 20px; letter-spacing: -.2px; color: var(--accent); }
 
 /* 卡片头部的小输入：身高 / 目标体重 */
 .h-field {
@@ -153,7 +147,6 @@
 
 @media (max-width: 860px) {
   .health-body-grid { grid-template-columns: 1fr; }
-  .health-stats { grid-template-columns: 1fr 1fr; }
   /* 终端列表行：窄屏允许换行，长副值（伤病描述等）可收缩换行，避免横向溢出 */
   .h-row { flex-wrap: wrap; row-gap: 6px; gap: 8px; }
   .h-row-date { width: auto; flex: none; }

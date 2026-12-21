@@ -41,56 +41,6 @@
 }
 
 /* ============================================================
-   2. 顶部栏：行情 / 总资产 / 环境四象限
-   ============================================================ */
-.wd-page .topbar {
-  display: flex; align-items: center; justify-content: space-between;
-  flex-wrap: wrap; gap: 10px;
-  padding: 2px 2px 14px;
-}
-.wd-page .topbar-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.wd-page .topbar-sub {
-  font-family: var(--mono); font-size: 11.5px; color: var(--muted);
-  letter-spacing: .04em; white-space: nowrap;
-}
-.wd-page .topbar-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.wd-page .total-assets {
-  font-family: var(--font); font-size: 18px; font-weight: 600; color: var(--text);
-  letter-spacing: -.01em; white-space: nowrap;
-}
-.wd-page .total-assets .wd-asset-num {
-  font-family: var(--mono); font-weight: 600; font-variant-numeric: tabular-nums;
-  letter-spacing: -.02em;
-}
-
-.wd-page .env-switch { display: inline-flex; gap: 5px; }
-.wd-page .env-btn {
-  width: 32px; height: 30px; padding: 0;
-  display: inline-flex; align-items: center; justify-content: center;
-  border: 1px solid var(--line); border-radius: var(--radius-md);
-  background: var(--card); cursor: pointer; font-size: 14px; line-height: 1;
-  opacity: .5; transition: opacity .14s, border-color .14s, background .14s;
-}
-.wd-page .env-btn:hover { opacity: .85; border-color: var(--line-hover); }
-.wd-page .env-btn.active { opacity: 1; }
-.wd-page .env-green.active {
-  border-color: color-mix(in srgb, var(--down) 45%, var(--line));
-  background: color-mix(in srgb, var(--down) 14%, var(--card));
-}
-.wd-page .env-yellow.active {
-  border-color: color-mix(in srgb, var(--amber) 45%, var(--line));
-  background: var(--amber-soft);
-}
-.wd-page .env-orange.active {
-  border-color: color-mix(in srgb, var(--amber) 55%, var(--line));
-  background: var(--amber-soft);
-}
-.wd-page .env-red.active {
-  border-color: color-mix(in srgb, var(--up) 45%, var(--line));
-  background: var(--danger-bg);
-}
-
-/* ============================================================
    3. 提示条（成功 / 错误）
    ============================================================ */
 .wd-page .wd-msg {
@@ -560,8 +510,6 @@
   .wd-page .dash-grid { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
 }
 @media (max-width: 720px) {
-  .wd-page .topbar { align-items: flex-start; }
-  .wd-page .topbar-right { width: 100%; justify-content: space-between; }
   .wd-page .tabs { width: 100%; }
   .wd-page .tab-btn { flex: 1; text-align: center; padding: 7px 10px; }
   .wd-page .dash-grid { grid-template-columns: 1fr; }
@@ -577,7 +525,6 @@
 }
 @media (max-width: 420px) {
   .wd-page .stat { flex-basis: 100%; }
-  .wd-page .total-assets { font-size: 17px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -601,13 +548,3 @@ html[data-theme="dark"] .wd-page .neg { color: #7CC79A; }
 html[data-theme="dark"] .wd-page input,
 html[data-theme="dark"] .wd-page select,
 html[data-theme="dark"] .wd-page textarea { background: var(--bg-1); }
-
-/* 环境四象限激活态暗底描边/底色微调 */
-html[data-theme="dark"] .wd-page .env-green.active {
-  border-color: color-mix(in srgb, #7CC79A 50%, var(--line));
-  background: color-mix(in srgb, #7CC79A 14%, var(--card));
-}
-html[data-theme="dark"] .wd-page .env-red.active {
-  border-color: color-mix(in srgb, #E58A8A 50%, var(--line));
-  background: color-mix(in srgb, #E58A8A 14%, var(--card));
-}

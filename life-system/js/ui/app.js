@@ -273,8 +273,6 @@
         const [y, m] = String(this.calMonth || E.today().slice(0, 7)).split("-");
         return y + "年" + (+m) + "月";
       },
-      /* 今日习惯打卡概览（看板页脚习惯条用） */
-      habitDoneCount() { return this.centerHabits.filter(h => this.isDone(h.id)).length; },
       dbMode() { return S.mode(); },
       storageHint() {
         return this.dbMode === "db"
@@ -315,16 +313,6 @@
       opsMonthScore() {
         const v = Number(this.overview && this.overview.score);
         return Number.isFinite(v) ? v.toFixed(1) : "—";
-      },
-      ringStats() {
-        const o = this.overview;
-        const p = (v) => Math.max(0, Math.min(100, v * 10));
-        return [
-          { k: "周评分平均", val: o.a.toFixed(1), pct: p(o.a) },
-          { k: "目标完成度", val: o.g.toFixed(1), pct: p(o.g) },
-          { k: "习惯强度", val: o.h.toFixed(1), pct: p(o.h) },
-          { k: "打卡完成率", val: o.rate.toFixed(0) + "%", pct: o.rate }
-        ];
       },
       todayActionCount() {
         /* 只数「今天应做且还没打卡」的习惯：隔天 / 每周 N 次的习惯今天不该做，就不算待办 */
@@ -438,7 +426,6 @@
         const rec = Tasks.recurringDoneToday(this.tasks, this.taskLogs, this.todayStr);
         return oneOff.concat(rec);
       },
-      actionInbox() { return (this.tasks || []).filter((a) => a && a.status === "inbox").slice().sort((a, b) => (a.createdAt || "") < (b.createdAt || "") ? -1 : 1); },
       /* 最近完成：只列单次任务（周期任务完成事实在 taskLogs，不能按 status==="done" 误算；
        * 周期今日完成由 doneTodayActions 经 recurringDoneToday 合并） */
       recentDoneActions() {
@@ -451,60 +438,16 @@
         if (habit) return { type: "habit", id: habit.id, label: "打卡：" + habit.name };
         return null;
       },
-      actionCenterSummary() {
-        const o = this.overview || {};
-        return { score: Number(o.score || 0), week: Number(o.a || 0), goal: Number(o.g || 0), habit: Number(o.h || 0), strength: Number(o.strength || 0), tasks: this.actionList.length, habits: this.activeHabits.filter(h => this.habitDueOn(h.id) && !this.isDone(h.id)).length };
-      },
       goalSummary() {
         const gs = this.goalsOfMonth || [];
         const done = gs.filter(g => g.done || E.goalProgress(g) >= 1).length;
         const avg = gs.length ? Math.round(gs.reduce((s, g) => s + E.goalRatingScore(g), 0) / gs.length) : 0;
         return { items: gs, done, avg, total: gs.length };
       },
-      reviewSummary() { return { score: this.weekSavedScore || 0, draft: this.weekDraft || {}, missing: this.reviewMissingDims || [] }; },
-      /* 复盘页「每月收支」：跟随复盘月份 mYM（与财务页独立月份 fYM 区分） */
-      reviewFin() { return E.financeStats({ transactions: this.transactions, financeSummaries: this.financeSummaries }, this.mYM); },
-      reviewBudget() { return E.budgetLeft({ transactions: this.transactions, financeSummaries: this.financeSummaries, budgets: this.budgets }, this.mYM); },
-      reviewTx() {
-        return this.transactions
-          .filter((t) => t.date && t.date.slice(0, 7) === this.mYM)
-          .sort((a, b) => (a.date < b.date ? 1 : -1))
-          .slice(0, 50);
-      },
       countdownSummary() { return this.anniNext || null; },
-      /* 月总结状态（复盘页「周/月复盘」卡） */
-      monthSummaryDone() { const s = this.monthSummaries && this.monthSummaries[this.mYM]; return !!(s && (s.highlights || s.nextPlan || s.score !== undefined)); },
-      monthSummaryScoreText() { const s = this.monthSummaries && this.monthSummaries[this.mYM]; return s && s.score !== undefined && s.score !== null ? Number(s.score).toFixed(1) : '—'; },
       /* 锚点派生：年月 / ISO 周 */
       anchorYM() { return this.anchorDate.slice(0, 7); },
       anchorWKey() { return E.weekKeyOf(this.anchorDate); },
-      miniCalendarTitle() {
-        const [y, m] = String(this.anchorYM || "").split("-");
-        return y && m ? y + "年" + (+m) + "月" : "";
-      },
-      /* 顶部小月历：跟锚点月份走（周一首列、固定 42 格），点格子直接改锚点日期 */
-      miniCalendarDays() {
-        const ym = this.anchorYM;
-        const [y, m] = String(ym || "").split("-").map(Number);
-        if (!y || !m) return [];
-        const first = new Date(y, m - 1, 1);
-        const start = new Date(y, m - 1, 1 - ((first.getDay() + 6) % 7)); // 回退到周一
-        const today = E.today();
-        return Array.from({ length: 42 }, (_, i) => {
-          const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
-          const date = E.ymd(d);
-          const hol = (window.CnHoliday && window.CnHoliday.dayInfo) ? window.CnHoliday.dayInfo(date) : null;
-          return {
-            date, day: d.getDate(),
-            inMonth: date.slice(0, 7) === ym,
-            isToday: date === today,
-            isAnchor: date === this.anchorDate,
-            isRestDay: !!(hol && hol.isRestDay),
-            isHoliday: !!(hol && hol.isHoliday),
-            title: hol ? hol.restTip : ""
-          };
-        });
-      }
     },
 
     watch: {
@@ -539,7 +482,6 @@
       },
       shiftAnchorMonth(delta) { this.setAnchorDate(E.shiftMonthDate(this.anchorDate, delta)); },
       shiftAnchorWeek(delta) { this.setAnchorDate(E.shiftDateDays(this.anchorDate, delta * 7)); },
-      shiftAnchorDays(n) { this.setAnchorDate(E.shiftDateDays(this.anchorDate, n)); },
       goTodayAnchor() { this.setAnchorDate(E.today()); },
       /* 把各模块的时间状态一次性对齐到锚点，并重载依赖月份/周的编辑草稿 */
       syncFromAnchor() {
@@ -1228,13 +1170,6 @@
         lines.forEach((title) => { if (this.createTask(title, { source: "review", sourceId: this.wKey })) added++; });
         this.flash("已转成 " + added + " 条任务");
       },
-      openQuick(type) {
-        this.quickType = type || "action";
-        this.rememberModalFocus();
-        this.quickOpen = true;
-        this.quickDraft = { title: "", dueDate: "", status: "next", goalText: "", funContent: "", txType: "out", txAmount: null, txCategory: (this.settings.outCats || [])[0] || "餐饮", txNote: "" };
-        this.$nextTick(() => { const el = document.querySelector(".quick-modal input, .quick-modal textarea"); if (el) el.focus(); });
-      },
       closeQuick() { this.quickOpen = false; this.restoreModalFocus(); },
       submitQuick() {
         const q = this.quickDraft || {};
@@ -1329,12 +1264,6 @@
         action.status = "archived";
         this.saveActions();
         this.flash("已归档任务：" + action.title);
-      },
-      promoteAction(action) {
-        if (!action) return;
-        action.status = "todo";
-        this.saveActions();
-        this.flash("已加入待办：" + action.title);
       },
       /* 单次任务归档池恢复：回到待办、清完成时间，重新进入今日行动（周期任务走 restoreRecurringTask） */
       restoreArchivedTask(task) {
@@ -1519,7 +1448,6 @@
         if (key !== "action-center") this.selectedTaskId = "";
         if (key === "mine" && S.mode() === "db") { this.loadDbStats(); this.loadBackups(); }
       },
-      openTaskCalendar() { this.page = "action-center"; this.taskMode = "calendar"; this.calMonth = E.today().slice(0, 7); this.taskCreateDate = E.today(); },
       openSettings() {
         /* 设置是嵌入主区的普通页面（page='mine'），不再是弹层；统计刷新在 goPage 里做 */
         this.goPage("mine");
@@ -1635,10 +1563,6 @@
             this.loadDbStats();
           })
           .catch((e) => this.flashErr("清理失败：" + e.message));
-      },
-      fmtMoney(v) {
-        if (v === null || v === undefined || isNaN(v)) return "—";
-        return Number(Math.round(v * 100) / 100).toLocaleString("zh-CN");
       },
       /* 某个习惯的强度分（0-100）与应做日判定在 LifeMixin 里（habitStrengthPct / habitDueOn），
        * 连续天数已从界面撤掉，只留给积分里程碑（Engine.calcStreak）。 */

@@ -802,16 +802,6 @@ input[type="number"] { font-variant-numeric: tabular-nums; font-family: var(--mo
 /* 输入弹层（替代原生 prompt）：输入框占满弹层宽度，文字用正文色 */
 .prompt-modal .confirm-message { white-space: normal; }
 .prompt-modal .prompt-input { width: 100%; }
-/* 设置页「从备份恢复」列表：时间 / 元信息 / 恢复按钮三列 */
-.backup-panel { margin-top: 14px; }
-.backup-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.backup-list li {
-  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-  padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg-1);
-}
-.backup-list .bk-when { font-family: var(--mono); font-size: 12px; color: var(--text); }
-.backup-list .bk-meta { flex: 1; min-width: 160px; font-size: 12px; color: var(--muted); }
-.backup-list .btn[disabled] { opacity: .5; cursor: not-allowed; }
 .confirm-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px; }
 .confirm-actions .btn-danger { background: var(--rose); color: var(--on-rose); border-color: var(--rose); }
 .confirm-actions .btn-danger:hover { background: color-mix(in srgb, var(--rose) 86%, #000); border-color: transparent; color: var(--on-rose); }
@@ -822,22 +812,6 @@ input[type="number"] { font-variant-numeric: tabular-nums; font-family: var(--mo
 }
 .chip .x { border: none; background: none; color: var(--muted); cursor: pointer; font-size: 13px; width: 18px; height: 18px; border-radius: 3px; }
 .chip .x:hover { background: var(--rose-soft); color: var(--rose); }
-
-/* ---------- Obsidian 联动 ---------- */
-.sync-box {
-  background: var(--card); border: 1px dashed var(--line-strong);
-  border-radius: var(--radius-md); padding: 14px 16px; margin-top: 12px;
-}
-.sync-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.sync-path { font-size: 12px; color: var(--muted); font-family: var(--mono); word-break: break-all; }
-/* 数据库状态：集合名 / 存活条数 / 软删条数 */
-.db-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; margin: 8px 0; }
-.db-row { display: flex; align-items: center; gap: 6px; background: var(--bg-1); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 5px 9px; font-size: 12.5px; }
-.db-k { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
-.db-n { font-weight: 600; font-variant-numeric: tabular-nums; font-family: var(--mono); color: var(--accent-deep); }
-.db-d { font-size: 11.5px; color: var(--muted); }
-.sync-state { font-size: 12.5px; color: var(--accent); font-weight: 500; }
-.sync-meta { display: flex; gap: 12px 20px; flex-wrap: wrap; margin-top: 8px; color: var(--muted); font-size: 12px; line-height: 1.45; }
 
 .hint { font-size: 12.5px; color: var(--muted); }
 
@@ -940,50 +914,5 @@ input[type="number"] { font-variant-numeric: tabular-nums; font-family: var(--mo
 }
 .year-collapsed:hover { color: var(--accent); background: var(--accent-soft); }
 
-/* ===== 理财分页（遗留轻量卡：统一终端 token） ===== */
+/* ===== 理财页根容器（旧轻量卡 wd-* 已清理，活样式见 wealth.css / 11-wealth-desk.css） ===== */
 .wd-page { padding: 2px 0 10px; }
-
-.wd-head-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-.wd-asset b { font-size: 22px; font-family: var(--mono); font-weight: 600; color: var(--accent); display: block; line-height: 1.2; }
-.wd-asset .small, .wd-meta .small { font-size: 12.5px; color: var(--muted); }
-.wd-env { font-size: 12px; font-weight: 500; font-family: var(--mono); padding: 2px 7px; border-radius: var(--radius-sm); background: var(--bg-1); border: 1px solid var(--line-strong); color: var(--muted); }
-.wd-env.env-green { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 28%, transparent); }
-.wd-env.env-yellow { background: var(--amber-soft); color: var(--amber); border-color: color-mix(in srgb, var(--amber) 28%, transparent); }
-.wd-env.env-orange { background: var(--amber-soft); color: var(--amber); border-color: color-mix(in srgb, var(--amber) 34%, transparent); }
-.wd-env.env-red { background: var(--rose-soft); color: var(--rose); border-color: color-mix(in srgb, var(--rose) 28%, transparent); }
-.wd-meta { display: flex; flex-direction: column; gap: 1px; margin-left: auto; }
-.wd-stale { font-size: 12.5px; color: var(--amber); font-weight: 500; }
-
-.wd-row { padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
-.wd-row:last-child { border-bottom: 0; padding-bottom: 2px; }
-.wd-row-head { font-size: 12px; font-weight: 500; font-family: var(--mono); color: var(--muted); margin-bottom: 5px; }
-.wd-tier { font-size: 14px; font-weight: 600; }
-.wd-action { font-size: 12.5px; color: var(--text); margin: 3px 0; }
-.wd-amount { display: inline-block; font-size: 13.5px; font-weight: 600; font-family: var(--mono); padding: 2px 7px; border-radius: var(--radius-sm); margin: 3px 0; }
-.wd-amount.buy { background: var(--accent-soft); color: var(--accent); }
-.wd-amount.sell { background: var(--rose-soft); color: var(--rose); }
-
-.wd-green-row { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-radius: var(--radius-sm); cursor: pointer; }
-.wd-green-row:hover { background: var(--bg-1); }
-.wd-green-row.auto { cursor: default; opacity: .92; }
-.wd-green-row.on .wd-g-check { color: var(--accent); }
-.wd-g-check { font-size: 14.5px; color: var(--muted); width: 20px; }
-.wd-g-name { font-size: 13.5px; font-weight: 600; width: 44px; }
-.wd-g-hint { font-size: 12.5px; color: var(--muted); }
-.wd-green-result { margin-top: 10px; padding: 8px 12px; border-radius: var(--radius-md); font-size: 13.5px; font-weight: 600; text-align: center; }
-.wd-green-result.ok { background: var(--accent-soft); color: var(--accent); }
-.wd-green-result.no { background: var(--amber-soft); color: var(--amber); }
-
-.wd-pos-row { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13.5px; }
-.wd-pos-row b { color: var(--accent); margin-left: 4px; font-family: var(--mono); }
-.wd-violations { margin-top: 10px; display: flex; flex-direction: column; gap: 5px; }
-.wd-violation { font-size: 12.5px; color: var(--rose); background: var(--rose-soft); border-radius: var(--radius-sm); padding: 6px 10px; }
-
-.wd-trades { display: flex; flex-direction: column; gap: 4px; }
-.wd-trade-row { display: flex; align-items: center; gap: 10px; font-size: 12.5px; padding: 5px 4px; border-bottom: 1px solid var(--line-soft); }
-.wd-trade-row:last-child { border-bottom: 0; }
-.wd-t-date { color: var(--muted); font-family: var(--mono); font-size: 12px; }
-.wd-t-op { font-size: 11px; padding: 1px 6px; border-radius: var(--radius-sm); font-weight: 500; font-family: var(--mono); }
-.wd-t-op.buy { background: var(--accent-soft); color: var(--accent); }
-.wd-t-op.sell { background: var(--rose-soft); color: var(--rose); }
-.wd-t-amt { font-weight: 600; font-family: var(--mono); }
