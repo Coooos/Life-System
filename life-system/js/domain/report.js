@@ -6,7 +6,7 @@
  */
 (function (global) {
   "use strict";
-  const E = global.Engine, R = global.RULES;
+  const E = global.Engine;
   /* 任务汇总依赖 Tasks（浏览器 tasks.js 先加载；node 测试 require 兜底） */
   const Tasks = global.Tasks || (typeof require === "function" ? require("./tasks.js") : null);
 
@@ -32,7 +32,7 @@
     /* 生成月度复盘报告（Markdown）；非法 ym 返回 null */
     build(store, ym) {
       const p = E.parseMonth(ym); if (!p || p.m < 1 || p.m > 12) return null;
-      const w = (store.settings && store.settings.weights) ? store.settings.weights : R.WEIGHTS;
+      const w = E.weightsOf(store);
       const L = [];
       const push = (s) => L.push(s);
 

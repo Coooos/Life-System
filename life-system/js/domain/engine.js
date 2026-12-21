@@ -383,10 +383,18 @@
     habitScore(store, ym, todayStr) {
       return Engine.r1(Engine.habitStrengthMonth(store, ym, todayStr).value * 10);
     },
-    // 月评分 = 周均*60% + 目标*20% + 习惯*20%（权重读 settings）
+    /* 月评分权重：settings.weights 逐键回退默认（缺键 / 非有限值用 R.WEIGHTS）。
+     * 只存了部分键（旧数据 / 导入 / 手工改库）时，直接取 w.goal/w.habit 会得到 undefined，
+     * 月评分加权和变成 NaN 并扩散到今日页 / 仪表盘 / 月报。 */
+    weightsOf(store) {
+      const saved = (store && store.settings && store.settings.weights) || {};
+      const def = R.WEIGHTS || { week: 60, goal: 20, habit: 20 };
+      const pick = (v, d) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
+      return { week: pick(saved.week, def.week), goal: pick(saved.goal, def.goal), habit: pick(saved.habit, def.habit) };
+    },
+    // 月评分 = 周均*60% + 目标*20% + 习惯*20%（权重读 settings，缺键逐键回退默认）
     monthScore(store, ym) {
-      const w = store.settings && store.settings.weights
-        ? store.settings.weights : R.WEIGHTS;
+      const w = Engine.weightsOf(store);
       const a = Engine.monthWeekAvg(store, ym) || 0;
       const g = Engine.goalScore(store, ym);
       const h = Engine.habitScore(store, ym);

@@ -214,8 +214,8 @@
     const points = Object.assign({ balance: Dash.balance(logs) }, Dash.monthPoints(logs, ym));
     const pointsTrend = Dash.pointsByMonth(logs, ym, 6);
 
-    /* ---- 月评分构成 ---- */
-    const weights = (s.settings && s.settings.weights) ? s.settings.weights : (R && R.WEIGHTS) || { week: 60, goal: 20, habit: 20 };
+    /* ---- 月评分构成（逐键回退默认，避免部分权重对象导致展示 undefined / 月评分 NaN） ---- */
+    const weights = E.weightsOf(s);
     const weekAvg = E.monthWeekAvg(s, ym);
     const goalScore10 = E.goalScore(s, ym);
     /* 手写月总结评分（monthSummaries[ym].score，/10）：有则作为月评分主体，无则回退自动加权分 */
