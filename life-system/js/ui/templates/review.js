@@ -353,7 +353,7 @@
                   <button class="btn btn-sm btn-ghost" @click="cancelEditFun">取消</button>
                 </div>
               </div>
-              <div v-else class="tl-text">{{ e.content }}<template v-for="t in e.tags.split(',')" :key="t"><span v-if="t.trim()" class="tag">{{ t.trim() }}</span></template></div>
+              <div v-else class="tl-text">{{ e.content }}<template v-for="t in (e.tags || '').split(',')" :key="t"><span v-if="t.trim()" class="tag">{{ t.trim() }}</span></template></div>
             </div>
           </div>
         </div>

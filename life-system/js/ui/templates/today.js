@@ -280,7 +280,7 @@
                 <span class="tl-date-pill">{{ e.date }}</span>
                 <button class="tl-del" title="删除" @click="removeFun(e.id)">✕</button>
               </div>
-              <div class="tl-text">{{ e.content }}<template v-for="t in e.tags.split(',')" :key="t"><span v-if="t.trim()" class="tag">{{ t.trim() }}</span></template></div>
+              <div class="tl-text">{{ e.content }}<template v-for="t in (e.tags || '').split(',')" :key="t"><span v-if="t.trim()" class="tag">{{ t.trim() }}</span></template></div>
             </div>
           </div>
         </div>

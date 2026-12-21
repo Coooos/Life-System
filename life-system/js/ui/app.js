@@ -507,6 +507,28 @@
       }
     },
 
+    watch: {
+      /* 任务详情抽屉由 selectedTask 派生：打开时锁背景滚动，关闭时恢复，
+         避免抽屉打开时背景跟随滚动；切页清选中态后 selectedTask 变 null 也会走恢复分支。 */
+      selectedTask(open) {
+        if (open) {
+          if (this._drawerPrevOverflow === undefined) {
+            this._drawerPrevOverflow = {
+              body: document.body.style.overflow,
+              html: document.documentElement.style.overflow
+            };
+            /* 同时锁 body 与 documentElement：本应用 window 滚动，仅锁 body 在部分浏览器仍可滚动 */
+            document.body.style.overflow = "hidden";
+            document.documentElement.style.overflow = "hidden";
+          }
+        } else if (this._drawerPrevOverflow !== undefined) {
+          document.body.style.overflow = this._drawerPrevOverflow.body;
+          document.documentElement.style.overflow = this._drawerPrevOverflow.html;
+          this._drawerPrevOverflow = undefined;
+        }
+      }
+    },
+
     methods: {
       /* ---- 全局时间锚点：统一各模块时间，切换后所有按月/周/日展示的页面联动 ---- */
       setAnchorDate(d) {
@@ -1451,6 +1473,8 @@
           if (this.promptDialog) { e.preventDefault(); this.resolvePrompt(false); return; }
           if (this.confirmDialog) { e.preventDefault(); this.resolveConfirm(false); return; }
           if (this.quickOpen) { e.preventDefault(); this.closeQuick(); return; }
+          /* 任务详情抽屉（右侧滑出）：ESC 关闭；仅在抽屉确实可见（selectedTask 非空）时处理 */
+          if (this.selectedTask) { e.preventDefault(); this.selectedTaskId = ""; return; }
           if (this.navOpen) { this.navOpen = false; }
           return;
         }
@@ -1491,6 +1515,8 @@
         if (key === "tasks") key = "action-center"; /* 旧入口兼容：任务工作台已并入行动中心 */
         this.page = key;
         this.navOpen = false;
+        /* 离开行动中心时收起任务详情抽屉，避免 selectedTaskId 残留导致抽屉状态/滚动锁泄漏 */
+        if (key !== "action-center") this.selectedTaskId = "";
         if (key === "mine" && S.mode() === "db") { this.loadDbStats(); this.loadBackups(); }
       },
       openTaskCalendar() { this.page = "action-center"; this.taskMode = "calendar"; this.calMonth = E.today().slice(0, 7); this.taskCreateDate = E.today(); },
@@ -1588,8 +1614,14 @@
           })
           .catch((e) => { this.flashErr("SQLite 备份失败：" + e.message); return null; });
       },
-      /* 生命周期终态：物理清除 30 天前软删的记录 */
-      purgeDb() {
+      /* 生命周期终态：物理清除 30 天前软删的记录（不可逆，先确认；取消则不发请求） */
+      async purgeDb() {
+        const ok = await this.askConfirm(
+          "清理 30 天前已删记录？",
+          "将物理删除 30 天前软删的记录，删除后无法恢复。建议先点「备份 SQLite」留一份快照。",
+          { confirmText: "清理", danger: true }
+        );
+        if (!ok) return;
         fetch("/api/db/purge", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -1693,9 +1725,19 @@
       },
       removeInCat(i) { this.settings.inCats.splice(i, 1); this.saveSettings(); },
       saveWeights() {
+        if (!this.settings.weights) this.settings.weights = { week: 0, goal: 0, habit: 0 };
         const w = this.settings.weights;
-        const sum = (+w.week || 0) + (+w.goal || 0) + (+w.habit || 0);
+        const nums = { week: +w.week, goal: +w.goal, habit: +w.habit };
+        /* 空输入按 0 处理；拒绝 NaN / 负数（负数会让月评分反向，且能凑出和=100 绕过旧校验） */
+        for (const k of ["week", "goal", "habit"]) {
+          if (!Number.isFinite(nums[k]) || nums[k] < 0) {
+            this.flashErr("权重必须是不小于 0 的数字");
+            return;
+          }
+        }
+        const sum = nums.week + nums.goal + nums.habit;
         if (sum !== 100) { this.flashErr("三项权重之和必须为 100，当前 " + sum); return; }
+        w.week = nums.week; w.goal = nums.goal; w.habit = nums.habit;
         this.saveSettings();
         this.flash("权重已保存");
       },
@@ -1850,6 +1892,11 @@
       if (this.saveStateUnsubscribe) this.saveStateUnsubscribe();
       window.removeEventListener("keydown", this.onGlobalKeydown);
       if (this._remindTimer) { clearInterval(this._remindTimer); this._remindTimer = null; }
+      if (this._drawerPrevOverflow !== undefined) {
+        document.body.style.overflow = this._drawerPrevOverflow.body;
+        document.documentElement.style.overflow = this._drawerPrevOverflow.html;
+        this._drawerPrevOverflow = undefined;
+      }
     },
 
     template: window.TPL.full

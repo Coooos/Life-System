@@ -86,9 +86,9 @@
           </div>
           <div class="ops-h5">月评分权重<em>WEIGHTS</em></div>
           <div class="ops-wts">
-            <label class="ops-wt"><span>周评分</span><span class="ops-inp"><input type="number" v-model.number="settings.weights.week" aria-label="周评分平均权重"><b>%</b></span></label>
-            <label class="ops-wt"><span>目标完成</span><span class="ops-inp"><input type="number" v-model.number="settings.weights.goal" aria-label="目标完成度权重"><b>%</b></span></label>
-            <label class="ops-wt"><span>习惯强度</span><span class="ops-inp"><input type="number" v-model.number="settings.weights.habit" aria-label="习惯强度权重"><b>%</b></span></label>
+            <label class="ops-wt"><span>周评分</span><span class="ops-inp"><input type="number" min="0" max="100" step="1" v-model.number="settings.weights.week" aria-label="周评分平均权重"><b>%</b></span></label>
+            <label class="ops-wt"><span>目标完成</span><span class="ops-inp"><input type="number" min="0" max="100" step="1" v-model.number="settings.weights.goal" aria-label="目标完成度权重"><b>%</b></span></label>
+            <label class="ops-wt"><span>习惯强度</span><span class="ops-inp"><input type="number" min="0" max="100" step="1" v-model.number="settings.weights.habit" aria-label="习惯强度权重"><b>%</b></span></label>
             <span class="ops-wsum" :class="{bad: opsWeightSum !== 100}">{{ opsWeightSum }}% {{ opsWeightSum === 100 ? '✓' : '≠ 100' }}</span>
           </div>
           <div class="ops-wrow">
