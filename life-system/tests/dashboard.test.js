@@ -254,5 +254,38 @@ function pt(id, date, kind, points) { return { id, date, kind, points, source: "
   ok(D.isEmpty(mSkip) === false, "仅有 skip 计数（done=0）时也非空态", mSkip.tasks.counts);
 }
 
+/* ============ 12. 习惯打卡率口径：非应做日补卡不得进分子（与 Engine.monthHabitRate 一致） ============ */
+{
+  /* everyN 每 2 天一次，锚点 2026-11-01：应做日为 11-01、03、…、29（共 15 格）。
+   * 11-02 是非应做日，用户补卡 true（额外完成）；11-01、11-03 应做日完成。
+   * 修前 Dash 把 11-02 的补卡也算进 doneSlots（3/15=20%），且周日节律可 >100%；
+   * 修后分子只含应做格完成 = 2，与 Engine.monthHabitRate 同口径。 */
+  const store = {
+    habits: [{ id: "h1", name: "隔天练", active: true, schedType: "everyN", schedN: 2, validFrom: "2026-11-01" }],
+    habitLogs: { h1: { "2026-11-01": true, "2026-11-02": true, "2026-11-03": true } },
+    goals: {}, pointLogs: [], settings: {}, weekScores: {}
+  };
+  const ym = "2026-11";
+  const m = D.month(store, ym, "2026-12-22");
+  const engPct = E.monthHabitRate(store, ym);
+
+  ok(m.habits.totalSlots === 15, "everyN 11 月应做格=15（奇数日）", m.habits.totalSlots);
+  ok(m.habits.doneSlots === 2, "非应做日补卡不计入完成格：doneSlots=2（修前为 3）", m.habits.doneSlots);
+  ok(approx(m.habits.rate, 2 / 15), "Dash 打卡率=2/15", m.habits.rate);
+  ok(Math.abs(m.habits.rate * 100 - engPct) < 0.05, "Dash 率与 Engine.monthHabitRate 同口径（" + engPct + "%）", { dash: m.habits.rate * 100, eng: engPct });
+
+  /* 非应做日当天：Dash 明细 done=0/total=0；但底层热力图仍保留原始补卡（c.done=1） */
+  const nov02 = m.habits.daily.find((d) => d.date === "2026-11-02");
+  ok(nov02 && nov02.done === 0 && nov02.total === 0 && nov02.pct === 0, "休息日补卡在 Dash 明细里不进率（done=0/total=0）", nov02);
+  const heat = E.monthHeatmap(store, ym).find((c) => c.date === "2026-11-02");
+  ok(heat && heat.done === 1 && heat.total === 0, "底层热力图仍保留休息日补卡原始记录（heat.done=1）", heat && { done: heat.done, total: heat.total });
+
+  /* 星期节律任何一天都不得 >100%，且累计 done ≤ total */
+  const sumDone = m.weekday.reduce((s, w) => s + w.done, 0);
+  const sumTotal = m.weekday.reduce((s, w) => s + w.total, 0);
+  ok(m.weekday.every((w) => w.pct === null || w.pct <= 100), "星期节律 pct 全部 ≤100%", m.weekday.map((w) => w.pct));
+  ok(sumDone <= sumTotal, "星期节律累计完成 ≤ 应做格", { sumDone, sumTotal });
+}
+
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);
