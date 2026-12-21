@@ -106,8 +106,8 @@
             <svg v-if="monthDailyChart.has" class="trend-svg daily-svg" viewBox="0 0 560 184" role="img" aria-label="本月每日打卡折线图">
               <defs>
                 <linearGradient id="tgD" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="#2f8f5b" stop-opacity="0.26"/>
-                  <stop offset="100%" stop-color="#2f8f5b" stop-opacity="0.02"/>
+                  <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.26"/>
+                  <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.02"/>
                 </linearGradient>
               </defs>
               <g class="trend-grid">
@@ -188,8 +188,8 @@
               <svg v-if="weekTrend.has" class="trend-svg svg-w" viewBox="0 0 560 212" role="img" aria-label="近8周评分趋势折线图">
                 <defs>
                   <linearGradient id="tgW" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="#4a8fd6" stop-opacity="0.30"/>
-                    <stop offset="100%" stop-color="#4a8fd6" stop-opacity="0.02"/>
+                    <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.30"/>
+                    <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.02"/>
                   </linearGradient>
                 </defs>
                 <g class="trend-grid">
@@ -217,8 +217,8 @@
               <svg v-if="monthTrend.has" class="trend-svg svg-m" viewBox="0 0 560 212" role="img" aria-label="近12个月评分趋势折线图">
                 <defs>
                   <linearGradient id="tgM" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="#d29a3e" stop-opacity="0.30"/>
-                    <stop offset="100%" stop-color="#d29a3e" stop-opacity="0.02"/>
+                    <stop offset="0%" stop-color="var(--cyan)" stop-opacity="0.30"/>
+                    <stop offset="100%" stop-color="var(--cyan)" stop-opacity="0.02"/>
                   </linearGradient>
                 </defs>
                 <g class="trend-grid">
