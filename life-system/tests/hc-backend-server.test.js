@@ -3,12 +3,15 @@
  * 覆盖：
  *  1. 静态托管不得下载 db/ 目录、.db/.bak 等敏感文件（个人数据/备份泄露）；
  *  2. /api/db/:key 的 baseRev 传非数字必须 400，不能跳过并发冲突校验；
- *  3. /api/finance/:ym 只允许 GET/POST，PUT/DELETE 返回 405 而不是被当 GET。
+ *  3. /api/finance/:ym 只允许 GET/POST，PUT/DELETE 返回 405 而不是被当 GET；
+ *  4. 畸形百分号编码返回 400 而不是 500；
+ *  5. /api/db/purge 的 days=null/布尔/非数字必须 400（不能被 + 强转成 0 误清全表）。
  */
 "use strict";
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const http = require("node:http");
 const { LifeDb } = require("../db/index.js");
 const { ALL_KEYS } = require("../db/schema.js");
 const { createServer } = require("../server.js");
@@ -44,6 +47,16 @@ async function main() {
   const post = (route, payload) => fetch(base + route, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
   }).then(async (r) => ({ status: r.status, body: await r.json() }));
+  /* 裸请求：保留畸形百分号编码，避免 fetch/URL 规范化把 %zz 处理掉 */
+  const rawGet = (rawPath) => new Promise((resolve, reject) => {
+    const req = http.request({ host: "127.0.0.1", port: server.address().port, path: rawPath, method: "GET" }, (res) => {
+      let chunks = "";
+      res.on("data", (c) => (chunks += c));
+      res.on("end", () => resolve({ status: res.statusCode, text: chunks }));
+    });
+    req.on("error", reject);
+    req.end();
+  });
 
   try {
     /* 1. 静态敏感文件拦截 */
@@ -81,6 +94,24 @@ async function main() {
     ok(r.status === 405, "DELETE /api/finance/:ym 返回 405 而不是被当 GET", r.status);
     r = await get("/api/finance/2026-12");
     ok(r.status === 200 && r.body && r.body.exists === false, "GET /api/finance/:ym 仍正常返回摘要", r.status);
+
+    /* 4. 畸形 URL 编码 → 400（旧实现 decodeURIComponent 抛错被外层兜成 500） */
+    const badEnc = await rawGet("/api/db/%zz");
+    ok(badEnc.status === 400, "畸形百分号编码返回 400 而非 500", badEnc.status);
+    const badEnc2 = await rawGet("/api/db/%E0%A4");
+    ok(badEnc2.status === 400, "截断的 UTF-8 百分号序列返回 400", badEnc2.status);
+
+    /* 5. purge days 类型边界 */
+    r = await post("/api/db/purge", { days: null });
+    ok(r.status === 400, "purge days=null 返回 400（不能被 + 强转成 0 立即清空）", r.status);
+    r = await post("/api/db/purge", { days: true });
+    ok(r.status === 400, "purge days=true（布尔）返回 400", r.status);
+    r = await post("/api/db/purge", { days: "abc" });
+    ok(r.status === 400, "purge days=非数字字符串返回 400", r.status);
+    r = await post("/api/db/purge", { days: 0 });
+    ok(r.status === 200 && r.body && typeof r.body.purged === "object", "显式 days=0（立即清理）仍合法", r.status);
+    r = await post("/api/db/purge", {});
+    ok(r.status === 200, "缺省 days 走默认 30 仍合法", r.status);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     db.close();

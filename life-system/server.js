@@ -357,8 +357,13 @@ async function handleApi(req, res, urlPath, deps) {
     let body = {};
     try { body = await parseBody(); } catch (e) { if (e.code === "PAYLOAD_TOO_LARGE") return; return sendJson(res, 400, { ok: false, msg: "请求体不是合法 JSON" }); }
     if (!isRecord(body)) return sendJson(res, 400, { ok: false, msg: "请求体必须是 JSON 对象" });
-    const days = body.days === undefined ? 30 : Number.isFinite(+body.days) && +body.days >= 0 ? +body.days : null;
-    if (days === null) return sendJson(res, 400, { ok: false, msg: "days 必须是大于等于 0 的数字" });
+    /* days 缺省 30；显式 null / 布尔 / 非数字字符串一律 400。
+     * 旧写法 +body.days 会把 null 强转成 0、true 强转成 1，导致 {days:null} 被当成「立即清空全部软删行」。 */
+    let days;
+    if (body.days === undefined) days = 30;
+    else if (body.days === null || typeof body.days === "boolean" || !Number.isFinite(Number(body.days)) || Number(body.days) < 0)
+      return sendJson(res, 400, { ok: false, msg: "days 必须是大于等于 0 的数字" });
+    else days = Number(body.days);
     try { return sendJson(res, 200, { ok: true, purged: db.purge(days, String(body.reason || "unknown")) }); }
     catch (e) { return sendJson(res, 500, { ok: false, msg: "清理失败：" + e.message }); }
   }
@@ -512,7 +517,14 @@ function createServer(options = {}) {
   const server = http.createServer((req, res) => {
     try {
       const url = new URL(req.url, "http://x");
-      const urlPath = decodeURIComponent(url.pathname);
+      /* 畸形百分号编码（如 /api/db/%zz）decodeURIComponent 会抛 URIError；
+       * 旧逻辑被外层 catch 成 500，这里明确回 400，避免把客户端错误当成服务端异常。 */
+      let urlPath;
+      try {
+        urlPath = decodeURIComponent(url.pathname);
+      } catch (e) {
+        return sendJson(res, 400, { ok: false, msg: "非法 URL 编码" });
+      }
       if (urlPath.startsWith("/api/")) {
         if (req.method !== "GET") {
           const origin = req.headers.origin;
