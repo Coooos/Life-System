@@ -18,7 +18,13 @@
     currentMonthKey() { const d = new Date(); return Engine.monthKey(d.getFullYear(), d.getMonth() + 1); },
     parseMonth(ym) {
       const m = /^(\d{4})-(\d{2})$/.exec(ym || "");
-      return m ? { y: +m[1], m: +m[2] } : null;
+      if (!m) return null;
+      const mo = +m[2];
+      /* 月份必须 1–12：'2026-13'/'2026-00' 正则能过但日期溢出，
+       * daysInMonth 会滚到相邻月（2026-13→2027-01），Dash.habitDaily 还会产出 weekday=NaN。
+       * Report.build 原本单独补了 m 范围判断，这里在根因层统一拦截（体检第二轮线索1）。 */
+      if (mo < 1 || mo > 12) return null;
+      return { y: +m[1], m: mo };
     },
     shiftMonth(ym, delta) {
       const p = Engine.parseMonth(ym); if (!p) return ym;

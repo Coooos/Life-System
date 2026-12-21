@@ -135,13 +135,17 @@
    */
   function positionCheck(positions, env, navMap, tradeFunds) {
     const P = R.position;
-    const amount = (p) => (p.shares && navMap && navMap[p.code] ? p.shares * navMap[p.code] : (p.manualAmount || 0));
-    const trade = positions.filter((p) => p.book === "trade");
-    const longs = positions.filter((p) => p.book === "long");
+    const list = Array.isArray(positions) ? positions : [];
+    const nav = navMap && typeof navMap === "object" ? navMap : {};
+    const amount = (p) => (p.shares && nav[p.code] ? p.shares * nav[p.code] : (p.manualAmount || 0));
+    const trade = list.filter((p) => p && p.book === "trade");
+    const longs = list.filter((p) => p && p.book === "long");
     const tradeTotal = trade.reduce((s, p) => s + amount(p), 0);
     const longTotal = longs.reduce((s, p) => s + amount(p), 0);
     const total = tradeTotal + longTotal;
-    const envCap = P.envCap[env || "green"];
+    /* 非法/缺失 env 回退 green，避免 envCap=undefined 导致 cap=NaN、提示串出现 ¥NaN。
+     * 注意 red 档合法值就是 0，不能用 ||（会把 0 当缺失误回退 green），用 != null 判定。 */
+    const envCap = (P.envCap && P.envCap[env] != null) ? P.envCap[env] : ((P.envCap && P.envCap.green) || 0);
     const fundBase = tradeFunds > 0 ? tradeFunds : total * P.longTradeRatio; // 可用资金优先，未填回退
     const fundEstimated = !(tradeFunds > 0);
 

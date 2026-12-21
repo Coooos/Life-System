@@ -24,6 +24,15 @@
 
   const r1 = (x) => (typeof E.r1 === "function" ? E.r1(x) : Math.round(x * 10) / 10);
 
+  /* 任务月度汇总的空结构（非法月份 / 无任务时与 Tasks.taskCompletionSummary 同形） */
+  function emptyTaskSummary(todayStr) {
+    return {
+      from: "", to: "", asOf: todayStr,
+      counts: { done: 0, skipped: 0, moved: 0, missed: 0 },
+      done: [], skipped: [], moved: [], missed: []
+    };
+  }
+
   /* 当月积分聚合：earned 获得 / spent 兑换 / net 净得 / 笔数 */
   Dash.monthPoints = function (logs, ym) {
     let earned = 0, spent = 0, earnN = 0, spendN = 0;
@@ -64,6 +73,9 @@
    * 非应做日补卡（热力图色阶刻意保留并封顶），不能直接拿来当率的分子，否则率会 >100%。 */
   Dash.habitDaily = function (store, ym, today) {
     const todayStr = today || E.today();
+    /* 非法月份（2026-13 / 2026-00 / 乱码）直接空数组：否则 monthHeatmap 会按溢出日期
+     * 产出 31 行假日期，new Date(ym+"-01") 为 Invalid Date，weekday/week 全是 NaN。 */
+    if (!E.parseMonth(ym)) return [];
     const heat = E.monthHeatmap(store, ym) || [];
     const firstDay = new Date(ym + "-01T00:00:00").getDay(); // 本月 1 号是周几
     const firstMonday = firstDay === 1 ? 1 : 1 + ((8 - firstDay) % 7); // 本月第一个周一的日号
@@ -130,9 +142,13 @@
     const acc = LAB.map((label, i) => ({ w: i, label, done: 0, total: 0, days: 0 }));
     (daily || []).forEach((d) => {
       if (!d || d.isFuture) return;
-      const idx = (d.weekday + 6) % 7; // 0=周一
-      acc[idx].done += d.done;
-      acc[idx].total += d.total;
+      /* weekday 约定为 JS getDay（0=周日…6=周六）；非法值（NaN/null/字符串/越界）无法归桶，
+         跳过该行而不是 acc[NaN] 抛 TypeError，也避免 null 被算术强转成 0 混入周日桶 */
+      const wd = d.weekday;
+      if (typeof wd !== "number" || !Number.isInteger(wd) || wd < 0 || wd > 6) return;
+      const idx = (wd + 6) % 7; // 0=周一
+      acc[idx].done += Number.isFinite(+d.done) ? +d.done : 0;
+      acc[idx].total += Number.isFinite(+d.total) ? +d.total : 0;
       acc[idx].days++;
     });
     acc.forEach((a) => {
@@ -149,13 +165,42 @@
     return acc;
   };
 
+  /* 非法月份（2026-13 / 2026-00 / 乱码 / null）的安全空结构：
+   * 键与正常 Dash.month 返回完全一致（UI 直接取字段，不能缺键或改类型），
+   * 数值归零、数组为空、可空字段为 null；合法月份不走这里，零影响。
+   * streak.current / score.weights 与月份无关，仍按 store 实算，避免 UI 环与权重显示 undefined。 */
+  Dash.emptyMonth = function (store, ym, today) {
+    const s = store || {};
+    const todayStr = today || E.today();
+    const logs = s.pointLogs || [];
+    return {
+      ym, days: 0, elapsed: 0, isCurrent: false, isFuture: false,
+      tasks: emptyTaskSummary(todayStr),
+      goals: { total: 0, done: 0, partial: 0, pending: 0, rate: null, score: 0, rows: [] },
+      habits: {
+        count: 0, activeCount: E.activeHabitCount(s), rate: null, score: 0,
+        strength: 0, strengthRows: [], doneSlots: 0, totalSlots: 0,
+        checkinDays: 0, fullDays: 0, bestStreak: 0, daily: []
+      },
+      streak: { current: E.calcStreak(s) },
+      weekday: Dash.weekdayStats([]),
+      dims: Dash.weekDims(s, ym, 4),
+      points: Object.assign({ balance: Dash.balance(logs) }, Dash.monthPoints(logs, ym)),
+      pointsTrend: [],
+      score: { total: 0, manual: null, week: null, goal: 0, habit: 0, weights: E.weightsOf(s) }
+    };
+  };
+
   /* 主聚合：某月仪表盘数据 */
   Dash.month = function (store, ym, today) {
     const s = store || {};
     const todayStr = today || E.today();
     const curYM = todayStr.slice(0, 7);
     const p = E.parseMonth(ym);
-    const days = p ? E.daysInMonth(p.y, p.m) : 0;
+    /* 非法月份直接返回同形空结构：否则 '2026-13' 会被当成 2027-01 溢出计算、
+     * '2026-00' 会在 weekdayStats 里因 NaN 索引抛 TypeError（体检第二轮线索1）。 */
+    if (!p) return Dash.emptyMonth(s, ym, todayStr);
+    const days = E.daysInMonth(p.y, p.m);
     const isCurrent = ym === curYM;
     const isFuture = ym > curYM;
 
@@ -225,10 +270,8 @@
     const autoTotal = E.monthScore(s, ym);
 
     /* ---- 任务（P1②）：统一口径 taskCompletionSummary；skip/moved 不计完成 ----
-     * 区间为本月 1 号到月末（闭区间），asOf=todayStr；非法月份返回空结构。 */
-    const taskSummary = p
-      ? Tasks.taskCompletionSummary(s.tasks, s.taskLogs, ym + "-01", ym + "-" + String(days).padStart(2, "0"), todayStr)
-      : { from: "", to: "", asOf: todayStr, counts: { done: 0, skipped: 0, moved: 0, missed: 0 }, done: [], skipped: [], moved: [], missed: [] };
+     * 区间为本月 1 号到月末（闭区间），asOf=todayStr；非法月份已在函数入口早退。 */
+    const taskSummary = Tasks.taskCompletionSummary(s.tasks, s.taskLogs, ym + "-01", ym + "-" + String(days).padStart(2, "0"), todayStr);
 
     return {
       ym, days, elapsed, isCurrent, isFuture,
