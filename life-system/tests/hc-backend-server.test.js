@@ -12,6 +12,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const http = require("node:http");
+const zlib = require("node:zlib");
 const { LifeDb } = require("../db/index.js");
 const { ALL_KEYS } = require("../db/schema.js");
 const { createServer } = require("../server.js");
@@ -53,6 +54,16 @@ async function main() {
       let chunks = "";
       res.on("data", (c) => (chunks += c));
       res.on("end", () => resolve({ status: res.statusCode, text: chunks }));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+  /* 裸请求保留响应头与二进制 Buffer（gzip 响应不能用 fetch，它会自动解压并摘掉 content-encoding） */
+  const rawGetBuf = (rawPath, headers) => new Promise((resolve, reject) => {
+    const req = http.request({ host: "127.0.0.1", port: server.address().port, path: rawPath, method: "GET", headers: headers || {} }, (res) => {
+      const chunks = [];
+      res.on("data", (c) => chunks.push(c));
+      res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, buf: Buffer.concat(chunks) }));
     });
     req.on("error", reject);
     req.end();
@@ -129,6 +140,19 @@ async function main() {
       "非法写入后原数据完好", after.body);
     r = await post("/api/db/anniversaries", { value: [] });
     ok(r.status === 200, "显式 [] 是合法清空（200）", r.status);
+
+    /* 7. /api/db/all 大 JSON 响应按 Accept-Encoding 走 gzip（boot 关键路径）；不带则返回原文 */
+    db.replace("settings", { big: "甲".repeat(2000) });
+    const gz = await rawGetBuf("/api/db/all", { "Accept-Encoding": "gzip" });
+    ok(gz.status === 200 && gz.headers["content-encoding"] === "gzip",
+      "/api/db/all 带 gzip 时返回 Content-Encoding: gzip", gz.headers["content-encoding"]);
+    let gzJson = null;
+    try { gzJson = JSON.parse(zlib.gunzipSync(gz.buf).toString("utf8")); } catch (e) { gzJson = null; }
+    ok(!!gzJson && gzJson.ok === true && gzJson.data && gzJson.data.settings && gzJson.data.settings.big.length === 2000,
+      "gzip 响应解压后是完整 JSON 且数据无损", gzJson && gzJson.data && gzJson.data.settings);
+    const plain = await rawGetBuf("/api/db/all", {});
+    ok(plain.status === 200 && !plain.headers["content-encoding"],
+      "不带 Accept-Encoding 时返回未压缩原文", plain.headers["content-encoding"]);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     db.close();
