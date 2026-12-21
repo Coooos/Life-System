@@ -329,6 +329,10 @@
     streakAwards(logs, streak, date) {
       let list = (logs || []).slice();
       const added = [];
+      /* 非法连续天数（NaN/Infinity/负数）直接不发：NaN 与任何阈值比较都为 false，
+       * 旧写法会穿透 `streak < k` 守卫把 7/30/100 三档一次性误发（体检第二轮线索7 边界）。
+       * 正常调用方 E.calcStreak 恒返回非负整数，这里只兜底直接调用/脏数据。 */
+      if (!Number.isFinite(streak) || streak < 0) return { logs: list, added };
       Object.keys(P.streak).forEach((n) => {
         const k = +n;
         if (streak < k) return;

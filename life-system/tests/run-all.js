@@ -20,6 +20,7 @@ const SUITES = [
   "store.test.js",
   "store-save.test.js",
   "points.test.js",
+  "hc2-data-points-streak.test.js",
   "report.test.js",
   "dashboard.test.js",
   "hc2-data-month-guard.test.js",
