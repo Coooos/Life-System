@@ -398,8 +398,10 @@
     /* 撤销兑换（回撤）：按 spend 流水 id 删除该笔兑换支出流水与对应兑换记录，余额自动退回。
      * 幂等：记录不存在/已撤销时原样返回、refunded=0。返回 { logs, redemptions, refunded } */
     revokeByLogId(logs, redemptions, logId) {
-      const hit = (logs || []).find((l) => l.id === logId && l.kind === "spend" && l.source === "redeem");
-      const list = (logs || []).filter((l) => l.id !== logId);
+      const src = logs || [];
+      const hit = src.find((l) => l.id === logId && l.kind === "spend" && l.source === "redeem");
+      /* 只有命中兑换支出流水才删流水；传入 earn 等无关 id 时原样返回，避免误删积分流水 */
+      const list = hit ? src.filter((l) => l.id !== logId) : src.slice();
       const rds = (redemptions || []).filter(
         (r) => !(r.logId === logId || r.id === "r" + logId)
       );

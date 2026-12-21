@@ -362,5 +362,20 @@ const j100 = P.streakAwards([], 100, "2026-04-10");
 ok(j100.added.length === 3 && j100.added.reduce((a, l) => a + l.points, 0) === 210, "跳到 100 一次补 7+30+100=210", j100.added.map((a) => a.points));
 ok(P.streakAwards(j100.logs, 101, "2026-04-11").added.length === 0, "100 档次日不重发");
 
+/* ================= 回归：revokeByLogId 只删兑换支出流水（BUG-4） ================= */
+{
+  const earnLogs = P.award([], { source: "checkin", points: 1, ref: "h1@2026-12-22", date: "2026-12-22" }).logs;
+  const earnId = earnLogs[0].id;
+  const rvEarn = P.revokeByLogId(earnLogs, [], earnId);
+  ok(rvEarn.refunded === 0 && rvEarn.logs.length === 1 && rvEarn.logs[0].id === earnId,
+    "误传 earn 流水 id 不删除、不退款（旧实现会无条件 filter 掉）", rvEarn.logs.length);
+  /* 正常兑换撤销仍删除 spend 并退分（回归既有行为） */
+  const spend = P.redeem(P.award([], { source: "test", points: 100, ref: "init2", date: "2026-12-22" }).logs, [],
+    { id: "d-x", name: "X", cost: 30 }, "2026-12-22");
+  const spendId = spend.logs.find((l) => l.kind === "spend").id;
+  const rvOk = P.revokeByLogId(spend.logs, spend.redemptions, spendId);
+  ok(rvOk.refunded === 30 && rvOk.logs.length === 1 && rvOk.redemptions.length === 0, "正常撤销兑换仍删流水+记录并退 30 分");
+}
+
 console.log("\n==== points: " + pass + " 通过, " + fail + " 失败 ====");
 process.exit(fail ? 1 : 0);
