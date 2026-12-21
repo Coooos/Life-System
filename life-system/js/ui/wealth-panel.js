@@ -226,7 +226,136 @@
           }
         });
         return out;
-      }
+      },
+
+      /* ============================================================
+         方案 B「交易三栏」新增 computed（2026-12-22）
+         只做展示派生，不改既有成员语义；全部复用 WDEngine / 既有 computed。
+         ============================================================ */
+      /* 页头 kicker 的行情日期（fetchedAt 可能带时间，只取日期部分） */
+      wdDataTimeText() {
+        return this.dataTime ? String(this.dataTime).slice(0, 10) : "未抓取";
+      },
+      /* 现金 / 货基行：tradeFunds 是「交易仓可用资金（含持仓+现金）」，
+         无该字段时不编造，返回 null 由模板显示「—」；有值时按 可用资金-交易仓持仓 估算剩余现金。 */
+      wdCash() {
+        const tf = this.settings.tradeFunds;
+        if (tf == null || isNaN(tf)) return null;
+        return Math.max(0, Math.round(tf - this.tradeTotal));
+      },
+      wdCashPct() {
+        if (this.wdCash === null || !this.totalAssets) return null;
+        return Math.round((this.wdCash / this.totalAssets) * 1000) / 10;
+      },
+      /* 本月收益：现有 wd_* 数据只有持仓成本/当前市值（累计盈亏），没有月度收益字段，
+         预留为 null，模板 v-if 隐藏；接入月度净值后在此计算。 */
+      wdMonthPct() { return null; },
+      /* 六维绿灯（与 greenAll 同一套覆盖口径：env/rr/score 由引擎结果派生，
+         list/emotion/position 取台账页可手动点灯的 greenList 状态） */
+      wdGreenRows() {
+        const find = (k) => this.greenList.find((x) => x.key === k) || { on: false };
+        const envOn = this.settings.env !== "red";
+        const scoreOn = this.dividend.tierType === "buy" || this.chinext.tierType === "buy";
+        return [
+          { key: "env", name: "环境", on: envOn, detail: this.envLabel + (envOn ? " ✓" : " ✗") },
+          { key: "rr", name: "盈亏比", on: true, detail: "波段买点按档位锚定 ✓" },
+          { key: "score", name: "档位", on: scoreOn, detail: this.wdScoreDetail },
+          { key: "list", name: "清单", on: !!find("list").on, detail: find("list").on ? "买前检查已核对 ✓" : "买前检查未核对" },
+          { key: "emotion", name: "情绪", on: !!find("emotion").on, detail: find("emotion").on ? "冷静 ✓" : "有手痒 / 怕踏空风险" },
+          { key: "position", name: "仓位", on: !!find("position").on, detail: this.wdPositionDetail }
+        ];
+      },
+      wdGreenCount() { return this.wdGreenRows.filter((r) => r.on).length; },
+      wdGreenGap() {
+        const off = this.wdGreenRows.find((r) => !r.on);
+        if (!off) return null;
+        return { name: off.name, detail: off.detail, kind: off.key === "position" ? "warn" : "muted" };
+      },
+      /* SVG 环：r=46，周长 ≈ 289.03，按亮灯数给 dasharray */
+      wdRingDash() {
+        const C = 2 * Math.PI * 46;
+        return (C * this.wdGreenCount / 6).toFixed(1) + " " + C.toFixed(1);
+      },
+      wdScoreDetail() {
+        const parts = [];
+        if (this.dividend.hasData) parts.push("红利 " + this.dividend.tier);
+        else parts.push("红利待数据");
+        if (this.chinext.hasData) parts.push("创业板 " + this.chinext.tier + (this.stale.chinext ? "（PE 待更新）" : ""));
+        else parts.push("创业板待数据");
+        return parts.join(" · ");
+      },
+      wdPositionDetail() {
+        if (this.settings.tradeFunds != null && this.envCapAmount != null) {
+          return "交易仓 ¥" + this.fmt(this.tradeTotal) + " / 上限 ¥" + this.fmt(this.envCapAmount) + "（" + this.envCapPct + "%）";
+        }
+        /* 未填交易仓可用资金时上限为按总资产估算，完整说明在「管理持仓」折叠区 */
+        return "交易仓 " + this.tradePct + "% · 上限 " + this.envCapPct + "%（估）";
+      },
+      /* 三标的信号卡视图模型：固定顺序 纳指 / 红利 / 创业板（引擎不输出排序键，按原型顺序）。
+         全部字段取自 dividend/nasdaq/chinext 与 nasdaqQuote/chinextQuote，缺数据走 needData 分支。 */
+      wdSignalCards() {
+        const pct = (v) => (v === null || v === undefined || isNaN(v) ? "—" : (v > 0 ? "+" : "") + Math.round(v * 100) / 100 + "%");
+        const cards = [];
+
+        const n = this.nasdaq, nq = this.nasdaqQuote;
+        cards.push({
+          key: "nasdaq", name: "纳指 100",
+          chipText: n.hasData ? n.tier : "待数据",
+          chipKind: n.hasData ? this.wdChipKind(n.tierType) : "wait",
+          stale: !!this.stale.nasdaq,
+          metricLeft: n.hasData
+            ? "NTM PE " + n.pe + " · 估值比 " + n.ratio + " · 回撤 " + pct(n.drawdown)
+            : (nq.index ? "NDX " + nq.index + " · 距一年高点 " + (nq.drawdown === null ? "—" : pct(nq.drawdown)) : "行情待更新"),
+          metricRight: n.hasData ? "系数 " + n.coefB + "B" : "估值待复核",
+          metricKind: n.hasData ? "" : "muted",
+          actionValue: n.hasData
+            ? "日定投 ≈ ¥" + this.fmt(this.nasdaqDaily) + "（本月 ¥" + this.fmt(n.amount) + "）"
+            : "补 NTM P/E 后出每日额度",
+          actionKind: n.hasData ? "acc" : "muted",
+          log: n.log || [],
+          needData: !n.hasData
+        });
+
+        const d = this.dividend;
+        cards.push({
+          key: "dividend", name: "红利低波 100",
+          chipText: d.hasData ? d.tier : "待数据",
+          chipKind: d.hasData ? this.wdChipKind(d.tierType) : "wait",
+          stale: !!this.stale.dividend,
+          metricLeft: d.hasData ? "当前 " + d.price + " · 250 日线 " + d.ma250 : "行情待更新",
+          metricRight: d.hasData ? "偏离 " + pct(d.deviationPct) : "—",
+          metricKind: d.hasData ? this.pctClass(d.deviationPct) : "muted",
+          actionValue: d.hasData
+            ? d.action + (d.amount > 0 ? "（建议 ¥" + this.fmt(d.amount) + "）" : "")
+            : "数据待更新，先刷新行情",
+          actionKind: d.hasData ? this.wdActionKind(d.tierType) : "muted",
+          log: [],
+          needData: !d.hasData
+        });
+
+        const c = this.chinext, cq = this.chinextQuote;
+        cards.push({
+          key: "chinext", name: "创业板指",
+          chipText: c.hasData ? c.tier : "待数据",
+          chipKind: c.hasData ? this.wdChipKind(c.tierType) : "wait",
+          stale: !!this.stale.chinext,
+          metricLeft: c.hasData
+            ? "PE " + c.pe + " · 点位 " + (cq.index || "—") + " · 回撤 " + (cq.drawdown === null ? "—" : pct(cq.drawdown))
+            : (cq.index ? "点位 " + cq.index + " · 距一年高点 " + (cq.drawdown === null ? "—" : pct(cq.drawdown)) : "行情待更新"),
+          metricRight: c.hasData ? c.coefficient + "C 系数" : "PE 待手填",
+          metricKind: c.hasData ? "" : "muted",
+          actionValue: c.hasData
+            ? c.action + (c.amount > 0 ? "（建议 ¥" + this.fmt(c.amount) + "）" : "")
+            : "补 PE-TTM 后出定投档位",
+          actionKind: c.hasData ? this.wdActionKind(c.tierType) : "muted",
+          log: c.log || [],
+          needData: !c.hasData
+        });
+
+        return cards;
+      },
+      /* 最近台账：visibleTrades 已按日期倒序，取前 5 条 */
+      wdRecentTrades() { return this.visibleTrades.slice(0, 5); }
     },
 
     methods: {
@@ -398,6 +527,35 @@
         this.scores = S.load("scores");
         this.meta = S.load("meta");
         this.manual = S.load("manual");
+      },
+
+      /* ============================================================
+         方案 B「交易三栏」新增 methods（2026-12-22）
+         ============================================================ */
+      /* 页头环境分段：复用 settings.env 同一字段（watch deep 自动落盘），
+         与旧顶栏图标按钮的内联赋值是同一条更新路径。 */
+      wdSetEnv(key) { this.settings.env = key; },
+      wdEnvShort(key) {
+        return ({ green: "上涨", yellow: "震荡", orange: "偏弱", red: "下跌" })[key] || key;
+      },
+      wdShortDate(d) { return d ? String(d).slice(5) : "—"; },
+      /* 台账动作 chip 配色：买/加/定投 = 买入系，卖/减/清 = 卖出系，其余中性 */
+      wdTradeOpKind(op) {
+        const s = op || "";
+        if (/买|加|定投/.test(s)) return "buy";
+        if (/卖|减|清/.test(s)) return "sell";
+        return "wait";
+      },
+      /* 台账档位列：流水本身无 tier 字段，仅定投动作可标「定投」，其余不编造 */
+      wdTradeTier(t) {
+        if (t && t.op === "定投") return "定投";
+        return t && t.tier ? t.tier : null;
+      },
+      wdChipKind(type) {
+        return type === "buy" ? "ok" : type === "sell" ? "danger" : type === "hold" ? "warn" : "wait";
+      },
+      wdActionKind(type) {
+        return type === "buy" ? "acc" : type === "sell" ? "danger" : type === "hold" ? "warn" : "muted";
       }
     },
 

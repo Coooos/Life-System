@@ -8,16 +8,21 @@
 T.actionCenter = `
     <section v-if="page==='action-center'" class="action-center-page">
 
-      <!-- ============ 列表视图：今日行动（任务 + 习惯同一张卡，统一纸卡样式；习惯行前置图标区分，不用颜色）→ 本月目标 → 年度目标 ============ -->
+      <!-- ============ 列表视图（方案 A 今日主舱）：左 7 今日行动 + 右 5 周节奏 / 本月目标 / 倒数日；年度目标保留在下方 ============ -->
       <div v-if="taskMode==='list'" class="ac-view ac-list-view">
+       <div class="ac-deck-grid">
+        <div class="ac-deck-col-left">
         <section class="ac-block ac-block-today" :class="{collapsed: !acTaskOpen}">
-          <header class="ac-block-head">
+          <header class="ac-block-head ac-deck-today-head">
             <button type="button" class="ac-block-toggle" :aria-expanded="acTaskOpen" @click="acTaskOpen = !acTaskOpen">
               <span class="ac-block-ico task"><ui-icon name="list-todo" /></span>
-              <span class="ac-block-title">今日行动</span>
-              <span class="ac-block-sub">今日任务 <b>{{ actionList.length }}</b><span class="ac-sub-sep">·</span>今日习惯 <b>{{ centerHabits.length }}</b></span>
+              <span class="ac-deck-head-titles">
+                <span class="ac-block-title">今日行动</span>
+                <span class="ac-deck-kicker-en">ACTIONS</span>
+              </span>
               <span class="ac-block-caret" :class="{open: acTaskOpen}"><ui-icon name="chevron-right" /></span>
             </button>
+            <span class="ac-deck-head-count">{{ deckTodayProgress.done }} / {{ deckTodayProgress.total }} 完成</span>
             <div v-show="acTaskOpen" class="ac-block-tools">
               <button class="ac-text-link" @click="setTaskMode('board')">全部任务看板 <ui-icon name="arrow-right" /></button>
               <button class="btn btn-sm btn-ghost rec-entry-btn" @click="goPage('recurring')"><ui-icon name="calendar-days" /> 周期总览</button>
@@ -76,6 +81,34 @@ T.actionCenter = `
               <button class="btn btn-sm btn-ghost" @click="habitFormOpen=false">取消</button>
             </div>
             <div v-if="actionList.length || recurringRestTasks.length || centerHabits.length || doneTodayActions.length || endedRecurringTasks.length || idleRecurringTasks.length || archivedRecurringTasks.length || archivedOneOffTasks.length" class="action-list ac-rows ac-cards">
+              <div v-if="centerHabits.length" class="ac-deck-subhead">
+                <span class="ac-deck-subhead-label">HABITS · {{ centerHabits.length }}</span>
+                <span class="ac-deck-subhead-right">连续 {{ deckStreakDays }} 天</span>
+              </div>
+              <div v-for="h in centerHabits" :key="h.id" class="ac-row ac-habit-row" :class="{rest: !habitDueOn(h.id)}">
+                <button class="ac-check" :class="{on:isDone(h.id)}" :aria-label="isDone(h.id) ? '取消打卡' : '完成打卡'" @click="toggleHabit(h.id)"><ui-icon v-if="isDone(h.id)" name="check" /></button>
+                <span class="ac-habit-ico" aria-hidden="true"><ui-icon name="sprout" /></span>
+                <div class="ac-row-main">
+                  <b>{{ h.name }}</b>
+                  <div class="ac-row-meta">
+                    <span class="type-badge type-habit">习惯</span>
+                    <span class="ac-meta-plain">{{ h.group }} · 强度 {{ habitStrengthPct(h.id) }}% · {{ schedLabel(h) }}<template v-if="!habitDueOn(h.id)"> · 今日无需</template><template v-if="isMissHabit(h.id)"> · 已放弃</template></span>
+                  </div>
+                </div>
+                <div class="ac-row-tools habit-tools">
+                  <select class="hl-sched" :value="h.schedType || 'daily'" aria-label="排程" @change="setHabitSchedule(h.id, $event.target.value, h.schedN)">
+                    <option value="daily">每天</option>
+                    <option value="everyN">每 N 天</option>
+                    <option value="weekly">每周 N 次</option>
+                  </select>
+                  <input v-if="(h.schedType || 'daily') !== 'daily'" class="hl-sched-n" type="number" min="1" max="30" :value="h.schedN" aria-label="排程次数" @change="setHabitSchedule(h.id, h.schedType, +$event.target.value)">
+                  <button class="ac-tool ghost" title="归档（不再坚持；打卡记录与历史统计保留，可恢复）" @click="archiveHabit(h.id)">归档</button>
+                </div>
+              </div>
+              <div v-if="actionList.length || recurringRestTasks.length" class="ac-deck-subhead">
+                <span class="ac-deck-subhead-label">TASKS · {{ actionList.length + recurringRestTasks.length }}</span>
+                <span class="ac-deck-subhead-right">DUE</span>
+              </div>
               <div v-for="a in actionList" :key="a.id" class="ac-row ac-task-row" :class="{selected: selectedTaskId===a.id}" @click="selectedTaskId=a.id">
                 <button class="ac-check" :aria-label="'完成：' + a.title" @click.stop="completeAction(a)"></button>
                 <div class="ac-row-main">
@@ -154,26 +187,7 @@ T.actionCenter = `
                   <button class="ac-tool ghost" title="归档" @click.stop="archiveAction(t)">归档</button>
                 </div>
               </div>
-              <div v-for="h in centerHabits" :key="h.id" class="ac-row ac-habit-row" :class="{rest: !habitDueOn(h.id)}">
-                <button class="ac-check" :class="{on:isDone(h.id)}" :aria-label="isDone(h.id) ? '取消打卡' : '完成打卡'" @click="toggleHabit(h.id)"><ui-icon v-if="isDone(h.id)" name="check" /></button>
-                <span class="ac-habit-ico" aria-hidden="true"><ui-icon name="sprout" /></span>
-                <div class="ac-row-main">
-                  <b>{{ h.name }}</b>
-                  <div class="ac-row-meta">
-                    <span class="type-badge type-habit">习惯</span>
-                    <span class="ac-meta-plain">{{ h.group }} · 强度 {{ habitStrengthPct(h.id) }}% · {{ schedLabel(h) }}<template v-if="!habitDueOn(h.id)"> · 今日无需</template><template v-if="isMissHabit(h.id)"> · 已放弃</template></span>
-                  </div>
-                </div>
-                <div class="ac-row-tools habit-tools">
-                  <select class="hl-sched" :value="h.schedType || 'daily'" aria-label="排程" @change="setHabitSchedule(h.id, $event.target.value, h.schedN)">
-                    <option value="daily">每天</option>
-                    <option value="everyN">每 N 天</option>
-                    <option value="weekly">每周 N 次</option>
-                  </select>
-                  <input v-if="(h.schedType || 'daily') !== 'daily'" class="hl-sched-n" type="number" min="1" max="30" :value="h.schedN" aria-label="排程次数" @change="setHabitSchedule(h.id, h.schedType, +$event.target.value)">
-                  <button class="ac-tool ghost" title="归档（不再坚持；打卡记录与历史统计保留，可恢复）" @click="archiveHabit(h.id)">归档</button>
-                </div>
-              </div>
+              <!-- 习惯行已上移至列表顶部 HABITS 分组，此处不再重复渲染 -->
               <template v-if="doneTodayActions.length">
                 <button class="ac-done-toggle" @click="actionDoneOpen = !actionDoneOpen">
                   <span class="ac-done-ico"><ui-icon name="check" /></span>
@@ -279,49 +293,112 @@ T.actionCenter = `
               </div>
             </div>
             <div v-else class="ac-empty">今天还没有任务和习惯。写一件要做的事，或加第一个习惯，每天打卡会自动累计强度分。</div>
+            <div class="ac-deck-today-foot">
+              <div class="ac-deck-foot-row">
+                <span class="ac-deck-foot-label">今日进度 {{ deckTodayProgress.done }} / {{ deckTodayProgress.total }} 项</span>
+                <span v-if="deckTodayProgress.remainingPoints > 0" class="ac-deck-foot-points">完成全部待办再 +{{ deckTodayProgress.remainingPoints }} 分</span>
+              </div>
+              <div class="progress ac-deck-progress"><i :style="{width: deckTodayProgress.pct + '%'}"></i></div>
+            </div>
           </template>
         </section>
-        <!-- ============ 列表视图目标区（今日行动下方）：本月目标 / 年度目标，可折叠 ============ -->
-        <div class="ac-goal-stack">
-          <section class="ac-block ac-block-goal month-goal-card" :class="{collapsed: !acGoalOpen}">
-            <header class="ac-block-head">
-              <button type="button" class="ac-block-toggle" :aria-expanded="acGoalOpen" @click="acGoalOpen = !acGoalOpen">
-                <span class="ac-block-ico month"><ui-icon name="target" /></span>
-                <span class="ac-block-title">本月目标</span>
-                <span class="ac-block-sub">{{ goalSummary.done }}/{{ goalSummary.total }} 完成 · 平均 {{ goalSummary.avg }} 分</span>
-                <span class="ac-block-caret" :class="{open: acGoalOpen}"><ui-icon name="chevron-right" /></span>
-              </button>
-              <div v-show="acGoalOpen" class="ac-block-tools">
-                <button v-if="!goalAdding && canAddGoal" class="btn btn-sm btn-ghost ac-add-btn" @click="openGoalAdd"><ui-icon name="plus" /> 添加目标</button>
-              </div>
+        </div><!-- /ac-deck-col-left -->
+
+        <!-- ============ 右 5 列：本周节奏 / 本月目标 / 倒数日（方案 A 今日主舱） ============ -->
+        <aside class="ac-deck-col-right">
+          <section class="ac-block ac-deck-card ac-deck-week">
+            <header class="ac-deck-card-head">
+              <span class="ac-deck-card-title">本周节奏 <em>WEEK</em></span>
+              <button type="button" class="ac-deck-mini-link" @click="goTodayAnchor">回到今天</button>
             </header>
-            <template v-if="acGoalOpen">
-              <div v-if="goalSummary.items.length" class="goal-check-list">
-                <div v-for="g in goalSummary.items" :key="g.id" class="goal-check-row" :class="{done: goalProgressPct(g)>=100}">
-                  <button class="action-check" :class="{on: goalProgressPct(g)>=100}"
-                          :title="goalProgressPct(g)>=100 ? '标记为未完成' : '标记完成'" @click="toggleGoal(g)">
-                    <span v-if="goalProgressPct(g)>=100">✓</span>
-                  </button>
-                  <span class="gc-text" :class="{done: goalProgressPct(g)>=100}">{{ g.text }}</span>
-                  <div class="gc-rating">
-                    <button v-for="r in goalRatingOptions" :key="r.key" type="button"
-                            class="gc-rat" :class="{on: g.rating===r.key && goalProgressPct(g)>=100, off: goalProgressPct(g)<100}"
-                            @click="setGoalRating(g, r.key)">{{ r.label }}</button>
+            <div class="ac-deck-week-grid">
+              <button type="button" v-for="d in deckWeekRhythm.days" :key="d.date" class="ac-deck-week-cell" :class="{today: d.isToday, anchor: d.isAnchor}" :title="d.date + ' · 完成 ' + d.done + '/' + d.total" @click="setAnchorDate(d.date)">
+                <span class="ac-deck-week-wd">{{ d.weekday }}</span>
+                <span class="ac-deck-week-date">{{ d.dayNum }}</span>
+                <span class="ac-deck-week-count">{{ d.done }}/{{ d.total }}</span>
+                <span class="ac-deck-week-bar"><i :style="{width: d.pct + '%'}"></i></span>
+              </button>
+            </div>
+            <div class="ac-deck-week-stats">
+              <div class="ac-deck-stat"><b>{{ deckWeekRhythm.done }}<i>/{{ deckWeekRhythm.total }}</i></b><span>本周完成</span></div>
+              <div class="ac-deck-stat"><b>{{ deckStreakDays }}<i> 天</i></b><span>连续天数</span></div>
+              <div class="ac-deck-stat"><b>{{ deckArchivedCount }}<i> 项</i></b><span>已归档</span></div>
+            </div>
+            <div class="progress ac-deck-progress"><i :style="{width: deckWeekRhythm.pct + '%'}"></i></div>
+            <p class="ac-deck-card-foot">日均 {{ deckWeekRhythm.avg === null ? '—' : deckWeekRhythm.avg }} 项 · 比上周 {{ deckWeekRhythm.delta === null ? '—' : (deckWeekRhythm.delta >= 0 ? '+' : '') + deckWeekRhythm.delta }} · {{ deckWeekRhythm.rangeLabel }}</p>
+          </section>
+
+          <section class="ac-block ac-deck-card ac-deck-goals">
+            <header class="ac-deck-card-head">
+              <button type="button" class="ac-block-toggle ac-deck-card-toggle" :aria-expanded="!acGoalOpen" @click="acGoalOpen = !acGoalOpen">
+                <span class="ac-deck-card-title">本月目标 <em>GOALS</em></span>
+                <span class="ac-deck-card-count">{{ goalSummary.done }} / {{ goalSummary.total }} 进行中</span>
+                <span class="ac-block-caret" :class="{open: !acGoalOpen}"><ui-icon name="chevron-right" /></span>
+              </button>
+              <button v-if="!goalAdding && canAddGoal" type="button" class="btn btn-sm btn-ghost ac-add-btn ac-deck-goal-add" @click="openGoalAdd"><ui-icon name="plus" /> 添加</button>
+            </header>
+            <div v-show="!acGoalOpen" class="ac-deck-goals-body">
+              <div v-if="goalSummary.items.length" class="ac-deck-goal-list">
+                <div v-for="g in goalSummary.items" :key="g.id" class="ac-deck-goal-row" :class="{done: goalProgressPct(g)>=100}">
+                  <div class="ac-deck-goal-line">
+                    <button class="action-check" :class="{on: goalProgressPct(g)>=100}" :title="goalProgressPct(g)>=100 ? '标记为未完成' : '标记完成'" @click="toggleGoal(g)"><span v-if="goalProgressPct(g)>=100">✓</span></button>
+                    <span class="ac-deck-goal-name">{{ g.text }}</span>
+                    <span class="ac-deck-goal-pct">{{ goalProgressPct(g) }}%</span>
+                    <button class="goal-del-x sm" title="删除目标" @click="removeGoal(g.id)">✕</button>
                   </div>
-                  <button class="goal-del-x sm" title="删除目标" @click="removeGoal(g.id)">✕</button>
+                  <div class="ac-deck-goal-line2">
+                    <div class="progress ac-deck-goal-bar"><i :style="{width: goalProgressPct(g) + '%'}"></i></div>
+                    <div class="gc-rating ac-deck-goal-rating">
+                      <button v-for="r in goalRatingOptions" :key="r.key" type="button" class="gc-rat" :class="{on: g.rating===r.key && goalProgressPct(g)>=100, off: goalProgressPct(g)<100}" :title="r.label + ' · 记 ' + r.score + ' 分（再点一次取消评价）'" @click="setGoalRating(g, r.key)">{{ r.label }}</button>
+                    </div>
+                  </div>
                 </div>
               </div>
               <div v-else class="ac-empty">本月还没有目标，去立一个？</div>
-              <div v-if="goalAdding" class="goal-add-form">
-                <input v-model="gf.text" placeholder="想在本月完成什么？" style="flex:1;min-width:160px" @keyup.enter="addGoal">
-                <select v-model="gf.prio" style="width:84px"><option value="高">高</option><option value="中">中</option><option value="低">低</option></select>
+              <div v-if="goalAdding" class="goal-add-form ac-deck-goal-form">
+                <input v-model="gf.text" placeholder="想在本月完成什么？" @keyup.enter="addGoal">
+                <select v-model="gf.prio" aria-label="优先级"><option value="高">高</option><option value="中">中</option><option value="低">低</option></select>
                 <label class="goal-add-date">截止 <input v-model="gf.dueDate" type="date"></label>
                 <button class="btn btn-primary btn-sm" @click="addGoal">添加</button>
                 <button class="btn btn-sm btn-ghost" @click="cancelGoalAdd">取消</button>
               </div>
-            </template>
+            </div>
           </section>
 
+          <section class="ac-block ac-deck-card ac-deck-events">
+            <header class="ac-deck-card-head">
+              <span class="ac-deck-card-title">倒数日 <em>EVENTS</em></span>
+              <button type="button" class="ac-deck-mini-link" @click="goPage('countdown')">全部 <ui-icon name="arrow-right" /></button>
+            </header>
+            <button v-if="deckEventHero" type="button" class="ac-deck-event-hero" @click="goPage('countdown')">
+              <span class="ac-deck-event-ico"><ui-icon name="hourglass" /></span>
+              <span class="ac-deck-event-body">
+                <span class="ac-deck-event-name">{{ deckEventHero.name }}</span>
+                <span class="ac-deck-event-meta">{{ deckEventHero.sub }}</span>
+              </span>
+              <span class="ac-deck-event-days">{{ deckEventHero.days }}<i>天</i></span>
+            </button>
+            <button v-else type="button" class="ac-deck-event-hero is-empty" @click="goPage('countdown')">
+              <span class="ac-deck-event-ico"><ui-icon name="hourglass" /></span>
+              <span class="ac-deck-event-body">
+                <span class="ac-deck-event-name">添加一个值得记住的日子</span>
+                <span class="ac-deck-event-meta">生日、纪念日、考试倒计时…</span>
+              </span>
+              <span class="ac-deck-event-days">+</span>
+            </button>
+            <div v-if="deckEventRest.length" class="ac-deck-event-list">
+              <button v-for="e in deckEventRest" :key="e.id" type="button" class="ac-deck-event-row" @click="goPage('countdown')">
+                <span class="ac-deck-event-row-name">{{ e.name }}</span>
+                <span class="ac-deck-event-row-date">{{ e.dateLabel }}</span>
+                <span class="ac-deck-event-row-days">{{ e.days }} 天</span>
+              </button>
+            </div>
+          </section>
+        </aside>
+       </div><!-- /ac-deck-grid -->
+
+        <!-- ============ 年度目标：保留在列表视图下方，折叠 / 四档评分 / 归档 / 恢复 / 添加行为不动 ============ -->
+        <div class="ac-goal-stack">
           <section class="ac-block ac-block-goal month-goal-card" :class="{collapsed: !acYearOpen}">
             <header class="ac-block-head">
               <button type="button" class="ac-block-toggle" :aria-expanded="acYearOpen" @click="acYearOpen = !acYearOpen">

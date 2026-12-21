@@ -189,6 +189,108 @@
       },
       centerFunLabel() {
         return this.funScope === "all" ? "全部" : this.anchorYM;
+      },
+
+      /* ============ 方案 A「评分台」新增派生（2026-12-22 AABBB，只增不改） ============ */
+      /* 页头 kicker：wKey 所在周的周一 / 周日（M.D）与周序号，日期由 weekRange(ISO 周一) 派生 */
+      reviewWeekStartText() {
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(this.weekRange || "");
+        return m ? (+m[2]) + "." + (+m[3]) : "";
+      },
+      reviewWeekEndText() {
+        if (!this.weekRange || !T || typeof T.shiftDateDays !== "function") return "";
+        const sun = T.shiftDateDays(this.weekRange, 6);
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(sun);
+        return m ? (+m[2]) + "." + (+m[3]) : "";
+      },
+      reviewWeekNo() {
+        const m = /^(\d{4})-W(\d{2})$/.exec(this.wKey || "");
+        return m ? +m[2] : "";
+      },
+      /* 总分环：优先已保存折算总分 weekSavedScore（含手动覆盖），否则实时五维均值 weekAuto；都没有 → null（显示 —） */
+      reviewRingScore() {
+        if (this.weekSavedScore !== null) return this.weekSavedScore;
+        return this.weekAuto;
+      },
+      /* SVG 圆环 dasharray：r=46，周长 2πr≈289.03；null 时整环留空 */
+      reviewRingDash() {
+        const C = 2 * Math.PI * 46;
+        const s = this.reviewRingScore;
+        if (s === null || s === undefined || !isFinite(s)) return "0 " + C.toFixed(2);
+        const len = Math.max(0, Math.min(10, s)) / 10 * C;
+        return len.toFixed(2) + " " + C.toFixed(2);
+      },
+      /* 本月均分（口径）：取当前查看周 wKey 所在自然月（由该周周一日期推 YYYY-MM），
+         调 E.monthWeekAvg —— 月内各 ISO 周的五维均值（E.weekAvgScore，未填维度过滤）再平均；
+         与周评分同口径（0–10），无任何周评分返回 null。注意不是 6:2:2 月评分（那是 overview.score）。 */
+      reviewMonthAvg() {
+        const m = /^(\d{4})-W(\d{2})$/.exec(this.wKey || "");
+        if (!m) return null;
+        const mon = E.mondayOfWeek(+m[1], +m[2]);
+        const p = /^(\d{4})-(\d{2})-(\d{2})$/.exec(mon);
+        if (!p) return null;
+        const ym = p[1] + "-" + p[2];
+        const v = E.monthWeekAvg({ weekScores: this.weekScores, settings: this.settings }, ym);
+        return v === null ? null : E.r1(v);
+      },
+      /* JOURNAL 字数：三段 textarea 合计字符数（实时，不做 trim 截断） */
+      reviewJournalCount() {
+        const d = this.weekDraft;
+        if (!d) return 0;
+        return String(d.highlights || "").length + String(d.shortcomings || "").length + String(d.nextPlan || "").length;
+      },
+      /* 近 8 周柱状：固定以当前真实周 E.currentWeekKey() 为最右柱，向前推 8 个自然周；
+         无评分周 score=null（渲染空柱占位，绝不按 0 画柱），cur 标记本周高亮。 */
+      reviewTrendBars() {
+        const cur = E.currentWeekKey(), n = 8, items = [];
+        for (let i = 0; i < n; i++) {
+          const wk = E.shiftWeek(cur, -(n - 1 - i)); // i=0 最旧（左）→ i=7 当前周（右）
+          const score = E.weekAvgScore({ weekScores: this.weekScores, settings: this.settings }, wk);
+          items.push({ key: wk, label: wk.slice(5), score: score === null ? null : E.r1(score), cur: wk === cur });
+        }
+        return items;
+      },
+      /* 柱图右上汇总：均值 / 最高 / 本周（只统计有分周；本周无分 → null 显示 —） */
+      reviewTrendSummary() {
+        const bars = this.reviewTrendBars;
+        const vals = bars.filter((b) => b.score !== null).map((b) => b.score);
+        const curBar = bars.find((b) => b.cur);
+        return {
+          avg: vals.length ? E.r1(vals.reduce((a, b) => a + b, 0) / vals.length) : null,
+          max: vals.length ? E.r1(Math.max.apply(null, vals)) : null,
+          cur: curBar && curBar.score !== null ? curBar.score : null
+        };
+      },
+      /* 五维权重：优先 settings.weekDimWeights / RULES.WEEK_DIM_WEIGHTS（若未来配置），
+         缺省按维度数等权（与 E.weekAvgScore「已填维度简单平均」口径一致）；百分比仅用于展示。 */
+      reviewDimWeights() {
+        const names = this.weekDims || [];
+        const custom = (this.settings && Array.isArray(this.settings.weekDimWeights) && this.settings.weekDimWeights.length)
+          ? this.settings.weekDimWeights
+          : (R && Array.isArray(R.WEEK_DIM_WEIGHTS) && R.WEEK_DIM_WEIGHTS.length ? R.WEEK_DIM_WEIGHTS : null);
+        if (custom && custom.length === names.length) {
+          const sum = custom.reduce((a, b) => a + (Number(b) || 0), 0) || 1;
+          return names.map((name, i) => ({ name, pct: Math.round((Number(custom[i]) || 0) / sum * 100) }));
+        }
+        const n = names.length || 1;
+        return names.map((name) => ({ name, pct: Math.round(100 / n) }));
+      },
+      reviewWeightText() {
+        const ws = this.reviewDimWeights;
+        if (!ws.length) return "";
+        const custom = (this.settings && Array.isArray(this.settings.weekDimWeights)) || (R && Array.isArray(R.WEEK_DIM_WEIGHTS));
+        const tail = custom ? "按配置权重折算" : "五维等权平均，未填维度不计入";
+        return ws.map((w) => w.name + " " + w.pct + "%").join(" / ") + "（" + tail + "）";
+      },
+      /* JOURNAL 底部自动附带：完成数走 weekTaskStats（统一事实源）；
+         打卡率取本月 overview.rate（E.monthHabitRate，0–100，无习惯显示 —）；积分取本周复盘积分状态。 */
+      reviewAutoAttach() {
+        const st = this.weekTaskStats;
+        const done = st ? st.counts.done : null;
+        const hasHabits = this.activeHabits && this.activeHabits.length;
+        const rate = this.overview && typeof this.overview.rate === "number" && hasHabits ? this.overview.rate : null;
+        const point = this.reviewPointReady ? "+" + this.reviewPointValue : "已获得";
+        return { done, rateText: rate === null ? "—" : Math.round(rate) + "%", pointText: point };
       }
     },
 
@@ -303,6 +405,19 @@
       toggleFunScope() {
         this.funScope = this.funScope === "all" ? "month" : "all";
       },
+
+      /* ---- 方案 A「评分台」新增方法（只增不改） ---- */
+      /* 五维圆点右侧 N/10：草稿存 0–5 星，每星 2 分；未填返回 null（模板显示 —） */
+      reviewDimScore(d) {
+        if (!this.weekDraft) return null;
+        const stars = +this.weekDraft.dims[d] || 0;
+        return stars > 0 ? stars * 2 : null;
+      },
+      /* 柱图高度（px）：0–10 分映射到 8–84px；空周给 6px 占位基线（不代表 0 分） */
+      reviewBarHeight(score) {
+        if (score === null || score === undefined) return 6;
+        return Math.max(8, Math.round((Math.max(0, Math.min(10, score)) / 10) * 92));
+      }
     }
   };
   if (typeof LS !== "undefined" && LS.register) LS.register("ui.mixin.review", ["domain.engine", "core.rules", "data.store"], window.ReviewMixin);

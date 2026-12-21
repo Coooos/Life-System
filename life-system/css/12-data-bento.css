@@ -1,0 +1,306 @@
+/* ============================================================
+   12-data-bento.css — 数据分析 · 方案 B「Bento 总览」排版层（2026-12-22 AABBB）
+   作用域：仅 .dashboard-page.bento-dash（数据分析页根 section）。
+   颜色全部消费 tokens.css 变量；不写 hex、不定义主题 token 块。
+   结构：页头 → 4 KPI → 12 栏 Bento 网格 → 底部折叠区（旧卡片保留）。
+   ============================================================ */
+
+.dashboard-page.bento-dash { display: block; }
+
+/* ========== 页头 ========== */
+.dashboard-page .bento-head {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 18px; flex-wrap: wrap; padding: 6px 2px 2px;
+}
+.dashboard-page .bento-kicker {
+  font-family: var(--mono); font-size: 11px; font-weight: 600;
+  letter-spacing: .12em; color: var(--muted);
+}
+.dashboard-page .bento-title {
+  margin: 8px 0 6px; font-size: 30px; line-height: 1.1; font-weight: 700;
+  letter-spacing: -.01em; color: var(--text);
+}
+.dashboard-page .bento-cursor { color: var(--accent); font-weight: 400; margin-left: 2px; }
+.dashboard-page .bento-sub { margin: 0; font-size: 13.5px; line-height: 1.6; color: var(--muted); }
+.dashboard-page .bento-sub b { color: var(--text); font-weight: 700; }
+.dashboard-page .bento-head-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 18px; }
+.dashboard-page .bento-month .switch-label { font-family: var(--mono); font-weight: 700; }
+.dashboard-page .bento-report-btn {
+  color: var(--accent); font-weight: 600;
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+}
+.dashboard-page .bento-report-btn:hover { border-color: var(--line-hover); }
+
+/* ========== 空态 ========== */
+.dashboard-page .bento-empty {
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  padding: 42px 20px; text-align: center; margin-top: 14px;
+}
+.dashboard-page .bento-empty .es-emoji { font-size: 30px; color: var(--accent); }
+.dashboard-page .bento-empty .es-title { font-size: 16px; font-weight: 700; color: var(--text); }
+.dashboard-page .bento-empty .es-text { font-size: 13px; color: var(--muted); max-width: 440px; line-height: 1.6; }
+
+/* ========== 4 KPI 条 ========== */
+.dashboard-page .bento-kpis {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px; margin: 16px 0 4px;
+}
+.dashboard-page .b-kpi {
+  display: flex; flex-direction: column; gap: 8px; min-width: 0;
+  padding: 14px 16px; background: var(--card);
+  border: 1px solid var(--line); border-radius: var(--radius-lg);
+  box-shadow: inset 0 1px 0 var(--panel-highlight);
+  transition: border-color .14s ease;
+}
+.dashboard-page .b-kpi:hover { border-color: var(--line-hover); }
+.dashboard-page .b-kpi-k { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.dashboard-page .b-kpi-k .ui-icon { width: 15px; height: 15px; flex: none; color: var(--accent); }
+.dashboard-page .b-kpi-k em {
+  font-style: normal; font-family: var(--mono); font-size: 10px; font-weight: 600;
+  letter-spacing: .1em; color: var(--faint); margin-left: 2px;
+}
+.dashboard-page .b-kpi-v {
+  font-family: var(--mono); font-size: 30px; font-weight: 700; line-height: 1;
+  color: var(--text); letter-spacing: -.02em; font-variant-numeric: tabular-nums;
+}
+.dashboard-page .b-kpi-v small { font-size: 13px; font-weight: 600; color: var(--muted); margin-left: 3px; }
+.dashboard-page .b-kpi-d {
+  font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.dashboard-page .b-up { color: var(--accent); font-weight: 700; }
+.dashboard-page .b-down { color: var(--rose); font-weight: 700; }
+.dashboard-page .b-flat { color: var(--muted); font-weight: 700; }
+
+/* ========== Bento 网格骨架 ========== */
+.dashboard-page .bento-grid {
+  display: grid; grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 14px; margin-top: 14px;
+}
+.dashboard-page .bc-c5 { grid-column: span 5; }
+.dashboard-page .bc-c7 { grid-column: span 7; }
+.dashboard-page .bc-c4 { grid-column: span 4; }
+.dashboard-page .bc-c8 { grid-column: span 8; }
+.dashboard-page .bc-c12 { grid-column: span 12; }
+.dashboard-page .bento-card {
+  min-width: 0; padding: 16px 18px; background: var(--card);
+  border: 1px solid var(--line); border-radius: var(--radius-lg);
+  box-shadow: inset 0 1px 0 var(--panel-highlight);
+}
+.dashboard-page .b-card-head {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 10px; margin-bottom: 12px;
+}
+.dashboard-page .b-card-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.dashboard-page .b-card-title b { font-size: 15px; font-weight: 700; color: var(--text); white-space: nowrap; }
+.dashboard-page .b-card-title em {
+  font-style: normal; font-family: var(--mono); font-size: 10px; font-weight: 600;
+  letter-spacing: .1em; color: var(--faint); white-space: nowrap;
+}
+.dashboard-page .b-card-head-r {
+  font-size: 12px; color: var(--muted); font-family: var(--mono);
+  white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.dashboard-page .b-card-head-r b { color: var(--text); font-weight: 700; }
+.dashboard-page .b-card-head-r .b-up { color: var(--accent); }
+.dashboard-page .b-card-head-r .b-down { color: var(--rose); }
+.dashboard-page .b-card-head-r .b-am { color: var(--amber); }
+
+/* ========== 月评分 SCORE ========== */
+.dashboard-page .b-score-body { display: flex; align-items: center; gap: 18px; }
+.dashboard-page .b-ring { position: relative; width: 118px; height: 118px; flex: none; }
+.dashboard-page .b-ring svg { width: 100%; height: 100%; display: block; }
+.dashboard-page .b-ring-track { fill: none; stroke: var(--line-soft); stroke-width: 9; }
+.dashboard-page .b-ring-val {
+  fill: none; stroke: var(--accent); stroke-width: 9; stroke-linecap: round;
+  transition: stroke-dasharray .3s ease;
+}
+.dashboard-page .b-ring-mid {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 1px;
+}
+.dashboard-page .b-ring-mid b {
+  font-family: var(--mono); font-size: 27px; font-weight: 700; line-height: 1;
+  color: var(--text); font-variant-numeric: tabular-nums;
+}
+.dashboard-page .b-ring-mid span { font-size: 10.5px; color: var(--muted); font-family: var(--mono); }
+.dashboard-page .b-score-kv { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 9px; }
+.dashboard-page .b-kv { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 12.5px; }
+.dashboard-page .b-kv span { color: var(--muted); }
+.dashboard-page .b-kv b {
+  font-family: var(--mono); font-size: 13.5px; font-weight: 700;
+  color: var(--text); font-variant-numeric: tabular-nums;
+}
+.dashboard-page .b-kv b.b-acc { color: var(--accent); }
+.dashboard-page .b-hr { height: 1px; background: var(--line-soft); margin: 13px 0 10px; }
+.dashboard-page .b-mini-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
+.dashboard-page .b-mini-title { font-size: 12px; font-weight: 600; color: var(--muted); }
+.dashboard-page .b-mini-avg { font-size: 11.5px; color: var(--muted); font-family: var(--mono); }
+.dashboard-page .b-mini-avg b { color: var(--text); font-weight: 700; }
+.dashboard-page .b-mini { display: flex; align-items: flex-end; gap: 6px; height: 48px; }
+.dashboard-page .b-mini-col {
+  flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: flex-end; gap: 3px;
+}
+.dashboard-page .b-mini-bar {
+  display: block; width: 100%; max-width: 22px; min-height: 3px;
+  border-radius: 3px 3px 2px 2px;
+  background: color-mix(in srgb, var(--accent) 68%, var(--mist));
+}
+.dashboard-page .b-mini-l { font-size: 10px; line-height: 1; color: var(--faint); font-family: var(--mono); }
+.dashboard-page .b-mini-empty { padding: 14px 0; text-align: center; font-size: 12px; color: var(--muted); }
+
+/* ========== 本月每日打卡 DAILY ========== */
+.dashboard-page .b-daily-svg { width: 100%; height: auto; display: block; }
+.dashboard-page .bento-card .dash-legend { margin-top: 8px; }
+
+/* ========== 月评分构成 MIX ========== */
+.dashboard-page .b-mix-row {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 10px; margin-bottom: 5px; font-size: 12.5px; color: var(--text);
+}
+.dashboard-page .b-mix-w { font-style: normal; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.dashboard-page .b-mix-val { font-family: var(--mono); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.dashboard-page .b-mix-bar {
+  height: 7px; margin-bottom: 13px; border-radius: var(--radius-pill);
+  background: var(--mist); overflow: hidden;
+}
+.dashboard-page .b-mix-bar:last-of-type { margin-bottom: 0; }
+.dashboard-page .b-mix-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.dashboard-page .b-mix-bar.cy i { background: var(--cyan); }
+.dashboard-page .b-mix-bar.am i { background: var(--amber); }
+.dashboard-page .b-mix-note { margin-top: 10px; font-size: 11.5px; line-height: 1.5; color: var(--muted); }
+
+/* ========== 本月任务 TASKS ========== */
+.dashboard-page .b-task-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dashboard-page .b-task-tile {
+  display: flex; flex-direction: column; gap: 3px; min-width: 0;
+  padding: 10px 12px; background: var(--bg-1);
+  border: 1px solid var(--line-soft); border-radius: var(--radius-md);
+}
+.dashboard-page .b-task-tile span { font-size: 11.5px; color: var(--muted); }
+.dashboard-page .b-task-tile b {
+  font-family: var(--mono); font-size: 22px; font-weight: 700; line-height: 1.1;
+  color: var(--text); font-variant-numeric: tabular-nums;
+}
+.dashboard-page .b-task-tile b.b-acc { color: var(--accent); }
+.dashboard-page .b-task-tile b.b-rd { color: var(--rose); }
+.dashboard-page .b-note { margin-top: 10px; font-size: 11.5px; line-height: 1.55; color: var(--muted); }
+
+/* ========== 周几完成率 WEEKDAY ========== */
+.dashboard-page .b-wk { display: flex; align-items: flex-end; gap: 6px; height: 132px; padding-top: 4px; }
+.dashboard-page .b-wk-col {
+  flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: flex-end; gap: 4px;
+}
+.dashboard-page .b-wk-v {
+  font-family: var(--mono); font-size: 10.5px; font-weight: 700; line-height: 1;
+  color: var(--muted); font-variant-numeric: tabular-nums;
+}
+.dashboard-page .b-wk-track {
+  width: 100%; max-width: 30px; height: 88px; display: flex; align-items: flex-end;
+  background: var(--mist); border-radius: 4px; overflow: hidden;
+}
+.dashboard-page .b-wk-track i {
+  display: block; width: 100%; min-height: 2px; border-radius: 3px 3px 0 0;
+  background: color-mix(in srgb, var(--accent) 70%, var(--mist));
+}
+.dashboard-page .b-wk-col.peak .b-wk-track i { background: var(--accent); }
+.dashboard-page .b-wk-col.peak .b-wk-v { color: var(--accent-deep); }
+.dashboard-page .b-wk-col.low .b-wk-track i { background: var(--amber); }
+.dashboard-page .b-wk-col.low .b-wk-v { color: var(--amber); }
+.dashboard-page .b-wk-l { font-size: 11px; line-height: 1; color: var(--faint); font-family: var(--mono); }
+
+/* ========== 五维周评分 RADAR ========== */
+.dashboard-page .b-radar-wrap { display: flex; align-items: center; gap: 14px; }
+.dashboard-page .b-radar-svg { width: 158px; flex: none; display: block; }
+.dashboard-page .b-radar-ring { fill: none; stroke: var(--line-soft); stroke-width: 1; }
+.dashboard-page .b-radar-spoke { stroke: var(--line-soft); stroke-width: 1; }
+.dashboard-page .b-radar-cur {
+  fill: color-mix(in srgb, var(--accent) 20%, transparent);
+  stroke: var(--accent); stroke-width: 1.6; stroke-linejoin: round;
+}
+.dashboard-page .b-radar-dot { fill: var(--accent); }
+.dashboard-page .b-radar-lab { font-size: 9px; fill: var(--muted); font-family: var(--mono); }
+.dashboard-page .b-radar-list { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.dashboard-page .b-radar-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12.5px; }
+.dashboard-page .b-radar-row span { color: var(--muted); }
+.dashboard-page .b-radar-row b {
+  font-family: var(--mono); font-size: 14px; font-weight: 700;
+  color: var(--text); font-variant-numeric: tabular-nums;
+}
+.dashboard-page .b-radar-row b.b-acc { color: var(--accent); }
+.dashboard-page .b-radar-row b.b-rd { color: var(--rose); }
+
+/* ========== 年度打卡 YEAR ========== */
+.dashboard-page .bento-year .yh-months { display: none; }
+.dashboard-page .bento-year .yheat { overflow-x: auto; }
+.dashboard-page .bento-year .yh-weekdays { grid-template-rows: repeat(7, 11px); gap: 3px; font-size: 10px; margin-right: 4px; }
+.dashboard-page .bento-year .yh-cols { gap: 3px; }
+.dashboard-page .bento-year .yh-col { grid-template-rows: repeat(7, 11px); gap: 3px; }
+.dashboard-page .bento-year .yh-cell { width: 11px; height: 11px; border-radius: 2px; }
+.dashboard-page .b-year-legend {
+  display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+  margin-top: 10px; font-size: 11.5px; color: var(--muted);
+}
+.dashboard-page .b-year-legend .yh-cell { width: 12px; height: 12px; }
+.dashboard-page .b-year-hint { margin-left: auto; font-size: 11px; color: var(--faint); font-family: var(--mono); }
+
+/* ========== 年度统计 YEAR STATS ========== */
+.dashboard-page .b-ystats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.dashboard-page .b-ystat {
+  display: flex; flex-direction: column; gap: 5px; min-width: 0;
+  padding: 11px 13px; background: var(--bg-1);
+  border: 1px solid var(--line-soft); border-radius: var(--radius-md);
+}
+.dashboard-page .b-ystat span { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.dashboard-page .b-ystat b {
+  font-family: var(--mono); font-size: 22px; font-weight: 700; line-height: 1.1;
+  color: var(--text); font-variant-numeric: tabular-nums;
+}
+.dashboard-page .b-ystat b small { font-size: 12px; font-weight: 600; color: var(--muted); margin-left: 1px; }
+.dashboard-page .b-ystat b.b-acc { color: var(--accent); }
+
+/* ========== 底部折叠入口 ========== */
+.dashboard-page .bento-more-bar {
+  grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap; padding: 13px 18px;
+  background: var(--card); border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-lg); font-size: 13px; color: var(--muted);
+}
+.dashboard-page .bento-more-bar b { color: var(--text); font-weight: 700; }
+
+/* ========== 折叠区（旧卡片容器） ========== */
+.dashboard-page .bento-more { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }
+.dashboard-page .bento-more > .dash-extra { margin-top: 0; }
+.dashboard-page .bento-more .dash-cols { margin-bottom: 0; }
+
+/* ========== 响应式 ========== */
+@media (max-width: 1280px) {
+  .dashboard-page .bc-c5, .dashboard-page .bc-c7 { grid-column: span 6; }
+  .dashboard-page .bc-c4 { grid-column: span 4; }
+  .dashboard-page .bc-c8, .dashboard-page .bc-c12 { grid-column: span 12; }
+  .dashboard-page .b-ystats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 1100px) {
+  .dashboard-page .bento-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dashboard-page .bc-c5, .dashboard-page .bc-c7, .dashboard-page .bc-c4, .dashboard-page .bc-c8 { grid-column: span 12; }
+  .dashboard-page .b-ystats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .dashboard-page .bento-kpis { grid-template-columns: 1fr; }
+  .dashboard-page .bento-head { flex-direction: column; align-items: stretch; }
+  .dashboard-page .bento-head-actions { padding-top: 0; justify-content: space-between; }
+  .dashboard-page .b-score-body { flex-direction: column; align-items: stretch; }
+  .dashboard-page .b-score-kv { width: 100%; }
+  .dashboard-page .b-radar-wrap { flex-direction: column; align-items: stretch; }
+  .dashboard-page .b-radar-svg { width: 100%; max-width: 230px; align-self: center; }
+  .dashboard-page .b-ystats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dashboard-page .b-card-head { flex-wrap: wrap; }
+  .dashboard-page .b-card-head-r { white-space: normal; }
+}
+@media (max-width: 420px) {
+  .dashboard-page .b-ystats { grid-template-columns: 1fr; }
+  .dashboard-page .b-task-grid { grid-template-columns: 1fr; }
+}

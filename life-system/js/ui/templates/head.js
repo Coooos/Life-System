@@ -72,68 +72,22 @@
       <button class="btn btn-sm btn-ghost" @click="offHealthTip">关闭此提醒</button>
     </div>
 
-    <div class="action-topbar" v-if="page==='action-center'">
-      <div class="at-main">
-        <!-- 顶部左区：本周训练 + 月评分 + 习惯打卡率 + 小月历（点格子直接选日期）；原日期文字块已移除 -->
-        <div class="global-timebar" aria-label="本周训练、月评分、习惯打卡率与小月历">
-          <div class="gt-cards">
-            <div class="gt-card gt-train">
-              <div class="gt-k"><span class="t-ico t-green"><ui-icon name="flame" /></span>本周训练</div>
-              <div class="gt-v">{{ hWeek.count }}<span class="gt-u"> / {{ hTarget }} 次</span></div>
-              <div class="gt-sub"><span class="gt-nw">{{ hWeek.minutes }} 分钟</span> <span v-if="hWeek.rpeAvg" class="gt-nw">· 平均 RPE {{ hWeek.rpeAvg }}</span></div>
-              <div class="gt-next" :class="{'gt-next-ok': hWeek.met}">{{ hWeek.met ? '本周已达标' : '还差 ' + (hTarget - hWeek.count) + ' 次达标' }}</div>
-            </div>
-            <div class="gt-card gt-score">
-              <div class="gt-score-l">
-                <b>{{ dashEmpty ? '—' : dash.score.total.toFixed(1) }}</b>
-                <span>月评分 / 10</span>
-              </div>
-              <div class="gt-score-r">
-                <span>周评分 {{ scoreText(dash.score.week) }}</span>
-                <span>目标 {{ dash.score.goal.toFixed(1) }}</span>
-                <span>习惯 {{ dash.score.habit.toFixed(1) }}</span>
-              </div>
-            </div>
-            <div class="gt-card gt-rate">
-              <div class="gt-k"><span class="t-ico t-green"><ui-icon name="circle-check" /></span>习惯打卡率</div>
-              <div class="gt-v">{{ pctText(dash.habits.rate) }}</div>
-              <div class="progress gt-bar"><i class="bar-green" :style="{width:(dash.habits.rate===null?0:Math.round(dash.habits.rate*100))+'%'}"></i></div>
-              <div class="gt-sub"><span class="gt-nw">打卡 {{ dash.habits.doneSlots }}/{{ dash.habits.totalSlots }} 格</span> <span class="gt-nw">· {{ dash.habits.activeCount }} 个习惯</span></div>
-            </div>
-          </div>
-          <div class="mini-cal" aria-label="小月历，点日期直接切换">
-            <div class="mc-head">
-              <button class="mc-arrow" @click="shiftAnchorMonth(-1)" aria-label="上个月"><ui-icon name="chevron-left" /></button>
-              <span class="mc-title">{{ miniCalendarTitle }}</span>
-              <button class="mc-arrow" @click="shiftAnchorMonth(1)" aria-label="下个月"><ui-icon name="chevron-right" /></button>
-            </div>
-            <div class="mc-weekdays"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
-            <div class="mc-grid">
-              <button v-for="d in miniCalendarDays" :key="d.date" class="mc-day" :class="{out: !d.inMonth, today: d.isToday, on: d.isAnchor, rest: d.isRestDay, holiday: d.isHoliday}" :title="d.title" :aria-label="d.date" @click="setAnchorDate(d.date)">{{ d.day }}</button>
-            </div>
-            <div class="mc-foot" aria-label="逐日切换与回到今天">
-              <button class="mc-step" @click="shiftAnchorDays(-1)" aria-label="前一天" title="前一天"><ui-icon name="chevron-left" /></button>
-              <button class="mc-today" :class="{off: anchorDate === todayStr}" @click="goTodayAnchor">{{ anchorDate === todayStr ? '今天' : '回到今天' }}</button>
-              <button class="mc-step" @click="shiftAnchorDays(1)" aria-label="后一天" title="后一天"><ui-icon name="chevron-right" /></button>
-            </div>
-          </div>
-        </div>
+    <!-- 行动中心「今日主舱」方案 A 页头：kicker + 大标题 + 真实摘要；右侧视图切换 + 快捷添加（2026-12-22） -->
+    <div class="action-topbar ac-deck-topbar" v-if="page==='action-center'">
+      <div class="ac-deck-top-main">
+        <div class="ac-deck-kicker">{{ deckKicker }}</div>
+        <h1 class="ac-deck-title">行动中心<span class="ac-deck-title-caret" aria-hidden="true"></span></h1>
+        <p class="ac-deck-subtitle">{{ deckHeadSummary }}</p>
       </div>
-
-      <div class="at-right">
-        <button class="countdown-panel" @click="goPage('countdown')" aria-label="倒数日">
-          <span class="cp-ico"><ui-icon name="hourglass" /></span>
-          <span class="cp-body">
-            <span class="cp-name">{{ countdownSummary ? countdownSummary.name : '倒数日' }}</span>
-            <span v-if="countdownSummary" class="cp-days">{{ countdownSummary.days }} 天</span>
-            <span v-if="countdownSummary" class="cp-hint">{{ countdownSummary.date }}</span>
-            <span v-else class="cp-hint">添加一个值得记住的日子 ›</span>
-          </span>
-        </button>
-        <div class="ac-view-switch" role="tablist" aria-label="行动中心视图">
-          <button class="ac-view-btn" :class="{on:taskMode==='list'}" role="tab" :aria-selected="taskMode==='list'" @click="setTaskMode('list')"><ui-icon name="list-todo" />列表</button>
-          <button class="ac-view-btn" :class="{on:taskMode==='board'}" role="tab" :aria-selected="taskMode==='board'" @click="setTaskMode('board')"><ui-icon name="columns-3" />看板</button>
-          <button class="ac-view-btn" :class="{on:taskMode==='calendar'}" role="tab" :aria-selected="taskMode==='calendar'" @click="setTaskMode('calendar')"><ui-icon name="calendar-days" />日历</button>
+      <div class="ac-deck-top-actions">
+        <div class="ac-view-switch" role="tablist" aria-label="行动中心视图切换">
+          <button type="button" class="ac-view-btn" :class="{on:taskMode==='list'}" role="tab" :aria-selected="taskMode==='list'" @click="setTaskMode('list')"><ui-icon name="list-todo" />列表</button>
+          <button type="button" class="ac-view-btn" :class="{on:taskMode==='board'}" role="tab" :aria-selected="taskMode==='board'" @click="setTaskMode('board')"><ui-icon name="columns-3" />看板</button>
+          <button type="button" class="ac-view-btn" :class="{on:taskMode==='calendar'}" role="tab" :aria-selected="taskMode==='calendar'" @click="setTaskMode('calendar')"><ui-icon name="calendar-days" />日历</button>
+        </div>
+        <div class="ac-deck-top-btns">
+          <button type="button" class="btn btn-primary btn-sm ac-deck-add" @click="openActionForm()"><ui-icon name="plus" />+ 任务</button>
+          <button type="button" class="btn btn-ghost btn-sm ac-deck-add" @click="habitFormOpen=true"><ui-icon name="sprout" />+ 记习惯</button>
         </div>
       </div>
     </div>

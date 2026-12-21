@@ -1,74 +1,190 @@
-/* templates/review.js — 复盘页（周 / 月复盘 + 生活趣事）
+/* templates/review.js — 复盘页（方案 A「评分台」：周评分 + 周复盘书写 + 近 8 周柱图；月总结 / 收支 / 趣事保留）
  * 依赖：js/ui/templates/_base.js（提供 window.TPL）。
- * 段落内容逐字来自拆分前的 app-templates.js。
+ * 2026-12-22 AABBB：复盘页排版落地为方案 A，数据全部走真实 computed / 既有方法。
  */
 (function () {
   "use strict";
   const T = window.TPL;
   T.review = `
     <section v-if="page==='review'" class="review-page">
-      <div class="card review-summary-card">
-        <div class="review-summary-grid">
-          <div class="rs-item">
-            <b>{{ reviewSummary.score || '—' }}<small class="rs-max"> / 10</small></b>
-            <span>本周评分 · {{ wKey }}</span>
-            <span class="rs-sub">{{ reviewMissingDims ? '还有 ' + reviewMissingDims + ' 个维度待填' : '已填写' }}</span>
-          </div>
-          <div class="rs-item">
-            <b>{{ monthSummaryScoreText }}</b>
-            <span>本月总结 · {{ mYM }}</span>
-            <span class="rs-sub">{{ monthSummaryDone ? '已填写' : '待填写' }}</span>
-          </div>
+      <!-- ============ 页头：kicker / 标题 / 副标题 / 周切换 / 保存 ============ -->
+      <header class="rv-head">
+        <div class="rv-head-main">
+          <span class="rv-kicker">{{ wKey }} · {{ reviewWeekStartText }} – {{ reviewWeekEndText }} · 第 {{ reviewWeekNo }} 周</span>
+          <h2 class="rv-title">复盘<span class="rv-cursor" aria-hidden="true">_</span></h2>
+          <p class="rv-sub">本周已填 {{ weekDims.length - reviewMissingDims }} / {{ weekDims.length }} 个维度 · 保存后自动折算总分并更新月评分构成</p>
+          <p v-if="weekTaskStats" class="rv-taskline">本周任务：已完成 {{ weekTaskStats.counts.done }} · 跳过 {{ weekTaskStats.counts.skipped }} · 改期 {{ weekTaskStats.counts.moved }} · 错过 {{ weekTaskStats.counts.missed }}</p>
         </div>
+        <div class="rv-head-actions">
+          <div class="rv-week-switch" role="group" aria-label="周切换">
+            <button type="button" class="btn btn-sm rv-wbtn" @click="shiftW(-1)" aria-label="上一周">‹</button>
+            <span class="rv-wlabel">{{ wKey }}</span>
+            <button type="button" class="btn btn-sm rv-wbtn" @click="shiftW(1)" aria-label="下一周">›</button>
+          </div>
+          <button type="button" class="btn btn-primary" @click="saveWeek">保存本周</button>
+        </div>
+      </header>
+
+      <!-- ============ 主体 12 栏：左 5 RUBRIC / 右 7 JOURNAL / 通栏 TREND ============ -->
+      <div class="rv-grid" v-if="weekDraft">
+        <!-- 左 5 列：本周评分 RUBRIC -->
+        <section class="card rv-rubric">
+          <div class="rv-card-head">
+            <div class="rv-card-title"><b>本周评分</b><em>RUBRIC</em></div>
+            <span class="rv-card-meta">{{ weekDims.length }} 维度 · 满分 10</span>
+          </div>
+          <div class="rv-ring-row">
+            <div class="rv-ring">
+              <svg viewBox="0 0 120 120" aria-hidden="true">
+                <circle class="rv-ring-track" cx="60" cy="60" r="46"></circle>
+                <circle class="rv-ring-val" :class="{'is-empty': reviewRingScore === null}" cx="60" cy="60" r="46" :stroke-dasharray="reviewRingDash"></circle>
+              </svg>
+              <div class="rv-ring-mid">
+                <b>{{ reviewRingScore === null ? '—' : reviewRingScore.toFixed(1) }}</b>
+                <span>折算总分</span>
+              </div>
+            </div>
+            <div class="rv-ring-side">
+              <div class="rv-side-item">
+                <span class="rv-side-k">VS 上周</span>
+                <span v-if="reviewScoreDelta !== null" class="rv-side-num" :class="{'is-up': reviewScoreDelta > 0, 'is-down': reviewScoreDelta < 0}">
+                  {{ reviewScoreDelta > 0 ? '▲' : reviewScoreDelta < 0 ? '▼' : '＝' }} {{ Math.abs(reviewScoreDelta).toFixed(1) }}
+                </span>
+                <span v-else class="rv-side-num rv-side-empty">—</span>
+              </div>
+              <div class="rv-side-item">
+                <span class="rv-side-k">上周分</span>
+                <span class="rv-side-num">{{ previousWeekScore === null ? '—' : previousWeekScore.toFixed(1) }}</span>
+              </div>
+              <div class="rv-side-item">
+                <span class="rv-side-k">本月均分</span>
+                <span class="rv-side-num">{{ reviewMonthAvg === null ? '—' : reviewMonthAvg.toFixed(1) }}</span>
+              </div>
+            </div>
+          </div>
+          <div class="rv-dims">
+            <div v-for="d in weekDims" :key="d" class="rv-dim">
+              <span class="rv-dim-name">{{ d }}</span>
+              <span class="rv-dots">
+                <i v-for="n in 5" :key="n" class="rv-dot" :class="{on: (+weekDraft.dims[d] || 0) >= n}"
+                   :title="'每格 2 分：' + n + ' 格 = ' + (n * 2) + ' 分'" @click="setDim(d, n)"></i>
+              </span>
+              <span class="rv-dim-val">{{ reviewDimScore(d) === null ? '—' : reviewDimScore(d) }}<small>/10</small></span>
+            </div>
+          </div>
+          <p class="rv-weight-note">点圆点打分（每格 2 分）· 权重：{{ reviewWeightText }}</p>
+        </section>
+
+        <!-- 右 7 列：本周复盘 JOURNAL -->
+        <section class="card rv-journal">
+          <div class="rv-card-head">
+            <div class="rv-card-title"><b>本周复盘</b><em>JOURNAL</em></div>
+            <span class="rv-card-meta">字数 <b :class="{'rv-count-over': reviewJournalCount > 600}">{{ reviewJournalCount }}</b> / 600</span>
+          </div>
+          <label class="rv-j-label" for="rv-j-hl">01 · 亮点 WHAT WENT WELL</label>
+          <textarea id="rv-j-hl" v-model="weekDraft.highlights" class="rv-j-ta" rows="4" placeholder="本周亮点"></textarea>
+          <label class="rv-j-label" for="rv-j-sc">02 · 不足 WHAT TO FIX</label>
+          <textarea id="rv-j-sc" v-model="weekDraft.shortcomings" class="rv-j-ta" rows="3" placeholder="本周不足"></textarea>
+          <label class="rv-j-label" for="rv-j-np">03 · 下周 3 件事 NEXT WEEK</label>
+          <textarea id="rv-j-np" v-model="weekDraft.nextPlan" class="rv-j-ta" rows="3" placeholder="下周计划"></textarea>
+          <div class="rv-j-footer">
+            <div class="rv-auto">
+              <span class="rv-auto-item">自动附带：完成 <b>{{ reviewAutoAttach.done === null ? '—' : reviewAutoAttach.done }}</b> 项</span>
+              <span class="rv-auto-item">打卡 <b>{{ reviewAutoAttach.rateText }}</b></span>
+              <span class="rv-auto-item">积分 <b>{{ reviewAutoAttach.pointText }}</b></span>
+            </div>
+            <div class="rv-j-actions">
+              <label class="rv-override"><input type="checkbox" v-model="weekDraft.override">手动覆盖</label>
+              <input v-if="weekDraft.override" type="number" min="0" max="10" step="0.1" v-model.number="weekDraft.total" class="rv-override-input" aria-label="总结分（0–10）">
+              <span v-if="weekDraft.override" class="rv-override-unit">/ 10</span>
+              <button v-if="weekDraft.override" type="button" class="btn btn-sm btn-ghost" @click="clearOverride">清除</button>
+              <button type="button" class="btn btn-sm btn-ghost" @click="addReviewActions">下周计划转任务</button>
+              <button type="button" class="btn btn-primary btn-sm" @click="saveWeek">保存本周</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 通栏：近 8 周评分 TREND -->
+        <section class="card rv-trend-card">
+          <div class="rv-card-head">
+            <div class="rv-card-title"><b>近 8 周评分</b><em>TREND · {{ reviewTrendBars[0].label }} – {{ reviewTrendBars[7].label }}</em></div>
+            <span class="rv-card-meta">均值 <b>{{ reviewTrendSummary.avg === null ? '—' : reviewTrendSummary.avg.toFixed(1) }}</b> · 最高 <b>{{ reviewTrendSummary.max === null ? '—' : reviewTrendSummary.max.toFixed(1) }}</b> · 本周 <b class="rv-cur">{{ reviewTrendSummary.cur === null ? '—' : reviewTrendSummary.cur.toFixed(1) }}</b></span>
+          </div>
+          <div class="rv-bars">
+            <div v-for="b in reviewTrendBars" :key="b.key" class="rv-bar-col" :class="{on: b.cur, empty: b.score === null}">
+              <span class="rv-bar-vv">{{ b.score === null ? '' : b.score.toFixed(1) }}</span>
+              <span class="rv-bar-track"><i class="rv-bar-bx" :style="{height: reviewBarHeight(b.score) + 'px'}"></i></span>
+              <span class="rv-bar-ll">{{ b.label }}</span>
+            </div>
+          </div>
+        </section>
       </div>
-      <div v-if="weekDraft" class="review-brief">
-        <div class="review-brief-main">
-          <span class="review-kicker">{{ wKey }} · {{ weekRange }} 起</span>
-          <b>{{ weekSavedScore === null ? '还没有保存本周评分' : '本周已记录 ' + weekSavedScore.toFixed(1) + ' / 10' }}</b>
-          <span v-if="reviewScoreDelta !== null" class="review-delta" :class="{'is-up': reviewScoreDelta > 0, 'is-down': reviewScoreDelta < 0}">
-            较上周 {{ reviewScoreDelta > 0 ? '上升' : reviewScoreDelta < 0 ? '下降' : '持平' }} {{ Math.abs(reviewScoreDelta).toFixed(1) }} 分
-          </span>
-          <span v-else class="review-delta">填写并保存后即可看到周趋势</span>
-          <span v-if="weekTaskStats && (weekTaskStats.counts.done || weekTaskStats.counts.skipped || weekTaskStats.counts.moved || weekTaskStats.counts.missed)"
-                class="small" style="width:100%;color:var(--muted)">本周任务：已完成 {{ weekTaskStats.counts.done }} · 跳过 {{ weekTaskStats.counts.skipped }} · 改期 {{ weekTaskStats.counts.moved }} · 错过 {{ weekTaskStats.counts.missed }}</span>
+
+      <!-- ============ 评分趋势折线（既有 weekTrend / monthTrend，保留） ============ -->
+      <section class="card rv-line-card">
+        <div class="rv-card-head">
+          <div class="rv-card-title"><b>评分趋势</b><em>WEEK / MONTH</em></div>
+          <span class="rv-card-meta">近 8 周 · 近 12 月 · 无评分自动跳过</span>
         </div>
-        <div class="review-brief-item">
-          <b>{{ reviewMissingDims }}</b><span>个维度待填写</span>
-        </div>
-        <div class="review-brief-item">
-          <b>{{ reviewPointReady ? '+' + reviewPointValue : '已获得' }}</b><span>{{ reviewPointReady ? '完成复盘可得积分' : '本周复盘积分' }}</span>
-        </div>
-      </div>
-      <div class="card" v-if="weekDraft">
-        <div class="card-title">
-          <h3><span class="t-ico t-sky"><ui-icon name="clipboard-list" /></span>本周复盘</h3>
-          <div class="month-switch">
-            <button class="btn btn-sm" @click="shiftW(-1)">‹</button>
-            <span class="switch-label">{{ wKey }}</span>
-            <button class="btn btn-sm" @click="shiftW(1)">›</button>
+        <div class="trend-cols">
+          <div class="trend-panel">
+            <div class="trend-panel-head">
+              <span class="trend-name"><i class="trend-swatch sw-w"></i>周评分</span>
+              <span class="trend-range">近 8 周</span>
+            </div>
+            <svg v-if="weekTrend.has" class="trend-svg svg-w" viewBox="0 0 560 212" role="img" aria-label="近8周评分趋势折线图">
+              <defs>
+                <linearGradient id="tgW" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.30"/>
+                  <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.02"/>
+                </linearGradient>
+              </defs>
+              <g class="trend-grid">
+                <line v-for="g in weekTrend.grid" :key="'wg' + g.label" :x1="g.x1" :y1="g.y" :x2="g.x2" :y2="g.y"/>
+                <text v-for="g in weekTrend.grid" :key="'wt' + g.label" :x="g.tx" :y="g.ty" class="trend-axis">{{ g.label }}</text>
+              </g>
+              <path v-for="(a, i) in weekTrend.areas" :key="'wa' + i" :d="a" class="trend-area" fill="url(#tgW)"/>
+              <path v-for="(s, i) in weekTrend.segs" :key="'ws' + i" :d="s" class="trend-line"/>
+              <g v-for="p in weekTrend.points" :key="'wp' + p.x">
+                <circle :cx="p.x" :cy="p.y" :r="p.cur ? 5 : 3.6" :class="['trend-dot', {cur: p.cur}]"/>
+                <text :x="p.x" :y="p.y - 9" :class="['trend-lab', {cur: p.cur}]">{{ p.label }}</text>
+              </g>
+              <g class="trend-x">
+                <text v-for="t in weekTrend.xl" :key="'wx' + t.x" :x="t.x" :y="t.y" :class="['trend-xk', {cur: t.cur}]">{{ t.label }}</text>
+              </g>
+            </svg>
+            <div v-else class="db-empty">近 8 周还没有周评分记录——每周做完复盘，趋势会在这里出现</div>
+          </div>
+          <div class="trend-panel">
+            <div class="trend-panel-head">
+              <span class="trend-name"><i class="trend-swatch sw-m"></i>月评分</span>
+              <span class="trend-range">近 12 月</span>
+            </div>
+            <svg v-if="monthTrend.has" class="trend-svg svg-m" viewBox="0 0 560 212" role="img" aria-label="近12个月评分趋势折线图">
+              <defs>
+                <linearGradient id="tgM" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="var(--cyan)" stop-opacity="0.30"/>
+                  <stop offset="100%" stop-color="var(--cyan)" stop-opacity="0.02"/>
+                </linearGradient>
+              </defs>
+              <g class="trend-grid">
+                <line v-for="g in monthTrend.grid" :key="'mg' + g.label" :x1="g.x1" :y1="g.y" :x2="g.x2" :y2="g.y"/>
+                <text v-for="g in monthTrend.grid" :key="'mt' + g.label" :x="g.tx" :y="g.ty" class="trend-axis">{{ g.label }}</text>
+              </g>
+              <path v-for="(a, i) in monthTrend.areas" :key="'ma' + i" :d="a" class="trend-area" fill="url(#tgM)"/>
+              <path v-for="(s, i) in monthTrend.segs" :key="'ms' + i" :d="s" class="trend-line"/>
+              <g v-for="p in monthTrend.points" :key="'mp' + p.x">
+                <circle :cx="p.x" :cy="p.y" :r="p.cur ? 5 : 3.6" :class="['trend-dot', {cur: p.cur}]"/>
+                <text :x="p.x" :y="p.y - 9" :class="['trend-lab', {cur: p.cur}]">{{ p.label }}</text>
+              </g>
+              <g class="trend-x">
+                <text v-for="t in monthTrend.xl" :key="'mx' + t.x" :x="t.x" :y="t.y" :class="['trend-xk', {cur: t.cur}]">{{ t.label }}</text>
+              </g>
+            </svg>
+            <div v-else class="db-empty">近 12 个月还没有评分记录</div>
           </div>
         </div>
-        <div class="small" style="margin-bottom:8px">{{ weekRange }} 起 · 自动得分 <b style="color:var(--accent-deep)">{{ weekAuto === null ? '—' : '★ ' + weekAuto + ' / 10' }}</b> <span class="muted">（每颗星 2 分）</span></div>
-        <div v-for="d in weekDims" :key="d" class="form-row" style="margin-bottom:8px">
-          <label style="width:84px">{{ d }}</label>
-          <div class="stars">
-            <span v-for="n in 5" :key="n" class="star" :class="{on: (+weekDraft.dims[d]||0) >= n}" :title="'每颗星 2 分：' + n + ' 星 = ' + (n * 2) + ' 分'" @click="setDim(d, n)">★</span>
-          </div>
-          <span class="small" style="width:26px;text-align:right;color:var(--muted)" :title="'折合 10 分制'">{{ (+weekDraft.dims[d] || 0) * 2 || '—' }}</span>
-        </div>
-        <div class="form-row"><label>亮点</label><textarea v-model="weekDraft.highlights" placeholder="本周亮点" style="min-height:38px"></textarea></div>
-        <div class="form-row"><label>不足</label><textarea v-model="weekDraft.shortcomings" placeholder="本周不足" style="min-height:38px"></textarea></div>
-        <div class="form-row"><label>下周</label><textarea v-model="weekDraft.nextPlan" placeholder="下周计划" style="min-height:38px"></textarea></div>
-        <div class="form-row">
-          <label>总结分</label>
-          <input type="checkbox" v-model="weekDraft.override" style="width:auto">
-          <span class="small">手动覆盖</span>
-          <input v-if="weekDraft.override" type="number" min="0" max="10" step="0.1" v-model.number="weekDraft.total" style="width:74px" aria-label="总结分（0–10）"><span v-if="weekDraft.override" class="small">/ 10</span>
-          <button v-if="weekDraft.override" class="btn btn-sm btn-ghost" @click="clearOverride">清除</button>
-          <button class="btn btn-sm btn-ghost" @click="addReviewActions">下周计划转任务</button>
-          <button class="btn btn-primary btn-sm" style="margin-left:auto" @click="saveWeek">保存</button>
-        </div>
-      </div>
+      </section>
 
       <div class="card">
         <div class="card-title">

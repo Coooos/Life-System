@@ -8,16 +8,20 @@
   /* 理财面板模板（结构对齐主壳卡片设计系统，根节点 .wd-page 作为样式作用域） */
   T.wealthPanel = `
 <div class="wd-page">
-  <header class="topbar">
-    <div class="topbar-left">
-      <span class="topbar-sub" v-if="dataTime">行情 {{ dataTime }}</span>
-      <span class="badge badge-warn" v-if="staleCount > 0" title="行情数据需要更新">🔔 {{ staleCount }} 项数据待更新</span>
+  <header class="wd-desk-head">
+    <div class="wd-desk-head-l">
+      <div class="wd-desk-kicker">TRADING DESK · 行情 {{ wdDataTimeText }}<span class="wd-desk-kicker-sep">·</span><span :class="{ 'wd-desk-kicker-warn': staleCount > 0 }">{{ staleCount }} 项数据待更新</span></div>
+      <h1 class="wd-desk-title">理财<span class="wd-desk-cursor">_</span></h1>
+      <p class="wd-desk-sub">总资产 <b>¥{{ fmt(totalAssets) }}</b><span class="wd-desk-sub-sep">·</span>现金 <b>{{ wdCash === null ? '—' : '¥' + fmt(wdCash) }}</b> 随时可用<span class="wd-desk-sub-sep">·</span>环境 <b>{{ envLabel }}</b></p>
     </div>
-    <div class="topbar-right">
-      <span class="total-assets" v-if="totalAssets > 0">总资产 <span class="wd-asset-num">¥{{ fmt(totalAssets) }}</span></span>
-      <div class="env-switch">
-        <button v-for="e in envs" :key="e.key" :class="['env-btn', 'env-'+e.key, {active: settings.env===e.key}]"
-                @click="settings.env=e.key" :title="e.label">{{ e.icon }}</button>
+    <div class="wd-desk-head-r">
+      <nav class="tabs wd-desk-tabs" aria-label="理财页签">
+        <button v-for="t in tabs" :key="t.key" :class="['tab-btn',{active: tab===t.key}]" @click="tab=t.key">{{ t.name }}</button>
+      </nav>
+      <div class="wd-desk-env" role="group" aria-label="市场环境分段">
+        <button v-for="e in envs" :key="e.key" type="button"
+                :class="['wd-desk-env-btn', { active: settings.env === e.key }]"
+                @click="wdSetEnv(e.key)" :title="e.label">{{ wdEnvShort(e.key) }}</button>
       </div>
     </div>
   </header>
@@ -28,158 +32,182 @@
     <button class="wd-msg-close" type="button" aria-label="关闭提示" @click="msg=null; err=null">×</button>
   </div>
 
-  <nav class="tabs">
-    <button v-for="t in tabs" :key="t.key" :class="['tab-btn',{active: tab===t.key}]" @click="tab=t.key">
-      {{ t.name }}
-    </button>
-  </nav>
+  <div v-if="staleCount > 0" class="wd-desk-stale" role="status">
+    <span class="wd-desk-stale-ico" aria-hidden="true">🔔</span>
+    <span>{{ staleCount }} 项行情 / 估值数据待更新：档位与建议仅供参考，历史台账仍可查看和记录。</span>
+  </div>
 
   <main class="content">
-    <!-- 仪表盘 -->
-    <section v-if="tab==='dash'" class="dash-grid">
-      <div class="action-banner" :class="'action-' + wealthInsight.tone" role="status">
-        <span class="action-mark">{{ wealthInsight.tone === 'danger' ? '!' : wealthInsight.tone === 'warning' ? '△' : wealthInsight.tone === 'positive' ? '✓' : 'i' }}</span>
+    <!-- 仪表盘：交易三栏 4 / 5 / 3 + 底部台账通栏（方案 B · 2026-12-22） -->
+    <section v-if="tab==='dash'" class="wd-desk-grid">
+      <div class="wd-desk-insight c12" :class="'is-' + wealthInsight.tone" role="status">
+        <span class="wd-desk-insight-mark">{{ wealthInsight.tone === 'danger' ? '!' : wealthInsight.tone === 'warning' ? '△' : wealthInsight.tone === 'positive' ? '✓' : 'i' }}</span>
         <div><b>{{ wealthInsight.title }}</b><span>{{ wealthInsight.text }}</span></div>
       </div>
 
-      <!-- 总仓位 -->
-      <div class="card pos-card">
-        <div class="card-head">
-          <h3>总仓位 <span class="stale-tag" v-if="stale.positions">持仓待更新</span></h3>
-          <span class="badge" :class="overTotal ? 'badge-danger' : 'badge-ok'">¥{{ fmt(totalAssets) }}<em v-if="totalCapPct !== null" class="pos-cap">（上限 {{ totalCapPct }}%）</em></span>
+      <!-- 左 4 列：持仓 HOLDINGS -->
+      <div class="wd-desk-card wd-desk-hold c4">
+        <div class="wd-desk-card-h">
+          <div class="wd-desk-card-t"><b>持仓</b><em>HOLDINGS</em></div>
+          <span class="wd-desk-card-r">¥{{ fmt(totalAssets) }}</span>
         </div>
-        <div class="card-body">
-          <div class="ratio-bar">
-            <div class="ratio-long" :style="{width: longPct+'%'}"></div>
-          </div>
-          <div class="ratio-legend">
-            <span>长期仓 ¥{{ fmt(longTotal) }}（{{ longPct }}%）</span>
-            <span>交易仓 ¥{{ fmt(tradeTotal) }}（{{ tradePct }}%）</span>
-            <span class="pos-env">环境上限（{{ envLabel }}）{{ envCapPct }}% → ¥{{ fmt(envCapAmount) }}<em v-if="!settings.tradeFunds" class="pos-cap">（按持仓估算，设置页填可用资金后更准）</em></span>
-          </div>
-          <div v-if="targetRows" class="target-cap">
-            <div class="target-head">目标总仓位 ¥{{ fmt(settings.targetCapital) }}<em v-if="targetTotalPct !== null" :class="targetTotalPct > 0 ? 'over-tag' : 'pos-cap'">实际 {{ targetTotalPct > 0 ? '超' : '欠' }} {{ Math.abs(targetTotalPct) }}%（{{ fmt(totalAssets) }}）</em></div>
-            <div class="target-row" v-for="r in targetRows" :key="r.label">
-              <span>{{ r.label }}</span>
-              <span class="pos-cap">目标 ¥{{ fmt(r.target) }}</span>
-              <span :class="r.over ? 'over-tag' : 'pos-cap'">实际 ¥{{ fmt(r.actual) }}（{{ r.diffPct === null ? '—' : (r.diffPct > 0 ? '超 ' : '欠 ') + Math.abs(r.diffPct) + '%' }}）</span>
+        <div class="wd-desk-holds">
+          <div class="wd-desk-hold-row" v-for="p in positionRows" :key="p.id">
+            <div class="wd-desk-hold-nm">
+              {{ p.name }}
+              <small>{{ p.book === 'long' ? '长期仓' : '交易仓' }}<template v-if="p.gainPct !== null"> · 收益 <span :class="pctClass(p.gainPct)">{{ p.gainPct > 0 ? '+' : '' }}{{ p.gainPct }}%</span></template></small>
             </div>
-            <div class="src">目标按「纳指 50% / 创业板+红利 50%」拆（中美各半）；实际投入可超可低，超了标红提示，欠了就继续投。目标金额在「设置 → 参数 → 目标总仓位」修改。</div>
+            <div class="wd-desk-hold-bar"><i :class="p.book === 'long' ? 'is-long' : 'is-trade'" :style="{ width: Math.min(100, p.pct || 0) + '%' }"></i></div>
+            <div class="wd-desk-hold-amt">¥{{ fmt(p.amount) }}</div>
+            <div class="wd-desk-hold-pc">{{ p.pct === null ? '—' : p.pct + '%' }}</div>
           </div>
-          <div v-if="positionRows.length" class="pos-tbl-wrap">
-            <table class="tbl pos-tbl">
-              <thead><tr><th>标的</th><th>份额</th><th>成本</th><th>金额</th><th>占比</th><th>收益</th><th></th></tr></thead>
-              <tbody>
-                <tr v-for="p in positionRows" :key="p.id">
-                  <td>{{ p.name }}<em v-if="p.book==='long'" class="code">长期</em><em v-else class="code">波段</em></td>
-                  <td v-if="p.shares">{{ p.shares }}</td><td v-else class="muted">—</td>
-                  <td><input class="cost-in" v-model.number="p.cost" @change="saveCost(p)" placeholder="填成本"></td>
-                  <td>¥{{ fmt(p.amount) }}</td>
-                  <td><b>{{ p.pct === null ? '—' : p.pct + '%' }}</b></td>
-                  <td v-if="p.gain !== null"><span :class="pctClass(p.gain)">{{ p.gain > 0 ? '+' : '' }}{{ fmt(p.gain) }}（{{ p.gainPct > 0 ? '+' : '' }}{{ p.gainPct }}%）</span></td>
-                  <td v-else class="muted">—</td>
-                  <td><span v-if="p.over1w" class="over-tag">🔴 超1w</span><button class="btn-del" @click="delPosition(p.id)">删</button></td>
-                </tr>
-              </tbody>
-            </table>
+          <div class="wd-desk-hold-row is-cash">
+            <div class="wd-desk-hold-nm">现金 / 货基<small>子弹</small></div>
+            <div class="wd-desk-hold-bar"><i class="is-cash" :style="{ width: (wdCashPct || 0) + '%' }"></i></div>
+            <div class="wd-desk-hold-amt">{{ wdCash === null ? '—' : '¥' + fmt(wdCash) }}</div>
+            <div class="wd-desk-hold-pc">{{ wdCashPct === null ? '—' : wdCashPct + '%' }}</div>
           </div>
-          <div v-else class="muted">还没有持仓，用下面表单添加。</div>
-          <form class="pos-add" @submit.prevent="addPosition">
-            <select v-model="posForm.name">
-              <option v-for="t in targetOptions" :value="t">{{ t }}</option>
-            </select>
-            <input v-model.number="posForm.manualAmount" type="number" step="any" placeholder="当前金额¥" required>
-            <input v-model.number="posForm.costAmount" type="number" step="any" placeholder="成本¥(可选)">
-            <button class="btn btn-sm" type="submit">＋ 添加持仓</button>
-          </form>
-          <div class="src">占比 = 持仓市值 ÷ 总资产。持仓按三标的记录：纳指=长期定投，创业板/红利=波段；具体基金名称不评价、不要求。仓位允许超配：超环境上限或单板块超 1w 会标红提示，超配需在复盘说明原因。出处：基金交易手册.md 仓位纪律</div>
         </div>
-      </div>
-
-      <div class="card">
-        <div class="card-head">
-          <h3>红利低波 · 年线档位 <span class="stale-tag" v-if="stale.dividend">数据待更新</span></h3>
-          <span class="badge" :class="badgeClass(dividend.tierType)">{{ dividend.tier || '待数据' }}</span>
+        <div class="wd-desk-hold-sum">
+          <span>长期仓 <b>{{ longPct }}%</b></span>
+          <span>交易仓 <b>{{ tradePct }}%</b></span>
+          <span v-if="wdMonthPct !== null">本月 <b :class="pctClass(wdMonthPct)">{{ wdMonthPct > 0 ? '+' : '' }}{{ wdMonthPct }}%</b></span>
         </div>
-        <div class="card-body" v-if="dividend.hasData">
-          <div class="kv"><span>当前价格</span><b>{{ dividend.price }}</b></div>
-          <div class="kv"><span>250日均线</span><b>{{ dividend.ma250 }}</b></div>
-          <div class="kv"><span>距年线偏离</span><b :class="pctClass(dividend.deviation)">{{ dividend.deviationPct }}%</b></div>
-          <div class="advice" :class="'advice-'+dividend.tierType">{{ dividend.action }}</div>
-          <div class="amount" v-if="dividend.amount > 0">建议金额：<b>¥{{ fmt(dividend.amount) }}</b></div>
-          <div class="src">数据日：{{ dividend.date }} · 出处：长期投资计划.md</div>
-        </div>
-        <div class="card-body muted" v-else>无行情数据。请运行 启动生活系统.bat 刷新，或到「设置」手动填写。</div>
-      </div>
-
-      <div class="card">
-        <div class="card-head">
-          <h3>纳指100 · 估值定投 <span class="stale-tag" v-if="stale.nasdaq">数据待更新</span></h3>
-          <span class="badge" :class="badgeClass(nasdaq.tierType)">{{ nasdaq.tier || '待数据' }}</span>
-        </div>
-        <div class="card-body" v-if="nasdaq.hasData">
-          <div class="kv"><span>NTM P/E</span><b>{{ nasdaq.pe }}</b></div>
-          <div class="kv"><span>10年均值</span><b>{{ nasdaq.pe10y }}</b></div>
-          <div class="kv"><span>估值比</span><b>{{ nasdaq.ratio }}</b></div>
-          <div class="kv"><span>美债10Y</span><b>{{ nasdaq.treasury }}%</b></div>
-          <div class="kv"><span>一年回撤</span><b :class="pctClass(nasdaq.drawdown)">{{ nasdaq.drawdown }}%</b></div>
-          <div class="kv"><span>每日定投 ≈</span><b>¥{{ fmt(nasdaqDaily) }}<em class="code">（月额 ÷ 21 交易日）</em></b></div>
-          <div class="amount">本月应投：<b>¥{{ fmt(nasdaq.amount) }}</b>（{{ nasdaq.coefB }}B，B={{ fmt(settings.baseB) }}）</div>
-          <details class="log">
-            <summary>修正过程</summary>
-            <ol><li v-for="(l,i) in nasdaq.log" :key="i">{{ l }}</li></ol>
-          </details>
-          <div class="src">估值更新：{{ view.nasdaq.peUpdated || '未填' }} · 出处：长期投资计划.md</div>
-        </div>
-        <div class="card-body" v-else>
-          <div class="kv" v-if="nasdaqQuote.index"><span>NDX 点位</span><b>{{ nasdaqQuote.index }}</b></div>
-          <div class="kv" v-if="nasdaqQuote.high1y"><span>近一年高点</span><b>{{ nasdaqQuote.high1y }}</b></div>
-          <div class="kv" v-if="nasdaqQuote.drawdown !== null"><span>距一年高点</span><b :class="pctClass(nasdaqQuote.drawdown)">{{ nasdaqQuote.drawdown }}%</b></div>
-          <div class="kv" v-if="nasdaqQuote.treasuryPct !== null"><span>美债10Y</span><b>{{ nasdaqQuote.treasuryPct }}%</b></div>
-          <div class="need-data">
-            <span class="nd-emoji">📝</span>
-            <div class="nd-txt">
-              <b>还差估值数据才能出档位</b>
-              <span>NTM P/E 与 10 年均值每月由 Nasdaq 官方发布，无免费接口，手动填一次即可</span>
+        <details class="wd-desk-manage">
+          <summary>管理持仓 / 明细<em v-if="violations.length" class="wd-desk-manage-warn">{{ violations.length }} 项风控提示</em></summary>
+          <div class="wd-desk-manage-body">
+            <div class="wd-desk-violations" v-if="violations.length">
+              <div class="wd-desk-violation" v-for="(v, i) in violations" :key="i">⚠ {{ v }}</div>
             </div>
-            <button class="btn btn-sm" @click="tab='settings'">去补全</button>
-          </div>
-          <div class="src">估值每月更新一次（Nasdaq Global Index Snapshot，即你笔记 5/20 那组数据的来源）· 出处：长期投资计划.md</div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-head">
-          <h3>创业板指 · PE 定投 <span class="stale-tag" v-if="stale.chinext">数据待更新</span></h3>
-          <span class="badge" :class="badgeClass(chinext.tierType)">{{ chinext.tier || '待数据' }}</span>
-        </div>
-        <div class="card-body" v-if="chinext.hasData">
-          <div class="kv"><span>PE-TTM</span><b>{{ chinext.pe }}</b></div>
-          <div class="kv"><span>当前点位</span><b>{{ chinextQuote.index }}</b></div>
-          <div class="kv"><span>近1年高点回撤</span><b :class="pctClass(chinextQuote.drawdown)">{{ chinextQuote.drawdown }}%</b></div>
-          <div class="advice" :class="'advice-'+chinext.tierType">{{ chinext.action }}</div>
-          <div class="amount" v-if="chinext.amount > 0">建议金额：<b>¥{{ fmt(chinext.amount) }}</b>（{{ chinext.coefficient }}C，C={{ fmt(settings.chinextBaseB) }}）</div>
-          <details class="log">
-            <summary>修正过程</summary>
-            <ol><li v-for="(l,i) in chinext.log" :key="i">{{ l }}</li></ol>
-          </details>
-          <div class="src">估值更新：{{ view.chinext.peUpdated || '未填' }} · PE-TTM 出处：华夏基金/同花顺（手填）；点位：东财自动</div>
-        </div>
-        <div class="card-body" v-else>
-          <div class="kv" v-if="chinextQuote.index"><span>创业板指点位</span><b>{{ chinextQuote.index }}</b></div>
-          <div class="kv" v-if="chinextQuote.drawdown !== null"><span>距一年高点</span><b :class="pctClass(chinextQuote.drawdown)">{{ chinextQuote.drawdown }}%</b></div>
-          <div class="need-data">
-            <span class="nd-emoji">📝</span>
-            <div class="nd-txt">
-              <b>还差 PE 数据才能出档位</b>
-              <span>创业板指 PE-TTM 无免费接口，从华夏基金/同花顺抄当前值手动填一次即可</span>
+            <div class="ratio-bar">
+              <div class="ratio-long" :style="{width: longPct+'%'}"></div>
             </div>
-            <button class="btn btn-sm" @click="tab='settings'">去补全</button>
+            <div class="ratio-legend">
+              <span>长期仓 ¥{{ fmt(longTotal) }}（{{ longPct }}%）</span>
+              <span>交易仓 ¥{{ fmt(tradeTotal) }}（{{ tradePct }}%）</span>
+              <span class="pos-env">环境上限（{{ envLabel }}）{{ envCapPct }}% → ¥{{ fmt(envCapAmount) }}<em v-if="!settings.tradeFunds" class="pos-cap">（按持仓估算，设置页填可用资金后更准）</em></span>
+            </div>
+            <div v-if="targetRows" class="target-cap">
+              <div class="target-head">目标总仓位 ¥{{ fmt(settings.targetCapital) }}<em v-if="targetTotalPct !== null" :class="targetTotalPct > 0 ? 'over-tag' : 'pos-cap'">实际 {{ targetTotalPct > 0 ? '超' : '欠' }} {{ Math.abs(targetTotalPct) }}%（{{ fmt(totalAssets) }}）</em></div>
+              <div class="target-row" v-for="r in targetRows" :key="r.label">
+                <span>{{ r.label }}</span>
+                <span class="pos-cap">目标 ¥{{ fmt(r.target) }}</span>
+                <span :class="r.over ? 'over-tag' : 'pos-cap'">实际 ¥{{ fmt(r.actual) }}（{{ r.diffPct === null ? '—' : (r.diffPct > 0 ? '超 ' : '欠 ') + Math.abs(r.diffPct) + '%' }}）</span>
+              </div>
+              <div class="src">目标按「纳指 50% / 创业板+红利 50%」拆（中美各半）；实际投入可超可低，超了标红提示，欠了就继续投。目标金额在「设置 → 参数 → 目标总仓位」修改。</div>
+            </div>
+            <div v-if="positionRows.length" class="pos-tbl-wrap">
+              <table class="tbl pos-tbl">
+                <thead><tr><th>标的</th><th>份额</th><th>成本</th><th>金额</th><th>占比</th><th>收益</th><th></th></tr></thead>
+                <tbody>
+                  <tr v-for="p in positionRows" :key="p.id">
+                    <td>{{ p.name }}<em v-if="p.book==='long'" class="code">长期</em><em v-else class="code">波段</em></td>
+                    <td v-if="p.shares">{{ p.shares }}</td><td v-else class="muted">—</td>
+                    <td><input class="cost-in" v-model.number="p.cost" @change="saveCost(p)" placeholder="填成本"></td>
+                    <td>¥{{ fmt(p.amount) }}</td>
+                    <td><b>{{ p.pct === null ? '—' : p.pct + '%' }}</b></td>
+                    <td v-if="p.gain !== null"><span :class="pctClass(p.gain)">{{ p.gain > 0 ? '+' : '' }}{{ fmt(p.gain) }}（{{ p.gainPct > 0 ? '+' : '' }}{{ p.gainPct }}%）</span></td>
+                    <td v-else class="muted">—</td>
+                    <td><span v-if="p.over1w" class="over-tag">🔴 超1w</span><button class="btn-del" @click="delPosition(p.id)">删</button></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div v-else class="muted">还没有持仓，用下面表单添加。</div>
+            <form class="pos-add" @submit.prevent="addPosition">
+              <select v-model="posForm.name">
+                <option v-for="t in targetOptions" :value="t">{{ t }}</option>
+              </select>
+              <input v-model.number="posForm.manualAmount" type="number" step="any" placeholder="当前金额¥" required>
+              <input v-model.number="posForm.costAmount" type="number" step="any" placeholder="成本¥(可选)">
+              <button class="btn btn-sm" type="submit">＋ 添加持仓</button>
+            </form>
+            <div class="src">占比 = 持仓市值 ÷ 总资产。持仓按三标的记录：纳指=长期定投，创业板/红利=波段；具体基金名称不评价、不要求。仓位允许超配：超环境上限或单板块超 1w 会标红提示，超配需在复盘说明原因。出处：基金交易手册.md 仓位纪律</div>
           </div>
-          <div class="src">估值更新：{{ view.chinext.peUpdated || '未填' }} · 出处：长期投资计划.md（PE 锚定）</div>
+        </details>
+      </div>
+
+      <!-- 中 5 列：三标的信号 SIGNALS -->
+      <div class="wd-desk-card wd-desk-signals c5">
+        <div class="wd-desk-card-h">
+          <div class="wd-desk-card-t"><b>三标的信号</b><em>SIGNALS</em></div>
+          <span class="wd-desk-card-r">固定顺序 · 纳指 / 红利 / 创业板</span>
+        </div>
+        <div class="wd-desk-signal-list">
+          <article class="wd-desk-signal" v-for="s in wdSignalCards" :key="s.key">
+            <div class="wd-desk-signal-h">
+              <b>{{ s.name }}</b>
+              <span class="wd-desk-chips">
+                <span class="wd-desk-chip" :class="'chip-' + s.chipKind">{{ s.chipText }}</span>
+                <span class="wd-desk-chip chip-cyan" v-if="s.key === 'nasdaq'">定投 · 不受绿灯限制</span>
+                <span class="wd-desk-chip chip-warn" v-if="s.stale">数据待更新</span>
+              </span>
+            </div>
+            <div class="wd-desk-kv"><span>{{ s.metricLeft }}</span><b :class="s.metricKind">{{ s.metricRight }}</b></div>
+            <div class="wd-desk-kv"><span>动作</span><b :class="'is-' + s.actionKind">{{ s.actionValue }}</b></div>
+            <details v-if="s.log && s.log.length" class="log wd-desk-log">
+              <summary>修正过程</summary>
+              <ol><li v-for="(l, i) in s.log" :key="i">{{ l }}</li></ol>
+            </details>
+            <button v-if="s.needData" type="button" class="btn btn-sm wd-desk-fill" @click="tab='settings'">去补全估值数据</button>
+          </article>
         </div>
       </div>
 
+      <!-- 右 3 列：六维绿灯 SIX -->
+      <div class="wd-desk-card wd-desk-six c3">
+        <div class="wd-desk-card-h">
+          <div class="wd-desk-card-t"><b>六维绿灯</b><em>SIX</em></div>
+          <span class="wd-desk-card-r"><b>{{ wdGreenCount }}</b> / 6</span>
+        </div>
+        <div class="wd-desk-six-top">
+          <div class="wd-desk-ring">
+            <svg viewBox="0 0 120 120" aria-hidden="true">
+              <circle class="wd-desk-ring-track" cx="60" cy="60" r="46"></circle>
+              <circle class="wd-desk-ring-val" cx="60" cy="60" r="46" :stroke-dasharray="wdRingDash"></circle>
+            </svg>
+            <div class="wd-desk-ring-mid"><b>{{ wdGreenCount }}<span>/6</span></b><span>绿灯</span></div>
+          </div>
+          <div class="wd-desk-six-gap">
+            <template v-if="wdGreenGap">差「{{ wdGreenGap.name }}」一灯<br><b :class="wdGreenGap.kind === 'warn' ? 'is-warn' : 'is-muted'">{{ wdGreenGap.detail }}</b></template>
+            <template v-else><b class="is-ok">六灯全亮</b><br>可按规则操作</template>
+          </div>
+        </div>
+        <div class="wd-desk-six-rows">
+          <div class="wd-desk-six-row" v-for="r in wdGreenRows" :key="r.key">
+            <span class="wd-desk-six-dot" :class="r.on ? 'is-on' : 'is-off'">{{ r.on ? '●' : '○' }}</span>
+            <span class="wd-desk-six-name">{{ r.name }}</span>
+            <b :class="r.on ? 'is-ok' : 'is-warn'">{{ r.detail }}</b>
+          </div>
+        </div>
+        <div class="wd-desk-callout">全亮才可买红利 / 创业板；纳指 100 定投不受限。</div>
+        <button type="button" class="btn btn-sm wd-desk-six-link" @click="tab='records'">去评分台账点灯 / 核对 →</button>
+      </div>
+
+      <!-- 底部通栏：最近台账 LEDGER -->
+      <div class="wd-desk-card wd-desk-ledger c12">
+        <div class="wd-desk-card-h">
+          <div class="wd-desk-card-t"><b>最近台账</b><em>LEDGER</em></div>
+          <button type="button" class="wd-desk-more" @click="tab='records'">查看全部 {{ trades.length }} 条 →</button>
+        </div>
+        <div class="wd-desk-ledger-wrap">
+          <table class="tbl wd-desk-tbl" v-if="wdRecentTrades.length">
+            <thead><tr><th>日期</th><th>动作</th><th>标的</th><th class="r">金额</th><th class="r">档位</th><th>备注</th><th class="r">查看</th></tr></thead>
+            <tbody>
+              <tr v-for="t in wdRecentTrades" :key="t.id">
+                <td class="wd-desk-date">{{ wdShortDate(t.date) }}</td>
+                <td><span class="wd-desk-chip" :class="'chip-' + wdTradeOpKind(t.op)">{{ t.op }}</span></td>
+                <td class="wd-desk-name"><b>{{ t.name }}</b></td>
+                <td class="r wd-desk-amt">¥{{ fmt(t.amount) }}</td>
+                <td class="r"><span class="wd-desk-chip chip-plain" v-if="wdTradeTier(t)">{{ wdTradeTier(t) }}</span><span class="muted" v-else>—</span></td>
+                <td class="wd-desk-note">{{ t.note || '—' }}</td>
+                <td class="r"><button type="button" class="wd-desk-view" title="在评分台账中查看" @click="tab='records'">›</button></td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="wd-desk-empty" v-else>暂无台账记录。<button type="button" class="btn btn-sm" @click="tab='records'">去记第一笔</button></div>
+        </div>
+      </div>
     </section>
 
     <!-- 评分台账（三标的判断 + 交易台账） -->

@@ -1,7 +1,7 @@
 # shell · 当前状态
 
 > 主壳、页面路由、渲染模板、样式。
-> 上次更新：2026-12-21
+> 上次更新：2026-12-22
 
 ## 正在做
 
@@ -22,9 +22,11 @@
 
 | S-008 设计 token 收敛到 `css/tokens.css`（零视觉变化） | P1 | **已交付 · 待验收** | — | `refactor/ui-tokens`：新增 `css/tokens.css`（亮 `:root` 98 / 暗 `[data-theme="dark"]` 70 覆盖，`index.html` 最先加载）；`style.css` 删 4 段 `:root` + 3 段暗色 token 块；`wealth.css` 4 段 `.wd-page` token 块收成 1 块 12 个（涨红跌绿原样 + 6 个别名 → 主壳 + 自己的 `--radius-md` / `--shadow` / `--font`）；`tests/template.test.js` §10 守门（132 通过）；`node tests/run-all.js` 21 套件全绿；Chrome 前后对比 26 状态（7 页 × 亮暗 + 行动中心三视图 + 理财三 tab）computed-style 0 差异、token 计算值 0 差异、截图像素差 ≤0.004%（同 CSS 连拍噪声同量级）；`agent-lint` error=0（2026-12-18） |
 
+| S-010 五页排版 AABBB（用户拍板） | P1 | **已交付 · 待验收** | — | `feat/ui-layout-aabbb`（从 `dev` 出，`--no-ff` 合回 `dev` 后删分支）：按 `docs/design/LifeOS-五页排版三方案.html` 用户选中的 AABBB 落地——行动中心 A「今日主舱」（`head.js` 新 `.ac-deck-topbar` 页头 + `action-center.js` 12 栏：左 7 今日行动（HABITS → TASKS）/ 右 5 本周节奏·本月目标·倒数日；年度目标留下方；旧三卡 / 小月历 / 倒数日大卡移除）、复盘 A「评分台」（5 列总分环 + 五维圆点 + 7 列 JOURNAL + 近 8 周柱图；月总结 / 收支 / 趣事保留在下方）、健康 B「体检报告单」（Bento：体重 / 本周训练 / 连续训练 / 体检指标 / 训练记录 / 伤病通栏 + 详细记录区）、理财 B「交易三栏」（`dash`：持仓 4 / 三标的信号 5 / 六维绿灯 3 / 最近台账 12；records·settings 原样）、数据分析 B「Bento 总览」（4 KPI + 8 区块 Bento + 折叠其余 4 区块）；新增 `css/08-ac-deck.css`…`12-data-bento.css` 五个排版层（index.html 按序挂载，全部 `var()`/作用域限定/无 token 块）；新 computed 纯新增进 4 个 mixin + `wealth-panel.js`（`deck*` / `review*` / `hr*` / `wd*` / `bento*`）；`tests/template.test.js` 旧排版断言改写为方案 A/B 版式断言（334 通过）；`node tests/run-all.js` 22/22 全绿；8861 副本全站审计（亮/暗 × 1440/1280/1024/390：console 0、overflow 0、对比度 0 页低于 AA）；knowledge 01/02/03/04/10/07 + 08 变更日志已同步（2026-12-22） |
+
 ## 下一步
 
-S-009（午夜终端 v7 双主题）已合入 `feat/ui-night-terminal` → `dev`，待用户验收。之后改样式只改 `css/tokens.css`（亮 `:root` 日间终端 + 暗 `[data-theme="dark"]` 午夜终端各一套完整 token），`01–07` 只消费 `var()`、不再写 token 块（`template.test.js` §10 会拦）。
+S-009（午夜终端 v7 双主题）与 S-010（五页排版 AABBB）均已合入 `dev`，待用户验收。之后改样式只改 `css/tokens.css`（亮 `:root` 日间终端 + 暗 `[data-theme="dark"]` 午夜终端各一套完整 token），页面排版层再叠 `08–12`（各自页面根作用域）；`01–07` 只消费 `var()`、不再写 token 块（`template.test.js` §10 会拦）。页面结构断言已改为方案 A/B 版式；如用户要继续微调某一页，改对应模板 + 该页 `08–12` 排版层，别动 `tokens.css` 的值。
 
 遗留（有意没做）：理财面板 `T.wealthPanel` 有自己的设计系统与暗色块，本轮**没纳入图标替换**，里面仍有 emoji（`📝` 备注、`🔔` 待更新、`✅ 全亮 / 🌙 未全亮`、`📆` 定投计划、`🔴` 超预算）。要统一得先确认理财面板是否跟主壳共用同一套 `<ui-icon>`。
 
@@ -65,3 +67,5 @@ S-009（午夜终端 v7 双主题）已合入 `feat/ui-night-terminal` → `dev`
 | v7 全站审计（8861 副本） | `node .shots/ui-terminal/audit.mjs .shots/ui-terminal/after http://127.0.0.1:8861/` | 亮/暗 12 主页面 + 理财三页签 + 抽屉/弹层 + full 截图 90 张；consoleErrors 0；四档视口 1440/1280/1024/390 overflow 0；主题切换（侧栏 `.sb-theme` 与设置页两张 `.theme-choice` 卡）即时生效且刷新保持；对比度抽样 0 页低于 AA（`audit-report.json`，2026-12-21） |
 | v7 对比度修复前后 | `audit.mjs` 对比度抽样（`contrast` 字段） | 修前 32 个页面有低于 4.5 项（`--faint` 3.09–3.35、accent on `--accent-soft` 4.28、`hm-mark.hist.on` 1.83/2.5）→ 修后 0 页（亮 `--faint #5E6E64` / 暗 `#73869A`、亮 `--accent-soft #F0F5EB`、accent-on-bg1/mist 小字改 `--accent-deep`、`hm-mark.hist.on` 实底；2026-12-21） |
 | token 收敛零视觉变化 | `.shots/tokens-refactor/verify-tokens.mjs`（Playwright 拦截 CSS 前后对比） | 26 状态 computed-style 0 差异、token 计算值 0 差异、截图像素差 ≤0.004% 像素（Δ≤5，同 CSS 连拍噪声同量级）（2026-12-18） |
+| 全量回归（五页排版 AABBB 后） | `node tests/run-all.js` | **22/22 通过，退出码 0**，template 334 / 0（2026-12-22） |
+| AABBB 全站审计（8861 副本） | `node .shots/layout-aabbb/audit-aabbb.mjs .shots/layout-aabbb/final http://127.0.0.1:8861/` | 亮/暗 × 五页 + 行动三视图 + 理财三页签 + 今日/倒数/周期/奖励/设置 + dashboard 展开态：consoleErrors 0、overflow 0（1440/1280/1024/390）、对比度 0 页低于 AA、`audit-report.json`（2026-12-22） |
