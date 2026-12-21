@@ -14,6 +14,15 @@
       if (window.SEED_DATA && !S.load("meta").seedLoaded) {
         try { S.loadSeed(window.SEED_DATA); } catch (e) { console.warn("seed 同步载入失败：", e); }
       }
+      /* 旧数据 / 畸形 localStorage 兜底：WDStore 对数组集合不做规范化，settings.dripPlan
+         若被存成 null 会覆盖默认对象，模板直接读 .enabled/.target 会整页崩溃。 */
+      const settings = S.load("settings");
+      if (!settings || typeof settings !== "object") {
+        settings = { dripPlan: { enabled: false, target: "纳指100", daily: null } };
+      } else if (!settings.dripPlan || typeof settings.dripPlan !== "object") {
+        settings.dripPlan = { enabled: false, target: "纳指100", daily: null };
+      }
+      const asArray = (key) => { const v = S.load(key); return Array.isArray(v) ? v : []; };
       return {
         tab: "dash",
         tabs: [
@@ -22,10 +31,10 @@
           { key: "settings", name: "设置" }
         ],
         envs: R.envs,
-        settings: S.load("settings"),
-        positions: S.load("positions"),
-        trades: S.load("trades"),
-        scores: S.load("scores"),
+        settings,
+        positions: asArray("positions"),
+        trades: asArray("trades"),
+        scores: asArray("scores"),
         meta: S.load("meta"),
         manual: S.load("manual"),
         marketData: window.MARKET_DATA || null,

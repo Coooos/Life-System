@@ -196,6 +196,46 @@ saveWeights.call(wMissing);
 ok(!!wMissing.settings.weights && wMissing.settings.weights.week === 0, "saveWeights 在 weights 缺失时补默认对象且不抛错");
 ok(/Number\.isFinite\(nums\[k\]\)/.test(appCode) && /nums\[k\] < 0/.test(appCode), "saveWeights 源码含有限性与非负校验");
 
+/* ---------- 8. wealth-panel 畸形 localStorage 兜底（dripPlan/scores/trades） ---------- */
+const wealthStore = {
+  load(key) {
+    if (key === "settings") return { dripPlan: null, baseB: 500 };
+    if (key === "scores") return null;
+    if (key === "trades") return {};
+    if (key === "positions") return [{}];
+    if (key === "meta") return { seedLoaded: true };
+    if (key === "manual") return {};
+    return undefined;
+  },
+  loadSeed() {}
+};
+const wealthSandbox = {
+  console, Promise, Date, Math, JSON, Object, Array, String, Number, Boolean, RegExp,
+  setTimeout, clearTimeout,
+  WDEngine: {}, WDRULES: { envs: [], sellReasons: [] }, WDStore: wealthStore, WDData: {},
+  MARKET_DATA: null, SEED_DATA: null, TPL: { wealthPanel: "" }
+};
+wealthSandbox.window = wealthSandbox;
+vm.createContext(wealthSandbox);
+const wealthCode = fs.readFileSync(path.join(ROOT, "js", "ui", "wealth-panel.js"), "utf8");
+vm.runInContext(wealthCode, wealthSandbox, { filename: "wealth-panel.js" });
+const WealthPanel = wealthSandbox.WealthPanel;
+ok(!!WealthPanel && typeof WealthPanel.data === "function", "wealth-panel.js 暴露 WealthPanel.data");
+const wdMalformed = WealthPanel.data.call({});
+ok(wdMalformed.settings && wdMalformed.settings.dripPlan && wdMalformed.settings.dripPlan.enabled === false, "dripPlan=null 时 data() 补默认对象");
+ok(Array.isArray(wdMalformed.scores) && wdMalformed.scores.length === 0, "scores=null 时归一为空数组");
+ok(Array.isArray(wdMalformed.trades) && wdMalformed.trades.length === 0, "trades 非数组时归一为空数组");
+ok(Array.isArray(wdMalformed.positions) && wdMalformed.positions.length === 1, "positions 数组原样保留");
+wealthStore.load = (key) => ({
+  settings: { dripPlan: { enabled: true, target: "纳指100", daily: 100 } },
+  scores: [{ id: "s1" }], trades: [{ id: "t1" }], positions: [], meta: {}, manual: {}
+}[key]);
+const wdValid = WealthPanel.data.call({});
+ok(wdValid.settings.dripPlan.enabled === true && wdValid.scores.length === 1 && wdValid.trades.length === 1, "合法 wealth 数据原样保留");
+const wealthTpl2 = fs.readFileSync(path.join(ROOT, "js", "ui", "templates", "wealth-panel.js"), "utf8");
+ok(/\(scores \|\| \[\]\)\.slice\(\)\.reverse\(\)/.test(wealthTpl2), "台账 scores 列表用 (scores||[]).slice() 防护");
+ok(/\(s\.form \|\| \{\}\)\.name/.test(wealthTpl2), "台账行 s.form.name 加空对象兜底");
+
 /* ---------- 7. purgeDb 物理清理必须先经确认（取消不发请求） ---------- */
 let purgeFetchCalls = 0;
 appSandbox.fetch = (url, opts) => {

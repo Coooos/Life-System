@@ -290,8 +290,8 @@
           <table class="tbl">
             <thead><tr><th>日期</th><th>基金</th><th>类型</th><th>分数</th><th>等级</th><th>建议</th></tr></thead>
             <tbody>
-              <tr v-for="s in scores.slice().reverse()" :key="s.id">
-                <td>{{ s.date }}</td><td>{{ s.form.name }}</td><td>{{ s.mode==='sell'?'卖出':'买入' }}</td>
+              <tr v-for="(s, si) in (scores || []).slice().reverse()" :key="s.id || si">
+                <td>{{ s.date }}</td><td>{{ (s.form || {}).name }}</td><td>{{ s.mode==='sell'?'卖出':'买入' }}</td>
                 <td><b>{{ s.total }}</b></td><td>{{ s.grade }}</td><td>{{ s.advice }}</td>
               </tr>
             </tbody>
