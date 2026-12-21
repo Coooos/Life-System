@@ -61,6 +61,32 @@ async function main() {
   const smallReq = requests[requests.length - 1];
   ok(smallReq !== bigReq && smallReq.options.keepalive === true, "小载荷保留 keepalive", smallReq && smallReq.options.keepalive);
 
+  /* validateDump / previewImport：habitLogs 嵌套形状与值校验（旧实现漏放，畸形备份会写脏行） */
+  const baseDump = { habits: [] };
+  const validHabit = Store.previewImport(Object.assign({}, baseDump, {
+    habitLogs: { h1: { "2026-12-20": true, "2026-12-21": "miss", "2026-12-22": "done" } }
+  }));
+  ok(validHabit.ok === true, "合法 habitLogs（true/miss/done）通过校验", validHabit.errors);
+
+  const legacyHabit = Store.previewImport(Object.assign({}, baseDump, {
+    habitLogs: { h1: { "2026-12-20": 1, "2026-12-21": 0 } }
+  }));
+  ok(legacyHabit.ok === true, "旧版数字打卡值 1/0 兼容通过", legacyHabit.errors);
+
+  const badBucket = Store.previewImport(Object.assign({}, baseDump, { habitLogs: { h1: "not-an-object" } }));
+  ok(badBucket.ok === false && badBucket.errors.some((e) => /habitLogs\.h1 必须是对象/.test(e)), "habitLogs 桶为字符串被拒", badBucket.errors);
+
+  const badDate = Store.previewImport(Object.assign({}, baseDump, { habitLogs: { h1: { "2026-13-99": true } } }));
+  ok(badDate.ok === false && badDate.errors.some((e) => /日期键非法/.test(e)), "habitLogs 非法日期键被拒", badDate.errors);
+
+  const badValue = Store.previewImport(Object.assign({}, baseDump, { habitLogs: { h1: { "2026-12-20": "maybe" } } }));
+  ok(badValue.ok === false && badValue.errors.some((e) => /值非法/.test(e)), "habitLogs 非法值被拒", badValue.errors);
+
+  const validTask = Store.previewImport(Object.assign({}, baseDump, {
+    taskLogs: { t1: { "2026-12-20": true, "2026-12-21": "skip", "2026-12-22": "moved:2026-12-25" } }
+  }));
+  ok(validTask.ok === true, "taskLogs 合法值仍通过（不回归）", validTask.errors);
+
   console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
   process.exit(fail ? 1 : 0);
 }

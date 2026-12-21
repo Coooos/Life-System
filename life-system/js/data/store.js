@@ -525,6 +525,24 @@
         });
       });
     }
+    /* habitLogs 嵌套集合：habitId → 日期键 → 值；值只允许 true / "done" / "miss"（兼容旧版 1/0）。
+     * 旧实现只校验了 taskLogs，habitLogs 传成字符串/数组会被服务端 nested 分支按字符拆成脏行。 */
+    if (dump.habitLogs && typeof dump.habitLogs === "object" && !Array.isArray(dump.habitLogs)) {
+      Object.keys(dump.habitLogs).forEach((habitId) => {
+        const bucket = dump.habitLogs[habitId];
+        if (!bucket || typeof bucket !== "object" || Array.isArray(bucket)) {
+          errors.push("habitLogs." + habitId + " 必须是对象");
+          return;
+        }
+        Object.keys(bucket).forEach((date) => {
+          if (!isValidYmd(date)) { errors.push("habitLogs." + habitId + " 日期键非法：" + date); return; }
+          const v = bucket[date];
+          /* 0 是旧版遗留值（db 层刻意保留 0，分不清空与 miss），导入时放行 */
+          const okVal = v === true || v === 1 || v === 0 || v === "done" || v === "miss";
+          if (!okVal) errors.push("habitLogs." + habitId + "." + date + " 值非法");
+        });
+      });
+    }
     ["actions", "tasks", "taskLists", "funEvents", "transactions", "pointLogs", "redemptions", "shopItems", "anniversaries", "bodyMetrics", "workouts", "bodyChecks", "injuries"].forEach((k) => {
       if (dump[k] !== undefined && !Array.isArray(dump[k])) errors.push(k + " 必须是数组");
     });
