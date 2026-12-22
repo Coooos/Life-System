@@ -127,10 +127,7 @@
           { key: "fail", label: "不合格", score: R.GOAL_RATINGS.fail }
         ],
         actionUndoRef: null,
-        actionUndoTimer: null,
-        quickOpen: false,
-        quickType: "action",
-        quickDraft: { title: "", dueDate: "", status: "next", goalText: "", funContent: "", txType: "out", txAmount: null, txCategory: "餐饮", txNote: "" }
+        actionUndoTimer: null
       };
     },
 
@@ -1192,31 +1189,6 @@
         lines.forEach((title) => { if (this.createTask(title, { source: "review", sourceId: this.wKey })) added++; });
         this.flash("已转成 " + added + " 条任务");
       },
-      closeQuick() { this.quickOpen = false; this.restoreModalFocus(); },
-      submitQuick() {
-        const q = this.quickDraft || {};
-        if (this.quickType === "action") {
-          const title = String(q.title || "").trim();
-          if (!this.createTask(title, { dueDate: q.dueDate, status: q.status === "inbox" ? "inbox" : "todo" })) return;
-          this.flash("已添加任务：" + title);
-        } else if (this.quickType === "goal") {
-          const text = String(q.goalText || "").trim();
-          if (!text) { this.flashErr("目标内容不能为空"); return; }
-          this.gf.text = text; this.gf.current = 0; this.gf.target = 1; this.gf.dueDate = ""; this.gf.prio = "中";
-          this.closeQuick(); this.page = "goals"; this.goalAdding = true; return;
-        } else if (this.quickType === "fun") {
-          const content = String(q.funContent || "").trim();
-          if (!content) { this.flashErr("趣事内容不能为空"); return; }
-          this.ff.content = content; this.addFun();
-        } else if (this.quickType === "tx") {
-          const amount = Number(q.txAmount);
-          if (!Number.isFinite(amount) || amount <= 0) { this.flashErr("金额必须大于 0"); return; }
-          this.tf.type = q.txType === "in" ? "in" : "out"; this.tf.amount = amount;
-          const cats = this.tf.type === "in" ? this.settings.inCats : this.settings.outCats;
-          this.tf.category = q.txCategory || cats[0] || "其他"; this.tf.note = String(q.txNote || ""); this.addTx();
-        }
-        this.closeQuick();
-      },
       completeAction(action) {
         if (!action) return;
         if (Tasks.isRecurring(action)) {
@@ -1423,7 +1395,6 @@
         if (e.key === "Escape") {
           if (this.promptDialog) { e.preventDefault(); this.resolvePrompt(false); return; }
           if (this.confirmDialog) { e.preventDefault(); this.resolveConfirm(false); return; }
-          if (this.quickOpen) { e.preventDefault(); this.closeQuick(); return; }
           /* 任务详情抽屉（右侧滑出）：ESC 关闭；仅在抽屉确实可见（selectedTask 非空）时处理 */
           if (this.selectedTask) { e.preventDefault(); this.selectedTaskId = ""; return; }
           if (this.navOpen) { this.navOpen = false; }

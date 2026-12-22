@@ -326,19 +326,6 @@ body {
 .action-mini-row small { color: var(--muted); }
 .action-mini-row.done > span small { display:block; text-decoration:none; font-size:11px; }
 
-.quick-capture {
-  display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
-  margin: 0 0 14px; padding: 8px 10px;
-  border: 1px solid var(--line); border-radius: var(--radius-md);
-  background: var(--card);
-}
-.quick-label { margin-right: 3px; color: var(--muted); font-size: 12px; font-weight: 600; }
-.quick-btn {
-  border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 5px 9px;
-  background: var(--bg-1); color: var(--ink-800); cursor: pointer; font: inherit; font-size: 12.5px;
-  transition: border-color .14s, background .14s, color .14s;
-}
-.quick-btn:hover { border-color: var(--line-hover); background: var(--accent-soft); color: var(--accent); }
 /* ---------- 全局时间锚点条 ---------- */
 .global-timebar {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
@@ -522,12 +509,6 @@ body {
 .gc-rat.on.r-good { background: var(--rate-good); color: #F7FBF2; }
 .gc-rat.on.r-qualified { background: var(--rate-qualified); color: #F7FBF2; }
 .gc-rat.on.r-fail { background: var(--rate-fail); color: #F7FBF2; }
-.quick-modal { width: min(520px, calc(100vw - 32px)); }
-.quick-help { margin: -5px 0 16px; color: var(--muted); font-size: 13px; line-height: 1.6; }
-.quick-form { display: flex; flex-direction: column; gap: 10px; }
-.quick-form-row { display: flex; gap: 9px; }
-.quick-form-row > * { flex: 1; min-width: 0; }
-.quick-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 20px; }
 
 .goal-next-action { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
 .goal-next-action input { flex: 1; min-width: 0; min-height: 33px; font-size: 12.5px; }
@@ -586,14 +567,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .hl-del { opacity: 1; }
   .action-tools { width:100%; justify-content:flex-start; padding-left:30px; }
   .action-undo-toast { align-items:flex-start; }
-  .quick-capture { align-items: stretch; }
-  .quick-label { width: 100%; }
-  .quick-btn { flex: 1; min-width: 0; }
   .action-topbar { grid-template-columns: 1fr; }
   .countdown-panel { justify-content: center; text-align: center; }
   .review-summary-grid { grid-template-columns: 1fr; }
   .global-timebar { align-items: stretch; }
-  .quick-form-row { flex-direction: column; }
   .goal-next-action { align-items: stretch; flex-direction: column; }
 }
 @media (prefers-reduced-motion: reduce) {

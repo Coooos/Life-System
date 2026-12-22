@@ -110,9 +110,10 @@ ok(!src.includes("不计入评分与热力图") && !src.includes("封存前完�
 ok(!src.includes("restoreAndActivateHabit"), "已移除「恢复并启用」双按钮（恢复即回到进行中）");
 
 /* ---- 5. 行动层入口不回归 ---- */
-[["快速捕捉弹层", "quick-modal"], ["目标打卡档位", "gc-rat"], ["复盘转行动", "addReviewActions"]].forEach(([name, needle]) => {
+[["目标打卡档位", "gc-rat"], ["复盘转行动", "addReviewActions"]].forEach(([name, needle]) => {
   ok(src.includes(needle), "仍包含：" + name);
 });
+ok(!src.includes("quick-modal") && !src.includes("quick-overlay"), "快速捕捉弹层模板已整套移除（quick-modal / quick-overlay）");
 ok(!src.includes('class="quick-capture"'), "行动中心顶部不再有快速捕捉条（quick-capture）");
 ok(src.includes('class="action-topbar ac-deck-topbar"') && acTpl.includes("ac-deck-events"), "行动中心页头（head.js 的 .ac-deck-topbar）与右栏倒数日卡（.ac-deck-events）承接原时间条 / 倒数日卡");
 

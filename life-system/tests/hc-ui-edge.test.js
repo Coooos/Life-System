@@ -116,9 +116,9 @@ ok(!!CapturedApp && !!CapturedApp.methods && !!CapturedApp.methods.onGlobalKeydo
 const onKey = CapturedApp.methods.onGlobalKeydown;
 const escEv = () => ({ key: "Escape", preventDefault() {} });
 const drawerCtx = (over) => Object.assign({
-  promptDialog: null, confirmDialog: null, quickOpen: false, navOpen: false,
+  promptDialog: null, confirmDialog: null, navOpen: false,
   selectedTask: null, selectedTaskId: "",
-  closeQuick() {}, resolvePrompt() {}, resolveConfirm() {}
+  resolvePrompt() {}, resolveConfirm() {}
 }, over);
 
 /* 4.1 抽屉可见时 ESC 关闭 */
