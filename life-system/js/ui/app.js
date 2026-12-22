@@ -304,10 +304,12 @@
           restCount: rest.length, restAlive: rest.reduce((s, r) => s + r.alive, 0)
         };
       },
-      /* 月评分权重之和（≠ 100 时提示，和 saveWeights 的校验同一口径） */
+      /* 月评分权重之和：走 Engine.weightsOf（缺键 / 非有限值逐键回退默认），
+         与 saveWeights 校验、overview 月评分同一口径；最后 Number.isFinite 兜底，绝不显示 NaN */
       opsWeightSum() {
-        const w = (this.settings && this.settings.weights) || {};
-        return (+w.week || 0) + (+w.goal || 0) + (+w.habit || 0);
+        const w = E.weightsOf({ settings: this.settings });
+        const sum = (Number(w.week) || 0) + (Number(w.goal) || 0) + (Number(w.habit) || 0);
+        return Number.isFinite(sum) ? sum : 0;
       },
       /* 权重改动后的实时月评分（overview.score 走 Engine.monthScore，吃 settings.weights） */
       opsMonthScore() {
