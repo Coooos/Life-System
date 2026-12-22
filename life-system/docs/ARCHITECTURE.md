@@ -1,69 +1,356 @@
-# 架构说明
+# 生活系统（LifeOS）架构说明
 
-> 想知道「为什么这么分」，读 `docs/study/01-项目地图与启动链路.md` 到 `04-运行模式与数据路径.md`；
-> 想看图形版，打开 `docs/diagrams/`（7 张交互式图：分层、时序、状态机、ER、数据流、双写降级、飞轮）。
+> 本文按当前源码整体重写（2026-12-23），描述「代码现在长什么样」。
+> 源码是最终事实标准；本文与源码冲突时以源码为准，并回改本文。
+> 页面级细节见 `.Agent/knowledge/`，需求边界见 `docs/REQUIREMENTS.md`，AI 接入见 `docs/AI-BRIDGE.md`。
 
-## 一句话
+---
 
-一个**单页 Vue 应用 + 可选本地 Node 服务**：浏览器负责全部业务逻辑与渲染，服务只做三件事——发静态文件、读写 SQLite、把账目写进 Obsidian。没有构建步骤，没有数据库驱动依赖（用 Node 22 内置 `node:sqlite`）。
+## 1. 系统定位与设计原则
 
-## 四层
+生活系统是一个**单机运行的个人生活管理 Web 应用**：把行动任务、习惯打卡、周/月复盘、健康记录、理财台账、数据分析、积分奖励和设置收在同一个本地页面里。默认通过 `node server.js` 启动，浏览器访问 `http://127.0.0.1:8848/`；也可以直接双击 `index.html` 以文件模式打开（数据降级到浏览器 localStorage）。
 
-```
-js/ui/        渲染与交互：app.js + 按页拆分的 mixin + app-templates.js（模板集中在一个文件）
-   ↓ 只调用
-js/domain/    纯函数业务层：engine（评分/打卡）、dashboard（聚合）、points（积分）、
-              report（月报）、tasks、anniversary、health-engine、wealth-engine
-   ↓ 只调用
-js/data/      存储层：store.js（镜像 + localStorage + SQLite 双写/降级）、
-              wealth-store / wealth-loader / wealth-seed
-   ↓
-db/ + server.js   SQLite 表结构与生命周期（schema.js / index.js）、HTTP API
-```
+设计原则：
 
-理财是主壳里的**内联子组件**（`wealth-panel.js`），不是 iframe：它有自己的一套 `WDRULES / WDEngine / WDStore`，数据走独立的 `wd_*` 命名空间，与主壳互不干扰。
+1. **零构建、零前端打包**。没有 webpack/vite，`index.html` 用 `<script>` 按固定顺序直接加载 `js/` 下的文件；前端唯一第三方运行时是本地的 Vue 3 生产版（`lib/vue.global.prod.js`）。
+2. **后端零第三方 npm 依赖**。`server.js`、`db/index.js` 等只用 Node 内置模块（`node:http`、`node:sqlite`、`node:crypto`、`node:fs` 等）和项目内文件，不需要 `npm install`。
+3. **纯函数领域层 + 薄 UI**。`js/domain/` 下的引擎不碰 DOM、Vue 和网络，浏览器、Node 测试、MCP Server、命令行脚本共用同一套规则与算法。
+4. **规则数字单一来源**。生活规则只写在 `js/core/rules-config.js`（`RULES`），理财阈值只写在 `js/core/wealth-rules-config.js`（`WDRULES`），领域代码不出现魔法数字。
+5. **视觉变量单一来源**。颜色、圆角、阴影、间距等只定义在 `css/tokens.css`，其余样式表只引用变量。
+6. **本机优先、无账号体系**。服务默认只绑 `127.0.0.1`，安全模型是「本机用户即所有者」，不做多用户和鉴权。
+7. **数据双模式**。服务模式用 SQLite 持久化，内存镜像 + localStorage 镜像做缓存与离线兜底；文件模式降级为纯 localStorage。理财子系统是独立的 `wd_*` localStorage 命名空间，不进主库。
+8. **可测试**。`tests/run-all.js` 统一执行 44 个测试项，覆盖模块契约、领域纯函数、存储、服务端、UI 交互、MCP 与 AI 桥接；另有两个浏览器自检页。
 
-## 页面脚本加载顺序（`index.html`）
+---
 
-1. `core/modules.js` → `core/logger.js` → `lib/vue.global.prod.js`
-2. `core/rules-config.js`（主壳规则常量）
-3. `domain/engine.js` → `domain/lunar.js` → `data/store.js`
-4. `domain/tasks.js` → `points.js` → `anniversary.js` → `report.js` → `dashboard.js` → `health-engine.js`
-5. 理财数据层：`core/wealth-rules-config.js` → `domain/wealth-engine.js` → `data/wealth-store.js` → `data/wealth-market.js` → `data/wealth-loader.js` → `data/wealth-seed.js`
-6. UI：`app-templates.js` → 各 mixin（life / finance / shop / anniversary / dashboard / health）→ `wealth-panel.js` → `app.js`（最后挂载）
-
-顺序不能随意改：`store.js` 依赖 `RULES`，各 domain 模块注册时依赖 `LS.register`（模块表用来做一致性校验），mixin 依赖 `TPL`。
-
-## 四条硬约束
-
-1. **规则数字只有一个来源**：`js/core/rules-config.js`（主壳）与 `js/core/wealth-rules-config.js`（理财）。权重、上限、分类、阈值全部在这里，engine / app 里不允许出现裸数字。
-2. **domain 不碰环境**：`js/domain/` 里的函数接收数据、返回数据，不读 DOM、不写 localStorage，因此可以直接被 Node 单测调用。
-3. **存储只有一个入口**：`store.js` 的 `load / save`。内存镜像是读的真相来源，`save` 先写镜像再排队落库（400ms 合并），页面隐藏时强制 flush；服务不可用时整层降级到 localStorage，行为不变。
-4. **模板集中**：所有页面模板在 `js/ui/app-templates.js`，各 mixin 只提供数据与方法，避免模板散落在 8 个文件里。
-
-## 一次打卡的完整路径
+## 2. 总体分层
 
 ```
-点击打卡 → mixin 改 this.habitLogs → S.save("habitLogs")
-        → 镜像更新 → 400ms 后 POST /api/db/save（upsert）
-        → engine.monthHeatmap 重算 → dashboard.month 聚合 → 模板重渲染
+浏览器（index.html，零构建，按固定顺序加载）
+├─ 视图层  js/ui/templates/*.js   14 个模板文件，拼出 window.TPL 字符串
+│          js/ui/app.js            Vue 根实例（data/computed/methods、7 个 mixin、路由）
+│          js/ui/app-*.mixin.js    7 个 mixin（life/review/finance/shop/anniversary/dashboard/health）
+│          js/ui/wealth-panel.js  理财子组件 <wealth-panel />（主壳内联，非 iframe）
+│          js/ui/icons.js          <ui-icon> 线性图标组件
+├─ 领域层  js/domain/*.js         纯函数引擎（11 个模块，见 §4）
+├─ 规则层  js/core/rules-config.js          RULES（生活规则 + SCHEMA_VERSION）
+│          js/core/wealth-rules-config.js  WDRULES（理财阈值，与 RULES 隔离）
+├─ 数据层  js/data/store.js       主 Store：内存镜像 + localStorage 镜像 + HTTP 同步
+│          js/data/wealth-*.js    理财子系统：WDStore / WDData / 行情快照 / 示例种子
+└─ 基础层  js/core/modules.js     LS 模块注册表（依赖声明与依赖图）
+           js/core/logger.js      日志
+           lib/vue.global.prod.js Vue 3
+           css/tokens.css + 01–14 编号样式 + wealth.css（共 16 个 CSS）
+
+        │  服务模式：fetch /api/*（JSON）
+        ▼
+本机服务  server.js               HTTP 服务：静态资源 + API 路由 + 安全约束
+├─ db/index.js                    LifeDb：node:sqlite 封装、迁移、软删、备份、审计
+├─ db/schema.js                   SCHEMA_VERSION=18、COLLECTIONS、建表 DDL、迁移与列升级
+└─ server-sync.js                 Obsidian 月度收支 Markdown 渲染纯函数
+
+旁路（可选）
+├─ mcp/                           stdio MCP Server：经 HTTP 调本机服务，1 读 + 10 写工具
+└─ tools/                         weekly-brief / agent-brief / ai-providers / fetch_wealth_market 等脚本
 ```
 
-历史数据的"补算"（积分、热力图）都走同一条路径，靠「来源 + 唯一引用」做幂等。
+两种运行形态：
 
-## 服务端
+- **服务模式（推荐）**：`node server.js`（或双击 `启动生活系统.bat`）。`server.js` 同时托管静态文件和 `/api/*`，数据落在 `db/life-system.db`（启动时自动建库建表）。
+- **文件模式（降级）**：直接用浏览器打开 `index.html`（`file://`）。`Store.boot()` 探测不到 `/api/health`，进入 `local` 模式，所有数据存浏览器 localStorage，无多标签同步、无服务端备份。
 
-| 路由 | 作用 |
-|---|---|
-| `GET /`、静态文件 | 发页面，带路径白名单（禁止 `..` 逃逸） |
-| `GET/POST /api/db/*` | 读全量、按集合写、备份、诊断、清理软删 |
-| `POST /api/sync/obsidian` | 把当月账目写进 `{目录}/{YYYY-MM}月度收支.md`，只写「生活系统同步」小节，其余原样保留 |
+---
 
-`server-sync.js` 是纯函数（`updateMd`），可以脱离 HTTP 单测；`db/index.js` 负责外键级联、软删与审计日志。
+## 3. 前端主壳与页面渲染
 
-## 加东西时看这里
+### 3.1 加载顺序（以 `index.html` 实际引用为准）
 
-- **加一个页面**：新建 `js/ui/app-xxx.mixin.js`，在 `app.js` 的 `navGroups` 加一项，模板写进 `app-templates.js`，`deps.test.js` 会检查加载顺序。
-- **加一个集合**：`db/schema.js` 三处齐改（DDL + `COLLECTIONS.cols` + `COLUMN_UPGRADES`）并升 `SCHEMA_VERSION`，`rules-config.js` 的 `KEYS` 同步加 `ls_*` 键。
-- **改规则数字**：只改 rules-config，然后更新测试断言（权重变化会改变月评分）。
-- **加一张图**：数据在 `js/domain/dashboard.js` 出，几何在 `js/ui/app-*.mixin.js` 的 computed 里算，样式在 `css/style.css`。
+**CSS（16 个，顺序固定）**：
+
+```
+tokens → 01-base → 02-layout → 03-dashboard → 04-icons → 05-health
+→ 06-action-center → 07-skin → 08-ac-deck → 09-review-rubric
+→ 10-health-report → 11-wealth-desk → 12-data-bento → 13-rewards-showcase
+→ 14-settings-ops → wealth
+```
+
+**JS（顺序固定，顺序即依赖顺序）**：
+
+```
+core/modules → core/logger → lib/vue → core/rules-config
+→ domain/schedule-engine → domain/engine → domain/lunar → data/store
+→ domain/tasks → domain/points → domain/anniversary → domain/holiday
+→ domain/report → domain/dashboard → domain/health-engine
+→ core/wealth-rules-config → domain/wealth-engine → data/wealth-store
+→ data/wealth-market → data/wealth-loader → data/wealth-seed
+→ ui/icons
+→ ui/templates/_base → head → action-center → today → countdown → recurring
+   → dashboard → review → wealth → wealth-panel → health → shop → tail → _full
+→ ui/app-life.mixin → app-review.mixin → app-finance.mixin → app-shop.mixin
+   → app-anniversary.mixin → app-dashboard.mixin → app-health.mixin
+→ ui/wealth-panel → ui/app
+```
+
+`js/core/modules.js` 提供 `LS.register(name, deps, factory)` 模块注册表；每个 `js/` 模块都登记自己的依赖。`tests/deps.test.js` 校验模块身份、悬空依赖、依赖成环和重名；`tests/template.test.js` 校验 `index.html` 引用的模板文件与磁盘文件一一对应、`_base.js` 最先、`_full.js` 最后、所有本地 `src/href` 真实存在、7 个 mixin 全部被加载。
+
+### 3.2 渲染链
+
+1. 14 个模板文件按顺序执行，把 HTML 片段挂到全局 `window.TPL`（`_base.js` 初始化对象，`_full.js` 拼接出完整模板 `TPL.full`）。
+2. `js/ui/app.js` 创建 Vue 根实例：`template: TPL.full`，`data()` 声明页面状态，`computed`/`methods` 承载派生值与操作，`mixins` 引入 7 个 mixin；`WealthPanel` 通过根实例 `components` 注册，`ui-icon` 在挂载前用 `app.component("ui-icon", ...)` 全局注册。
+3. `Store.boot()` 完成数据装载（服务模式拉 `/api/db/all`，文件模式读 localStorage）后，根实例 `mount('#app')`。
+4. 模板里的 `{{ }}`、`v-if`、`@click` 全部绑定到根实例及其 mixin 的状态和方法；mixin 与 app.js 共享同一个 Vue 实例，不是独立组件。
+
+**7 个 mixin 的职责**：
+
+| Mixin | 全局名 | 主要负责 |
+|---|---|---|
+| `app-life.mixin.js` | `LifeMixin` | 习惯打卡、本月/年度目标、年度热力图、月度概览图表 |
+| `app-review.mixin.js` | `ReviewMixin` | 周复盘、月总结、评分趋势、生活趣事 |
+| `app-finance.mixin.js` | `FinanceMixin` | 复盘页收支卡：记账、预算、明细、Obsidian 同步 |
+| `app-shop.mixin.js` | `ShopMixin` | 积分商城、兑换与撤销、默认商品 |
+| `app-anniversary.mixin.js` | `AnniMixin` | 生日/纪念日/倒数日展示与增删 |
+| `app-dashboard.mixin.js` | `DashMixin` | 数据分析页的月度仪表盘聚合 |
+| `app-health.mixin.js` | `HealthMixin` | 健康页：体重、训练、体检、伤病 |
+
+**理财子组件**：`js/ui/wealth-panel.js` 是主壳内的 Vue 子组件 `<wealth-panel />`（不是 iframe、不是独立页面），自带 `data/computed/methods`，内部三个 tab：`dash` 仪表盘、`records` 评分台账、`settings` 设置。它读写独立的 `wd_*` localStorage（见 §5.1），不写主 SQLite。
+
+**图标**：`js/ui/icons.js` 注册 `<ui-icon name="..." />` 组件，侧栏和按钮统一使用线性图标名（如 `zap`、`heart`、`trending-up`），不再用 emoji 当导航图标。
+
+### 3.3 路由与侧栏结构
+
+前端**没有使用 vue-router**，只有一个根实例和一个 `this.page` 字符串：`goPage(key)` 统一切换页面，模板内用 `v-if="page==='xxx'"` 渲染对应区块。旧入口 `tasks` 会被重定向到 `action-center`（任务工作台已并入行动中心）；设置页 `mine` 是嵌入主区的普通页面，不是弹层。
+
+**侧栏固定 7 个一级页**（`app.js` 的 `navGroups`，顺序即展示顺序）：
+
+| 顺序 | 页面 | `page` 值 | 图标 | 说明 |
+|---|---|---|---|---|
+| 1 | 行动中心 | `action-center` | `zap` | 默认页；列表/看板/日历三视图 |
+| 2 | 复盘 | `review` | `clipboard-list` | 周复盘、月总结、收支卡、趣事 |
+| 3 | 健康 | `health` | `heart` | 体重/训练/体检/伤病 |
+| 4 | 理财 | `wealth` | `trending-up` | 内联 `<wealth-panel />` |
+| 5 | 数据分析 | `dashboard` | `chart-column` | 月度仪表盘 |
+| 6 | 奖励 | `shop` | `gift` | 积分商城 |
+| 7 | 设置 | `mine` | `settings` | 嵌入页：备份、诊断、主题、日志、迁移 |
+
+**3 个二级页**（从页面内跳转，不在侧栏）：
+
+- `today` 今日：行动中心内部的今日主舱视图；
+- `countdown` 倒数日：行动中心右列大卡进入，展示纪念日/生日倒计时；
+- `recurring` 周期任务总览：行动中心列表视图「周期总览」按钮进入。
+
+**行动中心内部三视图**（`taskMode`）：`list` 列表、`board` 看板（任务卡片 + 彩色习惯卡片，支持拖拽）、`calendar` 日历（月历网格、节假日/调休徽标、倒数日胶囊、快捷添加）。任务详情通过右侧抽屉（`ac-drawer`）展示周期排程、完成历史、提醒、结束重复和单次例外。
+
+侧栏自上而下为：品牌区（`sb-brand`）→ 导航组（`sb-nav`，由 `navGroups` 渲染）→ 主题切换（`sb-theme`）→ 导出本地备份（`sb-backup`）→ 保存状态与数据来源提示（`sb-status`，含「保存中/已保存/仅保存在当前浏览器/保存失败重试」）。
+
+---
+
+## 4. 领域层（`js/domain/`，纯函数）
+
+领域层全部以 UMD 方式挂到 `window`（浏览器），Node 下通过 `require` 兜底加载，可直接被测试、`tools/` 脚本和 MCP 复用。依赖方向是：`rules-config` → 底层日期/农历 → 业务引擎 → UI。
+
+| 模块 | 职责 | 依赖 |
+|---|---|---|
+| `schedule-engine.js` | 无依赖的 UTC 日期原语：`ymdOfDate`、`parseYmd`、`daysInMonth`、`isValidYmd`、`weekStartOf`、`weekdayMon1`（周一=1）、`daysBetween`、`shiftDateDays` 等；同时是排程判定的共享底座 | 无 |
+| `lunar.js` | 1900–2100 农历转公历（位编码历表 + 经典偏移算法），供农历生日/纪念日换算 | 无 |
+| `engine.js` | 生活系统核心纯函数：日期与 ISO 周键、习惯打卡率与强度分（指数平滑）、月评分、连续天数、目标/统计约束；日期函数转发到 `ScheduleEngine` | `RULES`、`ScheduleEngine` |
+| `tasks.js` | 任务排程与完成汇总：10 种周期类型（`none/daily/everyN/weekly/weeklyOn/monthly/weeklyDays/monthlyWeekday/yearly/lunarYearly`）、排程参数校验、单次/周期完成态、`skip/move/clear` 单次例外、`end_date` 结束重复、任务完成统计 | `RULES`、`ScheduleEngine`、`Lunar`（懒加载） |
+| `points.js` | 积分系统：只奖不罚、`source+ref` 幂等加分、任务/习惯/健康积分、里程碑、月度结算、兑换扣减、默认商城商品 | `Engine`、`RULES`、`Tasks`（懒加载） |
+| `anniversary.js` | 生日/纪念日/特别日子：下次发生日、倒计时、近 N 天提醒（默认提前 5 天）、年龄/周年、排序与增删校验 | `Lunar` |
+| `holiday.js` | 中国法定节假日与调休上班表（当前收录 2026、2027，官方公布后才补）：`isHoliday`、`isMakeupWorkday`、`isRestDay` | 无（表内数据） |
+| `report.js` | 月度复盘 Markdown 生成器：汇总当月周评分/周复盘/目标/习惯/任务/财务/趣事，输出五块事实 + 供 AI 评判的指令模板 | `Engine`、`RULES`、`Tasks` |
+| `dashboard.js` | 月度仪表盘聚合：目标完成率、习惯应打卡率与强度分、任务完成汇总、积分收支、财务摘要；空结构与非法月份有兜底 | `Engine`、`RULES`、`Tasks` |
+| `health-engine.js` | 健康页纯函数：体重/BMI 清洗与曲线、训练周目标（默认每周 3 次）、体检指标、伤病复发统计；空值回 `null` 不回 0 | `Engine`、`RULES.HEALTH` |
+| `wealth-engine.js` | 理财规则引擎：红利低波年线档位、纳指 100 估值定投、创业板指、六维绿灯、仓位与评分等；阈值全部来自 `WDRULES`，与生活 `RULES` 隔离 | `WDRULES`（缺省回退 `RULES` 但不混用） |
+
+补充说明：
+
+- `tasks.js` 内部保留历史函数名（如 `weekdayOf`、`shiftDateDays`），实现全部转发到 `schedule-engine.js`，保证浏览器与 Node、任务侧与习惯侧的日期口径一致。
+- `wealth-engine.js` 不依赖 Vue，可在 Node 下单测（`tests/hc2-data-wealth-engine.test.js`）。
+- 领域层不直接读写存储；入参是 Store 里的数组/对象，出参直接喂模板。
+
+---
+
+## 5. 数据层：双模式、保存、并发与同步
+
+### 5.1 两种运行模式
+
+- **服务模式（`mode='db'`）**：`Store.boot()` 先探测 `GET /api/health`，成功后 `GET /api/db/all` 把全部集合灌入内存镜像；之后写操作走 `POST /api/db/{collection}`，由服务端写 SQLite。
+- **降级模式（`mode='local'`）**：`file://` 打开或服务不可用时，全部数据读写浏览器 localStorage（`ls_` 前缀），无服务端并发保护。
+- **一次性迁移**：服务模式首次启动且 SQLite 库为空、localStorage 有旧数据时，`Store` 把 localStorage 数据一次性导入库（`migrateLocalOnce`），成功后写迁移标记；库中已有数据时不覆盖。
+- **理财子系统例外**：`WDStore`（`js/data/wealth-store.js`）始终使用 6 个 `wd_*` localStorage 键（`wd_settings/wd_positions/wd_trades/wd_scores/wd_meta/wd_manual`），不进主 SQLite；`wealth-loader.js` 把自动行情（`wealth-market.js` 的 `MARKET_DATA`）与手填数据合并，`wealth-seed.js` 提供首次打开的虚构演示持仓。
+
+### 5.2 内存镜像与落库机制
+
+- `Store.cache` 保存各集合的内存数组；`save(col, rows)` 先更新内存镜像并写一份 localStorage 镜像（服务模式也写，作为离线缓存），再把集合名放入 `dirty` 集合。
+- **400ms 防抖合并**：同一集合的连续保存合并为一次请求；每个集合有串行写队列（`writeKey`），避免请求乱序。
+- **乐观锁**：服务端每个集合在 `schema_meta` 表存 `rev:<collection>` 版本号；前端写请求带 `baseRev`，服务端事务内比对，不一致返回 `409 {ok:false, code:'stale', key, rev, value}`（`rev` 是服务端最新版本，`value` 是最新集合内容）。
+- **409 处理**：前端用响应里的 `value` 覆盖本地缓存（`applyStale`），后续保存按新 `baseRev` 重试；仍失败则进入指数退避重试（1.5s × 2^(n-1)，上限 30s），期间 UI 可继续操作。
+- **卸载兜底**：请求体超过约 60KB（UTF-8）时用 `navigator.sendBeacon(..., {keepalive:true})` 发送，避免页面关闭时 `fetch` 被中断；`beforeunload`、`pagehide`、`visibilitychange` 都会触发 flush，另有 10 秒定时 flush。
+- **保存状态**：`saveState` 回调向外暴露 `saving / saved / failed / local`，侧栏状态条据此显示「保存中…/已保存/仅保存在当前浏览器/保存失败（可重试）」。
+
+### 5.3 多标签同步
+
+- 服务端只在数据实际变化时递增集合 `rev`，级联集合（如任务变化带动 `taskLogs`）一起 bump。
+- 同机多个浏览器标签通过 `BroadcastChannel('life-system-sync')` 广播变更集合；收到通知后若本地 `rev` 落后则拉取该集合。
+- 页面重新可见（`visibilitychange`）时调用 `syncRevs` 全量比对版本，防止广播丢失造成的漏同步。
+- 服务端写操作在 `db/index.js` 的事务中完成，软删、恢复、级联删除与审计写入同事务提交。
+
+---
+
+## 6. 集合与 Schema 演进
+
+### 6.1 版本、迁移与软删
+
+- **`SCHEMA_VERSION = 18`**（`db/schema.js`）；`RULES.SCHEMA_VERSION` 必须与之相等，由 `tests/consistency.test.js` 守门。
+- 启动时 `ensureSchema()`：先 `CREATE TABLE IF NOT EXISTS` 建表，再按版本顺序执行 `MIGRATIONS`（v1→v18），随后用 `COLUMN_UPGRADES` 给老表幂等补列（`ALTER TABLE ADD COLUMN`），最后写 `schema_meta`。
+- **加字段三处齐改**：建表 DDL、`COLLECTIONS.cols`、`COLUMN_UPGRADES`，并升 `SCHEMA_VERSION`（仓库 SOP-8）。
+- **软删生命周期**：业务表都有 `deleted_at`（`NULL` 表示存活）。删除走 `softDelete`（写 `deleted_at` + 审计），可 `restore` 恢复；`purge` 物理清除并处理级联，需显式调用。
+- **审计与元数据**：`audit_log` 记录写、删、恢复、导入、备份等操作；`record_metadata` 记录集合级元数据（如导入来源）。
+
+### 6.2 集合一览（26 个业务集合 = 26 张业务表；另 3 张基础设施表，共 29 张物理表）
+
+`COLLECTIONS` 定义 26 个集合键；`RULES.KEYS` 是「集合键 → `ls_` localStorage 键」的映射，含其中 25 个集合（`aiReviews` 由脚本独占，不在该映射内）。
+
+| 领域 | 集合键 → 表名 | 用途 |
+|---|---|---|
+| 习惯与打卡 | `habits` → `habits`；`habitLogs` → `habit_logs` | 习惯定义与每日打卡记录 |
+| 目标 | `goals` → `goals`；`yearGoals` → `year_goals` | 本月目标与年度目标 |
+| 行动与任务 | `actions` → `actions`；`taskLists` → `task_lists`；`tasks` → `tasks`；`taskLogs` → `task_logs` | 快速行动、任务清单、任务（含周期排程）、任务完成日志 |
+| 复盘 | `weekScores` → `week_scores`；`weekSummaries` → `week_summaries`；`monthSummaries` → `month_summaries` | 周评分、周复盘原文、月总结 |
+| 生活趣事 | `funEvents` → `fun_events` | 生活趣事记录 |
+| 财务 | `transactions` → `transactions`；`budgets` → `budgets`；`financeSummaries` → `finance_summaries`；`financeReviews` → `finance_reviews` | 大额收支、月预算、月度总账、大额支出价值评价 |
+| 积分与奖励 | `pointLogs` → `point_logs`；`shopItems` → `shop_items`；`redemptions` → `redemptions` | 积分流水、商城商品、兑换记录 |
+| 纪念日 | `anniversaries` → `anniversaries` | 生日/纪念日/特别日子（含农历标记） |
+| 健康 | `bodyMetrics` → `body_metrics`；`workouts` → `workouts`；`bodyChecks` → `body_checks`；`injuries` → `injuries` | 体重体脂等身体数据、训练记录、体检指标、伤病复发 |
+| AI | `aiReviews` → `ai_reviews` | 周评记录，仅 `tools/weekly-brief.js`、`tools/agent-brief.js` 读写，前端不碰 |
+| 设置 | `settings` → `settings` | 键值表，存主题、规则开关、备份与同步配置等 |
+
+基础设施表：`record_metadata`（集合元数据）、`audit_log`（操作审计）、`schema_meta`（schema 版本与各集合 `rev`）。
+
+---
+
+## 7. 服务端 API 清单（`server.js`，默认 `127.0.0.1:8848`）
+
+统一返回 JSON：成功 `{ok:true, ...}`，失败通常为 `{ok:false, msg:'...'}`，并发冲突等场景另带 `code`/`rev` 等字段（如 409 的 `code:'stale'`）。所有非 GET 的 `/api/*` 请求都校验本机 Host 与同源 Origin（见 §9）。
+
+| 类别 | 方法与路径 | 说明 |
+|---|---|---|
+| 健康检查 | `GET /api/health` | 服务存活、schema 版本、数据库状态 |
+| 库读写 | `GET /api/db/all` | 一次性拉取全部集合（前端启动用） |
+|  | `GET /api/db/revs` | 批量获取各集合当前 `rev` |
+|  | `GET /api/db/{collection}` | 读单个集合（含软删过滤参数） |
+|  | `POST /api/db/{collection}` | 批量 upsert 单集合；body 带 `baseRev` 做乐观锁，冲突返回 409 |
+|  | `GET /api/db/stats` | 各集合存活/软删条数、库文件与版本 |
+|  | `GET /api/db/diagnose` | 数据库诊断信息 |
+|  | `GET /api/db/metadata?collection=` | 集合级元数据 |
+| 备份恢复 | `GET /api/db/backups` | 备份文件列表（快照与恢复前保护备份） |
+|  | `POST /api/db/backup` | 手动备份；保留份数 1–20，默认 5 |
+|  | `POST /api/db/restore-file` | 从 `db/backups/` 内文件恢复；文件名白名单 + SQLite 完整性校验 |
+| 导入与软删 | `POST /api/db/import` | 整库 JSON 导入，先校验再事务写入 |
+|  | `POST /api/db/soft-delete` | 按 `{collection, ids}` 软删 |
+|  | `POST /api/db/restore` | 恢复软删记录 |
+|  | `POST /api/db/purge` | 物理清除（含级联），需显式调用 |
+| 报表 | `POST /api/report/{YYYY-MM}` | 接收前端生成的月度复盘 Markdown，写入设置中配置的 Obsidian 月度记录目录（`{ym}月度复盘报告.md`，内容上限 20000 字符，目录必须存在） |
+| 收支同步 | `GET /api/finance/{YYYY-MM}` | 检查配置目录下 `{ym}月度收支.md` 是否存在及文件大小（同步前摘要） |
+|  | `POST /api/finance/{YYYY-MM}` | 由 `server-sync.js` 渲染「生活系统同步」小节，整段替换进 Obsidian 月度 md；写前备份到 `.备份/` |
+
+补充：
+
+- **导出没有服务端端点**：前端 `Store.exportAll()` 直接在浏览器生成 JSON 下载；服务端备份由 `POST /api/db/backup` 写 `db/backups/`。
+- 服务启动时自动做一次 SQLite 备份，默认保留 7 份。
+- `server-sync.js` 是从 `server.js` 抽出的纯函数层（`updateMd` 等），只负责 Markdown 文本渲染与小节替换，不碰 IO 和 HTTP，可独立单测。
+
+---
+
+## 8. 静态资源与缓存策略
+
+- `server.js` 直接托管项目根目录的静态文件；路径先规范化再校验，拒绝 `..` 穿越，并用 `lstat` 拒绝符号链接跟随。
+- **敏感内容不对外**：`db/`、`.agent/`、`.git/`、`.shots/` 目录，以及 `.db/.sqlite/.sqlite3/.bak` 扩展名和 dotfile 一律返回 404（数据库文件、备份、agent 文档、git 元数据都不能通过 HTTP 下载）。
+- **压缩**：文本类资源（html/css/js/json/svg/md 等）超过 1KB 且客户端支持 gzip 时返回 gzip 内容。
+- **缓存校验**：响应带 `ETag`（基于文件大小与 mtime），命中时返回 304；`Vary: Accept-Encoding`。
+- **缓存时长**：`/lib/` 第三方库返回 `Cache-Control: public, max-age=31536000, immutable`；其余静态资源 `no-cache`（每次带 ETag 校验）。
+- 静态路径只接受 GET/HEAD，其他方法返回 405；`index.html` 中所有本地 `src/href` 都由 `tests/template.test.js` 校验真实存在，避免 404 引用。
+- 前端不依赖任何外部 CDN，Vue 与字体（`assets/fonts/`）均为本地文件。
+
+---
+
+## 9. 安全边界
+
+- **默认仅本机**：服务绑定 `127.0.0.1`，默认端口 8848（可用 `PORT` 环境变量调整）；没有账号、密码和鉴权体系，**不要把端口映射到局域网或公网**。
+- **写接口同源校验**：所有非 GET 的 `/api/*` 请求，Host 必须是本机回环地址，且 `Origin` 必须与 Host 同源，否则 403（防跨站表单与 DNS rebinding）。
+- **请求体上限约 4MB**（`readBody` 默认 4,000,000 字节），超限返回 `PAYLOAD_TOO_LARGE`，JSON 解析失败返回 400。
+- **备份恢复受控**：只允许恢复 `db/backups/` 目录内的文件名，恢复前做 SQLite 完整性检查；财务/报表写入目标限定在配置目录内并做路径穿越校验。
+- **静态服务收敛**：路径穿越 403、敏感目录与数据库扩展名 404、符号链接不跟随。
+- **MCP 客户端同样收敛**：`mcp/src/client.js` 只接受 `http://127.0.0.1`、`http://localhost`、`http://[::1]`，拒绝带用户名密码、非根路径、查询串和重定向；超时默认 10 秒（允许 100–120000ms 配置），只接受 JSON 响应；请求路径白名单为 `/api/health` 与 `/api/db/*`。
+- 本机单机应用的安全前提是「本机用户即所有者」，不提供多用户权限模型。
+
+---
+
+## 10. MCP Server 与 AI 桥接
+
+### 10.1 MCP Server（`mcp/`，可选旁路）
+
+- 独立 Node 包（`mcp/package.json`，stdio 传输），入口 `mcp/src/index.js`；`domain.js` 通过 `createRequire` 复用 `js/domain/` 纯函数，`client.js` 经 HTTP 调用本机 `/api/db/*`，`tools.js` 定义工具。
+- 共 **11 个工具**：1 个只读工具 `life_query`（按 `type` 查任务、习惯、集合等）+ 10 个写工具：
+  `life_create_task`、`life_update_task`、`life_complete_task`、`life_delete_task`、
+  `life_checkin_habit`、`life_uncheckin_habit`、`life_log_transaction`、`life_delete_transaction`、
+  `life_log_body_metric`、`life_log_workout`。
+- 写工具带参数校验（zod schema）和操作注解，复用应用同一套排程、积分幂等、软删与周期任务规则；`client.js` 自动携带最近一次 GET 得到的 `baseRev`，与前端共享 409 冲突保护。
+- 测试：`mcp/test/` 下为 `node:test` 套件，`tests/mcp.test.js` 负责桥接（`mcp/node_modules` 缺失时跳过）。接入方式与工具清单见 `mcp/README.md`。
+
+### 10.2 AI 周评桥接（`tools/` + `docs/AI-BRIDGE.md`）
+
+AI 不直接改主库，有两条互补通道：
+
+1. **脚本直连模型**：`node tools/weekly-brief.js` 读 SQLite → 生成结构化数据包 → 套 `tools/prompts/weekly-brief.md` 提示词 → 经 `tools/ai-providers.js` 调用 dry-run / ollama / openai → 回写 `aiReviews` 集合和 Obsidian 访谈记录的「AI 评语」小节。
+2. **交互式 Agent 回写**：`node tools/agent-brief.js packet` 先出数据包，Agent 按模板写评语，再用 `submit --file ...` 回写；`list`/`show` 用于查看历史。记录格式与 weekly-brief 完全一致（id = 区间|provider|模型，同 id 覆盖、换模型并存），不新增表、不改 schema。
+
+`aiReviews` 集合由上述脚本独占，前端不读写。另有 `tools/fetch_wealth_market.py` 抓取理财行情并生成 `js/data/wealth-market.js`（理财页自动行情来源）；`启动生活系统.bat` 启动前会尝试运行它（60 秒超时，失败自动跳过）。
+
+---
+
+## 11. 测试体系（`tests/`，`node tests/run-all.js` 统一入口）
+
+`run-all.js` 的 `SUITES` 共 **44 个执行项**：43 个 `*.test.js` 套件 + `verify-split.mjs`（app.js 拆分完整性校验）。`tests/test.html`（engine 自检）和 `tests/wealth-browser.html`（理财引擎自检）是浏览器手工页，不在 run-all 内。
+
+| 层次 | 套件 | 测什么 |
+|---|---|---|
+| 契约与模板守门（2） | `deps.test.js`、`template.test.js` | LS 模块注册契约（身份/悬空依赖/成环/重名）；模板加载顺序、本地引用、mixin 加载、标签配对、已删元素不回归、关键区块存在 |
+| 领域纯函数（14） | `engine`、`tasks`、`points`、`report`、`dashboard`、`health`、`holiday`、`anniversary`、`hc2-data-anni-lunar-crossyear`、`hc2-data-holiday-guard`、`hc2-data-points-streak`、`hc2-data-month-guard`、`hc2-data-health-weight`、`hc2-data-wealth-engine` | 日期/周键、排程、积分幂等、月报、仪表盘、健康清洗、节假日、农历跨年、月份边界、理财档位等 |
+| 存储与数据一致性（8） | `store`、`store-save`、`db`、`consistency`、`data-quality`、`migrate-handwritten`、`handwritten-history`、`hc2-data-wealth-store` | 内存镜像与降级、落库重试、建表/迁移/软删/备份、前后端 schema 版本一致、数据质量、手写历史迁移、wd_* 存储 |
+| 服务端与同步（14） | `server-sync`、`server-http`、`hc-backend-store/db/server/tools/sync/wealth/weekly`（7 个）、`hc2-backend-db/server/store/sync/tools`（5 个） | Obsidian Markdown 渲染替换、HTTP 路由/安全/静态/API、后端存储与同步、理财与周报后端 |
+| AI 桥接（2） | `weekly-brief`、`agent-brief` | 数据包、提示词、回写格式与幂等 |
+| UI 交互（2） | `hc-ui-edge`、`hc2-ui-interaction` | 主壳边界交互与二轮 UI 交互（vm 沙箱加载脚本断言） |
+| MCP（1） | `mcp.test.js` | 桥接 `mcp/test` 套件与工具契约 |
+| 拆分完整性（1） | `verify-split.mjs` | 校验 app.js 拆成 mixin/模板后引用与加载完整 |
+
+领域层与服务端测试都在 Node 下直接运行，不依赖浏览器；UI 套件用 vm 沙箱加载前端脚本做断言。仓库约定改完代码跑 `node tests/run-all.js`，全绿才算完成。
+
+---
+
+## 12. 关键设计决策与约束
+
+1. **零构建 + 静态加载顺序**：没有打包器，`index.html` 的 `<script>` 顺序就是依赖顺序；`LS.register` 另维护一份模块依赖图，由 `deps.test.js` 守悬空/环/重名，`template.test.js` 守模板全覆盖、`_base` 最先 `_full` 最后、本地引用存在、mixin 全加载。
+2. **规则唯一来源**：生活规则数字只在 `js/core/rules-config.js`（`RULES`，含 `SCHEMA_VERSION`），理财阈值只在 `js/core/wealth-rules-config.js`（`WDRULES`）；领域代码不写魔法数字，`consistency.test.js` 守前后端版本一致。
+3. **视觉变量唯一来源**：`css/tokens.css` 定义颜色、圆角、阴影、间距等变量，其余 15 个 CSS 只引用变量；CSS 加载顺序固定为 tokens → 01–14 → wealth。
+4. **双模式存储**：服务模式 = SQLite + 内存镜像 + localStorage 镜像；`file://` 降级为纯 localStorage；旧数据迁移只做一次且不覆盖已有库。
+5. **乐观锁与多标签同步**：`rev/baseRev` + 409 重试 + BroadcastChannel + 页面可见时全量对账；写操作串行化、400ms 合并、指数退避、`keepalive` 兜底卸载。
+6. **软删与审计**：业务数据 `deleted_at` 软删，恢复、级联、物理清除分离；`audit_log` 留痕；启动自动备份保留 7 份，手动备份保留 1–20 份（默认 5）。
+7. **本机安全模型**：仅绑回环、写接口同源校验、静态路径穿越防护、`db/` 与敏感目录不对外、请求体约 4MB、恢复文件完整性校验；无鉴权是刻意设计（本机单用户）。
+8. **理财子系统隔离**：`wd_*` localStorage + `WDRULES/WDEngine/WDStore/WDData` 独立命名空间，不写主 SQLite、不污染 `window.RULES`；UI 是主壳内联子组件而非独立应用。
+9. **日期口径统一**：界面日期用本地时区 `YYYY-MM-DD`（`Engine.today()`、理财面板 `wdToday()`），周键/农历/节假日用 UTC 计算避免时区漂移；共享日期原语收敛在 `schedule-engine.js`，`engine.js` 与 `tasks.js` 转发复用。
+10. **纯函数领域层**：`js/domain/` 不碰 DOM/Vue/IO，浏览器、Node 测试、MCP、命令行脚本共用同一套规则与排程；UI 只负责状态与渲染。
+11. **AI 旁路写入**：AI 不直接改库，统一经 MCP 工具（参数校验、幂等、积分规则）或 weekly/agent-brief 脚本（独占 `aiReviews`）；前端不读写 `aiReviews`。
+12. **测试守门**：run-all 44 个执行项覆盖契约、领域、存储、服务端、UI、MCP 与 AI 桥接；改 schema 必须三处齐改并升版本，改加载顺序或模板必须过 `template.test.js`。
+
+---
+
+## 13. 阅读顺序与相关文档
+
+1. 想先跑起来：根目录 `README.md` 与 `启动生活系统.bat`；本文 §2、§3。
+2. 想了解功能边界与锁定规则：`docs/REQUIREMENTS.md`（产品定位、功能清单、明确不做）。
+3. 想接入 AI / MCP：`docs/AI-BRIDGE.md` 与 `mcp/README.md`。
+4. 想查页面级事实与跨页面地基：`.Agent/knowledge/00-索引.md` → `07-地基.md`（路由、存储、server API、加载顺序、全局红线），再按页面读 `01`–`06`、`10` 各册（`08`/`09` 为变更日志）。
+5. `docs/README.md` 说明 `docs/` 下文档的分工。
+
+> 本文只描述架构与机制；具体字段、函数与页面交互以源码和 `.Agent/knowledge/` 为准。

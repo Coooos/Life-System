@@ -107,5 +107,42 @@ const made = A.makeItem({ name: "妈", type: "birthday", lunar: true, year: 1965
 ok(made.ok && made.item.id && made.item.lunar === true && made.item.note === "中秋", "makeItem 生成带 id 的规范对象", made.item);
 ok(A.withoutItem([{ id: "a" }, { id: "b" }], "a").length === 1, "withoutItem 删除指定 id");
 
+/* ============ 七、公历→农历 solar2lunar（P2-A 农历年排程依赖） ============ */
+function s2l(s) {
+  const r = L.solar2lunar(s);
+  return r ? (r.lunarYear + "-" + r.month + "-" + r.day + (r.isLeap ? "L" : "")) : null;
+}
+ok(s2l("2024-02-10") === "2024-1-1", "2024-02-10 = 2024 正月初一", s2l("2024-02-10"));
+ok(s2l("2025-01-29") === "2025-1-1", "2025-01-29 = 2025 正月初一", s2l("2025-01-29"));
+ok(s2l("2026-02-17") === "2026-1-1", "2026-02-17 = 2026 正月初一", s2l("2026-02-17"));
+ok(s2l("2026-09-25") === "2026-8-15", "2026-09-25 = 2026 八月十五", s2l("2026-09-25"));
+ok(s2l("2025-10-06") === "2025-8-15", "2025-10-06 = 2025 八月十五", s2l("2025-10-06"));
+ok(s2l("2025-07-25") === "2025-6-1L", "2025-07-25 = 2025 闰六月初一（isLeap=true）", s2l("2025-07-25"));
+ok(s2l("2025-08-22") === "2025-6-29L", "2025-08-22 = 闰六月廿九（闰月末日）", s2l("2025-08-22"));
+/* 三种入参形式 */
+ok(L.solar2lunar(2026, 9, 25).month === 8 && L.solar2lunar(2026, 9, 25).day === 15, "三参 (y,m,d) 入参");
+ok(L.solar2lunar({ y: 2025, m: 10, d: 6 }).day === 15, "{y,m,d} 对象入参");
+ok(L.solar2lunar("2026-09-25").lunarYear === 2026, '"YYYY-MM-DD" 字符串入参');
+/* 非法 / 越界 */
+ok(L.solar2lunar("2026-02-30") === null, "非法日期 2026-02-30 → null");
+ok(L.solar2lunar("1899-01-01") === null, "早于基准 1900-01-31 → null");
+ok(L.solar2lunar("2101-01-01") === null, "超出覆盖年份 2100 → null");
+ok(L.solar2lunar("abc") === null && L.solar2lunar("2026-13-01") === null, "乱码 / 非法月份 → null");
+/* 往返：抽样 1900–2100 每 17 天，solar2lunar → lunar2solar 必须回到同一公历日 */
+let rtN = 0, rtBad = 0;
+for (let t = Date.UTC(1900, 0, 31); t <= Date.UTC(2100, 11, 31); t += 17 * 86400000) {
+  const dt = new Date(t);
+  const y = dt.getUTCFullYear(), m = dt.getUTCMonth() + 1, d = dt.getUTCDate();
+  const lu = L.solar2lunar(y, m, d);
+  const back = lu && L.lunar2solar(lu.lunarYear, lu.month, lu.day, lu.isLeap);
+  rtN++;
+  if (!back || back.y !== y || back.m !== m || back.d !== d) rtBad++;
+}
+ok(rtBad === 0, "solar2lunar ↔ lunar2solar 抽样往返一致（" + rtN + " 天）", rtBad);
+/* 闰月往返：2025 闰六月初一 → 公历 → 再转回仍是闰六月初一 */
+const leapBack = L.lunar2solar(2025, 6, 1, true);
+const leapLu = L.solar2lunar(leapBack.y, leapBack.m, leapBack.d);
+ok(leapLu && leapLu.isLeap === true && leapLu.month === 6 && leapLu.day === 1, "闰月日期往返保留 isLeap", leapLu);
+
 console.log("\n结果：通过 " + pass + " / 失败 " + fail);
 process.exit(fail ? 1 : 0);

@@ -57,8 +57,8 @@ npx @modelcontextprotocol/inspector node src/index.js
 | type | 读什么 | 可用参数 |
 |---|---|---|
 | `overview` | 今日概览：今日待办、今日应打卡习惯及完成状态、本月目标、本月收支/预算、最新体重、本周训练、积分余额 | — |
-| `tasks` | 任务列表（默认 `open` = todo + doing，按截止日/优先级/sortOrder 排） | `status`（open/todo/doing/done/inbox/archived/all）、`list_id`、`q`、`limit` |
-| `task` | 单条任务 | `id`（必填） |
+| `tasks` | 任务列表（默认 `open` = todo + doing，不含已结束重复；按截止日/优先级/sortOrder 排）；周期任务条目附 `recurrence` 摘要（endDate/endLabel/ended/state/next/label/exceptions/missed/upcoming） | `status`（open/todo/doing/done/inbox/archived/all；`all` 含已结束重复，看 `recurrence.ended`）、`list_id`、`q`、`limit` |
+| `task` | 单条任务；周期任务同样附 `recurrence` 摘要，单次任务原样返回 | `id`（必填） |
 | `task_lists` | 未归档的任务清单（id/name） | — |
 | `habits` | 习惯列表 + 今日是否应做/已打卡 + 排程标签 | `include_archived` |
 | `habit_logs` | 某习惯某月已打卡 / 漏打卡日期 | `habit_id`（必填）、`month` |
@@ -75,9 +75,9 @@ npx @modelcontextprotocol/inspector node src/index.js
 
 | 工具 | 作用 | 说明 |
 |---|---|---|
-| `life_create_task` | 新建任务 | `title` 必填；可 `due_date` / `priority` / `note` / `list_id` / `status`；`source` 记为 `mcp` |
-| `life_update_task` | 改任务字段 | `id` + `patch`（`title` / `due_date` / `priority` / `note` / `list_id` / `status`）；`status=done` 自动补 `completedAt`，改回非 done 清空 |
-| `life_complete_task` | 完成一条任务 | 幂等（已完成再调无副作用） |
+| `life_create_task` | 新建任务 | `title` 必填；可 `due_date` / `priority` / `note` / `list_id` / `status`；周期任务可加 `schedule_type`（none/daily/everyN/weekly/weeklyOn/monthly）+ `schedule_n`（weeklyOn 为 1=周一…7=周日）+ `end_date`（结束重复 YYYY-MM-DD，含当天，次日起结束、不自动归档；单次任务传会被拒）；`source` 记为 `mcp` |
+| `life_update_task` | 改任务字段 | `id` + `patch`（`title` / `due_date` / `priority` / `note` / `list_id` / `status` / `schedule_type` / `schedule_n` / `active` / `end_date` / `exception`）；`status=done` 自动补 `completedAt`，改回非 done 清空；**周期任务的 `status` 只能是 `todo` 或 `archived`**，设成 `done` / `inbox` / `doing` 会被拒绝（`validation_error`，不写库）——完成请用 `life_complete_task`；周期任务可用 `active=true/false` 启用 / 暂停（对已归档任务传 `active=true` 且不传 `status` = 恢复并启用；单次任务传 `active` 会被拒绝）；`end_date` 设结束重复（空串恢复永不结束，单次传非空被拒，改 `schedule_type=none` 自动清空）；`exception` 做单次例外 `{date, action: skip\|move\|clear, to_date?}`（写 `taskLogs` 单次标记，不改整体排程；与排程变更同传时先清旧桶再应用）；所有校验通过后才写库；单次任务最终 `status=done` 写入成功后发任务完成积分（幂等，改回非 done 不撤分），周期任务完成走 `life_complete_task` |
+| `life_complete_task` | 完成一条任务 | 幂等（已完成再调无副作用）；周期任务写 `taskLogs` 记今天完成，不改 status；只有**启用中且今天应做**才能记——已归档 / 已结束重复（`end_date` 已过）/ 已暂停 / 今天已跳过或已改期 / 固定日任务（everyN / weeklyOn / monthly）非排程日 / weekly N 次打满都返回 validation_error（归档先恢复启用；结束重复改 `end_date` 为空串或未来日期；跳过/改期用 `exception` clear 恢复）；完成后按同一套 `Points` 规则发任务积分（单次/周期每次 +1，每周 N 次自然周达标再 +5，幂等；跳过/改期不发） |
 | `life_delete_task` | 删除任务（**危险**） | 从集合移除 → 数据库软删，和界面删除同语义 |
 | `life_checkin_habit` | 习惯打卡 | `habit_id` + 可选 `date`（默认今天，不能未来）；幂等；同步补「每日打卡」积分 |
 | `life_uncheckin_habit` | 取消打卡 | 只删打卡记录，不回收已发积分（与界面一致） |
@@ -88,10 +88,10 @@ npx @modelcontextprotocol/inspector node src/index.js
 
 ## 行为与注意
 
-- **整表保存语义**：写操作先 GET 整个集合 → 只改目标那一条 → 把整表 POST 回 `/api/db/{集合}`（`db.replace` 会把「不在表里的行」软删）。所以请在浏览器里**刷新一下再继续编辑**，避免旧页面的内存镜像把外部改动覆盖回去——这和同时开两个标签页编辑是一回事。
-- **积分**：打卡 / 称重 / 训练会和界面操作走同一套 `Points` 规则补积分并做幂等去重；`life_uncheckin_habit` 不回收积分（界面也不回收）。
+- **整表保存语义 + 并发保护（2026-12-21）**：写操作先 GET 整个集合（记住服务端返回的 `rev`）→ 只改目标那一条 → 把整表 POST 回 `/api/db/{集合}`，并自动带上 `baseRev`（`db.replace` 会把「不在表里的行」软删）。若期间浏览器或另一个客户端已经改过这个集合，服务端返回 409，MCP 转成 `conflict` 错误且**本次写入不落库**；按错误提示重新读一遍再重试即可，不会静默覆盖别人刚保存的内容。没有先 GET 的集合不带 `baseRev`（服务端保持兼容）。
+- **积分**：打卡 / 称重 / 训练 / 完成任务会和界面操作走同一套 `Points` 规则补积分并做幂等去重（任务完成：单次/周期每次 +1，每周 N 次达标 +5；跳过、改期不发，只奖不罚）；`life_uncheckin_habit` 不回收积分（界面也不回收）。
 - **日期**：全部是本机时区的 `YYYY-MM-DD`；不传默认今天。
-- **报错**：统一返回 `{ "error": { "code", "message" } }`。常见 code：`validation_error`、`not_found`、`habit_archived`、`habit_inactive`、`connection_error`（生活系统服务没启动）、`timeout`、`configuration_error`。
+- **报错**：统一返回 `{ "error": { "code", "message" } }`。常见 code：`validation_error`、`not_found`、`habit_archived`、`habit_inactive`、`conflict`（并发冲突，重新查询后重试）、`connection_error`（生活系统服务没启动）、`timeout`、`configuration_error`。
 - **安全边界**：只允许本机回环 `http://`；接口白名单只有 `/api/health` 和 `/api/db/*`；`redirect: 'error'` 不跟随重定向；不暴露任何文件 / 任意 SQL 能力。
 
 ## 环境变量
@@ -108,9 +108,9 @@ cd life-system/mcp
 npm test
 ```
 
-`node --test` 跑 28 条：CLI 参数、HTTP 客户端（配置校验 / 超时 / 错误映射）、工具逻辑（用假客户端跑读写与幂等）、以及真实 SDK stdio + 真实 `server.js` + 真实 SQLite 的端到端。
+`node --test` 跑 68 条：CLI 参数、HTTP 客户端（配置校验 / 超时 / 错误映射 / `rev`→`baseRev` 与 409 `conflict`）、工具逻辑（用假客户端跑读写与幂等）、以及真实 SDK stdio + 真实 `server.js` + 真实 SQLite 的端到端。
 
-仓库根的 `node tests/run-all.js` 里有一个 `tests/mcp.test.js` 桥接：装了 `mcp/node_modules` 就自动带上这 28 条，没装就打印跳过。
+仓库根的 `node tests/run-all.js` 里有一个 `tests/mcp.test.js` 桥接：装了 `mcp/node_modules` 就自动带上这 68 条，没装就打印跳过。
 
 ## 目录
 

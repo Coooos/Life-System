@@ -1,71 +1,12 @@
 /* app-life.mixin.js — 生活页 mixin（从 app.js 拆出，逻辑逐字未改）
- * 归属：打卡 / 目标 / 周复盘 / 趣事 / 月总结 / 年度热力图 的状态、计算与方法
+ * 归属：打卡 / 本月与年度目标 / 年度热力图 / 月度概览 的状态、计算与方法
  * 依赖：engine.js / store.js；挂到 window.LifeMixin，由 app.js 以 mixins 引用
+ * 复盘相关（周复盘 / 月总结 / 评分趋势 / 趣事）已拆到 app-review.mixin.js
  */
 (function () {
   "use strict";
   const E = window.Engine, R = window.RULES, S = window.Store;
 
-  /* ---- 评分趋势折线图（纯 SVG，不引图表库）----
-   * buildTrendChart(items)：items = [{key,label,score|null,cur}]，按序等距排布；
-   * score 为 null 的格跳过：折线/面积只连相邻有值点（“平线略过”），数值标在点上方。 */
-  function buildTrendChart(items) {
-    const W = 560, H = 212, L = 36, R = 14, T = 26, B = 38;
-    const vals = items.filter((t) => t.score !== null).map((t) => t.score);
-    if (!vals.length) return { has: false };
-    let lo = Math.min(...vals), hi = Math.max(...vals);
-    const pad = Math.max(0.8, (hi - lo) * 0.3);
-    let yMin = Math.max(0, Math.floor(lo - pad));
-    let yMax = Math.min(10, Math.ceil(hi + pad));
-    if (yMax - yMin < 2) { yMin = Math.max(0, yMin - 1); yMax = Math.min(10, yMin + 2); }
-    const plotW = W - L - R, plotH = H - T - B;
-    const X = (i) => L + (i + 0.5) * plotW / items.length;
-    const Y = (v) => T + plotH - (v - yMin) / (yMax - yMin) * plotH;
-    const baseY = T + plotH;
-    const f = (n) => Math.round(n * 10) / 10;
-    /* 网格：0–10 内取整数刻度，跨度大时步长 2，最多 5 条 */
-    const step = (yMax - yMin) > 4 ? 2 : 1;
-    const grid = [];
-    for (let v = yMin; v <= yMax; v += step) {
-      grid.push({ y: f(Y(v)), x1: L, x2: f(W - R), tx: 4, ty: f(Y(v) + 4), label: String(v) });
-    }
-    const segs = [], areas = [], points = [], xl = [];
-    let xs = [], ys = [];
-    const closeArea = () => {
-      if (!xs.length) return;
-      let d = "M" + f(xs[0]) + "," + baseY + " L" + f(xs[0]) + "," + f(ys[0]);
-      for (let k = 1; k < xs.length; k++) d += " L" + f(xs[k]) + "," + f(ys[k]);
-      d += " L" + f(xs[xs.length - 1]) + "," + baseY + " Z";
-      areas.push(d);
-      xs = []; ys = [];
-    };
-    items.forEach((t, i) => {
-      const x = f(X(i));
-      xl.push({ x, y: baseY + 21, label: t.label, cur: !!t.cur });
-      if (t.score !== null) {
-        const y = f(Y(t.score));
-        points.push({ x, y, label: t.score.toFixed(1), cur: !!t.cur });
-        if (!xs.length) segs.push("M" + x + "," + y);
-        else segs[segs.length - 1] += " L" + x + "," + y;
-        xs.push(x); ys.push(y);
-      } else {
-        closeArea();
-      }
-    });
-    closeArea();
-    return { has: true, grid, segs, areas, points, xl };
-  }
-  /* 周趋势 X 轴标签：该周周一日期（M/D，去前导零） */
-  function weekTrendLabel(wk) {
-    const m = /^(\d{4})-W(\d{2})$/.exec(wk || ""); if (!m) return wk;
-    const d = E.mondayOfWeek(+m[1], +m[2]); // YYYY-MM-DD
-    const p = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
-    return p ? (+p[2]) + "/" + (+p[3]) : d;
-  }
-  /* 月趋势 X 轴标签：跨年月份 "25/12"，当年月份 "10月"（去前导零） */
-  function monthTrendLabel(ym, cur) {
-    return ym.slice(0, 4) !== cur.slice(0, 4) ? ym.slice(2, 4) + "/" + ym.slice(5, 7) : (+ym.slice(5, 7)) + "月";
-  }
   /* 本月每日打卡折线：X = 当月每一天，Y = 当天完成习惯的比例（0–100%）
      未来日期跳过（折线在该处断开），今天高亮并标数值
      days: E/Dash.habitDaily 输出 [{ day, date, weekday, week, done, total, pct, isToday, isFuture }] */
@@ -117,8 +58,6 @@
       return {
         cYM: E.currentMonthKey(),
         gYM: E.currentMonthKey(),
-        wKey: E.currentWeekKey(),
-        mYM: E.currentMonthKey(),
         yYM: String(new Date().getFullYear()),
         yearOpen: true,        // 有历史导入时直接展示年度打卡大图，避免历史记录被藏起来
         selDate: today,
@@ -128,13 +67,6 @@
         goalAdding: false,      // 本月目标“添加表单”展开态
         yearAdding: false,      // 年度目标“添加表单”展开态
         yArchOpen: false,       // 年度目标“已归档”折叠区展开态
-        ff: { date: today, content: "", tags: "" },
-        funFilter: "",
-        funScope: "month",     // 复盘页趣事卡：month=跟随锚点月份 | all=全部历史
-        editingId: null,       // 正在编辑的趣事 id
-        ed: { date: "", content: "", tags: "" },
-        weekDraft: null,
-        monthDraft: { h: "", s: "", p: "", score: null }
       };
     },
 
@@ -168,17 +100,15 @@
         Object.values(this.habitLogs || {}).forEach((days) => Object.values(days || {}).forEach((v) => { if (E.isDoneVal(v)) n++; }));
         return n;
       },
-      checkinRate() {
-        return E.monthHabitRate({ habits: this.habits, habitLogs: this.habitLogs }, this.cYM);
-      },
       /* 习惯统计上下文（存在期等）缓存一份：强度分与应做日判定都要用，别在 v-for 里反复重算 */
       habitCtxNow() {
         return E.habitCtx({ habits: this.habits, habitLogs: this.habitLogs });
       },
-      /* 全部习惯此刻的平均强度分（0~1）——今日页顶部与行动中心展示 */
+      /* 进行中习惯此刻的平均强度分（0~1）——今日页顶部与行动中心展示；
+       * 已归档不计入「当前」强度（历史统计仍在各自的月评分/热力图里） */
       strengthNow() {
         const ctx = this.habitCtxNow;
-        const list = ctx.habits;
+        const list = ctx.habits.filter((h) => E.isActiveHabit(h));
         if (!list.length) return 0;
         let sum = 0, n = 0;
         list.forEach((h) => {
@@ -231,86 +161,6 @@
         return { done, total: list.length, avg, pct: list.length ? done / list.length : 0 };
       },
       canAddYear() { return this.yearGoals.length < this.MAX_YEAR_GOALS; },
-      // 进度横幅鼓励文案（随完成进度变化，增加温度）
-      goalEncourage() {
-        const t = this.goalStats;
-        if (!t.total) return "设定本月第一个目标";
-        if (t.pct >= 1) return "全部完成，太棒了！🎉";
-        if (t.done > 0) return "已完成 " + t.done + " 个，继续保持～";
-        return "新的一月，从第一个目标开始";
-      },
-      weekDims() { return this.settings.weekDims; },
-      weekRange() {
-        const m = /^(\d{4})-W(\d{2})$/.exec(this.wKey);
-        return m ? E.mondayOfWeek(+m[1], +m[2]) : "";
-      },
-      /* 周评分统一按 10 分制展示（每颗星 2 分）。存储本来就是 0–10，界面不再 ÷2。 */
-      weekAuto() {
-        if (!this.weekDraft) return null;
-        const dims = this.weekDims.map((d) => +this.weekDraft.dims[d] || 0).filter((v) => v > 0);
-        if (!dims.length) return null;
-        return E.r1((dims.reduce((a, b) => a + b, 0) / dims.length) * 2);
-      },
-      weekSavedScore() {
-        const v = E.weekTotalScore({ weekScores: this.weekScores, weekSummaries: this.weekSummaries, settings: this.settings }, this.wKey);
-        return v === null ? null : E.r1(v);
-      },
-      previousWeekScore() {
-        const v = E.weekTotalScore({ weekScores: this.weekScores, weekSummaries: this.weekSummaries, settings: this.settings }, E.shiftWeek(this.wKey, -1));
-        return v === null ? null : E.r1(v);
-      },
-      reviewScoreDelta() {
-        if (this.weekSavedScore === null || this.previousWeekScore === null) return null;
-        return E.r1(this.weekSavedScore - this.previousWeekScore);
-      },
-      reviewMissingDims() {
-        if (!this.weekDraft) return this.weekDims.length;
-        return this.weekDims.filter((d) => !(+this.weekDraft.dims[d] > 0)).length;
-      },
-      reviewPointReady() {
-        const ref = "week@" + this.wKey;
-        return !(this.pointLogs || []).some((l) => l && l.ref === ref);
-      },
-      reviewPointValue() { return R.POINTS.weekReview; },
-      recentWeeks() {
-        return E.recentWeekScores({ weekScores: this.weekScores, settings: this.settings }, 8);
-      },
-      /* 近 8 自然周评分趋势：无评分周 score=null，折线直接略过（不置 0、不断开） */
-      weekTrend() {
-        const cur = E.currentWeekKey(), n = 8, items = [];
-        for (let i = 0; i < n; i++) {
-          const wk = E.shiftWeek(cur, -(n - 1 - i)); // i=0 最旧（左）→ i=7 当前周（右）
-          items.push({
-            key: wk,
-            label: weekTrendLabel(wk),
-            score: E.weekAvgScore({ weekScores: this.weekScores, settings: this.settings }, wk),
-            cur: wk === cur
-          });
-        }
-        return buildTrendChart(items);
-      },
-      /* 近 12 自然月评分趋势：手动评分优先；无手动评分时回退自动加权分；
-         一个月完全没有周评分/目标/习惯记录时视为“没有评分”，折线略过该月 */
-      monthTrend() {
-        const cur = E.currentMonthKey(), n = 12, items = [];
-        for (let i = 0; i < n; i++) {
-          const ym = E.shiftMonth(cur, -(n - 1 - i)); // i=0 最旧（左）→ i=11 当前月（右）
-          const s = this.monthSummaries[ym] || {};
-          const manual = (s.score !== null && s.score !== undefined) ? Number(s.score) : null;
-          const store = {
-            habits: this.habits, habitLogs: this.habitLogs,
-            goals: this.goals, weekScores: this.weekScores, settings: this.settings
-          };
-          const weekAvg = E.monthWeekAvg(store, ym);
-          const hasGoals = ((this.goals || {})[ym] || []).length > 0;
-          const hScore = E.habitScore(store, ym);
-          let score = null;
-          if (manual !== null) score = manual;
-          else if (weekAvg !== null || hasGoals || hScore > 0) score = E.monthScore(store, ym);
-          items.push({ key: ym, label: monthTrendLabel(ym, cur), score, cur: ym === cur });
-        }
-        return buildTrendChart(items);
-      },
       yearData() {
         return E.yearHeatmap({ habits: this.habits, habitLogs: this.habitLogs }, +this.yYM);
       },
@@ -333,44 +183,187 @@
           a: E.monthWeekAvg({ weekScores: this.weekScores, settings: this.settings }, this.mYM) || 0,
           g: E.goalScore({ goals: this.goals }, this.mYM),
           h: E.habitScore({ habits: this.habits, habitLogs: this.habitLogs }, this.mYM),
+          /* rate 仍被 app-review.mixin.js 的复盘打卡率读取，勿删；strength 字段无引用已移除（强度走 strengthPct） */
           rate: E.monthHabitRate({ habits: this.habits, habitLogs: this.habitLogs }, this.mYM),
-          strength: this.strengthNow,
           goalDone: g.done, goalTotal: g.total,
           w: this.settings.weights
         };
       },
-      funList() {
-        const ym = this.funFilter || this.anchorYM;
-        let list = this.funEvents.slice().sort((a, b) => (a.date < b.date ? 1 : -1));
-        if (ym) list = list.filter((e) => e.date.slice(0, 7) === ym);
-        return list.slice(0, 30);
+
+      /* ============ 行动中心「今日主舱」方案 A：右栏 / 页头数据（2026-12-22 新增，纯派生） ============
+       * 口径：
+       * - deckKicker：anchorDate（默认今天）的 YYYY.MM.DD · 周X · ISO 第 N 周；点周节奏格子会改锚点。
+       * - deckTodayProgress：今日任务 = actionList（未完成待办）+ doneTodayActions（今日已完成）；
+       *   今日习惯 = E.dueHabitsOn 当天应做（含已打卡），完成数取 habitLogs 当天 done。
+       *   remainingPoints = 剩余待办任务数 × RULES.POINTS.taskDone + 剩余应做习惯数 × RULES.POINTS.checkin（不写死分值）。
+       * - deckWeekRhythm：anchorDate 所在自然周（周一~周日）。每天 total = 当天到期任务
+       *   （单次 dueDate=当天且未归档 + 周期 Tasks.isScheduledOn）+ 当天应做习惯；
+       *   done = 单次 completedAt=当天 / 周期 taskLogs 当天 done + 习惯 habitLogs 当天 done。
+       *   日均 = 本周完成 / 本周已过天数（周一到今天；过去整周按 7；未来周为 0 → 显示 —）；
+       *   比上周 = 本周完成 - 上一自然周（同口径）完成。
+       * - deckStreakDays：截至今天连续有完成记录（任务或习惯）的天数；今天还没完成则从昨天起算，不把当天未完成算断。
+       * - deckArchivedCount：已归档任务 + 已归档习惯总数。
+       * - deckEventRest：倒数日 hero（anniNext）之外未发生的 2–3 条（anniAll 已按天数升序）。
+       * 缺数据一律 0 / null / []，模板显示「—」或空态，不抛错。 */
+      deckKicker() {
+        const d = this.anchorDate || this.todayStr;
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || "");
+        if (!m) return "";
+        const wk = E.weekKeyOf(d) || "";
+        const wn = wk.indexOf("-W") >= 0 ? Number(wk.split("-W")[1]) : "";
+        const wd = E.weekdayLabel(d) || "";
+        return m[1] + "." + m[2] + "." + m[3] + " · " + wd + (wn ? " · 第 " + wn + " 周" : "");
       },
-      /* 行动中心用的趣事列表：默认跟随锚点月份取最近 5 条；切到全部时按日期倒序取最近 100 条 */
-      centerFunList() {
-        const sorted = this.funEvents
-          .slice()
-          .sort((a, b) => (a.date === b.date ? (a.id < b.id ? 1 : -1) : (a.date < b.date ? 1 : -1)));
-        const list = this.funScope === "all"
-          ? sorted
-          : sorted.filter((e) => e.date.slice(0, 7) === this.anchorYM);
-        return list.slice(0, this.funScope === "all" ? 100 : 5);
+      deckHeadSummary() {
+        const p = this.deckTodayProgress;
+        const w = this.deckWeekRhythm;
+        return "今日 已完成 " + p.done + " / " + p.total + " 项 · 本周 " + w.done + " / " + w.total + " · 连续 " + this.deckStreakDays + " 天";
       },
-      /* 标题用的数量：当前范围下有多少条 */
-      centerFunTotal() {
-        if (this.funScope === "all") return this.funEvents.length;
-        return this.funEvents.filter((e) => e.date.slice(0, 7) === this.anchorYM).length;
+      deckTodayProgress() {
+        const today = this.todayStr;
+        const openTasks = (this.actionList || []).length;
+        const doneTasks = (this.doneTodayActions || []).length;
+        const dueHabits = E.dueHabitsOn(
+          { habits: this.habits || [], habitLogs: this.habitLogs || {} },
+          today,
+          this.habitCtxNow
+        );
+        const doneHabits = dueHabits.filter((h) => E.isDoneVal((this.habitLogs[h.id] || {})[today])).length;
+        const total = openTasks + doneTasks + dueHabits.length;
+        const done = doneTasks + doneHabits;
+        const pct = total ? Math.round((done / total) * 100) : 0;
+        const remainPoints =
+          openTasks * (R.POINTS.taskDone || 1) +
+          (dueHabits.length - doneHabits) * (R.POINTS.checkin || 1);
+        return { done, total, pct, remainingPoints: remainPoints };
       },
-      centerFunLabel() {
-        return this.funScope === "all" ? "全部" : this.anchorYM;
-      }
+      deckWeekRhythm() {
+        const today = this.todayStr;
+        const anchor = this.anchorDate || today;
+        const mon = E.weekStartOf(anchor) || E.weekStartOf(today);
+        const store = { habits: this.habits || [], habitLogs: this.habitLogs || {} };
+        const taskLogs = this.taskLogs || {};
+        const habitLogs = this.habitLogs || {};
+        const tasks = this.tasks || [];
+        // 今天这一格与左侧「今日行动」卡同口径（含未设截止日的待办与今日已完成），避免页头 1/7 与周格 0/3 打架
+        const todayProgress = this.deckTodayProgress;
+        const dayStat = (d) => {
+          if (d === today) return { done: todayProgress.done, total: todayProgress.total };
+          let taskDue = 0, taskDone = 0;
+          tasks.forEach((t) => {
+            if (!t) return;
+            if (window.Tasks.isRecurring(t)) {
+              if (t.status === "archived") return;
+              const lg = taskLogs[t.id] || {};
+              if (E.isDoneVal(lg[d])) { taskDone++; taskDue++; return; }
+              if (window.Tasks.isScheduledOn(t, d, lg)) taskDue++;
+            } else {
+              if (t.status === "archived") return;
+              if (t.dueDate === d) {
+                taskDue++;
+                if (t.status === "done" && t.completedAt === d) taskDone++;
+              }
+            }
+          });
+          const dueHabits = E.dueHabitsOn(store, d, this.habitCtxNow);
+          let habitDone = 0;
+          dueHabits.forEach((h) => { if (E.isDoneVal((habitLogs[h.id] || {})[d])) habitDone++; });
+          return { done: taskDone + habitDone, total: taskDue + dueHabits.length };
+        };
+        const days = [];
+        let done = 0, total = 0;
+        for (let i = 0; i < 7; i++) {
+          const d = E.shiftDateDays(mon, i);
+          const s = dayStat(d);
+          done += s.done;
+          total += s.total;
+          const dt = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
+          days.push({
+            date: d,
+            weekday: ["一", "二", "三", "四", "五", "六", "日"][i],
+            dayNum: dt ? +dt[3] : "",
+            done: s.done,
+            total: s.total,
+            pct: s.total ? Math.round((s.done / s.total) * 100) : 0,
+            isToday: d === today,
+            isAnchor: d === anchor
+          });
+        }
+        const prevMon = E.shiftDateDays(mon, -7);
+        let elapsed = 0;
+        const sun = E.shiftDateDays(mon, 6);
+        if (today >= mon && today <= sun) elapsed = E.daysBetween(mon, today) + 1;
+        else if (today > sun) elapsed = 7;
+        const avg = elapsed ? Math.round((done / elapsed) * 10) / 10 : null;
+        // 比上周只比同一已过窗口（本周一~今天 vs 上周一~同星期），避免拿周二对整周造成 -11 的假落差；未来周为 null
+        let prevDone = 0;
+        for (let i = 0; i < elapsed; i++) prevDone += dayStat(E.shiftDateDays(prevMon, i)).done;
+        const delta = elapsed ? done - prevDone : null;
+        return {
+          days,
+          done,
+          total,
+          pct: total ? Math.round((done / total) * 100) : 0,
+          avg,
+          prevDone,
+          delta,
+          rangeLabel: mon.slice(5).replace("-", ".") + " – " + sun.slice(5).replace("-", ".")
+        };
+      },
+      deckStreakDays() {
+        const today = this.todayStr;
+        const taskLogs = this.taskLogs || {};
+        const habitLogs = this.habitLogs || {};
+        const hasDone = (d) => {
+          for (const h of (this.habits || [])) {
+            if (E.isDoneVal((habitLogs[h.id] || {})[d])) return true;
+          }
+          for (const t of (this.tasks || [])) {
+            if (!t) continue;
+            if (window.Tasks.isRecurring(t)) {
+              if (E.isDoneVal((taskLogs[t.id] || {})[d])) return true;
+            } else if (t.status === "done" && t.completedAt === d) {
+              return true;
+            }
+          }
+          return false;
+        };
+        let start = today;
+        if (!hasDone(today)) start = E.shiftDateDays(today, -1);
+        let n = 0;
+        for (let i = 0; i < 366; i++) {
+          const d = E.shiftDateDays(start, -i);
+          if (hasDone(d)) n++;
+          else break;
+        }
+        return n;
+      },
+      deckArchivedCount() {
+        const tasks = (this.tasks || []).filter((t) => t && t.status === "archived").length;
+        const habits = (this.habits || []).filter((h) => h && h.archived).length;
+        return tasks + habits;
+      },
+      deckEventRest() {
+        return (this.anniAll || []).filter((a) => a && !a.passed).slice(1, 4);
+      },
+      // hero 倒数日：anniNext 的 meta 可能是对象 {ico,label,recurring} 或字符串，统一成干净副标题，避免把 JSON 渲染到页面
+      deckEventHero() {
+        const a = this.countdownSummary;
+        if (!a) return null;
+        let sub = a.dateLabel || "";
+        const m = a.meta;
+        if (m && typeof m === "object") {
+          if (m.label) sub += (sub ? " · " : "") + String(m.label);
+        } else if (m) {
+          sub += (sub ? " · " : "") + String(m);
+        }
+        return { id: a.id, name: a.name, days: a.days, sub };
+      },
     },
 
     methods: {
       /* ---- 保存（生活侧数据） ---- */
       saveGoals() { S.save("goals", this.goals); },
-      saveWeeks() { S.save("weekScores", this.weekScores); S.save("weekSummaries", this.weekSummaries); },
-      saveMonths() { S.save("monthSummaries", this.monthSummaries); },
-      saveFuns() { S.save("funEvents", this.funEvents); },
 
       /* ---- 打卡（日期统一走全局时间锚点） ---- */
       selectDate(d) { this.setAnchorDate(d); },
@@ -422,7 +415,7 @@
         const name = this.hf.name.trim();
         if (!name) { this.flashErr("习惯名称不能为空"); return; }
         if (!E.canAddHabit({ habits: this.habits })) {
-          this.flashErr("每月最多启用 " + this.MAX_HABITS + " 个习惯，请先停用或删除一个");
+          this.flashErr("每月最多进行中 " + this.MAX_HABITS + " 个习惯，请先归档或删除一个");
           return;
         }
         const validFrom = String(this.hf.validFrom || "").trim();
@@ -475,66 +468,43 @@
         this.saveHabits();
         this.flash("已改为「" + E.scheduleLabel({ schedType: sc.type, schedN: sc.n }) + "」：" + h.name);
       },
-      toggleActive(id) {
-        const h = this.habits.find((x) => x.id === id); if (!h) return;
-        h.active = !h.active;
-        this.saveHabits();
-      },
-      /* 某项习惯的累计完成天数（停用区 / 归档区展示，让人敢归档） */
+      /* 某项习惯的累计完成天数（已归档区展示，记录看得见，不是黑洞） */
       habitDays(id) { return E.habitDoneDays({ habitLogs: this.habitLogs }, id); },
+      /* 已归档习惯的存续期（存在期）：首次 ~ 末次打卡；没有记录返回 "" */
+      habitSpan(id) {
+        const r = this.habitCtxNow.ranges[id];
+        if (!r || !r.from || !r.to) return "";
+        return r.from === r.to ? r.from : r.from + " ~ " + r.to;
+      },
       async removeHabit(id) {
         const h = this.habits.find((x) => x.id === id) || {};
-        if (!(await this.askConfirm("彻底删除习惯 [" + h.name + "] 及其全部打卡记录？", "此操作不可恢复。如果只是暂时不想做，请用「归档」——数据会保留。", { confirmText: "彻底删除", danger: true }))) return;
+        if (!(await this.askConfirm("彻底删除习惯 [" + h.name + "] 及其全部打卡记录？", "删除后无法恢复。如果只是不再坚持，请用「归档」——打卡记录与历史统计都会保留。", { confirmText: "彻底删除", danger: true }))) return;
         this.habits = this.habits.filter((x) => x.id !== id);
         delete this.habitLogs[id];
         this.saveHabits(); this.saveLogs();
       },
 
-      /* ---- 归档（三态之一）：不进列表、不占名额、不参与统计；打卡数据保留，可恢复 ---- */
+      /* ---- 归档（对齐滴答清单）：不再要求坚持，但打卡记录与历史统计完整保留，可恢复 ---- */
       async archiveHabit(id) {
         const h = this.habits.find((x) => x.id === id) || {};
-        if (!(await this.askConfirm("归档习惯 [" + h.name + "]？", "归档后它不再出现在打卡列表，也不计入月评分与热力图；\n已有的打卡记录会保留，随时可以在「已归档」里恢复。", { confirmText: "归档", danger: false }))) return;
+        if (!(await this.askConfirm("归档习惯 [" + h.name + "]？", "归档后它不再出现在今日打卡列表，也不占名额；\n已有的打卡记录与历史统计（热力图、月评分）都会保留，随时可以在「已归档」里恢复。", { confirmText: "归档", danger: false }))) return;
         this.habits = E.setHabitArchived({ habits: this.habits }, id, true);
         this.saveHabits();
-        this.flash("已归档：" + h.name + "（在下方「已归档」里可恢复）");
+        this.flash("已归档：" + h.name + "（历史记录保留，可在「已归档」里恢复）");
       },
+      /* 恢复 = 回到「进行中」（名额满时先提示归档一个，避免悄悄占掉名额） */
       restoreHabit(id) {
-        const h = this.habits.find((x) => x.id === id) || {};
-        /* 恢复成「停用」态：要重新打卡再手动启用，避免归档一堆习惯后
-         * 一恢复就全占满名额（名额只有 MAX_HABITS 个）。 */
-        this.habits = E.setHabitArchived({ habits: this.habits }, id, false);
-        this.saveHabits();
-        this.flash("已恢复：" + h.name + "（当前为停用，可在「已停用」里启用）");
-      },
-      /* 恢复并直接启用（名额已满时保持停用并提示） */
-      restoreAndActivateHabit(id) {
         const h = this.habits.find((x) => x.id === id) || {};
         const others = this.habits.filter((x) => x.id !== id);
         if (!E.canAddHabit({ habits: others })) {
-          this.flashErr("启用名额已满 " + this.MAX_HABITS + " 个，先停用或归档一个再启用");
+          this.flashErr("进行中习惯已满 " + this.MAX_HABITS + " 个，先归档一个再恢复");
           return;
         }
-        this.habits = this.habits.map((x) =>
-          x.id === id ? Object.assign({}, x, { archived: false, active: true }) : x
-        );
+        this.habits = E.setHabitArchived({ habits: this.habits }, id, false);
         this.saveHabits();
-        this.flash("已恢复并启用：" + h.name);
+        this.flash("已恢复：" + h.name + "（已回到进行中）");
       },
-      monthDots(id) {
-        const p = E.parseMonth(this.cYM); if (!p) return "";
-        const days = E.daysInMonth(p.y, p.m);
-        let s = "";
-        for (let d = 1; d <= days; d++) {
-          const ds = E.monthKey(p.y, p.m) + "-" + String(d).padStart(2, "0");
-          const v = this.habitLogs[id] ? this.habitLogs[id][ds] : undefined;
-          s += E.isDoneVal(v) ? "●" : (E.isMissVal(v) ? "×" : "·");
-          if (d % 7 === 0) s += " ";
-        }
-        return s;
-      },
-
       /* ---- 目标 ---- */
-      shiftG(d) { this.shiftAnchorMonth(d); },
       addGoal() {
         const text = this.gf.text.trim();
         if (!text) { this.flashErr("目标内容不能为空"); return; }
@@ -569,7 +539,6 @@
         g.rating = rating;
         this.saveGoals();
       },
-      clearGoalState(g) { g.status = ""; this.saveGoals(); },
       async removeGoal(id) {
         if (!(await this.askConfirm("删除该目标？", "删除后目标及其当前进度会从本月列表中移除。", { confirmText: "删除", danger: true }))) return;
         this.goals[this.gYM] = (this.goals[this.gYM] || []).filter((x) => x.id !== id);
@@ -638,113 +607,6 @@
       openYearAdd() { this.yearAdding = true; },
       cancelYearAdd() { this.yearAdding = false; this.ygf.text = ""; },
 
-      /* ---- 周复盘 ---- */
-      shiftW(d) {
-        this.shiftAnchorWeek(d);
-      },
-      loadWeekDraft() {
-        const ws = this.weekScores[this.wKey] || {};
-        const sm = this.weekSummaries[this.wKey] || {};
-        // 五维按 5 星编辑（每星 2 分）；存储与手动总结分都是 0–10 分制
-        const dims = {};
-        this.weekDims.forEach((d) => { dims[d] = ws[d] ? E.r1(ws[d] / 2) : 0; });
-        this.weekDraft = {
-          dims,
-          highlights: sm.highlights || "",
-          shortcomings: sm.shortcomings || "",
-          nextPlan: sm.nextPlan || "",
-          override: !!sm.override,
-          total: sm.override ? E.r1(sm.total) : null
-        };
-      },
-      setDim(d, n) {
-        if (!this.weekDraft) return;
-        if ((+this.weekDraft.dims[d] || 0) === n) this.weekDraft.dims[d] = 0; // 再点同星清空
-        else this.weekDraft.dims[d] = n;
-      },
-      saveWeek() {
-        if (!this.weekDraft) return;
-        let overrideTotal = 0;
-        if (this.weekDraft.override) {
-          overrideTotal = Number(this.weekDraft.total);
-          if (this.weekDraft.total === null || this.weekDraft.total === "" || !Number.isFinite(overrideTotal) || overrideTotal < 0 || overrideTotal > 10) {
-            this.flashErr("总结分请输入 0–10 的数字"); return;
-          }
-        }
-        const dims = {};
-        this.weekDims.forEach((d) => { dims[d] = Math.round((+this.weekDraft.dims[d] || 0) * 2); });
-        this.weekScores[this.wKey] = dims;
-        this.weekSummaries[this.wKey] = {
-          highlights: this.weekDraft.highlights,
-          shortcomings: this.weekDraft.shortcomings,
-          nextPlan: this.weekDraft.nextPlan,
-          override: this.weekDraft.override,
-          total: this.weekDraft.override ? Math.round(overrideTotal * 10) / 10 : 0
-        };
-        this.saveWeeks();
-        this.awardWeek(this.wKey);
-        this.flash("已保存 " + this.wKey + " 周复盘");
-      },
-      clearOverride() { this.weekDraft.override = false; this.weekDraft.total = null; },
-
-      /* ---- 月总结 ---- */
-      shiftM(d) { this.shiftAnchorMonth(d); },
-      loadMonthDraft() {
-        const s = this.monthSummaries[this.mYM] || {};
-        this.monthDraft = { h: s.highlights || "", s: s.shortcomings || "", p: s.nextPlan || "", score: s.score === undefined || s.score === null ? null : Number(s.score) };
-      },
-      saveMonthSummary() {
-        const score = this.monthDraft.score === null || this.monthDraft.score === "" ? null : Number(this.monthDraft.score);
-        if (score !== null && (!Number.isFinite(score) || score < 0 || score > 10)) { this.flashErr("月总结评分请输入 0–10 的数字"); return; }
-        this.monthSummaries[this.mYM] = {
-          highlights: this.monthDraft.h,
-          shortcomings: this.monthDraft.s,
-          nextPlan: this.monthDraft.p,
-          score
-        };
-        this.saveMonths();
-        this.awardMonthSummary(this.mYM);
-        this.flash("已保存 " + this.mYM + " 月总结");
-      },
-
-      /* ---- 趣事 ---- */
-      addFun() {
-        const content = this.ff.content.trim();
-        if (!content) { this.flashErr("趣事内容不能为空"); return; }
-        this.funEvents.push({
-          id: S.uid(),
-          date: E.isValidDate(this.ff.date) ? this.ff.date : E.today(),
-          content,
-          tags: this.ff.tags.trim()
-        });
-        this.ff.content = ""; this.ff.tags = "";
-        this.saveFuns();
-        this.flash("已记录");
-      },
-      removeFun(id) {
-        this.funEvents = this.funEvents.filter((e) => e.id !== id);
-        this.saveFuns();
-      },
-      /* 趣事编辑：时间、内容、标签都可改 */
-      startEditFun(e) {
-        this.editingId = e.id;
-        this.ed = { date: e.date, content: e.content, tags: e.tags || "" };
-      },
-      cancelEditFun() { this.editingId = null; },
-      saveEditFun() {
-        const content = (this.ed.content || "").trim();
-        if (!content) { this.flashErr("趣事内容不能为空"); return; }
-        const date = E.isValidDate(this.ed.date) ? this.ed.date : E.today();
-        this.funEvents = this.funEvents.map((e) =>
-          e.id === this.editingId ? Object.assign({}, e, { date, content, tags: (this.ed.tags || "").trim() }) : e
-        );
-        this.saveFuns();
-        this.editingId = null;
-        this.flash("已修改");
-      },
-      toggleFunScope() {
-        this.funScope = this.funScope === "all" ? "month" : "all";
-      },
       /* ---- 年度热力图 ---- */
       cellLevel(cell) {
         if (!cell || !cell.total) return 0;

@@ -1,12 +1,14 @@
 # infra · 当前状态
 
 > 跨功能的地基：仓库归属、知识库与文档结构、测试框架、提交流程。
-> 上次更新：2026-12-16
+> 上次更新：2026-12-23
 
 ## 正在做
 
 | 任务 | 优先级 | 状态 | 依赖 | 怎么算做完 |
 |---|---|---|---|---|
+| L-022 文档清理与重写（根 README + docs 四份现行文档） | P1 | **已完成（已合回 `dev`）** | — | 分支 `docs/docs-overhaul`（从 `dev` 出，2 笔提交 `881475f` / `8be36a8`，`--no-ff` 合回 `dev` `3f31288`，已删分支，未 push）：① `git rm` 过时文档 38 个（`docs/archive` 4、`design` 7、`research` 2、`study` 10、`diagrams` 10、`images` 4、`项目逻辑链表.md`），`docs/` 只留 4 份现行文档；② 按源码重写根 `README.md`（7 个一级页 + 3 个二级页、44 套件、26 集合、SCHEMA_VERSION 18、VERSION 2.4.0、真实 API：`/api/sync/obsidian` 不存在，实际是 `GET/POST /api/finance/{YYYY-MM}` 与 `POST /api/report/{YYYY-MM}`、MCP 11 工具、mcp 测试 68 条）；③ 重写 `docs/ARCHITECTURE.md`（13 章）、`docs/REQUIREMENTS.md`（15 章，清掉「三个分页 / 习惯上限 3 / 🚧」等旧内容）、`docs/README.md`（文档索引）；核对 `docs/AI-BRIDGE.md`（weekly-brief / agent-brief 直连 SQLite、不需要 8848；MCP 工具清单、命令与配置优先级）；④ 清理活跃引用：`CONTRIBUTING.md`（`docs/study/00-项目地图.md` → `docs/README.md`、31 → 44 套件）、knowledge 04 / 05 / 06 / 07 共 6 处 `docs/design` 原型路径、`mcp/README.md` 测试数 65 → 68；08 / 09 变更日志与 `experience/` 历史记录不动；⑤ 验证：`pwsh -File tools/agent-lint.ps1` error=0 warn=2（01 / 07 册超 30KB）；`node tests/run-all.js` 43 通过 / 1 失败——`report.test.js` 37 通过 / 1 失败（「skip/moved 不计完成」跨天日期依赖的既有失败，修复在另一条未合并分支 `fix/p3-report-test-date` `ab9b459`，不是本轮引入）（2026-12-23） |
+| L-021 AI 桥接（豆包 Agent 周评闭环 + MCP 并发保护） | P1 | **已完成（已合回 `dev`）** | — | 分支 `feat/ai-bridge`（从 `dev` 出，已 `--no-ff` 合回 `dev`、未推送）：① `tools/agent-brief.js`（`packet` / `submit` / `list` / `show`，把交互式 Agent 写的评语 + 对话纪要按 weekly-brief 同格式回写 `aiReviews` + Obsidian，记录 id `区间\|doubao-agent\|agent`，`source=agent-brief`），`tests/agent-brief.test.js` 38 条进 run-all（22 套件）；② 修 `upsertReviewBlock` 新建 `{起}-AI周评.md` 缺「覆盖周：」导致第二次找不到、会重写覆盖的缺口；③ MCP `client.js`：GET 记住 `rev`、`saveCollection` 自动带 `baseRev`、409 → `conflict` 错误并清缓存（mcp 测试 63→65）；④ 新增 `docs/AI-BRIDGE.md` + 豆包本地 Skill `life-system-bridge`；⑤ `docs/research/2026-12-21-产品成熟度对标与AI桥接方案.md`（商业对标 / 开源 LifeOS / MCP 成熟度评估 / 路线图）。22 套件全绿（2026-12-21） |
 | L-001 冻结未提交改动 | P0 | **已完成** | — | 2026-11-13 拆 4 笔提交（`fbba573` / `2a90965` / `e2b6541` / `45476c6`），`git status` 干净，16/16 绿 |
 | L-007 定唯一真相仓库 | P0 | **已完成** | — | 2026-12-03 定为 `Tools/.git`（远端 `Coooos/Life-System`）；`life-system/.git` 移到 `_private/life-system.git.bak` 后 `git -C life-system` 正确落到外层仓库 |
 | L-011 开源化改造 | P0 | **已发版** | — | 4 笔提交落 dev（脱敏 / 功能 / 开源物料 / 文档）；80 提交作者统一为 `Coooos@users.noreply.github.com`；2026-12-14 dev → `main` 合并并打 `v1.0.0` tag，已回灌 dev（2026-12-14） |
@@ -18,21 +20,29 @@
 | L-016 AI 周评闭环（可插拔） | P1 | **已完成** | — | `tools/weekly-brief.js`（默认上完整 ISO 周 / `--since --until` 任意区间）+ `tools/ai-providers.js`（dry-run / ollama / openai 兼容，命令行 > 环境变量 > `ai.config.json` > 兜底）+ `tools/prompts/weekly-brief.md` + `ai.config.example.json`；`ai_reviews` 表与 `aiReviews` 集合（脚本独占、不进 `RULES.KEYS`，SCHEMA_VERSION 14→15）；回写 Obsidian 访谈记录 `ai-review` 块（改前备份）；`weekly-brief.test.js` 79 条进 run-all（2026-12-15，合回 `dev`） |
 | L-017 图集补 Git 开发流程 | P2 | **已完成** | — | `docs/diagrams/09-Git开发流程.html`（1000×940）：01 日常环（dev ↔ 任务分支 + commit-msg / pre-push 两道闸门）+ 02 发版与 hotfix（tag、回灌）+ 红线脚注；`diagrams/README.md` 登记 09、设计系统改「九张图共用」（2026-12-16） |
 | L-018 MCP Server（`mcp/`） | P1 | **已完成** | — | 新增本地 stdio MCP Server（`@modelcontextprotocol/sdk` + `zod`，仅 `mcp/` 自己的依赖，主应用仍零依赖）：`src/index.js`（stdio 入口 / `--version` / `--help`）、`client.js`（只允许本机回环 + 超时 + 错误映射，接口白名单 `/api/health` 与 `/api/db/*`）、`tools.js`（1 个只读 `life_query` 12 种 type + 10 个写工具；写走整表保存语义）、`domain.js`（复用主应用 `rules-config / engine / tasks / points / health-engine`，规则与积分不另抄）；`mcp/test/` 28 条 `node --test`（含真 SDK stdio + 真 `createServer` + 临时 SQLite 端到端）；`tests/mcp.test.js` 桥接进 run-all（未装 mcp 依赖则跳过，19→20 套件）；README / REQUIREMENTS / `07-地基.md` §5.3 / `00-索引.md` 同步；`feat/mcp-server` 合回 `dev`（2026-12-16） |
+| L-019 商业化对齐加固（数据安全 + UI 完成度） | P0 | **已完成（已合回 `dev`）** | — | 分支 `feat/commercial-hardening`（从 `dev` 出，3 笔提交 + 1 笔文档，已 `--no-ff` 合回 `dev` 并删分支，**未推送远端**）：① UI——全局 ESC + 弹层焦点陷阱 + 焦点归还、4 处 `prompt()` 换统一输入弹层、侧栏 `aria-current`；② 数据并发——每集合 `rev`（`schema_meta` 的 `rev:<集合>`，内容真变才 +1）+ 写入带 `baseRev` + 不一致 409 回填服务端值、跨标签页 `BroadcastChannel`、切回前台 `GET /api/db/revs` 只重拉变化集合；③ 传输——静态 gzip + ETag/304（`app.js` 68.7KB → 20.0KB）；④ 备份恢复——`GET /api/db/backups` + `POST /api/db/restore-file`（恢复前留保护备份）+ 每天首次启动自动快照 + 设置页一键恢复；⑤ 校验/诊断——导出带 `schemaVersion`、导入校验覆盖健康四集合并提示缺失集合、诊断改本地日期 + 周期任务/健康/兑换关联检查。计划与结果见 `docs/archive/商业化对齐迭代计划.md`；21 套件全绿（合回 `dev` 后复跑仍全绿），8848 已重启验证（2026-12-19） |
 | L-002 拆 `knowledge.md` 为按页面分册 + 索引 | P1 | **已完成** | — | 首版按技术层拆 7 册 → 用户要求改口径 → **重排为「一页一册」**：6 页面册 + `07-地基.md` + `08–09` 日志，旧 5 册已删（2026-11-13） |
 | L-003 同步改 `sync-knowledge.mjs` 路径与 §7 锚点 | P1 | 等 L-002 | 与 L-002 同批 | `--apply` 能把日志写进 07-changelog，不报缺锚点 |
 | L-004 `experience.md` 建症状索引 | P1 | 待开始 | 无 | 按"现象"能查到条目；旧文件留作归档 |
-| L-006 `docs/` 分层：权威 / specs / archive | P2 | 等拍板 | 先定权威范围 | 每份文档只有一个归属，README 链接全部有效 |
+| L-006 `docs/` 分层：权威 / design / research / archive | P2 | **已完成** | — | 用户拍板「只认 `ARCHITECTURE.md` + `REQUIREMENTS.md`」后执行：根目录留现行权威三份（`ARCHITECTURE.md` / `REQUIREMENTS.md` / `项目逻辑链表.md`），`docs/design/`（理财内联方案、UX-UI 审查建议）、`docs/research/`（前端性能优化调研，未跟踪文件只移动未入库）、`docs/archive/`（产品路线图、迭代执行计划、UI 重设计提示词、商业化对齐迭代计划）、`docs/study/`（学习计划、软件工程实战课并入）；新增 `docs/README.md` 分层索引；被移动文档里的相对引用与 `README.md:153` 一并改好（2026-12-20） |
+| L-020 结构拆分：模板 / 主壳样式 / 复盘 mixin | P1 | **已完成** | — | 分支 `refactor/structure-split`（从 `dev` 出，4 笔提交）：① `js/ui/app-templates.js`（2512 行）按 `T.<key>` 段落逐字拆成 `js/ui/templates/` 下 13 个文件（`_base` 建 `window.TPL` → 各页 → `_full` 组 `TPL.full`），逐键与原文件字符串一致；② `css/style.css`（215,879 字节）按分节**保序**切成 `01-base` … `07-skin`，7 份正文拼回逐字节一致；③ `app-life.mixin.js`（754 行）拆成 life（打卡 / 目标 / 热力图 / 月度概览）+ 新 `app-review.mixin.js`（周月复盘 / 趋势图 / 趣事）；④ `tests/template.test.js` 改为按 `index.html` 真实顺序加载模板与 CSS 并加覆盖 / 顺序断言，`tests/verify-split.mjs` 加 review 文件 + 控制流关键字黑名单。21 套件全绿 + 浏览器 7 页冒烟无报错（2026-12-20） |
 | L-008 清理 `archive/` | P2 | **已完成** | — | 基线 `git mv` 到 `tests/fixtures/app.js.bak`，`verify-split.mjs:13` 改路径，空目录删除；`verify-split` 与 16 套件全绿（2026-11-13） |
 | L-009 生成项目逻辑链表 | P2 | **已完成** | — | 新增 `docs/项目逻辑链表.md`：50 节点 / 32 边 / 12 链 / 20 集合；静态核对登记 2 处字段断点、3 处文档与测试入口不一致；16/16 复跑通过（2026-11-13） |
-| L-010 docs 文件名中文化 | P2 | **已完成** | — | 顶层 7 + study 4 个英文 md 改中文名；正文引用与 study 坏链接（`./docs/` → `./study/`）同步修好；`ARCHITECTURE.md` / `REQUIREMENTS.md` 保留英文（README/AGENTS/skills 硬引用）；16/16 复跑通过。4 份历史文档（`产品路线图.md` / `迭代执行计划.md` / `理财内联方案.md` / `UI重设计提示词.md`）待 L-006 归档拍板（2026-11-26） |
+| L-010 docs 文件名中文化 | P2 | **已完成** | — | 顶层 7 + study 4 个英文 md 改中文名；正文引用与 study 坏链接（`./docs/` → `./study/`）同步修好；`ARCHITECTURE.md` / `REQUIREMENTS.md` 保留英文（README/AGENTS/skills 硬引用）；16/16 复跑通过。4 份历史文档（`产品路线图.md` / `迭代执行计划.md` / `理财内联方案.md` / `UI重设计提示词.md`）已于 L-006 分层归位（2026-12-20） |
 
 ## 下一步
+
+**2026-12-23 L-022 文档清理与重写已合回 `dev`**（`docs/docs-overhaul` → `3f31288`）：`docs/` 只剩 `README.md` / `ARCHITECTURE.md` / `REQUIREMENTS.md` / `AI-BRIDGE.md`，根 `README.md` 与这三份已按当前源码重写；旧 `study / design / research / archive / diagrams / images` 与 `项目逻辑链表.md` 已删（可在 git 历史里查）。留意：`node tests/run-all.js` 在 2026-12-23 有 1 条既有失败 `report.test.js`（跨天日期依赖），修复提交在未合并分支 `fix/p3-report-test-date`（`ab9b459`，该提交同时带上了本轮那 38 个 docs 删除，与 `dev` 已删内容一致）。`dev` 领先 `origin/dev` 更多了，仍未推送。
+
+**L-019 与 L-020 都已合回 `dev`**（L-019 `1de823a`；L-020 的 `refactor/structure-split` 已 `--no-ff` 合并并删分支）：**尚未推送 `origin/dev`**——本地 `dev` 领先远端一批提交（含此前未推送的任务排程与本轮结构拆分），要推先确认这一批都一起上远端。两件要留意：① `status/health/STATUS.md` 记的 `stash@{0}` 冲突清单含 `app-templates.js` 与 `style.css`，这两个文件已拆分 / 删除，**别直接 `git stash pop`**；② `docs/research/前端性能优化调研.md` 仍是未跟踪文件（本轮只移动位置、未入库）。下一轮候选（都不在本轮）：理财文件收拢到 `js/wealth/`（用户明确暂不做，等理财整体并入系统再说）、增量写接口 + 关掉 db 模式 localStorage 镜像、写入时的业务级校验器、软删行的回收站界面、骨架屏 / 列表筛选 / README 过期截图 / CSV 导出。
 
 开源收尾三件事（都在等拍板，见"未决"1–3）：仓库转 public、历史邮箱重写、目录层级合并。2026-12-14 已把 `dev` 合到 `main` 并发 `v1.0.0` tag，同日推送 `origin dev` / `main` / tag 成功：`feature/ui-commercial-polish` 与 `fix/p0-hardening` 均已合回 `dev` 并删除，`backup/pre-rewrite` 已删。
 
 AI 周评（L-016）代码已合回 `dev`，还剩两件要你定：① 真跑一次评语——本机没装 Ollama，也没给 API key，现在只能 `--no-llm` 出数据包；② `dev` 领先 `origin/dev` 一批提交待推，推之前先确认 Clash 7897 在跑。
 
 MCP Server（L-018）已合回 `dev`，同样在等待推送的那批里。用户侧还要做两步才会真正用上：`cd mcp && npm install`，再把 `mcp/README.md` 里的 `mcpServers` 配置贴进 Claude Desktop / Cursor；使用时 `node server.js`（8848）要先起着。
+
+**2026-12-21 AI 桥接（L-021）**：豆包 Agent 侧已配好本地 Skill `C:\Users\kuangjingmu\.agents\skills\life-system-bridge\SKILL.md`，下次说「做本周复盘」就会走 packet → 评语 → 对话 → `agent-brief.js submit` 回写；`aiReviews` 目前仍是 0 条，第一次真回写等用户聊完由 Agent 触发。MCP 并发保护补上（`rev`→`baseRev`、409→`conflict`）。本地 Claude / Codex 配置里**还没有**注册 `life-system` MCP（见 `docs/research/2026-12-21-产品成熟度对标与AI桥接方案.md`）。
 
 ## 已排除
 
@@ -94,6 +104,11 @@ MCP Server（L-018）已合回 `dev`，同样在等待推送的那批里。用�
 | MCP 套件 | `cd mcp && npm test` | **28 通过 / 0 失败**（cli 3 / client 7 / tools 15 / protocol 1 + 真 SDK stdio 端到端；2026-12-16） |
 | 合回 dev 前全量回归（含 mcp 桥接） | `node tests/run-all.js` | **20/20 通过，退出码 0**（2026-12-16） |
 | 文档体检 | `pwsh -File tools/agent-lint.ps1` | `error=0 warn=0`（2026-12-16，MCP 改动之后；worktree 内） |
+| L-019 三批改完全量回归 | `node tests/run-all.js` | **21/21 通过，退出码 0**（2026-12-19；store 50 / store-save 17 / server-http 36 / db 82 / consistency 10） |
+| L-019 真实服务验证 | 重启 8848 后 `Invoke-RestMethod` | `/api/db/backups` 5 份完整性 ok；`/api/db/revs` 正常；`/api/db/diagnose` today=2026-12-19；`app.js` gzip 后 19,966 字节（原文 68,724） |
+| L-020 三笔拆分后全量回归 | `node tests/run-all.js` | **21/21 通过，退出码 0**（2026-12-20；template 147） |
+| L-020 浏览器冒烟 | 8899 起 `createServer()` 只读服务 + 内置浏览器逐页切换 | 7 页全部渲染、9 个样式表与 13 个模板脚本全部加载、控制台无 warn/error（2026-12-20，服务已停） |
+| L-006 分层 + knowledge 同步后文档体检 | `pwsh -File tools/agent-lint.ps1` | `error=0`（2026-12-20；warn 只剩 01 / 07 两册体量超 30KB 预算，属既有状态） |
 
 ## 交付物
 
@@ -104,7 +119,7 @@ MCP Server（L-018）已合回 `dev`，同样在等待推送的那批里。用�
 
 1. ~~**唯一真相仓库**~~ → **已定**（2026-12-03）：`Tools/.git`；旧 `life-system/.git` 移到 `_private/life-system.git.bak`。
 2. ~~**118 项未提交改动**~~ → 已于 2026-11-13 拆 4 笔提交完成（见 L-001）。
-3. **`docs/` 权威范围**：只认 `ARCHITECTURE.md` + `REQUIREMENTS.md`，其余归档？`产品路线图.md` / `迭代执行计划.md` 的职责已被 `status/` 接管。
+3. ~~**`docs/` 权威范围**~~ → **已定**（2026-12-20）：根目录只留 `ARCHITECTURE.md` / `REQUIREMENTS.md` / `项目逻辑链表.md` 三份现行权威，其余按 design / research / archive / study 分层，索引见 `docs/README.md`（L-006）。
 4. ~~`archive/` 去留~~：**已完成**（2026-11-13）——基线 `git mv` 进 `tests/fixtures/`，`verify-split.mjs:13` 改读新路径，`archive/` 空目录已删；同步改掉 8 份文档里的 `archive/` 路径与 `README.md:125` 的过时句。
 5. **仓库转 public**：GitHub Settings → Danger Zone，或授权用 API 改。
 6. **历史邮箱**：`main` 上 6 个提交仍是 `KJM <kjm@zixel.cn>`；要清得重写远端历史 + force push（不可逆）。

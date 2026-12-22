@@ -63,13 +63,30 @@
       return "肥胖";
     },
 
-    /* 按日期升序、只保留有体重的那几条 */
+    /* 按日期升序、只保留有体重的那几条；同日多条去重保留「当日最后一条」。
+     * 产品口径与健康页保存一致（app-health 保存时按 date upsert，正常存活数据每日一条）；
+     * 导入 / MCP / 旧数据可能出现同日多条，若全保留，折线会在同一 x 上出现相邻两点、
+     * 按索引布点的图表被扭曲，latestWeight 也只靠数组顺序兜底。
+     * 同日取舍：优先 created_at/updated_at 时间戳更晚者；时间戳缺失或相同则取输入序靠后者。 */
     weightSeries(metrics) {
-      return (metrics || [])
-        .filter((m) => m && m.date && num(m.weight) !== null)
-        .slice()
-        .sort((a, b) => String(a.date).localeCompare(String(b.date)))
-        .map((m) => ({ id: m.id, date: m.date, weight: num(m.weight) }));
+      /* 有效体重：有日期、数值有限且为正（UI 保存已拦 <=0，这里给导入/MCP/旧数据根因兜底） */
+      const valid = (metrics || []).filter((m) => {
+        if (!m || !m.date) return false;
+        const w = num(m.weight);
+        return w !== null && w > 0;
+      });
+      const byDate = new Map();
+      valid.forEach((m, i) => {
+        const key = String(m.date);
+        const cur = byDate.get(key);
+        if (!cur) { byDate.set(key, { m, i }); return; }
+        const ts = (x) => String(x.created_at || x.updated_at || "");
+        const ct = ts(m), pt = ts(cur.m);
+        if (ct > pt || (ct === pt && i > cur.i)) byDate.set(key, { m, i });
+      });
+      return Array.from(byDate.values())
+        .sort((a, b) => String(a.m.date).localeCompare(String(b.m.date)))
+        .map(({ m }) => ({ id: m.id, date: m.date, weight: num(m.weight) }));
     },
 
     latestWeight(metrics) {

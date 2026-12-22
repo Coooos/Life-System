@@ -47,6 +47,23 @@
     const p = String(s || "").split("-").map(Number);
     return Date.UTC(p[0], p[1] - 1, p[2]);
   }
+  /* 严格 YYYY-MM-DD 且是真实日历日（拒绝 2026-13-01 / 2026-02-30 / 乱码；
+   * parseYmd 对非法月日会静默滚动到相邻日期，dayInfo 不能把它当合法日返回 weekday=NaN）。 */
+  function isValidYmd(s) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || ""));
+    if (!m) return false;
+    const y = +m[1], mo = +m[2], d = +m[3];
+    if (mo < 1 || mo > 12 || d < 1 || d > 31) return false;
+    const dt = new Date(Date.UTC(y, mo - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
+  }
+  /* 非法日期的同形空结构（键与正常 dayInfo 一致，weekday 用 null 而非 NaN） */
+  function emptyDayInfo(ds) {
+    return {
+      date: ds, weekday: null, isWeekend: false, isHoliday: false, isMakeupWorkday: false,
+      isRestDay: false, holiday: "", holidayFirst: false, holidayLast: false, holidayDay: 0, restTip: ""
+    };
+  }
   function ymd(ts) {
     const d = new Date(ts);
     return d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0") + "-" + String(d.getUTCDate()).padStart(2, "0");
@@ -71,9 +88,10 @@
     });
   });
 
-  /* 某一天的完整日历信息；date 为 YYYY-MM-DD */
+  /* 某一天的完整日历信息；date 为 YYYY-MM-DD；非法输入返回同形空结构（不抛、不产 NaN） */
   function dayInfo(date) {
     const ds = String(date || "");
+    if (!isValidYmd(ds)) return emptyDayInfo(ds);
     const ts = parseYmd(ds);
     const dow = new Date(ts).getUTCDay();
     const isWeekend = dow === 0 || dow === 6;

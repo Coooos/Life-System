@@ -123,7 +123,181 @@
       },
 
       hInjury() { return HD.injuryStats(this.injuries, today()); },
-      hInjuryDone() { return this.hInjury.recovered.slice(0, H.INJURY_LIST_N || 6); }
+      hInjuryDone() { return this.hInjury.recovered.slice(0, H.INJURY_LIST_N || 6); },
+
+      /* ========== 方案 B「体检报告单」派生（hr 前缀；只新增，不改旧成员） ========== */
+      /* 页头：今天日期 / N 月版 / 最近一条记录日期（四类集合取最大，MM-DD） */
+      hrKickerDate() { return today(); },
+      hrMonthLabel() { return (new Date().getMonth() + 1) + " 月版"; },
+      hrUpdatedAt() {
+        const dates = [];
+        (this.bodyMetrics || []).forEach((m) => m && m.date && dates.push(m.date));
+        (this.workouts || []).forEach((w) => w && w.date && dates.push(w.date));
+        (this.bodyChecks || []).forEach((c) => c && c.date && dates.push(c.date));
+        (this.injuries || []).forEach((x) => x && x.startedDate && dates.push(x.startedDate));
+        if (!dates.length) return "—";
+        return dates.sort().slice(-1)[0].slice(5);
+      },
+      /* 本周一–周日（ISO 周，周一为起点），MM-DD */
+      hrWeekRange() {
+        const t = new Date(today() + "T00:00:00");
+        const dow = (t.getDay() + 6) % 7;
+        const mon = new Date(t); mon.setDate(t.getDate() - dow);
+        const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
+        return { start: E.ymd(mon).slice(5), end: E.ymd(sun).slice(5) };
+      },
+      /* 体重环：目标完成度 = 起点→当前 / 起点→目标。
+       * 无目标：环不代表完成度，中心显示 —（不拿 BMI 硬凑进度）；
+       * 有目标但只有一条体重：起点取当前值，进度 0%（不虚构历史起点）。 */
+      hrWeightRing() {
+        const latest = this.hLatest;
+        const goal = this.hGoalKg;
+        if (!latest) return { pct: 0, hasGoal: false, center: "—", sub: "未记录" };
+        if (!goal) return { pct: 0, hasGoal: false, center: "—", sub: "未设目标" };
+        const series = HD.weightSeries(this.bodyMetrics);
+        const start = series.length ? series[0].weight : latest.weight;
+        const cur = latest.weight;
+        let pct;
+        if (goal < start) {
+          const denom = start - goal;
+          pct = denom <= 0 ? 100 : ((start - cur) / denom) * 100;
+        } else if (goal > start) {
+          const denom = goal - start;
+          pct = denom <= 0 ? 100 : ((cur - start) / denom) * 100;
+        } else {
+          pct = cur <= goal ? 100 : 0;
+        }
+        pct = Math.max(0, Math.min(100, Math.round(pct)));
+        return { pct, hasGoal: true, center: String(pct), sub: "进度" };
+      },
+      /* 体重卡底部小字：首条 → 最新 · N 周 Δkg；只有一条时给补记引导 */
+      hrWeightFoot() {
+        const s = HD.weightSeries(this.bodyMetrics);
+        if (!s.length) return "还没有体重记录";
+        if (s.length < 2) return s[0].date.slice(5) + " " + s[0].weight + " kg · 再记一条即可看变化";
+        const first = s[0], last = s[s.length - 1];
+        const weeks = Math.max(1, Math.round((new Date(last.date + "T00:00:00") - new Date(first.date + "T00:00:00")) / 604800000));
+        const d = Math.round((last.weight - first.weight) * 10) / 10;
+        return first.date.slice(5) + " " + first.weight + " → " + last.date.slice(5) + " " + last.weight + " · " + weeks + " 周 " + (d > 0 ? "+" : "") + d + " kg";
+      },
+      /* 本周三个部位格：取 hTypes 前三类（默认 推/拉/蹲）；类型改名也保持三格布局 */
+      hrWeekSlots() {
+        const types = (this.hTypes || []).slice(0, 3);
+        const wk = this.hWeekKey;
+        const rows = (this.workouts || []).filter((w) => w && w.date && E.weekKeyOf(w.date) === wk);
+        return types.map((type) => {
+          const hit = rows
+            .filter((w) => w.type === type || String(w.type || "").indexOf(type) >= 0)
+            .sort((a, b) => String(b.date).localeCompare(String(a.date)))[0];
+          return {
+            type,
+            done: !!hit,
+            date: hit ? hit.date.slice(5) : "",
+            minutes: hit ? (+hit.minutes || 0) : 0
+          };
+        });
+      },
+      /* 本周训练卡底部提示：力量分钟只统计三部位格；有氧等计入总次数但不计力量分钟 */
+      hrWeekHint() {
+        const slots = this.hrWeekSlots;
+        const strengthMin = slots.filter((s) => s.done).reduce((a, s) => a + s.minutes, 0);
+        const missing = slots.filter((s) => !s.done).map((s) => s.type);
+        const remain = Math.max(0, this.hTarget - this.hWeek.count);
+        if (this.hWeek.met) return "力量 " + strengthMin + " 分钟 · 每周 " + this.hTarget + " 次 · 本周已达标";
+        return "力量 " + strengthMin + " 分钟 · 每周 " + this.hTarget + " 次 · 还差 " + remain + " 次" + (missing.length ? "（" + missing.join("、") + "）" : "");
+      },
+      /* 最近 12 周格（含本周）：达标=实心 f，部分=半色 p，0 次=空 */
+      hrStreakCells() {
+        const cur = this.hWeekKey;
+        const out = [];
+        for (let i = 11; i >= 0; i--) {
+          const key = E.shiftWeek(cur, -i);
+          const st = HD.weekStats(this.workouts, key);
+          out.push({
+            key,
+            label: "W" + String(key).split("-W")[1],
+            state: st.count >= this.hTarget ? "f" : (st.count > 0 ? "p" : "0"),
+            count: st.count
+          });
+        }
+        return out;
+      },
+      hrStreakRange() {
+        const c = this.hrStreakCells;
+        return c.length ? c[0].label + " – " + c[c.length - 1].label : "";
+      },
+      /* 月目标完成率：分母 = 周目标 × 本月已过周数（每 7 天 1 周、向上取整、封顶 4 周）。
+       * 口径：月中不按整月 12 次要求，月初第 1 周按 3 次、第 4 周起按 12 次。 */
+      hrMonthGoal() {
+        const day = new Date().getDate();
+        const passedWeeks = Math.min(4, Math.max(1, Math.ceil(day / 7)));
+        return this.hTarget * passedWeeks;
+      },
+      hrMonthGoalPct() {
+        const goal = this.hrMonthGoal;
+        if (!goal) return 0;
+        return Math.min(100, Math.round((this.hMonth.count / goal) * 100));
+      },
+      /* 体检指标格：有体检时取最近一次前 6 项，不足用体重侧真实字段补位；
+       * 完全无体检记录返回 null，模板渲染空态（不拿 BMI 冒充体检）。 */
+      hrVitals() {
+        const c = this.hCheck;
+        if (!c.last) return null;
+        const tiles = c.items.slice(0, 6).map((it) => ({
+          k: it.label,
+          v: it.value === null || it.value === undefined || it.value === "" ? "—" : it.value,
+          small: it.unit || ""
+        }));
+        const fillers = [];
+        if (this.hBmi !== null) fillers.push({ k: "BMI", v: this.hBmi, small: this.hBmiLabel || "" });
+        if (this.hLatest && this.hLatest.bodyFat != null) fillers.push({ k: "体脂", v: this.hLatest.bodyFat, small: "%" });
+        if (this.hHeightCm) fillers.push({ k: "身高", v: this.hHeightCm, small: "cm" });
+        const g = this.hGirth;
+        if (g.chest) fillers.push({ k: "胸围", v: g.chest.now, small: "cm" });
+        if (g.waist) fillers.push({ k: "腰围", v: g.waist.now, small: "cm" });
+        if (g.hip) fillers.push({ k: "臀围", v: g.hip.now, small: "cm" });
+        let i = 0;
+        while (tiles.length < 6 && i < fillers.length) tiles.push(fillers[i++]);
+        return tiles;
+      },
+      /* 训练记录卡：最近 3 条（hWorkouts 已按日期倒序取 12） */
+      hrRecent3() { return this.hWorkouts.slice(0, 3); },
+      /* 近 30 天部位分布：按类型聚合并取前 3，颜色由模板按序给 accent/cyan/amber */
+      hrTypeDist() {
+        const t = today();
+        const d0 = new Date(t + "T00:00:00");
+        d0.setDate(d0.getDate() - 29);
+        const from = E.ymd(d0);
+        const rows = (this.workouts || []).filter((w) => w && w.date && w.date >= from && w.date <= t);
+        const map = new Map();
+        rows.forEach((w) => { const k = w.type || "其他"; map.set(k, (map.get(k) || 0) + 1); });
+        const total = rows.length;
+        return [...map.entries()]
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 3)
+          .map(([type, count], i) => ({ type, count, pct: total ? Math.round((count / total) * 100) : 0, color: ["accent", "cyan", "amber"][i] }));
+      },
+      /* 伤病通栏 hero：优先最近一条已恢复，没有则展示进行中；都没有返回 null */
+      hrInjuryHero() {
+        const done = this.hInjuryDone[0];
+        if (done) {
+          return {
+            state: "recovered", chip: "已恢复", part: done.part,
+            range: done.startedDate + " → " + done.endedDate,
+            dayText: done.days === 0 ? "当天恢复" : done.days + " 天"
+          };
+        }
+        const act = this.hInjury.active[0];
+        if (act) {
+          return {
+            state: "active", chip: "恢复中", part: act.part,
+            range: act.startedDate + " 起",
+            dayText: "第 " + act.dayNo + " 天"
+          };
+        }
+        return null;
+      },
+      hrLatestWorkout() { return HD.latestWorkout(this.workouts); }
     },
 
     methods: {
@@ -309,6 +483,73 @@
         this.injuries = this.injuries.filter((x) => x.id !== row.id);
         S.save("injuries", this.injuries);
         this.flash("已删除");
+      },
+
+      /* ========== 方案 B「体检报告单」交互（hr 前缀；只新增） ========== */
+      /* 页头「+ 记一笔」：关闭 details 小菜单 → 复用既有 toggleHForm 展开表单 → 滚动到对应表单 */
+      hrOpenForm(key, ev) {
+        if (ev && ev.currentTarget && ev.currentTarget.closest) {
+          const det = ev.currentTarget.closest("details");
+          if (det) det.open = false;
+        }
+        this.toggleHForm(key);
+        this.$nextTick(() => {
+          const el = document.querySelector(".health-page [data-form='" + key + "']");
+          if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "center" });
+        });
+      },
+
+      /* 导出真实健康报告（Markdown 纯文本，Blob 下载，文件名带日期；不是假按钮） */
+      hrExportReport() {
+        const t = today();
+        const L = [];
+        L.push("# 健康报告 · " + t);
+        L.push("");
+        L.push("## 体重");
+        if (this.hLatest) {
+          L.push("- 最新：" + this.hLatest.date + " · " + this.hLatest.weight + " kg" + (this.hBmi !== null ? " · BMI " + this.hBmi + "（" + this.hBmiLabel + "）" : ""));
+          if (this.hGoalKg) L.push("- 目标：" + this.hGoalKg + " kg · 距目标 " + (this.hGoalGap === null ? "—" : this.hGoalGap + " kg"));
+          if (this.hWeekDelta !== null) L.push("- 近 7 天变化：" + (this.hWeekDelta > 0 ? "+" : "") + this.hWeekDelta + " kg");
+          L.push("- 记录明细：");
+          HD.weightSeries(this.bodyMetrics).forEach((m) => L.push("  - " + m.date + " · " + m.weight + " kg"));
+        } else {
+          L.push("- 还没有体重记录");
+        }
+        L.push("");
+        L.push("## 训练");
+        L.push("- 本周：" + this.hWeek.count + " / " + this.hTarget + " 次 · " + this.hWeek.minutes + " 分钟" + (this.hWeek.rpeAvg ? " · 平均 RPE " + this.hWeek.rpeAvg : ""));
+        L.push("- 连续训练：" + this.hStreak + " 周");
+        L.push("- 本月：" + this.hMonth.count + " 次 · " + this.hMonth.minutes + " 分钟（月目标完成 " + this.hrMonthGoalPct + "%）");
+        L.push("- 全部训练：");
+        (this.workouts || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).forEach((w) => {
+          L.push("  - " + w.date + " · " + w.type + " · " + w.minutes + " 分钟" + (w.rpe ? " · RPE " + w.rpe : "") + (w.note ? " · " + w.note : ""));
+        });
+        L.push("");
+        L.push("## 体检");
+        if (this.hCheck.last) {
+          L.push("- 最近体检：" + this.hCheck.last + " · " + this.hCheckStatus.txt);
+          this.hCheck.items.forEach((c) => L.push("  - " + c.label + "：" + (c.value === null || c.value === undefined || c.value === "" ? "—" : c.value) + (c.unit ? " " + c.unit : "") + (c.ref ? "（参考 " + c.ref + "）" : "")));
+        } else {
+          L.push("- 还没有体检记录");
+        }
+        L.push("");
+        L.push("## 伤病");
+        if (!this.hInjury.active.length && !this.hInjury.recovered.length) {
+          L.push("- 没有伤病记录");
+        } else {
+          this.hInjury.active.forEach((x) => L.push("- 恢复中：" + x.part + " · " + x.startedDate + " 起 · 第 " + x.dayNo + " 天" + (x.cause ? " · 诱因 " + x.cause : "")));
+          this.hInjury.recovered.forEach((x) => L.push("- 已恢复：" + x.part + " · " + x.startedDate + " → " + x.endedDate + " · " + (x.days === 0 ? "当天恢复" : x.days + " 天") + (x.cause ? " · 诱因 " + x.cause : "")));
+        }
+        const blob = new Blob([L.join("\n")], { type: "text/markdown;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "健康报告-" + t + ".md";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+        this.flash("健康报告已导出");
       }
     }
   };

@@ -15,8 +15,10 @@ global.window = global; // store.js 的 IIFE 挂到 global
 global.Logger = { debug(){}, info(){}, warn(){}, error(){}, setLevel(){} };
 
 require("../js/core/rules-config.js");
+require("../js/domain/tasks.js");
 require("../js/data/store.js");
 const Store = global.Store;
+const Tasks = global.Tasks;
 
 let pass = 0, fail = 0;
 function ok(cond, name, extra) {
@@ -110,6 +112,124 @@ ok(JSON.parse(mem["ls_shopItems"])[0].cost === 10, "shopItems 已写入 localSto
 ok(JSON.parse(mem["ls_redemptions"])[0].itemId === "d-milktea", "redemptions 已写入 localStorage");
 const preview = Store.previewImport({ habits: [{ id: "h1", name: "跑步" }], monthSummaries: { "2026-01": {} } });
 ok(preview.ok && preview.counts.habits === 1 && preview.counts.monthSummaries === 1, "备份导入可先预览集合数量");
+
+/* ---- 12. 健康四集合校验、缺失集合提示与导出结构版本 ---- */
+ok(throws(() => Store.importAll({ habits: [], bodyMetrics: {} })), "bodyMetrics 传对象被拒绝");
+ok(throws(() => Store.importAll({ habits: [], workouts: [{ date: "2026-09-01" }] })), "workouts 元素缺 id 被拒绝");
+ok(throws(() => Store.importAll({ habits: [], bodyChecks: [{ id: "c1", date: 20260901 }] })), "bodyChecks 日期非字符串被拒绝");
+ok(throws(() => Store.importAll({ habits: [], injuries: [{ id: "i1", startedDate: "2026-01-01", endedDate: 5 }] })), "injuries 结束日期非字符串被拒绝");
+ok(Store.importAll({
+  habits: [],
+  bodyMetrics: [{ id: "b1", date: "2026-09-01", weight: 78 }],
+  workouts: [{ id: "w1", date: "2026-09-01", type: "蹲", minutes: 45 }],
+  bodyChecks: [{ id: "c1", date: "2026-09-01", label: "尿酸", value: 420 }],
+  injuries: [{ id: "i1", part: "右踝", startedDate: "2026-01-01", endedDate: "" }]
+}) === true, "合法健康四集合导入成功");
+const missingPreview = Store.previewImport({ habits: [] });
+ok(missingPreview.ok && missingPreview.missing.includes("bodyMetrics") && missingPreview.missing.includes("settings"), "预览列出备份里缺失的集合", missingPreview.missing);
+ok(Store.exportAll().schemaVersion === global.RULES.SCHEMA_VERSION, "导出备份带结构版本号");
+
+/* ---- 13. validateDump：tasks endDate / 排程字段 + taskLogs 例外值 ---- */
+const p1ValidDump = {
+  habits: [],
+  tasks: [{ id: "t1", title: "每天", status: "todo", schedType: "daily", schedN: 1, active: true, dueDate: "2026-12-19", endDate: "2026-12-31" }],
+  taskLogs: { t1: { "2026-12-20": "skip", "2026-12-21": "moved:2027-01-05", "2026-12-22": true, "2026-12-23": "done" } }
+};
+ok(Store.previewImport(p1ValidDump).ok, "合法 endDate 与 taskLogs 例外值通过");
+ok(Store.previewImport({ habits: [], tasks: [{ id: "s", title: "单次", status: "todo", schedType: "none", endDate: "2026-12-31" }] }).errors.some((e) => e.includes("单次任务不能设置 endDate")), "单次任务带 endDate 报错");
+ok(Store.previewImport({ habits: [], tasks: [{ id: "s", title: "x", status: "todo", schedType: "daily", endDate: "2026-13-01" }] }).errors.some((e) => e.includes("endDate 必须是合法日期")), "endDate 非法格式报错");
+ok(Store.previewImport({ habits: [], tasks: [{ id: "s", title: "x", status: "todo", schedType: "daily", dueDate: "2026-12-31", endDate: "2026-12-20" }] }).errors.some((e) => e.includes("endDate 不能早于 dueDate")), "endDate 早于 dueDate 报错");
+ok(Store.previewImport({ habits: [], tasks: [{ id: "s", title: "x", status: "todo", schedType: "bad" }] }).errors.some((e) => e.includes("schedType 非法")), "schedType 非法报错");
+ok(Store.previewImport({ habits: [], tasks: [{ id: "s", title: "x", status: "todo", schedType: "daily", schedN: "2" }] }).errors.some((e) => e.includes("schedN 必须是数字")), "schedN 非数字报错");
+ok(Store.previewImport({ habits: [], tasks: [{ id: "s", title: "x", status: "todo", schedType: "daily", active: "yes" }] }).errors.some((e) => e.includes("active 必须是布尔值")), "active 非布尔报错");
+ok(Store.previewImport({ habits: [], taskLogs: { t1: { "2026-13-01": true } } }).errors.some((e) => e.includes("日期键非法")), "taskLogs 非法日期键报错");
+ok(Store.previewImport({ habits: [], taskLogs: { t1: { "2026-12-20": false } } }).errors.some((e) => e.includes("值非法")), "taskLogs false 值报错");
+ok(Store.previewImport({ habits: [], taskLogs: { t1: { "2026-12-20": 1 } } }).errors.some((e) => e.includes("值非法")), "taskLogs 数字值报错");
+ok(Store.previewImport({ habits: [], taskLogs: { t1: { "2026-12-20": "moved:bad" } } }).errors.some((e) => e.includes("值非法")), "taskLogs moved 坏日期报错");
+ok(Store.previewImport({ habits: [], taskLogs: { t1: [] } }).errors.some((e) => e.includes("必须是对象")), "taskLogs bucket 非对象报错");
+ok(Store.previewImport({ habits: [], tasks: [
+  { id: "a", title: "a", status: "todo", schedType: "daily", endDate: "" },
+  { id: "b", title: "b", status: "todo", schedType: "daily" }
+] }).ok, "空串 endDate 与缺字段通过");
+
+/* ---- 14. P1⑥ 三层校验统一：schedN 按类型范围 / 整数、周期 status 脏值、锚点回退 createdAt ---- */
+const taskErr = (task) => Store.previewImport({ habits: [], tasks: [task] }).errors || [];
+const hasTaskErr = (task, kw) => taskErr(task).some((e) => e.includes(kw));
+const baseTask = (extra) => Object.assign({ id: "x", title: "t", status: "todo" }, extra);
+/* 越界 / 非整数：显式非法值必须报错（旧备份缺 schedN 不报错，见下） */
+ok(hasTaskErr(baseTask({ schedType: "everyN", schedN: 1 }), "schedN"), "everyN schedN=1 越界报错");
+ok(hasTaskErr(baseTask({ schedType: "everyN", schedN: 1 }), "超出范围"), "everyN schedN=1 文案含超出范围");
+ok(hasTaskErr(baseTask({ schedType: "weekly", schedN: 8 }), "schedN"), "weekly schedN=8 越界报错");
+ok(hasTaskErr(baseTask({ schedType: "weeklyOn", schedN: 0 }), "schedN"), "weeklyOn schedN=0 越界报错");
+ok(hasTaskErr(baseTask({ schedType: "monthly", schedN: 13 }), "schedN"), "monthly schedN=13 越界报错");
+ok(hasTaskErr(baseTask({ schedType: "everyN", schedN: 1.5 }), "schedN"), "everyN schedN=1.5 非整数报错");
+ok(hasTaskErr(baseTask({ schedType: "monthly", schedN: "13" }), "schedN 必须是数字"), "周期 schedN 非数字字符串报错");
+/* 合法边界值全部通过 */
+[["everyN", 2], ["everyN", 365], ["weekly", 1], ["weekly", 7], ["weeklyOn", 1], ["weeklyOn", 7], ["monthly", 1], ["monthly", 12]].forEach(([ty, n]) => {
+  ok(Store.previewImport({ habits: [], tasks: [baseTask({ schedType: ty, schedN: n })] }).ok, "合法边界 " + ty + "=" + n + " 通过");
+});
+/* 缺省兼容：周期缺 schedN 按 def、旧备份缺 schedType/schedN 按单次、active 缺省 */
+ok(Store.previewImport({ habits: [], tasks: [baseTask({ schedType: "weekly" })] }).ok, "周期任务缺 schedN 按缺省不报错");
+ok(Store.previewImport({ habits: [], tasks: [{ id: "old", title: "旧单次", status: "done" }] }).ok, "旧备份缺 schedType/schedN 按单次合法");
+ok(Store.previewImport({ habits: [], tasks: [baseTask({ schedType: "weekly", schedN: 1 })] }).ok, "active 缺省允许");
+/* 周期 status 脏值：done/inbox/doing 导入即拒（P0① 不回归）；todo/archived 合法 */
+["done", "inbox", "doing"].forEach((s) => {
+  ok(hasTaskErr(baseTask({ schedType: "weekly", schedN: 1, status: s }), "周期任务 status 非法"), "周期 status=" + s + " 导入报错");
+});
+ok(Store.previewImport({ habits: [], tasks: [baseTask({ schedType: "weekly", schedN: 1, status: "archived", active: false })] }).ok, "周期 archived 合法");
+/* endDate 锚点：无 dueDate 时回退 createdAt；dueDate 非法格式报错 */
+ok(hasTaskErr(baseTask({ schedType: "monthly", schedN: 1, createdAt: "2026-12-10", endDate: "2026-12-01" }), "endDate 不能早于 dueDate"), "无 dueDate 时锚点回退 createdAt 校验 endDate");
+ok(hasTaskErr(baseTask({ schedType: "none", dueDate: "2026-13-40" }), "dueDate"), "dueDate 非法格式报错");
+
+/* ---- 15. P2-A：schedExtra / remindTime 与四种新排程类型导入校验（store.validateDump 走 domain 唯一来源） ---- */
+ok(Store.previewImport({ habits: [], tasks: [baseTask({ schedType: "weeklyDays", schedN: 1, schedExtra: "1,3,5", dueDate: "2026-12-21" })] }).ok, "weeklyDays 合法 1,3,5 通过");
+ok(hasTaskErr(baseTask({ schedType: "weeklyDays", schedExtra: "" }), "schedExtra"), "weeklyDays 空 extra 报错");
+ok(hasTaskErr(baseTask({ schedType: "weeklyDays", schedExtra: "1,8" }), "schedExtra"), "weeklyDays 越界星期 8 报错");
+ok(hasTaskErr(baseTask({ schedType: "weeklyDays", schedExtra: "abc" }), "schedExtra"), "weeklyDays 乱码报错");
+ok(Store.previewImport({ habits: [], tasks: [baseTask({ schedType: "monthlyWeekday", schedN: 2, schedExtra: "5", dueDate: "2026-12-01" })] }).ok, "monthlyWeekday n=2 extra=5 通过");
+ok(Store.previewImport({ habits: [], tasks: [baseTask({ schedType: "monthlyWeekday", schedN: 5, schedExtra: "3" })] }).ok, "monthlyWeekday n=5（最后一个）通过");
+ok(hasTaskErr(baseTask({ schedType: "monthlyWeekday", schedN: 6, schedExtra: "3" }), "schedN"), "monthlyWeekday n=6 越界报错");
+ok(hasTaskErr(baseTask({ schedType: "monthlyWeekday", schedN: 2, schedExtra: "9" }), "schedExtra"), "monthlyWeekday extra=9 报错");
+ok(Store.previewImport({ habits: [], tasks: [baseTask({ schedType: "yearly", dueDate: "2026-12-21" })] }).ok, "yearly 无 extra 通过");
+ok(hasTaskErr(baseTask({ schedType: "yearly", schedExtra: "x" }), "schedExtra"), "yearly 带 extra 报 extra_not_allowed");
+ok(Store.previewImport({ habits: [], tasks: [baseTask({ schedType: "lunarYearly", schedExtra: "8-15", dueDate: "2026-09-25" })] }).ok, "lunarYearly 8-15 通过");
+ok(hasTaskErr(baseTask({ schedType: "lunarYearly", schedExtra: "13-1" }), "schedExtra"), "lunarYearly 月 13 报错");
+ok(hasTaskErr(baseTask({ schedType: "lunarYearly", schedExtra: "8-31" }), "schedExtra"), "lunarYearly 日 31 报错");
+ok(Store.previewImport({ habits: [], tasks: [baseTask({ schedType: "none", remindTime: "09:30" })] }).ok, "remindTime 09:30 通过");
+ok(Store.previewImport({ habits: [], tasks: [baseTask({ schedType: "none", remindTime: "" })] }).ok, "remindTime 空串（清除）通过");
+ok(hasTaskErr(baseTask({ schedType: "none", remindTime: "25:00" }), "remindTime"), "remindTime 25:00 报错");
+ok(hasTaskErr(baseTask({ schedType: "none", remindTime: "9:30" }), "remindTime"), "remindTime 9:30 非两位报错");
+ok(Store.previewImport({ habits: [], tasks: [baseTask({ schedType: "weeklyOn", schedN: 3 })] }).ok, "旧备份周期任务无 schedExtra/remindTime 兼容");
+
+/* ---- 16. P2-E 三层校验一致（domain.tasks ↔ store.validateDump）：同一非法载荷两层都拒、合法都过 ---- */
+const crossInvalid = [
+  { id: "c1", title: "x", status: "todo", schedType: "everyN", schedN: 1 },
+  { id: "c2", title: "x", status: "todo", schedType: "weekly", schedN: 8 },
+  { id: "c3", title: "x", status: "todo", schedType: "weeklyDays", schedExtra: "1,8" },
+  { id: "c4", title: "x", status: "todo", schedType: "monthlyWeekday", schedN: 6, schedExtra: "3" },
+  { id: "c5", title: "x", status: "todo", schedType: "yearly", schedExtra: "x" },
+  { id: "c6", title: "x", status: "todo", schedType: "lunarYearly", schedExtra: "13-1" },
+  { id: "c7", title: "x", status: "todo", schedType: "none", remindTime: "25:00" },
+  { id: "c8", title: "x", schedType: "weekly", schedN: 1, status: "done" },
+  { id: "c9", title: "x", status: "todo", schedType: "none", endDate: "2026-12-31" }
+];
+crossInvalid.forEach((t) => {
+  const domainErrs = Tasks.taskFieldErrors(t);
+  ok(domainErrs.length > 0, "domain 层拦截非法任务 " + t.id, domainErrs.map((e) => e.code));
+  const preview = Store.previewImport({ habits: [], tasks: [t] });
+  ok(preview.ok === false, "store.validateDump 同样拒绝 " + t.id, preview.errors);
+});
+const crossValid = [
+  { id: "v1", title: "x", status: "todo", schedType: "weeklyDays", schedN: 1, schedExtra: "1,3,5", dueDate: "2026-12-21" },
+  { id: "v2", title: "x", status: "todo", schedType: "monthlyWeekday", schedN: 5, schedExtra: "3", dueDate: "2026-12-01" },
+  { id: "v3", title: "x", status: "todo", schedType: "lunarYearly", schedExtra: "8-15", dueDate: "2026-09-25" },
+  { id: "v4", title: "x", status: "todo", schedType: "none", remindTime: "09:30" },
+  { id: "v5", title: "x", status: "todo", schedType: "weekly", schedN: 2, active: true }
+];
+crossValid.forEach((t) => {
+  ok(Tasks.taskFieldErrors(t).length === 0, "domain 层放行合法任务 " + t.id);
+  ok(Store.previewImport({ habits: [], tasks: [t] }).ok === true, "store.validateDump 同样放行 " + t.id);
+});
 
 async function verifyTaskMigration() {
   Store.save("actions", [{ id: "m1", title: "旧行动", status: "next", source: "goal", sourceId: "g1" }]);

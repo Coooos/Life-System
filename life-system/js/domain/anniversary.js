@@ -70,9 +70,26 @@
       return { passed: days < 0, date: ds, days: days < 0 ? days : days, meta, ly: o.ly };
     }
 
-    o = occurrenceInYear(a, ty);
-    let ds = ymdStr(o.y, o.m, o.d);
-    if (ds < today) { o = occurrenceInYear(a, ty + 1); ds = ymdStr(o.y, o.m, o.d); }
+    let ds;
+    if (a.lunar) {
+      /* 农历腊月（12 月）的公历日落入次年 1-2 月：公历年初（1-2 月）时，真正临近的一次
+       * 可能属于上一农历年 ty-1（如农历 2025 腊月廿九 = 公历 2026-02-16）。
+       * 若只按公历年 ty 换算，会把它当成农历 2026 腊月（公历 2027-02）而跳过眼前这次，
+       * 倒计时多算近一年、周岁/周年也错一年。取 ty-1/ty/ty+1 三个农历年候选，选 >= today 的最早一次。 */
+      let best = null;
+      for (const ly of [ty - 1, ty, ty + 1]) {
+        const cand = occurrenceInYear(a, ly);
+        if (!cand) continue;
+        const cds = ymdStr(cand.y, cand.m, cand.d);
+        if (cds >= today && (!best || cds < best.date)) best = { cand, date: cds };
+      }
+      if (best) { o = best.cand; ds = best.date; }
+      else { o = occurrenceInYear(a, ty); ds = ymdStr(o.y, o.m, o.d); }
+    } else {
+      o = occurrenceInYear(a, ty);
+      ds = ymdStr(o.y, o.m, o.d);
+      if (ds < today) { o = occurrenceInYear(a, ty + 1); ds = ymdStr(o.y, o.m, o.d); }
+    }
     const days = diffDays(today, ds);
 
     let age = null, ordinal = null;

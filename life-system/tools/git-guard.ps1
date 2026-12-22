@@ -81,7 +81,13 @@ else { $notes.Add("暂存：$($stagedList.Count) 个文件") }
 
 # ---------- 3. commit 消息 ----------
 if (-not $Message -and $MessageFile) {
-    $mf = Join-Path $top $MessageFile
+    # git hook 传入的 $1 可能是绝对路径（linked worktree 下指向主仓库 .git/worktrees/<name>/），
+    # 也可能是相对 hook cwd（=toplevel）的路径；Join-Path 遇到绝对子路径会错误拼接，必须先判根。
+    if ([System.IO.Path]::IsPathRooted($MessageFile)) {
+        $mf = $MessageFile
+    } else {
+        $mf = Join-Path $top $MessageFile
+    }
     if (Test-Path -LiteralPath $mf) { $Message = (Get-Content -LiteralPath $mf -Raw).Trim() }
 }
 if ($Message) {

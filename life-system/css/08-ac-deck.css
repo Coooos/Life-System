@@ -1,0 +1,684 @@
+/* 08-ac-deck.css — 行动中心 · 方案 A「今日主舱」排版层（2026-12-22 AABBB）
+ * 只服务行动中心：页头 .action-topbar.ac-deck-topbar（v-if 仅行动中心）
+ * 与 .action-center-page 内的 .ac-deck-* 结构。
+ * 纪律：只用 var(--...) token（color-mix 允许）；不写 :root/[data-theme] 块；
+ *      全部选择器限定在本页根节点下；1440 主设计，1280/1024/390 不横向溢出。
+ */
+
+/* ============================================================
+   1. 页头：kicker + 大标题 + 摘要 + 视图切换 / 快捷添加
+   ============================================================ */
+.action-topbar.ac-deck-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  box-shadow: inset 0 1px 0 var(--panel-highlight);
+}
+.ac-deck-top-main { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.ac-deck-kicker {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.ac-deck-title {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -.01em;
+  color: var(--text);
+}
+.ac-deck-title-caret {
+  flex: none;
+  width: 3px;
+  height: 22px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  animation: ac-deck-blink 1.1s steps(2, start) infinite;
+}
+@keyframes ac-deck-blink { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) {
+  .ac-deck-title-caret { animation: none; }
+}
+.ac-deck-subtitle {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ac-deck-top-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.ac-deck-top-btns { display: flex; align-items: center; gap: 8px; }
+.ac-deck-add {
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.ac-deck-add .ui-icon { width: 14px; height: 14px; }
+
+/* 覆盖 06 里 .ac-view-switch 的竖排 236px 旧页头样式 */
+.action-topbar.ac-deck-topbar .ac-view-switch {
+  width: auto;
+  grid-template-columns: repeat(3, auto);
+  gap: 2px;
+  padding: 3px;
+  background: var(--bg-1);
+}
+.action-topbar.ac-deck-topbar .ac-view-btn {
+  flex-direction: row;
+  min-height: 32px;
+  padding: 0 13px;
+  gap: 6px;
+  font-size: 12.5px;
+}
+.action-topbar.ac-deck-topbar .ac-view-btn .ui-icon { width: 15px; height: 15px; }
+
+/* ============================================================
+   2. 列表视图 12 栏栅格（左 7 今日行动 / 右 5 三卡）
+   ============================================================ */
+.action-center-page .ac-deck-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 16px;
+  align-items: start;
+}
+.action-center-page .ac-deck-col-left,
+.action-center-page .ac-deck-col-right {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* 左卡：今日行动卡头 */
+.action-center-page .ac-deck-today-head {
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  margin-bottom: 12px;
+}
+.action-center-page .ac-deck-today-head .ac-block-toggle {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+.action-center-page .ac-deck-today-head .ac-block-caret {
+  margin-left: 6px;
+}
+.action-center-page .ac-deck-head-titles {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.action-center-page .ac-deck-head-titles .ac-block-title {
+  white-space: nowrap;
+}
+.action-center-page .ac-deck-kicker-en {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .14em;
+  color: var(--muted);
+}
+.action-center-page .ac-deck-head-count {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.action-center-page .ac-deck-today-head .ac-block-tools {
+  margin-left: auto;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.action-center-page .ac-deck-today-head .ac-block-tools .btn-sm {
+  padding: 4px 9px;
+}
+
+/* 分组小标题 HABITS / TASKS */
+.action-center-page .ac-deck-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 12px 2px 4px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line-soft);
+}
+.action-center-page .ac-deck-subhead:first-child {
+  margin-top: 2px;
+  padding-top: 0;
+  border-top: 0;
+}
+.action-center-page .ac-deck-subhead-label {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .1em;
+  color: var(--muted);
+}
+.action-center-page .ac-deck-subhead-right {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* 左卡底部：今日进度 + 分值提示 */
+.action-center-page .ac-deck-today-foot {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.action-center-page .ac-deck-foot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.action-center-page .ac-deck-foot-label { font-weight: 600; }
+.action-center-page .ac-deck-foot-points {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.action-center-page .ac-deck-progress {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-1);
+  overflow: hidden;
+}
+.action-center-page .ac-deck-progress > i {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  transition: width .3s ease;
+}
+
+/* ============================================================
+   3. 右栏通用卡片
+   ============================================================ */
+.action-center-page .ac-deck-card {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.action-center-page .ac-deck-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+.action-center-page .ac-deck-card-title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+}
+.action-center-page .ac-deck-card-title em {
+  font-style: normal;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .14em;
+  color: var(--muted);
+}
+.action-center-page .ac-deck-card-count {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.action-center-page .ac-deck-card-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.action-center-page .ac-deck-card-toggle:hover .ac-deck-card-title { color: var(--accent); }
+.action-center-page .ac-deck-mini-link {
+  margin-left: auto;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.action-center-page .ac-deck-mini-link:hover { background: var(--accent-soft); }
+.action-center-page .ac-deck-mini-link .ui-icon { width: 12px; height: 12px; }
+.action-center-page .ac-deck-card-foot {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+/* ============================================================
+   4. 本周节奏 WEEK
+   ============================================================ */
+.action-center-page .ac-deck-week-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+.action-center-page .ac-deck-week-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 7px 2px 6px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-md);
+  background: var(--bg-1);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color .14s, background .14s, box-shadow .14s;
+}
+.action-center-page .ac-deck-week-cell:hover {
+  border-color: var(--line-hover);
+  background: var(--mist);
+}
+.action-center-page .ac-deck-week-wd {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--muted);
+  line-height: 1;
+}
+.action-center-page .ac-deck-week-date {
+  font-family: var(--mono);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.action-center-page .ac-deck-week-count {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.action-center-page .ac-deck-week-bar {
+  width: 100%;
+  height: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--line);
+  overflow: hidden;
+}
+.action-center-page .ac-deck-week-bar > i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: var(--radius-pill);
+}
+.action-center-page .ac-deck-week-cell.today {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.action-center-page .ac-deck-week-cell.today .ac-deck-week-date { color: var(--accent-deep); }
+.action-center-page .ac-deck-week-cell.anchor {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.action-center-page .ac-deck-week-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.action-center-page .ac-deck-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-md);
+  background: var(--bg-1);
+}
+.action-center-page .ac-deck-stat b {
+  font-family: var(--mono);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.action-center-page .ac-deck-stat b i {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.action-center-page .ac-deck-stat > span {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* ============================================================
+   5. 本月目标 GOALS（右栏紧凑行；四档评价 / 删除 / 添加全保留）
+   ============================================================ */
+.action-center-page .ac-deck-goal-add { flex: none; height: 28px; }
+.action-center-page .ac-deck-goals-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.action-center-page .ac-deck-goal-list { display: flex; flex-direction: column; gap: 8px; }
+.action-center-page .ac-deck-goal-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-md);
+  background: var(--bg-1);
+}
+.action-center-page .ac-deck-goal-row.done {
+  background: color-mix(in srgb, var(--accent) 6%, var(--bg-1));
+}
+.action-center-page .ac-deck-goal-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.action-center-page .ac-deck-goal-line .action-check { flex: none; }
+.action-center-page .ac-deck-goal-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.action-center-page .ac-deck-goal-row.done .ac-deck-goal-name {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.action-center-page .ac-deck-goal-pct {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.action-center-page .ac-deck-goal-line .goal-del-x { flex: none; }
+.action-center-page .ac-deck-goal-line2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 27px;
+  min-width: 0;
+}
+.action-center-page .ac-deck-goal-bar {
+  flex: 1;
+  min-width: 60px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--line);
+  overflow: hidden;
+}
+.action-center-page .ac-deck-goal-bar > i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: var(--radius-pill);
+}
+.action-center-page .ac-deck-goal-rating {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.action-center-page .ac-deck-goal-rating .gc-rat { padding: 3px 7px; font-size: 11px; }
+.action-center-page .ac-deck-goal-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-md);
+  background: var(--card);
+}
+.action-center-page .ac-deck-goal-form input,
+.action-center-page .ac-deck-goal-form select {
+  min-width: 0;
+  background: var(--card);
+}
+.action-center-page .ac-deck-goal-form input[type="text"],
+.action-center-page .ac-deck-goal-form input:not([type]) { flex: 1 1 130px; }
+.action-center-page .ac-deck-goal-form .goal-add-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* ============================================================
+   6. 倒数日 EVENTS
+   ============================================================ */
+.action-center-page .ac-deck-event-hero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line));
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--accent) 8%, var(--card));
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .14s, background .14s;
+}
+.action-center-page .ac-deck-event-hero:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--card));
+}
+.action-center-page .ac-deck-event-ico {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.action-center-page .ac-deck-event-ico .ui-icon { width: 18px; height: 18px; }
+.action-center-page .ac-deck-event-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.action-center-page .ac-deck-event-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.action-center-page .ac-deck-event-meta {
+  font-size: 11.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.action-center-page .ac-deck-event-days {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.action-center-page .ac-deck-event-days i {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  margin-left: 2px;
+}
+.action-center-page .ac-deck-event-hero.is-empty .ac-deck-event-days { font-size: 20px; }
+.action-center-page .ac-deck-event-list { display: flex; flex-direction: column; gap: 2px; }
+.action-center-page .ac-deck-event-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.action-center-page .ac-deck-event-row:hover { background: var(--mist); }
+.action-center-page .ac-deck-event-row-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.action-center-page .ac-deck-event-row-date {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.action-center-page .ac-deck-event-row-days {
+  flex: none;
+  min-width: 52px;
+  text-align: right;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+/* ============================================================
+   7. 响应式：1280 收紧 / 1024 单栏 / 390 手机单列
+   ============================================================ */
+@media (max-width: 1280px) {
+  .action-center-page .ac-deck-grid { gap: 12px; }
+  .action-center-page .ac-deck-card { padding: 12px 14px; }
+  .action-center-page .ac-deck-week-stats { gap: 6px; }
+  .action-center-page .ac-deck-stat { padding: 7px 8px; }
+}
+@media (max-width: 1100px) {
+  .action-center-page .ac-deck-grid { grid-template-columns: minmax(0, 1fr); }
+  .action-center-page .ac-deck-col-right { gap: 12px; }
+}
+@media (max-width: 640px) {
+  .action-topbar.ac-deck-topbar { align-items: stretch; padding: 12px 14px; gap: 10px; }
+  .ac-deck-top-main { width: 100%; }
+  .ac-deck-title { font-size: 22px; }
+  .ac-deck-subtitle { white-space: normal; }
+  .ac-deck-top-actions { width: 100%; flex-direction: column; align-items: stretch; gap: 10px; }
+  .action-topbar.ac-deck-topbar .ac-view-switch { width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .action-topbar.ac-deck-topbar .ac-view-btn { justify-content: center; padding: 0 8px; }
+  .ac-deck-top-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ac-deck-add { justify-content: center; }
+
+  .action-center-page .ac-deck-today-head { gap: 6px 8px; }
+  .action-center-page .ac-deck-head-count { order: 3; width: 100%; }
+  .action-center-page .ac-deck-today-head .ac-block-tools { width: 100%; }
+
+  .action-center-page .ac-deck-week-grid { gap: 3px; }
+  .action-center-page .ac-deck-week-cell { padding: 6px 1px; gap: 2px; }
+  .action-center-page .ac-deck-week-date { font-size: 13px; }
+  .action-center-page .ac-deck-week-count { font-size: 9px; }
+  .action-center-page .ac-deck-week-stats { gap: 6px; }
+  .action-center-page .ac-deck-stat { padding: 7px 8px; }
+  .action-center-page .ac-deck-stat b { font-size: 15px; }
+
+  .action-center-page .ac-deck-goal-line2 { padding-left: 0; flex-direction: column; align-items: stretch; gap: 6px; }
+  .action-center-page .ac-deck-goal-rating { justify-content: space-between; }
+  .action-center-page .ac-deck-goal-rating .gc-rat { flex: 1; text-align: center; }
+
+  .action-center-page .ac-deck-event-hero { padding: 10px 12px; gap: 10px; }
+  .action-center-page .ac-deck-event-days { font-size: 20px; }
+  .action-center-page .ac-deck-event-row-date { display: none; }
+}

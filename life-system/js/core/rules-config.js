@@ -6,7 +6,7 @@
 
   const RULES = {
     // 硬约束
-    MAX_HABITS: 5,   // 每月最多启用习惯数（只有「启用」态占名额，停用与归档都不占）
+    MAX_HABITS: 5,   // 最多同时进行中的习惯数（只有「进行中」占名额，已归档不占）
     MAX_GOALS: 3,    // 每月最多目标数
     MAX_YEAR_GOALS: 5,  // 年度目标最多条数
     MAX_SHOP_ITEMS: 15, // 商城奖励总数上限（默认 10 个 + 自定义最多 5 个）
@@ -27,6 +27,21 @@
     HABIT_SCHEDULE_LIMITS: {
       everyN: { min: 2, max: 30, def: 2 },  // 「隔天」= everyN 2
       weekly: { min: 1, max: 7, def: 3 }    // 「每周 3 次」= weekly 3
+    },
+
+    // 任务周期排程（今日任务也可像习惯一样按周期重复；none = 普通单次任务，旧数据缺字段按 none）
+    // 语义上与习惯同构（每天 / 每 N 天 / 每周 N 次），另加「每月」覆盖理发、房租这类固定日子的事
+    // 顺序即 UI 下拉展示顺序（P2-A 起新增 weeklyDays / monthlyWeekday / yearly / lunarYearly）
+    TASK_SCHEDULES: ["none", "daily", "everyN", "weekly", "weeklyOn", "monthly", "weeklyDays", "monthlyWeekday", "yearly", "lunarYearly"],
+    TASK_SCHEDULE_LIMITS: {
+      everyN: { min: 2, max: 365, def: 2 },  // 「每 N 天」一次；2 = 隔天；只在排程日出现，过期不补
+      weekly: { min: 1, max: 7, def: 1 },    // 「每周 N 次」：本周（周一起）任意几天打满 N 次
+      weeklyOn: { min: 1, max: 7, def: 3 },  // 「每周几」：1=周一…7=周日（默认周三）；只在当天出现
+      monthly: { min: 1, max: 12, def: 1 },   // 「每月」= 1；按锚点 dueDate 的日号每月重复（月末自动截断），只在当天出现
+      weeklyDays: { min: 1, max: 7, def: 1 },  // 「每周多选」：n 不参与（恒 1），具体星期集合存 schedExtra（"1,3,5"）
+      monthlyWeekday: { min: 1, max: 5, def: 1 }, // 「每月第 N 个周几」：n=1..4 第 1..4 个、5=最后一个；星期存 schedExtra（1..7）
+      yearly: { min: 1, max: 1, def: 1 },     // 「每年」：n 不参与，按锚点 dueDate 的月-日每年重复（2/29 非闰年落 2/28）
+      lunarYearly: { min: 1, max: 1, def: 1 } // 「每年农历」：n 不参与，农历月-日存 schedExtra（"M-D"，如 "8-15"）
     },
 
     // 习惯强度分（Loop Habit Tracker 口径的指数平滑）
@@ -55,6 +70,7 @@
       actions: "ls_actions",
       tasks: "ls_tasks",
       taskLists: "ls_taskLists",
+      taskLogs: "ls_taskLogs",
       funEvents: "ls_funEvents",
       transactions: "ls_transactions",
       financeSummaries: "ls_financeSummaries",
@@ -77,15 +93,20 @@
     // 积分规则（只奖不罚；1 分 ≈ ¥1，商城按真实价格定）
     POINTS: {
       checkin: 1,                       // 每完成 1 个习惯·天
-      fullMonth: 70,                    // 月度全勤奖（整月无缺席）
-      streak: { 7: 10, 30: 50, 100: 150 },  // 连续打卡里程碑（一次性）
+      fullMonth: 70,                    // 月度全勤奖（整月每个应做格全完成且 due>0；非每日排程只看排程日，存在期外不计）
+      streak: { 7: 10, 30: 50, 100: 150 },  // 全局连续打卡里程碑（任一习惯当天完成即算连续；每段每档一次，断档后新段可再发）
       goal: 30,                         // 完成本月目标·个
       weekReview: 15,                   // 完成周复盘·周
-      monthScore: { 8: 60, 9: 100 },    // 月度评分达标（取高档，月结一次）
+      monthScore: { 8: 60, 9: 100 },    // 月度评分达标（8/9 档同一 ref score@ym，历史最高档只升不降，月结一次）
       monthSummary: 30,                 // 写月总结·月
       financeExpenseReview: 2,          // 评价 1 笔大额支出
       financeMonthReview: 20,            // 完成财务月度复盘
       yearGoal: 100,                    // 勾选年度目标·个
+      /* 任务积分（P1②）：单次/周期每完成 1 次 +1；「每周 N 次」周期任务自然周达标 +5；
+       * taskSince 为生效日，只对完成日期 >= 该日的完成发分，不回刷旧账（只奖不罚、source+ref 幂等） */
+      taskDone: 1,                      // 每完成 1 次任务（单次/周期同价；同一任务同一完成日期只发一次）
+      taskWeek: 5,                      // 「每周 N 次」周期任务自然周（周一~周日）完成次数达标，每周一次
+      taskSince: "2026-12-21",          // 任务积分生效日：只对完成日期 >= 此日期的完成发分，不回刷旧账
       /* 健康页（独立来源，与习惯打卡互不替代）；伤病记录不发分，避免为分受伤 */
       healthWorkout: 2,                 // 记一次训练
       healthWeek: 10,                   // 一周训练次数达标（≥ HEALTH.WEEKLY_WORKOUTS）
@@ -111,7 +132,12 @@
     // 旧网页版 localStorage key（迁移用）
     LEGACY_KEY: "lifeSystem_v1",
 
-    VERSION: "2.3.0"
+    // 数据库结构版本（导出备份时写进 JSON，导入时据此判断是否需要迁移）。
+    // 唯一来源是 db/schema.js 的 SCHEMA_VERSION，这里只是给浏览器端用的镜像，
+    // tests/consistency.test.js 会断言两者一致，改 schema 时别忘了同步。
+    SCHEMA_VERSION: 18,
+
+    VERSION: "2.5.0"
   };
 
   global.RULES = RULES;

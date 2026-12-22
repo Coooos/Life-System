@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <title>生活系统 engine 自检</title>
+<link rel="icon" type="image/png" href="../assets/favicon.png">
 <style>
 body { font-family: Consolas, "Microsoft YaHei", monospace; background: #f4f3ee; padding: 20px; }
 h1 { font-size: 18px; }
@@ -17,6 +18,7 @@ li { margin: 4px 0; }
 <ul id="out"></ul>
 <div id="summary"></div>
 <script src="../js/core/rules-config.js"></script>
+<script src="../js/domain/schedule-engine.js"></script>
 <script src="../js/domain/engine.js"></script>
 <script>
 (function () {
@@ -62,17 +64,19 @@ li { margin: 4px 0; }
     s.weekScores[wk] = { 健康: 8, 学习工作: 8, 情绪: 6, 社交: 6, 财务: 7 };
   });
 
-  ok(near(E.goalScore(s, "2026-08"), 6.7), "目标完成度 2/3 -> 6.7", E.goalScore(s, "2026-08"));
-  ok(near(E.habitScore(s, "2026-08"), 10.0), "习惯培养度 全打 -> 10", E.habitScore(s, "2026-08"));
+  /* 口径与 tests/engine.test.js 对齐：目标按档位评分（完成默认良好 80，未完成 0）；
+     习惯培养度用当月强度分（全勤 31 天 ≈ 8.1，不再是完成率口径的 10）。 */
+  ok(near(E.goalScore(s, "2026-08"), 5.3), "目标评分 完成2(默认良好80)+未完成0 -> 5.3", E.goalScore(s, "2026-08"));
+  ok(near(E.habitScore(s, "2026-08"), 8.1), "习惯培养度 全勤强度分 -> 8.1", E.habitScore(s, "2026-08"));
   ok(near(E.monthWeekAvg(s, "2026-08"), 7.0), "周评分平均 -> 7.0", E.monthWeekAvg(s, "2026-08"));
-  ok(near(E.monthScore(s, "2026-08"), 7.5), "月评分 7.0*0.6+6.7*0.2+10*0.2 -> 7.5", E.monthScore(s, "2026-08"));
+  ok(near(E.monthScore(s, "2026-08"), 6.9), "月评分 7.0*0.6+5.3*0.2+8.1*0.2 -> 6.9", E.monthScore(s, "2026-08"));
   ok(E.weekAvgScore(s, Object.keys(weeks)[0]) === 7.0, "单周均值 7.0");
   ok(E.weekAvgScore({ weekScores: {} }, "2026-W01") === null, "无数据周 -> null");
 
-  /* ---- 约束 ---- */
+  /* ---- 约束（上限从 R.MAX_HABITS 动态取，规则改数字时本页不用跟着改） ---- */
   const c = { habits: [], goals: {} };
-  for (let i = 0; i < 3; i++) c.habits.push({ id: "h" + i, active: true });
-  ok(E.activeHabitCount(c) === 3 && !E.canAddHabit(c), "第 4 个习惯被拦截");
+  for (let i = 0; i < R.MAX_HABITS; i++) c.habits.push({ id: "h" + i, active: true });
+  ok(E.activeHabitCount(c) === R.MAX_HABITS && !E.canAddHabit(c), "启用满 " + R.MAX_HABITS + " 个习惯被拦截");
   c.habits[0].active = false;
   ok(E.canAddHabit(c), "停用一个后可再添加");
   c.goals["2026-09"] = [{ id: "a" }, { id: "b" }, { id: "c" }];

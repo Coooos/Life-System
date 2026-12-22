@@ -5,6 +5,7 @@
 global.window = global;
 require("../js/core/rules-config.js");
 const E = require("../js/domain/engine.js");
+require("../js/domain/tasks.js"); // P1② dashboard 消费 Tasks.taskCompletionSummary
 const D = require("../js/domain/dashboard.js");
 
 let pass = 0, fail = 0;
@@ -101,7 +102,8 @@ function pt(id, date, kind, points) { return { id, date, kind, points, source: "
 /* ============ 3. 未来月：elapsed 0、无打卡率 ============ */
 {
   const today = E.today();
-  const future = E.shiftMonth(today, 1);
+  /* shiftMonth 只认 YYYY-MM 月份键（体检第二轮前这里误传完整日期，靠字符串比较侥幸通过） */
+  const future = E.shiftMonth(today.slice(0, 7), 1);
   const store = { habits: [{ id: "h1", active: true }], habitLogs: {}, goals: {}, pointLogs: [], settings: {}, weekScores: {} };
   const m = D.month(store, future, today);
   ok(m.isFuture && m.elapsed === 0, "未来月 elapsed=0", m.elapsed);
@@ -121,10 +123,11 @@ function pt(id, date, kind, points) { return { id, date, kind, points, source: "
   const today = "2026-09-05";
   const store = {
     habits: [
-      { id: "h1", name: "启用", active: true },
-      /* 停用习惯按「存在期」收窄，显式给出整月区间，验证的是「停用仍参与历史统计」 */
-      { id: "h2", name: "停用", active: false, validFrom: "2026-08-01", validTo: "2026-08-31" },
-      { id: "h3", name: "归档", active: true, archived: true }
+      { id: "h1", name: "进行中", active: true },
+      /* 旧停用（active:false, archived:false）按「存在期」收窄，显式给出整月区间，仍参与历史统计 */
+      { id: "h2", name: "旧停用", active: false, validFrom: "2026-08-01", validTo: "2026-08-31" },
+      /* 已归档（甚至带脏数据 active:true 也会被 archived 兜住）：只在 08-01~08-02 存在期内参与 */
+      { id: "h3", name: "已归档", active: true, archived: true }
     ],
     habitLogs: {
       h1: mkLogs(["2026-08-01"]),
@@ -134,10 +137,10 @@ function pt(id, date, kind, points) { return { id, date, kind, points, source: "
     goals: {}, pointLogs: [], settings: {}, weekScores: {}
   };
   const m = D.month(store, "2026-08", today);
-  ok(m.habits.count === 2, "参与统计=非归档 2 个（启用+停用，归档剔除）", m.habits.count);
-  ok(m.habits.activeCount === 1, "启用习惯数=1（停用、归档不计）", m.habits.activeCount);
-  ok(m.habits.totalSlots === 62, "应打卡格按非归档 2 个×31 天=62（归档 h3 不计）", m.habits.totalSlots);
-  ok(m.habits.doneSlots === 2, "完成格=h1+h2 各 1=2（归档 h3 的打卡不计）", m.habits.doneSlots);
+  ok(m.habits.count === 3, "参与统计=当月在场过的 3 个（含已归档，按存在期）", m.habits.count);
+  ok(m.habits.activeCount === 1, "进行中习惯数=1（归档不计入 active）", m.habits.activeCount);
+  ok(m.habits.totalSlots === 64, "应打卡格=31+31+2=64（归档 h3 只在 08-01~02 存在期内计入）", m.habits.totalSlots);
+  ok(m.habits.doneSlots === 4, "完成格=h1+h2 各 1 + 归档 h3 的 2 天=4（归档历史保留）", m.habits.doneSlots);
 }
 
 /* ============ 6. 全勤连续：跨整月不间断 best=31，断一天重新计 ============ */
@@ -214,6 +217,75 @@ function pt(id, date, kind, points) { return { id, date, kind, points, source: "
     { weekday: 3, done: 0, total: 2, isFuture: false }  // 周三 0%
   ]);
   ok(peakW[1].peak === true && peakW[2].low === true, "有差距时标出最高（周二）与最低（周三）", { tue: peakW[1], wed: peakW[2] });
+}
+
+/* ============ 11. P1② 本月任务汇总与空态判定 ============ */
+{
+  const today = "2026-12-21";
+  const store = {
+    habits: [], habitLogs: {}, goals: {}, pointLogs: [], settings: {}, weekScores: {},
+    tasks: [
+      { id: "d-s1", title: "单次完成", status: "done", completedAt: "2026-12-10T08:00:00" },
+      { id: "d-s2", title: "单次未完成", status: "todo" },
+      { id: "d-r", title: "周期任务", status: "todo", schedType: "weeklyOn", schedN: 3, dueDate: "2026-12-09", active: true }
+    ],
+    taskLogs: { "d-r": { "2026-12-16": true, "2026-12-09": "skip" } }
+  };
+  const m = D.month(store, "2026-12", today);
+  ok(!!m.tasks && m.tasks.from === "2026-12-01" && m.tasks.to === "2026-12-31" && m.tasks.asOf === today,
+    "Dash.month 带 tasks 区间（月初~月末）与 asOf", m.tasks && { from: m.tasks.from, to: m.tasks.to, asOf: m.tasks.asOf });
+  ok(m.tasks.counts.done === 2 && m.tasks.counts.skipped === 1 && m.tasks.counts.moved === 0 && m.tasks.counts.missed === 0,
+    "任务计数：单次+周期 done=2、skip=1、moved/missed=0", m.tasks.counts);
+  ok(m.tasks.done.some((x) => x.taskId === "d-s1" && x.recurring === false) &&
+     m.tasks.done.some((x) => x.taskId === "d-r" && x.recurring === true),
+    "done 含单次（recurring=false）与周期（recurring=true）");
+  ok(!m.tasks.done.some((x) => x.taskId === "d-r" && x.date === "2026-12-09"), "skip 日不计入 done");
+  ok(D.isEmpty(m) === false, "有任务统计时 isEmpty=false（即使习惯/目标/评分全 0）", D.isEmpty(m));
+
+  const emptyStore = { habits: [], habitLogs: {}, goals: {}, pointLogs: [], settings: {}, weekScores: {}, tasks: [], taskLogs: {} };
+  const mEmpty = D.month(emptyStore, "2026-12", today);
+  ok(D.isEmpty(mEmpty) === true, "无任务且无习惯/目标/评分 → 仍为空态", D.isEmpty(mEmpty));
+
+  const skipStore = {
+    habits: [], habitLogs: {}, goals: {}, pointLogs: [], settings: {}, weekScores: {},
+    tasks: [{ id: "d-skip", title: "只跳过", status: "todo", schedType: "daily", dueDate: "2026-12-19", active: true }],
+    taskLogs: { "d-skip": { "2026-12-20": "skip" } }
+  };
+  const mSkip = D.month(skipStore, "2026-12", today);
+  ok(D.isEmpty(mSkip) === false, "仅有 skip 计数（done=0）时也非空态", mSkip.tasks.counts);
+}
+
+/* ============ 12. 习惯打卡率口径：非应做日补卡不得进分子（与 Engine.monthHabitRate 一致） ============ */
+{
+  /* everyN 每 2 天一次，锚点 2026-11-01：应做日为 11-01、03、…、29（共 15 格）。
+   * 11-02 是非应做日，用户补卡 true（额外完成）；11-01、11-03 应做日完成。
+   * 修前 Dash 把 11-02 的补卡也算进 doneSlots（3/15=20%），且周日节律可 >100%；
+   * 修后分子只含应做格完成 = 2，与 Engine.monthHabitRate 同口径。 */
+  const store = {
+    habits: [{ id: "h1", name: "隔天练", active: true, schedType: "everyN", schedN: 2, validFrom: "2026-11-01" }],
+    habitLogs: { h1: { "2026-11-01": true, "2026-11-02": true, "2026-11-03": true } },
+    goals: {}, pointLogs: [], settings: {}, weekScores: {}
+  };
+  const ym = "2026-11";
+  const m = D.month(store, ym, "2026-12-22");
+  const engPct = E.monthHabitRate(store, ym);
+
+  ok(m.habits.totalSlots === 15, "everyN 11 月应做格=15（奇数日）", m.habits.totalSlots);
+  ok(m.habits.doneSlots === 2, "非应做日补卡不计入完成格：doneSlots=2（修前为 3）", m.habits.doneSlots);
+  ok(approx(m.habits.rate, 2 / 15), "Dash 打卡率=2/15", m.habits.rate);
+  ok(Math.abs(m.habits.rate * 100 - engPct) < 0.05, "Dash 率与 Engine.monthHabitRate 同口径（" + engPct + "%）", { dash: m.habits.rate * 100, eng: engPct });
+
+  /* 非应做日当天：Dash 明细 done=0/total=0；但底层热力图仍保留原始补卡（c.done=1） */
+  const nov02 = m.habits.daily.find((d) => d.date === "2026-11-02");
+  ok(nov02 && nov02.done === 0 && nov02.total === 0 && nov02.pct === 0, "休息日补卡在 Dash 明细里不进率（done=0/total=0）", nov02);
+  const heat = E.monthHeatmap(store, ym).find((c) => c.date === "2026-11-02");
+  ok(heat && heat.done === 1 && heat.total === 0, "底层热力图仍保留休息日补卡原始记录（heat.done=1）", heat && { done: heat.done, total: heat.total });
+
+  /* 星期节律任何一天都不得 >100%，且累计 done ≤ total */
+  const sumDone = m.weekday.reduce((s, w) => s + w.done, 0);
+  const sumTotal = m.weekday.reduce((s, w) => s + w.total, 0);
+  ok(m.weekday.every((w) => w.pct === null || w.pct <= 100), "星期节律 pct 全部 ≤100%", m.weekday.map((w) => w.pct));
+  ok(sumDone <= sumTotal, "星期节律累计完成 ≤ 应做格", { sumDone, sumTotal });
 }
 
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");

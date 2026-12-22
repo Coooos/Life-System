@@ -6,6 +6,7 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const zlib = require("zlib");
 const { exec } = require("child_process");
 
 const ROOT = __dirname;
@@ -20,6 +21,9 @@ const { updateMd } = require("./server-sync.js");
 /* SQLite 数据层（db/index.js，可单测：node tests/db.test.js） */
 const { LifeDb } = require("./db/index.js");
 const DB_KEYS = require("./db/schema.js").ALL_KEYS;
+const COLLECTIONS = require("./db/schema.js").COLLECTIONS;
+/* 备份文件的完整性检查与恢复（tools/db-backup.js，命令行与 API 共用同一套） */
+const { integrity, restoreDatabase } = require("./tools/db-backup.js");
 const DB = new LifeDb(path.join(__dirname, "db", "life-system.db"));
 
 /* ---------- 静态文件 ---------- */
@@ -31,28 +35,104 @@ const MIME = {
   ".md": "text/markdown; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
-  ".ico": "image/x-icon"
+  ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
+  ".woff": "font/woff",
+  ".ttf": "font/ttf",
+  ".eot": "application/vnd.ms-fontobject"
 };
 
+/* 可压缩的文本类型；图片等二进制本来就没有压缩空间，直接原样发 */
+const COMPRESSIBLE = new Set([".html", ".css", ".js", ".json", ".md", ".svg"]);
+const MIN_GZIP_BYTES = 1024;
+/* 第三方库内容不随版本变（文件名带版本号），可以长缓存；业务文件一律 no-cache + ETag */
+const LONG_CACHE = /^\/lib\//;
+
+function acceptsGzip(req) {
+  return !!req && /\bgzip\b/.test(String(req.headers["accept-encoding"] || ""));
+}
+
+/* 静态托管只放行前端资源。db/ 目录里是全部个人数据（life-system.db 与 db/backups 备份），
+ * .Agent/ 是内部工作文档，都不能经 HTTP 下载；数据库/备份扩展名也一律拦截，
+ * 防止有人把库文件放到别的目录后被静态路由直接吐出去。 */
+const SENSITIVE_DIR_SEGMENT = /^(db|\.agent|\.git|\.shots)$/i;
+const SENSITIVE_FILE_NAME = /\.(db|sqlite|sqlite3|bak)([.-]|$)|\.before-restore-|^[.-]/i;
+function isSensitiveStatic(relativePath) {
+  const segs = String(relativePath || "").split(/[\\/]/).filter(Boolean);
+  if (segs.some((s) => SENSITIVE_DIR_SEGMENT.test(s))) return true;
+  const base = segs[segs.length - 1] || "";
+  return SENSITIVE_FILE_NAME.test(base);
+}
+
 function serveStatic(req, res, urlPath, root = ROOT) {
+  /* 静态资源只接受 GET/HEAD；POST/PUT/OPTIONS 等一律 405，
+   * 避免对静态路径无意义读文件，也不给 OPTIONS 回 200 造成「支持预检」的错觉。 */
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    return sendJson(res, 405, { ok: false, msg: "method not allowed" });
+  }
   let p = urlPath === "/" ? "/index.html" : urlPath;
   const full = path.normalize(path.join(root, p));
   const resolvedBase = path.resolve(root);
   const resolvedFull = path.resolve(full);
   if (resolvedFull !== resolvedBase && !resolvedFull.startsWith(resolvedBase + path.sep)) return sendJson(res, 403, { ok: false, msg: "forbidden" });
-  fs.readFile(full, (err, buf) => {
-    if (err) return sendJson(res, 404, { ok: false, msg: "not found: " + p });
-    res.writeHead(200, {
-      "Content-Type": MIME[path.extname(full).toLowerCase()] || "application/octet-stream",
-      "Cache-Control": "no-cache"
+  if (isSensitiveStatic(path.relative(resolvedBase, resolvedFull))) {
+    /* 统一回 404，不确认文件是否存在，避免泄露备份/库的文件名 */
+    return sendJson(res, 404, { ok: false, msg: "not found" });
+  }
+  /* lstat 不跟随符号链接：根目录内的软链 / junction 即使名字不敏感，
+   * 也不能借静态路由把指向库文件 / 目录的目标内容吐出去（本地已能写目录时的纵深防御）。 */
+  fs.lstat(full, (statErr, stat) => {
+    if (statErr || !stat.isFile() || stat.isSymbolicLink()) return sendJson(res, 404, { ok: false, msg: "not found: " + p });
+    /* ETag = 大小 + 修改时间：内容变了就一定变，没变就能 304 省掉整个传输 */
+    const etag = '"' + stat.size.toString(16) + "-" + Math.trunc(stat.mtimeMs).toString(16) + '"';
+    const ext = path.extname(full).toLowerCase();
+    const headers = {
+      "Content-Type": MIME[ext] || "application/octet-stream",
+      "Cache-Control": LONG_CACHE.test(urlPath) ? "public, max-age=31536000, immutable" : "no-cache",
+      "ETag": etag,
+      "Vary": "Accept-Encoding"
+    };
+    if (req.headers["if-none-match"] === etag) {
+      res.writeHead(304, headers);
+      return res.end();
+    }
+    /* HEAD 只回响应头（含 Content-Length），不传输 body；ETag/304 已在上面处理。 */
+    if (req.method === "HEAD") {
+      res.writeHead(200, Object.assign({}, headers, { "Content-Length": stat.size }));
+      return res.end();
+    }
+    fs.readFile(full, (err, buf) => {
+      if (err) return sendJson(res, 404, { ok: false, msg: "not found: " + p });
+      if (COMPRESSIBLE.has(ext) && buf.length > MIN_GZIP_BYTES && acceptsGzip(req)) {
+        return zlib.gzip(buf, (zipErr, out) => {
+          if (zipErr) { res.writeHead(200, headers); return res.end(buf); }
+          res.writeHead(200, Object.assign({}, headers, { "Content-Encoding": "gzip", "Content-Length": out.length }));
+          res.end(out);
+        });
+      }
+      res.writeHead(200, headers);
+      res.end(buf);
     });
-    res.end(buf);
   });
 }
 
 function sendJson(res, code, obj) {
-  res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-cache" });
-  res.end(JSON.stringify(obj));
+  const body = Buffer.from(JSON.stringify(obj));
+  const headers = {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-cache",
+    "Vary": "Accept-Encoding"
+  };
+  /* /api/db/all 这类大响应压缩后能省七八成流量；小响应不值得压缩 */
+  if (body.length > MIN_GZIP_BYTES && acceptsGzip(res.req)) {
+    return zlib.gzip(body, (zipErr, out) => {
+      if (zipErr) { res.writeHead(code, headers); return res.end(body); }
+      res.writeHead(code, Object.assign({}, headers, { "Content-Encoding": "gzip", "Content-Length": out.length }));
+      res.end(out);
+    });
+  }
+  res.writeHead(code, headers);
+  res.end(body);
 }
 
 function isRecord(value) {
@@ -132,6 +212,47 @@ async function createDatabaseBackup(db, keep = 5) {
   return { file: target, removed, integrity: db.integrityCheck() };
 }
 
+/* 备份目录里现有的备份（新的在前）。
+ * 两类都列出来：.bak- 是主动/自动快照，.before-restore- 是恢复前给当前库留的保护备份 —— 后者同样可以再恢复回去。 */
+function listDatabaseBackups(db) {
+  const dir = path.join(path.dirname(db.file), "backups");
+  const base = path.basename(db.file);
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir)
+    .filter((name) => name.startsWith(base + ".bak-") || name.startsWith(base + ".before-restore-"))
+    .map((name) => {
+      const file = path.join(dir, name);
+      const st = fs.statSync(file);
+      return {
+        name, file, size: st.size, mtime: new Date(st.mtimeMs).toISOString(),
+        kind: name.startsWith(base + ".before-restore-") ? "guard" : "snapshot"
+      };
+    })
+    .sort((a, b) => (a.mtime < b.mtime ? 1 : a.mtime > b.mtime ? -1 : 0));
+}
+
+/* 本地日期 YYYY-MM-DD（判断「今天是否已经备份过」用本地时区） */
+function localDate(d) {
+  const p = (n) => String(n).padStart(2, "0");
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+}
+
+/* 启动时每天自动存一份快照：当天已经有备份就不重复存。失败只记日志，不影响启动 */
+async function ensureDailyBackup(db, keep = 7) {
+  try {
+    db.open();
+    const today = localDate(new Date());
+    const exists = listDatabaseBackups(db).some((b) => b.kind === "snapshot" && localDate(new Date(b.mtime)) === today);
+    if (exists) return null;
+    const made = await createDatabaseBackup(db, keep);
+    console.log("已自动备份数据库：" + made.file);
+    return made;
+  } catch (e) {
+    console.error("自动备份失败（不影响使用）：" + e.message);
+    return null;
+  }
+}
+
 /* ---------- API ---------- */
 async function handleApi(req, res, urlPath, deps) {
   const db = deps.db;
@@ -145,11 +266,59 @@ async function handleApi(req, res, urlPath, deps) {
   }
 
   /* ---------- 数据库 ---------- */
-  // GET /api/db/all：一次取回全部集合（前端 boot 用）
+  // GET /api/db/all：一次取回全部集合（前端 boot 用）；revs 供并发校验
   if (urlPath === "/api/db/all") {
     if (req.method !== "GET") return sendJson(res, 405, { ok: false, msg: "method not allowed" });
-    try { return sendJson(res, 200, { ok: true, data: db.all(), mode: "db" }); }
+    try { return sendJson(res, 200, { ok: true, data: db.all(), mode: "db", revs: db.revisions() }); }
     catch (e) { return sendJson(res, 500, { ok: false, msg: "读取数据库失败：" + e.message }); }
+  }
+
+  // GET /api/db/revs：只要版本号（页面切回前台时比对，只拉真正变了的集合）
+  if (urlPath === "/api/db/revs") {
+    if (req.method !== "GET") return sendJson(res, 405, { ok: false, msg: "method not allowed" });
+    try { return sendJson(res, 200, { ok: true, revs: db.revisions() }); }
+    catch (e) { return sendJson(res, 500, { ok: false, msg: e.message }); }
+  }
+
+  // GET /api/db/backups：备份列表（带完整性），设置页「从备份恢复」用
+  if (urlPath === "/api/db/backups") {
+    if (req.method !== "GET") return sendJson(res, 405, { ok: false, msg: "method not allowed" });
+    try {
+      const backups = listDatabaseBackups(db).slice(0, 30).map((b) => {
+        let ok = false;
+        try { ok = integrity(b.file) === "ok"; } catch (e) { ok = false; }
+        return { name: b.name, file: b.file, size: b.size, mtime: b.mtime, kind: b.kind, integrity: ok ? "ok" : "bad" };
+      });
+      return sendJson(res, 200, { ok: true, backups });
+    } catch (e) { return sendJson(res, 500, { ok: false, msg: "读取备份列表失败：" + e.message }); }
+  }
+
+  // POST /api/db/restore-file：用某个备份覆盖当前数据库。恢复前自动给当前库留一份保护备份
+  if (urlPath === "/api/db/restore-file") {
+    if (req.method !== "POST") return sendJson(res, 405, { ok: false, msg: "method not allowed" });
+    let body;
+    try { body = await parseBody(); }
+    catch (e) { if (e.code === "PAYLOAD_TOO_LARGE") return; return sendJson(res, 400, { ok: false, msg: "请求体不是合法 JSON" }); }
+    if (!isRecord(body) || typeof body.file !== "string" || !body.file) return sendJson(res, 400, { ok: false, msg: "file 必须是备份文件路径" });
+    /* 只允许恢复本库备份目录里的文件，防止拿任意路径覆盖数据库 */
+    const bakDir = path.resolve(path.dirname(db.file), "backups");
+    const source = path.resolve(body.file);
+    if (!source.startsWith(bakDir + path.sep)) return sendJson(res, 400, { ok: false, msg: "只能恢复备份目录里的文件" });
+    if (!fs.existsSync(source)) return sendJson(res, 404, { ok: false, msg: "备份文件不存在" });
+    try {
+      if (integrity(source) !== "ok") return sendJson(res, 400, { ok: false, msg: "备份文件完整性检查未通过，已取消恢复" });
+    } catch (e) { return sendJson(res, 400, { ok: false, msg: "备份文件无法读取：" + e.message }); }
+    let result = null;
+    try {
+      /* 覆盖期间必须先关掉当前连接，否则写的是旧句柄的缓存页 */
+      db.close();
+      result = restoreDatabase(source, db.file);
+    } catch (e) {
+      return sendJson(res, 500, { ok: false, msg: "恢复失败：" + e.message });
+    } finally {
+      db.open();
+    }
+    return sendJson(res, 200, { ok: true, restore: result });
   }
 
   // GET /api/db/stats：各集合存活 / 软删条数（观测生命周期用）
@@ -195,7 +364,13 @@ async function handleApi(req, res, urlPath, deps) {
       const report = db.importDump(body.dump, body.onlyIfEmpty !== false, {
         source: body.source || "migration", sourceRef: body.sourceRef || "", importBatchId: body.importBatchId || ""
       });
-      return sendJson(res, 200, { ok: true, report });
+      /* 部分集合失败时 HTTP 仍是 200（请求本身合法、其余集合已落库），
+       * 但必须把失败集合显式列出来：旧响应只有 report[key]={error}，
+       * 调用方若只看 ok:true 就会把「部分失败」当成功，迁移标志也会被错误打上。 */
+      const failed = Object.entries(report)
+        .filter(([, v]) => v && typeof v === "object" && typeof v.error === "string")
+        .map(([key, v]) => ({ key, error: v.error }));
+      return sendJson(res, 200, { ok: true, report, failedCount: failed.length, failed });
     } catch (e) { return sendJson(res, 500, { ok: false, msg: "导入失败：" + e.message }); }
   }
 
@@ -205,8 +380,13 @@ async function handleApi(req, res, urlPath, deps) {
     let body = {};
     try { body = await parseBody(); } catch (e) { if (e.code === "PAYLOAD_TOO_LARGE") return; return sendJson(res, 400, { ok: false, msg: "请求体不是合法 JSON" }); }
     if (!isRecord(body)) return sendJson(res, 400, { ok: false, msg: "请求体必须是 JSON 对象" });
-    const days = body.days === undefined ? 30 : Number.isFinite(+body.days) && +body.days >= 0 ? +body.days : null;
-    if (days === null) return sendJson(res, 400, { ok: false, msg: "days 必须是大于等于 0 的数字" });
+    /* days 缺省 30；显式 null / 布尔 / 非数字字符串一律 400。
+     * 旧写法 +body.days 会把 null 强转成 0、true 强转成 1，导致 {days:null} 被当成「立即清空全部软删行」。 */
+    let days;
+    if (body.days === undefined) days = 30;
+    else if (body.days === null || typeof body.days === "boolean" || !Number.isFinite(Number(body.days)) || Number(body.days) < 0)
+      return sendJson(res, 400, { ok: false, msg: "days 必须是大于等于 0 的数字" });
+    else days = Number(body.days);
     try { return sendJson(res, 200, { ok: true, purged: db.purge(days, String(body.reason || "unknown")) }); }
     catch (e) { return sendJson(res, 500, { ok: false, msg: "清理失败：" + e.message }); }
   }
@@ -217,6 +397,9 @@ async function handleApi(req, res, urlPath, deps) {
     try { body = await parseBody(); } catch (e) { if (e.code === "PAYLOAD_TOO_LARGE") return; return sendJson(res, 400, { ok: false, msg: "请求体不是合法 JSON" }); }
     if (!isRecord(body) || typeof body.collection !== "string" || !Array.isArray(body.ids) || !body.ids.every((x) => typeof x === "string"))
       return sendJson(res, 400, { ok: false, msg: "collection 和 ids 参数不合法" });
+    /* 未知集合不能静默返回 {softDeleted:0} 还回 200：调用方会误以为删除/恢复成功。 */
+    if (!dbKeys.includes(body.collection))
+      return sendJson(res, 400, { ok: false, msg: "未知集合：" + body.collection });
     try {
       const result = urlPath.endsWith("restore")
         ? db.restore(body.collection, body.ids, String(body.reason || "unknown"))
@@ -231,7 +414,7 @@ async function handleApi(req, res, urlPath, deps) {
     const key = dm[1];
     if (!dbKeys.includes(key)) return sendJson(res, 404, { ok: false, msg: "未知集合：" + key });
     if (req.method === "GET") {
-      try { return sendJson(res, 200, { ok: true, value: db.read(key) }); }
+      try { return sendJson(res, 200, { ok: true, value: db.read(key), rev: db.revision(key) }); }
       catch (e) { return sendJson(res, 500, { ok: false, msg: e.message }); }
     }
     if (req.method !== "POST") return sendJson(res, 405, { ok: false, msg: "method not allowed" });
@@ -239,6 +422,33 @@ async function handleApi(req, res, urlPath, deps) {
     try { body = await parseBody(); }
     catch (e) { if (e.code === "PAYLOAD_TOO_LARGE") return; return sendJson(res, 400, { ok: false, msg: "请求体不是合法 JSON" }); }
     if (!isRecord(body)) return sendJson(res, 400, { ok: false, msg: "请求体必须是 JSON 对象" });
+    /* 写库前校验 value 形状：缺字段 / null / 原始类型若放行，db.replace 会把它当空集合整表软删（kv 删键）。
+     * 显式 [] / {} 是用户主动清空，合法。 */
+    const valueDef = COLLECTIONS[key];
+    const value = body.value;
+    if (value === undefined || value === null) {
+      return sendJson(res, 400, { ok: false, msg: "value 不能为空；清空集合请显式传 []（数组集合）或 {}（对象集合）" });
+    }
+    if (valueDef.kind === "rows" ? !Array.isArray(value) : (typeof value !== "object" || Array.isArray(value))) {
+      return sendJson(res, 400, { ok: false, msg: "集合 " + key + " 的 value 类型不正确" });
+    }
+    /* 并发保护：前端带了自己读到的 baseRev，和当前不一致说明别的标签页 / 外部写入已经改过这个集合。
+     * 此时拒绝写入并把当前值一起返回，让前端刷新成最新内容，而不是静默覆盖别人的修改。 */
+    if (body.baseRev !== undefined && body.baseRev !== null) {
+      /* 只接受 JSON number：字符串 "3" / 布尔 true 经 Number() 强转可能恰好等于当前 rev，
+       * 等于给并发保护留类型混淆口子；前端 store 与 MCP client 都只发 number。
+       * 浮点（如 3.5）是合法 number 但永远不等于整数 rev，走下面的 409 过期分支。 */
+      if (typeof body.baseRev !== "number" || !Number.isFinite(body.baseRev)) {
+        return sendJson(res, 400, { ok: false, code: "bad_base_rev", msg: "baseRev 必须是数字" });
+      }
+      const baseRev = body.baseRev;
+      const currentRev = db.revision(key);
+      if (baseRev !== currentRev) {
+        let value = null;
+        try { value = db.read(key); } catch (e) { value = null; }
+        return sendJson(res, 409, { ok: false, code: "stale", key, rev: currentRev, value, msg: "这个集合已被其他页面修改，已刷新为最新内容，请重试刚才的操作" });
+      }
+    }
     try {
       const r = db.replace(key, body.value, {
         source: body.source || "manual", sourceRef: body.sourceRef || "",
@@ -318,6 +528,11 @@ async function handleApi(req, res, urlPath, deps) {
     return;
   }
 
+  /* 只允许 GET（摘要）与 POST（同步）；PUT/DELETE/PATCH 不能落到 GET 分支被当成查询处理 */
+  if (req.method !== "GET") {
+    return sendJson(res, 405, { ok: false, msg: "method not allowed" });
+  }
+
   // GET：返回文件是否存在与摘要
   const dir = new URL(req.url, "http://x").searchParams.get("dir") || "";
   const f = dir ? monthFile(dir, ym) : null;
@@ -339,7 +554,14 @@ function createServer(options = {}) {
   const server = http.createServer((req, res) => {
     try {
       const url = new URL(req.url, "http://x");
-      const urlPath = decodeURIComponent(url.pathname);
+      /* 畸形百分号编码（如 /api/db/%zz）decodeURIComponent 会抛 URIError；
+       * 旧逻辑被外层 catch 成 500，这里明确回 400，避免把客户端错误当成服务端异常。 */
+      let urlPath;
+      try {
+        urlPath = decodeURIComponent(url.pathname);
+      } catch (e) {
+        return sendJson(res, 400, { ok: false, msg: "非法 URL 编码" });
+      }
       if (urlPath.startsWith("/api/")) {
         if (req.method !== "GET") {
           const origin = req.headers.origin;
@@ -354,7 +576,13 @@ function createServer(options = {}) {
           }
           if (!localHost || (origin && !localOrigin)) return sendJson(res, 403, { ok: false, msg: "forbidden origin" });
         }
-        return handleApi(req, res, urlPath, deps);
+        /* handleApi 是 async：同步 try/catch 接不住它返回的 Promise rejection
+         * （例如 restore-file 的 finally 里 db.open() 抛错），这里补一道兜底，
+         * 避免 unhandledRejection 直接崩掉整个 node 进程。 */
+        return handleApi(req, res, urlPath, deps).catch((e) => {
+          try { sendJson(res, 500, { ok: false, msg: "server error: " + e.message }); }
+          catch (_) { /* 响应头已发出，无法再改状态码 */ }
+        });
       }
       return serveStatic(req, res, urlPath, root);
     } catch (e) {
@@ -379,6 +607,8 @@ function listen(port) {
     const url = "http://127.0.0.1:" + port;
     console.log("生活系统已启动：" + url);
     console.log("关闭本窗口即停止服务。数据仅在本机。");
+    /* 每天首次启动自动存一份快照（保留 7 份），不用靠人记得点备份 */
+    ensureDailyBackup(DB, 7);
     if (process.platform === "win32") exec('start "" "' + url + '"');
     else console.log("请手动打开 " + url);
   });

@@ -14,6 +14,19 @@
   "use strict";
   const R = global.RULES;
 
+  /* 任务字段校验统一来自 domain/tasks.js（UI 表单 · store.validateDump · MCP 三层同一来源）。
+   * 浏览器里 tasks.js 在 store.js 之后加载，validateDump 只在导入时运行，那时 global.Tasks 已就绪；
+   * node 测试 / server 里懒 require 兜底。 */
+  let tasksDomainCached = null;
+  function tasksDomain() {
+    if (global.Tasks && typeof global.Tasks.taskFieldErrors === "function") return global.Tasks;
+    if (tasksDomainCached) return tasksDomainCached;
+    if (typeof require === "function") {
+      try { tasksDomainCached = require("../domain/tasks.js"); } catch (e) { tasksDomainCached = null; }
+    }
+    return tasksDomainCached;
+  }
+
   const KEYS = R.KEYS;
   const KEY_LIST = Object.keys(KEYS);
 
@@ -30,14 +43,34 @@
   const attempts = new Map();
   const dirtyMeta = new Map();
   const saveStateListeners = new Set();
+  /* 每个集合的服务端版本号（rev）：写入时带上，版本对不上就说明别的页面改过，拒绝覆盖 */
+  const revs = {};
+  /* 被服务端判定为「已过期」并已同步成最新值的集合，UI 据此刷新 */
+  const staleKeys = new Set();
+  let channel = null;
   let flushTimer = null;
   let retryTimer = null;
   const FLUSH_DELAY = 400;
+  /* local 模式跨标签同步：storage 事件驱动（db 模式由 BroadcastChannel 负责，不重复） */
+  const externalListeners = new Set();
+  let localSyncTimer = null;
+  const localSyncPending = new Set();
   /* Chrome 对 keepalive 请求有 64KB/请求 的配额，超了直接 Failed to fetch（不是排队、不会自动拆包）。
    * pointLogs / habitLogs / transactions 都是整表替换，用久了必然越过这条线；
    * 所以按体积决定：小请求带 keepalive（切页/关页时还能写出去），大请求退回普通请求。
    * 留 4KB 余量给请求头，别卡在 65536 这个整数上。 */
   const KEEPALIVE_LIMIT = 60000;
+
+  /* keepalive 的 64KB 配额按请求体的 UTF-8 字节数算，不是 JS 字符串的 UTF-16 码元数。
+   * 中文一个字在 payload.length 里只算 1，在 UTF-8 里占 3 字节；直接用 .length 会把
+   * 2 万汉字（约 6 万字节）误判成小请求，带上 keepalive 后被浏览器直接 Failed to fetch，
+   * 而重试仍按同一错误判断继续带 keepalive，整集合一直写不出去。 */
+  function utf8Bytes(s) {
+    try {
+      if (typeof TextEncoder !== "undefined") return new TextEncoder().encode(s).length;
+    } catch (e) { /* 老环境没有 TextEncoder 时退回码元长度（偏保守，可能少带 keepalive，不影响正确性） */ }
+    return s.length;
+  }
 
   function log(m) { if (global.Logger) global.Logger.debug("[store] " + m); }
   function warn(m) { if (global.Logger) global.Logger.warn("[store] " + m); }
@@ -53,6 +86,7 @@
     actions: [],
     tasks: [],
     taskLists: [{ id: "default", name: "我的任务", sortOrder: 0, archived: false }],
+    taskLogs: {},
     funEvents: [],
     transactions: [],
       financeSummaries: {},
@@ -147,8 +181,141 @@
       mode,
       state: mode !== "db" ? "local" : failed ? "failed" : pending ? "saving" : "saved",
       pending: dirty.size,
-      failed: Array.from(failures, ([key, message]) => ({ key, message }))
+      failed: Array.from(failures, ([key, message]) => ({ key, message })),
+      stale: Array.from(staleKeys)
     };
+  }
+
+  /* 读响应体：测试里的 mock 响应没有 json()，一律当 null 处理 */
+  function readJson(r) {
+    if (!r || typeof r.json !== "function") return Promise.resolve(null);
+    return r.json().catch(() => null);
+  }
+
+  /* 服务端拒绝了一次过期写入：用服务端当前值覆盖镜像，丢弃本地脏版本 */
+  function applyStale(key, body) {
+    if (body && typeof body.rev === "number") revs[key] = body.rev;
+    if (body && body.value !== undefined && body.value !== null) {
+      cache[key] = clone(body.value);
+      try { global.localStorage.setItem(KEYS[key], JSON.stringify(body.value)); }
+      catch (e) { warn("localStorage 写入失败: " + key + " " + e.message); }
+    }
+    dirty.delete(key);
+    dirtyMeta.delete(key);
+    failures.delete(key);
+    attempts.delete(key);
+    staleKeys.add(key);
+    warn("集合已被其他页面修改，已同步为最新内容: " + key);
+  }
+
+  /* 主动从服务端拉某个集合（跨标签页广播 / 页面切回前台时用） */
+  function refetchKey(key) {
+    if (mode !== "db" || dirty.has(key) || inFlight.has(key)) return Promise.resolve(null);
+    return fetch("/api/db/" + key)
+      .then((r) => r.json())
+      .then((d) => {
+        if (!d || !d.ok) return null;
+        if (dirty.has(key) || inFlight.has(key)) return null;
+        cache[key] = d.value;
+        if (typeof d.rev === "number") revs[key] = d.rev;
+        try { global.localStorage.setItem(KEYS[key], JSON.stringify(d.value)); }
+        catch (e) { warn("localStorage 写入失败: " + key + " " + e.message); }
+        staleKeys.add(key);
+        emitSaveState();
+        return d.value;
+      })
+      .catch((e) => { warn("拉取集合失败: " + key + " " + e.message); return null; });
+  }
+
+  function fetchRevs() {
+    if (mode !== "db") return Promise.resolve(null);
+    return fetch("/api/db/revs").then((r) => r.json()).then((d) => (d && d.ok ? d.revs : null)).catch(() => null);
+  }
+
+  /* 只拉版本号变了的集合（不整包重拉），返回变化的集合名 */
+  function syncRevs() {
+    if (mode !== "db" || dirty.size || inFlight.size) return Promise.resolve([]);
+    return fetchRevs().then((server) => {
+      if (!server) return [];
+      const changed = KEY_LIST.filter((k) => typeof server[k] === "number" && server[k] !== revs[k] && !dirty.has(k));
+      if (!changed.length) return [];
+      return Promise.all(changed.map(refetchKey)).then(() => changed);
+    });
+  }
+
+  /* 同浏览器的其他标签页写完后广播一下，这边立刻同步（不等切回前台） */
+  function installChannel() {
+    if (typeof global.document === "undefined" || typeof global.BroadcastChannel !== "function") return;
+    try {
+      channel = new global.BroadcastChannel("life-system-sync");
+      channel.onmessage = (e) => {
+        const key = e && e.data && e.data.key;
+        if (key && mode === "db") refetchKey(key);
+      };
+    } catch (e) { channel = null; }
+  }
+
+  function broadcast(key) {
+    if (!channel) return;
+    try { channel.postMessage({ key, rev: revs[key] }); } catch (e) { /* 通道已关闭 */ }
+  }
+
+  /* ---- local 模式跨标签同步 ----
+   * 浏览器规范：storage 事件只在「其它」标签触发，本标签 save() 不会自激，天然无循环。
+   * 150ms 防抖合并同一批事件；handler 内再按 mode==="local" 兜底（db 模式走 installChannel）。 */
+  function localKeyToLogical() {
+    const map = {};
+    KEY_LIST.forEach((k) => { map[KEYS[k]] = k; });
+    return map;
+  }
+  function emitExternalChange(keys) {
+    externalListeners.forEach((fn) => { try { fn(keys); } catch (e) { warn("外部变更监听器异常: " + e.message); } });
+  }
+  function scheduleLocalSync(logicalKey) {
+    if (mode !== "local") return;
+    localSyncPending.add(logicalKey);
+    if (localSyncTimer) clearTimeout(localSyncTimer);
+    localSyncTimer = setTimeout(() => {
+      localSyncTimer = null;
+      const keys = Array.from(localSyncPending);
+      localSyncPending.clear();
+      const changed = [];
+      keys.forEach((k) => {
+        if (mode !== "local") return;
+        try {
+          let fresh = readLocal(k);
+          if (k === "settings") fresh = mergeSettings(fresh);
+          /* 深比较兜底：值没变就不通知 UI，避免无谓整表重载 */
+          if (JSON.stringify(cache[k]) !== JSON.stringify(fresh)) {
+            cache[k] = fresh;
+            changed.push(k);
+          }
+        } catch (e) { warn("跨标签同步读取失败: " + k + " " + e.message); }
+      });
+      if (changed.length) emitExternalChange(changed);
+    }, 150);
+  }
+  function onLocalStorageEvent(e) {
+    if (mode !== "local" || !e || !e.key) return;
+    const logical = localKeyToLogical()[e.key];
+    if (logical) scheduleLocalSync(logical);
+  }
+  function installLocalStorageSync() {
+    /* node 测试环境无 localStorage / addEventListener，直接跳过 */
+    if (typeof global.addEventListener !== "function" || typeof global.localStorage === "undefined") return;
+    global.addEventListener("storage", onLocalStorageEvent);
+  }
+  function onExternalChange(listener) {
+    if (typeof listener !== "function") return () => {};
+    externalListeners.add(listener);
+    return () => externalListeners.delete(listener);
+  }
+
+  function consumeStale() {
+    if (!staleKeys.size) return [];
+    const keys = Array.from(staleKeys);
+    staleKeys.clear();
+    return keys;
   }
 
   function setMode(next) {
@@ -177,20 +344,25 @@
     const version = versions.get(key) || 0;
     const value = clone(cache[key] === undefined ? null : cache[key]);
     const metadata = dirtyMeta.get(key) || { source: "manual" };
-    const payload = JSON.stringify(Object.assign({ value }, metadata));
-    const keepalive = payload.length < KEEPALIVE_LIMIT;
+    /* baseRev：自己读到的版本号。服务端发现已经变了就返回 409，绝不静默覆盖别人的修改 */
+    const payload = JSON.stringify(Object.assign({ value }, metadata, typeof revs[key] === "number" ? { baseRev: revs[key] } : {}));
+    const keepalive = utf8Bytes(payload) < KEEPALIVE_LIMIT;
     const request = Promise.resolve().then(() => fetch("/api/db/" + key, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: payload,
         keepalive
       }))
-      .then((r) => { if (!r.ok) throw new Error(key + " " + r.status); })
-      .then(() => {
+      .then((r) => readJson(r).then((body) => ({ status: r.status, ok: r.ok, body })))
+      .then((res) => {
+        if (res.status === 409 || (res.body && res.body.code === "stale")) { applyStale(key, res.body); return; }
+        if (!res.ok) throw new Error(key + " " + res.status);
+        if (res.body && typeof res.body.rev === "number") revs[key] = res.body.rev;
         if ((versions.get(key) || 0) === version) dirty.delete(key);
         if ((versions.get(key) || 0) === version) dirtyMeta.delete(key);
         failures.delete(key);
         attempts.delete(key);
+        broadcast(key);
       })
       .catch((e) => {
         /* 旧版本失败时仍继续发送新版本；只有最新版本失败才进入退避重试。 */
@@ -245,8 +417,19 @@
   /* 迁移必须从 localStorage 直接读（readLocal），不能用 load()——
      load() 读的是内存镜像，此时镜像已被 /api/db/all 覆盖成数据库的数据，
      拿它去「导入」等于用数据库自己覆盖自己，localStorage 的历史数据永远进不了库。 */
+  /* 迁移只应发生一次：db 模式下 Store.save 也会持续写 localStorage 镜像，
+     若每次启动都全量 POST /api/db/import，会产生无谓的大请求与服务端整表校验。
+     ls_db_migrated_v1 打标：成功（含服务端 onlyIfEmpty 跳过）后不再跑；网络失败不打标，下次重试。 */
+  const MIGRATE_FLAG = "ls_db_migrated_v1";
   function migrateLocalToDb() {
-    if (!hasLocalData()) return Promise.resolve(null);
+    let done = false;
+    try { done = global.localStorage.getItem(MIGRATE_FLAG) === "1"; } catch (e) { done = false; }
+    if (done) return Promise.resolve(null);
+    if (!hasLocalData()) {
+      /* 没有旧 localStorage 数据：db 模式已就绪，直接标记，避免后续启动空跑 /api/db/import */
+      try { global.localStorage.setItem(MIGRATE_FLAG, "1"); } catch (e) { /* 隐私模式忽略 */ }
+      return Promise.resolve(null);
+    }
     const dump = {};
     KEY_LIST.forEach((k) => (dump[k] = readLocal(k)));
     return fetch("/api/db/import", {
@@ -254,8 +437,27 @@
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ dump, onlyIfEmpty: true, source: "migration" })
     })
-      .then((r) => r.json())
-      .then((d) => { log("历史数据已入库: " + JSON.stringify(d.report || {})); return d; })
+      .then((r) => r.json().then((d) => ({ status: r.status, d })))
+      .then(({ status, d }) => {
+        const report = (d && d.report) || {};
+        /* 失败集合双保险识别：新服务端给 failed:[{key,error}]；旧服务端只有 report[key]={error} */
+        const reportFailed = Object.keys(report).filter((k) => report[k] && typeof report[k] === "object" && typeof report[k].error === "string");
+        const failedKeys = Array.from(new Set([].concat(
+          Array.isArray(d && d.failed) ? d.failed.map((f) => f && f.key).filter(Boolean) : [],
+          reportFailed
+        )));
+        if (d && d.ok && status >= 200 && status < 300 && failedKeys.length === 0) {
+          log("历史数据已入库: " + JSON.stringify(report));
+          try { global.localStorage.setItem(MIGRATE_FLAG, "1"); } catch (e) { /* 忽略 */ }
+        } else {
+          /* 部分集合失败 / HTTP 500 / ok:false 时绝不打标：旧逻辑无条件 setItem，
+           * 失败集合会被永久跳过，且只有 Logger.debug 一条日志，用户无感知。
+           * 不打标 → 下次启动重新走 onlyIfEmpty 迁移（已成功的集合会被跳过，不会重复写）。 */
+          warn("历史数据入库未完全成功，本次不打迁移标记，下次启动重试: " +
+            (failedKeys.length ? "失败集合=" + failedKeys.join(",") : ((d && d.msg) || ("HTTP " + status))));
+        }
+        return d;
+      })
       .catch((e) => { warn("历史数据入库失败: " + e.message); return null; });
   }
 
@@ -296,7 +498,10 @@
     if (typeof global.addEventListener !== "function") return;
     global.addEventListener("beforeunload", () => { flush(); });
     global.addEventListener("visibilitychange", () => {
-      if (global.document && global.document.visibilityState === "hidden") flush();
+      if (!global.document) return;
+      if (global.document.visibilityState === "hidden") flush();
+      /* 切回前台：别的标签页 / MCP 可能已经改过库，比对版本号只拉变化的集合 */
+      else syncRevs();
     });
     /* 兜底：每 10 秒扫一次，防止 debounce 被异常打断导致丢写 */
     setInterval(() => { if (dirty.size) flush(); }, 10000);
@@ -306,6 +511,8 @@
   function boot() {
     if (booted) return Promise.resolve(mode);
     booted = true;
+    /* 先装 storage 监听；是否真正生效由 onLocalStorageEvent 内 mode==="local" 决定 */
+    installLocalStorageSync();
     KEY_LIST.forEach((k) => { if (cache[k] === undefined) cache[k] = readLocal(k); });
     const online = typeof global.location !== "undefined" && global.location.protocol === "http:";
     if (!online || typeof global.fetch !== "function") {
@@ -318,6 +525,7 @@
       .then((d) => {
         if (!d || !d.ok) throw new Error((d && d.msg) || "数据库不可用");
         KEY_LIST.forEach((k) => { if (d.data[k] !== undefined) cache[k] = d.data[k]; });
+        if (d.revs) KEY_LIST.forEach((k) => { if (typeof d.revs[k] === "number") revs[k] = d.revs[k]; });
         setMode("db");
         log("数据库模式已就绪");
         return migrateLocalToDb().then(repairLegacyLogValues);
@@ -327,16 +535,39 @@
         setMode("local");
         return null;
       })
-      .then(() => { installFlushHooks(); return mode; });
+      .then(() => {
+        installFlushHooks();
+        installChannel();
+        /* 迁移 / 修复可能刚写过库，版本号以服务端为准 */
+        return fetchRevs().then((server) => {
+          if (server) KEY_LIST.forEach((k) => { if (typeof server[k] === "number") revs[k] = server[k]; });
+          return mode;
+        });
+      });
   }
 
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-  /* 导出全部用户数据（下载 JSON 文件） */
+  /* 导出全部用户数据（下载 JSON 文件）。schemaVersion 记录导出时的数据库结构版本，导入端据此判断是否要迁移 */
   function exportAll() {
-    const dump = { exportedAt: new Date().toISOString(), app: "life-system", version: R.VERSION };
+    const dump = {
+      exportedAt: new Date().toISOString(),
+      app: "life-system",
+      version: R.VERSION,
+      schemaVersion: R.SCHEMA_VERSION || null
+    };
     Object.keys(KEYS).forEach((k) => (dump[k] = load(k)));
     return dump;
+  }
+
+  /* 导入校验用的本地 YYYY-MM-DD 合法性判断（与 domain/tasks.js 同口径，不引依赖） */
+  function isValidYmd(s) {
+    if (typeof s !== "string") return false;
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+    if (!m) return false;
+    const y = +m[1], mo = +m[2], d = +m[3];
+    if (y < 1970 || mo < 1 || mo > 12 || d < 1) return false;
+    return d <= new Date(Date.UTC(y, mo, 0)).getUTCDate();
   }
 
   /* 轻量 schema 校验：拒绝明显损坏的导入数据（返回 { ok, errors }） */
@@ -360,12 +591,60 @@
           errors.push("yearGoals[" + i + "] 缺少 id/text");
       });
     }
-    ["habitLogs", "goals", "weekScores", "weekSummaries", "monthSummaries", "financeSummaries", "financeReviews", "budgets", "settings"].forEach((k) => {
+    ["habitLogs", "taskLogs", "goals", "weekScores", "weekSummaries", "monthSummaries", "financeSummaries", "financeReviews", "budgets", "settings"].forEach((k) => {
       if (dump[k] !== undefined && (typeof dump[k] !== "object" || dump[k] === null || Array.isArray(dump[k])))
         errors.push(k + " 必须是对象（不能是数组）");
     });
-    ["actions", "tasks", "taskLists", "funEvents", "transactions", "pointLogs", "redemptions", "shopItems", "anniversaries"].forEach((k) => {
+    /* taskLogs 嵌套集合：taskId → 日期键 → 值；值只允许 true / "done" / "skip" / "moved:YYYY-MM-DD" */
+    if (dump.taskLogs && typeof dump.taskLogs === "object" && !Array.isArray(dump.taskLogs)) {
+      Object.keys(dump.taskLogs).forEach((taskId) => {
+        const bucket = dump.taskLogs[taskId];
+        if (!bucket || typeof bucket !== "object" || Array.isArray(bucket)) {
+          errors.push("taskLogs." + taskId + " 必须是对象");
+          return;
+        }
+        Object.keys(bucket).forEach((date) => {
+          if (!isValidYmd(date)) { errors.push("taskLogs." + taskId + " 日期键非法：" + date); return; }
+          const v = bucket[date];
+          const okVal = v === true || v === "done" || v === "skip" ||
+            (typeof v === "string" && /^moved:/.test(v) && isValidYmd(v.slice("moved:".length)));
+          if (!okVal) errors.push("taskLogs." + taskId + "." + date + " 值非法");
+        });
+      });
+    }
+    /* habitLogs 嵌套集合：habitId → 日期键 → 值；值只允许 true / "done" / "miss"（兼容旧版 1/0）。
+     * 旧实现只校验了 taskLogs，habitLogs 传成字符串/数组会被服务端 nested 分支按字符拆成脏行。 */
+    if (dump.habitLogs && typeof dump.habitLogs === "object" && !Array.isArray(dump.habitLogs)) {
+      Object.keys(dump.habitLogs).forEach((habitId) => {
+        const bucket = dump.habitLogs[habitId];
+        if (!bucket || typeof bucket !== "object" || Array.isArray(bucket)) {
+          errors.push("habitLogs." + habitId + " 必须是对象");
+          return;
+        }
+        Object.keys(bucket).forEach((date) => {
+          if (!isValidYmd(date)) { errors.push("habitLogs." + habitId + " 日期键非法：" + date); return; }
+          const v = bucket[date];
+          /* 0 是旧版遗留值（db 层刻意保留 0，分不清空与 miss），导入时放行 */
+          const okVal = v === true || v === 1 || v === 0 || v === "done" || v === "miss";
+          if (!okVal) errors.push("habitLogs." + habitId + "." + date + " 值非法");
+        });
+      });
+    }
+    ["actions", "tasks", "taskLists", "funEvents", "transactions", "pointLogs", "redemptions", "shopItems", "anniversaries", "bodyMetrics", "workouts", "bodyChecks", "injuries"].forEach((k) => {
       if (dump[k] !== undefined && !Array.isArray(dump[k])) errors.push(k + " 必须是数组");
+    });
+    /* 健康四集合：元素必须是带 id 的对象，日期字段必须是字符串（否则写库会变成脏数据） */
+    const HEALTH_DATE_FIELDS = { bodyMetrics: ["date"], workouts: ["date"], bodyChecks: ["date"], injuries: ["startedDate", "endedDate"] };
+    Object.keys(HEALTH_DATE_FIELDS).forEach((k) => {
+      if (!Array.isArray(dump[k])) return;
+      dump[k].forEach((item, i) => {
+        if (!item || typeof item !== "object") { errors.push(k + "[" + i + "] 不是对象"); return; }
+        if (typeof item.id !== "string") errors.push(k + "[" + i + "] 缺少 id");
+        HEALTH_DATE_FIELDS[k].forEach((field) => {
+          if (item[field] !== undefined && item[field] !== null && typeof item[field] !== "string")
+            errors.push(k + "[" + i + "] 的 " + field + " 必须是字符串");
+        });
+      });
     });
     if (Array.isArray(dump.actions)) {
       dump.actions.forEach((a, i) => {
@@ -377,8 +656,17 @@
       });
     }
     if (Array.isArray(dump.tasks)) dump.tasks.forEach((t, i) => {
-      if (!t || typeof t !== "object" || typeof t.id !== "string" || typeof t.title !== "string") errors.push("tasks[" + i + "] 缺少 id/title");
-      else if (["inbox", "todo", "done", "archived"].indexOf(t.status || "todo") < 0) errors.push("tasks[" + i + "] status 非法");
+      if (!t || typeof t !== "object" || typeof t.id !== "string" || typeof t.title !== "string") {
+        errors.push("tasks[" + i + "] 缺少 id/title");
+        return;
+      }
+      /* status / schedType / schedN / active / dueDate / endDate 统一走 domain/tasks.js，
+       * 与 UI 表单、MCP 写入口共用同一套规则（旧备份缺 schedType/schedN 按单次 / 缺省 N 兼容）。 */
+      const TasksApi = tasksDomain();
+      const fieldErrors = (TasksApi && typeof TasksApi.taskFieldErrors === "function")
+        ? TasksApi.taskFieldErrors(t)
+        : [];
+      fieldErrors.forEach((e) => errors.push("tasks[" + i + "] " + e.message));
     });
     if (Array.isArray(dump.taskLists)) dump.taskLists.forEach((l, i) => {
       if (!l || typeof l !== "object" || typeof l.id !== "string" || typeof l.name !== "string") errors.push("taskLists[" + i + "] 缺少 id/name");
@@ -439,7 +727,12 @@
       const value = dump[key];
       counts[key] = Array.isArray(value) ? value.length : value && typeof value === "object" ? Object.keys(value).length : 0;
     });
-    return { ok: true, errors: [], counts, exportedAt: dump.exportedAt || null, version: dump.version || null };
+    /* 备份里没有的集合导入时保持原样（不清空），UI 要把这一点说清楚 */
+    const missing = Object.keys(KEYS).filter((key) => dump[key] === undefined);
+    return {
+      ok: true, errors: [], counts, missing,
+      exportedAt: dump.exportedAt || null, version: dump.version || null, schemaVersion: dump.schemaVersion || null
+    };
   }
 
   function downloadJSON(data, filename) {
@@ -503,6 +796,10 @@
     load, save, uid, exportAll, importAll, previewImport, downloadJSON, migrateFromV1, migrateActionsToTasks, defaults,
     boot, flush,
     getSaveState: saveState, retrySave, onSaveStateChange,
+    /* local 模式跨标签 storage 变更订阅（db 模式用 consumeStale / BroadcastChannel） */
+    onExternalChange,
+    /* 并发保护：被服务端判定过期的集合（UI 据此刷新并提示）、主动比对服务端版本号 */
+    consumeStale, syncRevs,
     /* 当前存储模式：db（SQLite）/ local（localStorage 降级） */
     mode: () => mode,
     /* 立即把所有集合写回数据库（设置页「同步到数据库」可用） */

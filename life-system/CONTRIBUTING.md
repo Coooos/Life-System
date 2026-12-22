@@ -19,12 +19,12 @@
 
 - 修 bug：尤其是数据一致性（内存镜像 / localStorage / SQLite 三份）、日期与时区、软删与恢复。
 - 加规则模板：不同的评分权重、预算体系、习惯上限，只要能通过配置实现，不改核心结构。
-- 补测试：现在 17 个套件，边缘情况（空周、缺维、并列峰值、未来日期）永远不够。
+- 补测试：现在 44 个套件（以 `tests/run-all.js` 的 SUITES 为准），边缘情况（空周、缺维、并列峰值、未来日期）永远不够。
 - 文档与图示：看不懂的地方，往往就是该补文档的地方。
 
 ## 提之前
 
-1. 先看 [README](README.md) 和 `docs/study/00-项目地图.md`，确认这不是「设计如此」。
+1. 先看 [README](README.md) 和 [docs/README.md](docs/README.md)，确认这不是「设计如此」。
 2. 跑一遍 `node tests/run-all.js`，确保你的改动没有打破既有断言。
 3. 涉及规则数字的改动，**只改** `js/core/rules-config.js`（或 `wealth-rules-config.js`），不要散落到 engine / app。
 4. 涉及 `db/schema.js` 的表结构改动，请同时改「建表 DDL + `COLLECTIONS.cols` + `COLUMN_UPGRADES`」并升 `SCHEMA_VERSION`，否则老数据库升不上来。

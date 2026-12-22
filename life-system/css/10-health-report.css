@@ -1,0 +1,554 @@
+/* 10-health-report.css — 健康 · 方案 B「体检报告单」排版层（2026-12-22 AABBB）
+ * 只消费 tokens.css 的 var(--x)（可用 color-mix）；选择器全部限定在 .health-page 下。
+ * 结构：页头 → 12 栏 Bento（体重/本周训练/连续训练/体检/训练记录/伤病）→ 详细记录区。
+ * 05-health.css 的 .h-form/.h-row/.h-chip/.h-heat 等功能样式继续生效，本文件只做 Bento 排版与细节统一。
+ */
+
+/* ==================== 页面骨架 ==================== */
+.health-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* ==================== 页头 ==================== */
+.health-page .hr-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.health-page .hr-head-l { min-width: 0; }
+.health-page .hr-kicker {
+  display: block;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: .12em;
+  color: var(--faint);
+  text-transform: uppercase;
+}
+.health-page .hr-title {
+  margin: 6px 0 5px;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: .01em;
+  color: var(--text);
+}
+.health-page .hr-cursor {
+  color: var(--accent);
+  font-family: var(--mono);
+  margin-left: 3px;
+  opacity: .85;
+}
+.health-page .hr-sub {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.health-page .hr-head-r {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* 「+ 记一笔」小菜单（原生 details，无需额外响应式状态） */
+.health-page .hr-add { position: relative; }
+.health-page .hr-add > summary {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+.health-page .hr-add > summary::-webkit-details-marker { display: none; }
+.health-page .hr-add[open] > summary { border-color: var(--accent); }
+.health-page .hr-add-pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 30;
+  min-width: 132px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  box-shadow: var(--shadow-lift);
+}
+.health-page .hr-add-pop button {
+  text-align: left;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-family: inherit;
+  cursor: pointer;
+}
+.health-page .hr-add-pop button:hover {
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+}
+
+/* ==================== Bento 卡墙 ==================== */
+.health-page .hr-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
+.health-page .hr-c4 { grid-column: span 4; }
+.health-page .hr-c5 { grid-column: span 5; }
+.health-page .hr-c7 { grid-column: span 7; }
+.health-page .hr-c12 { grid-column: span 12; }
+
+.health-page .hr-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 16px 15px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: inset 0 1px 0 var(--panel-highlight);
+}
+.health-page .hr-ph {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.health-page .hr-ph-t {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.health-page .hr-ph-t b {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+.health-page .hr-ph-t em {
+  font-style: normal;
+  font-family: var(--mono);
+  font-size: 8.5px;
+  letter-spacing: .14em;
+  color: var(--faint);
+  white-space: nowrap;
+}
+.health-page .hr-ph-r {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.health-page .hr-ph-r b { color: var(--text); font-weight: 600; }
+
+.health-page .hr-bignum {
+  font-family: var(--mono);
+  font-size: 31px;
+  font-weight: 600;
+  letter-spacing: -.02em;
+  line-height: 1.1;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.health-page .hr-bignum small {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 400;
+  margin-left: 4px;
+  letter-spacing: 0;
+}
+.health-page .hr-foot {
+  margin-top: 8px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--faint);
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.health-page .hr-card-btn {
+  margin-top: 10px;
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+.health-page .hr-card-btn:hover { color: var(--accent-deep); text-decoration: underline; }
+
+/* ==================== 体重卡 ==================== */
+.health-page .hr-w-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 10px;
+}
+.health-page .hr-ring {
+  position: relative;
+  width: 78px;
+  height: 78px;
+  flex: none;
+}
+.health-page .hr-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.health-page .hr-ring-track { fill: none; stroke: var(--line-soft); stroke-width: 8; }
+.health-page .hr-ring-val {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 8;
+  stroke-linecap: round;
+  transition: stroke-dashoffset .4s ease;
+}
+.health-page .hr-ring.is-empty .hr-ring-val { stroke: var(--line-strong); }
+.health-page .hr-ring-mid {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--mono);
+}
+.health-page .hr-ring-mid b { font-size: 17px; font-weight: 700; line-height: 1; color: var(--text); }
+.health-page .hr-ring-mid span { font-size: 9px; color: var(--faint); margin-top: 3px; }
+.health-page .hr-kv { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.health-page .hr-kvrow {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 11.5px;
+  padding: 4px 0;
+}
+.health-page .hr-kvrow > span { color: var(--muted); }
+.health-page .hr-kvrow b {
+  font-family: var(--mono);
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.health-page .hr-kvrow b.hr-down { color: var(--accent); }
+.health-page .hr-kvrow b.hr-up { color: var(--amber); }
+.health-page .hr-kvrow b.hr-acc { color: var(--accent); }
+.health-page .hr-kvrow b.hr-amber { color: var(--amber); }
+
+/* ==================== 本周训练卡 ==================== */
+.health-page .hr-slots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 10px;
+}
+.health-page .hr-slot {
+  min-width: 0;
+  padding: 7px 8px 6px;
+  border: 1px solid var(--line-soft);
+  border-radius: 7px;
+  background: var(--bg-1);
+  font-size: 10px;
+  line-height: 1.45;
+  color: var(--faint);
+}
+.health-page .hr-slot b {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.health-page .hr-slot span {
+  display: block;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.health-page .hr-slot.on {
+  border-color: color-mix(in srgb, var(--accent) 36%, transparent);
+  background: var(--accent-soft);
+}
+.health-page .hr-slot.on b { color: var(--accent); }
+
+.health-page .hr-bar {
+  height: 6px;
+  margin-top: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--mist);
+  overflow: hidden;
+}
+.health-page .hr-bar i {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  transition: width .3s ease;
+}
+.health-page .hr-bar i.cyan { background: var(--cyan); }
+.health-page .hr-bar i.amber { background: var(--amber); }
+.health-page .hr-bar-sm { height: 5px; margin-top: 4px; }
+
+/* ==================== 连续训练卡 ==================== */
+.health-page .hr-wk12 {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 3px;
+  margin-top: 10px;
+}
+.health-page .hr-wk12 i {
+  display: block;
+  aspect-ratio: 1 / 1;
+  border-radius: 2px;
+  background: var(--line-soft);
+}
+.health-page .hr-wk12 i.f { background: var(--accent); }
+.health-page .hr-wk12 i.p { background: color-mix(in srgb, var(--accent) 35%, var(--line-soft)); }
+.health-page .hr-wk-labels {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--faint);
+}
+.health-page .hr-sep { height: 1px; background: var(--line-soft); margin: 10px 0 8px; }
+.health-page .hr-month-row { font-size: 11.5px; }
+
+/* ==================== 体检指标卡 ==================== */
+.health-page .hr-vtiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.health-page .hr-vtile {
+  min-width: 0;
+  padding: 8px 10px 9px;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: var(--bg-1);
+}
+.health-page .hr-vk {
+  display: block;
+  font-size: 10.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.health-page .hr-vtile b {
+  display: block;
+  margin-top: 3px;
+  font-family: var(--mono);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.health-page .hr-vtile b small {
+  font-size: 9px;
+  font-weight: 500;
+  color: var(--muted);
+  margin-left: 3px;
+}
+.health-page .hr-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 18px 14px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg-1);
+}
+.health-page .hr-empty-t { font-size: 13.5px; font-weight: 600; color: var(--text); }
+.health-page .hr-empty-s { font-size: 12px; line-height: 1.6; color: var(--muted); }
+
+/* ==================== 训练记录卡 ==================== */
+.health-page .hr-log-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 14px;
+  margin-top: 2px;
+}
+.health-page .hr-rec-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 12px;
+  min-width: 0;
+}
+.health-page .hr-rec-row:last-child { border-bottom: 0; }
+.health-page .hr-rec-note {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.health-page .hr-rec-meta {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--faint);
+  white-space: nowrap;
+}
+.health-page .hr-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 2px 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-1);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.health-page .hr-chip-0 {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 38%, transparent);
+  background: var(--accent-soft);
+}
+.health-page .hr-chip-1 {
+  color: var(--cyan);
+  border-color: color-mix(in srgb, var(--cyan) 36%, transparent);
+  background: color-mix(in srgb, var(--cyan) 8%, transparent);
+}
+.health-page .hr-chip-2 {
+  color: var(--amber);
+  border-color: color-mix(in srgb, var(--amber) 36%, transparent);
+  background: color-mix(in srgb, var(--amber) 8%, transparent);
+}
+.health-page .hr-chip-warn {
+  color: var(--amber);
+  border-color: color-mix(in srgb, var(--amber) 36%, transparent);
+  background: color-mix(in srgb, var(--amber) 8%, transparent);
+}
+.health-page .hr-chip-plain { background: transparent; }
+.health-page .hr-dist-k {
+  display: block;
+  margin-bottom: 6px;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: .1em;
+  color: var(--faint);
+  text-transform: uppercase;
+}
+.health-page .hr-dist { margin-top: 8px; }
+.health-page .hr-dist-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.health-page .hr-dist-num { font-family: var(--mono); color: var(--faint); white-space: nowrap; }
+.health-page .hr-empty-inline { padding: 10px 0; font-size: 12px; color: var(--faint); }
+
+/* ==================== 伤病通栏 ==================== */
+.health-page .hr-injury {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.health-page .hr-injury-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.health-page .hr-injury-part { font-size: 13.5px; font-weight: 700; color: var(--text); }
+.health-page .hr-injury-range {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.health-page .hr-injury-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ==================== 详细记录区 ==================== */
+.health-page .hr-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 4px;
+}
+.health-page .hr-detail-title {
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  color: var(--muted);
+}
+.health-page .hr-detail .hr-dcard {
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+/* ==================== 响应式 ==================== */
+/* 1280 以下：c4/c5 两两成对；训练记录 c7 内部是左右两栏，给整行宽度避免挤压 */
+@media (max-width: 1180px) {
+  .health-page .hr-c4 { grid-column: span 6; }
+  .health-page .hr-c5 { grid-column: span 6; }
+  .health-page .hr-c7 { grid-column: span 12; }
+}
+/* 1024 及以下：Bento 全部单列，训练记录左右两栏改上下 */
+@media (max-width: 900px) {
+  .health-page .hr-c4,
+  .health-page .hr-c5,
+  .health-page .hr-c7 { grid-column: span 12; }
+  .health-page .hr-log-grid { grid-template-columns: 1fr; gap: 10px; }
+}
+/* 390 手机：卡片内边距收紧、体检格两列、页头按钮整行 */
+@media (max-width: 560px) {
+  .health-page .hr-grid { gap: 10px; }
+  .health-page .hr-card { padding: 12px; }
+  .health-page .hr-head-r { width: 100%; justify-content: flex-start; }
+  .health-page .hr-add { flex: 1; }
+  .health-page .hr-add > summary { width: 100%; justify-content: center; }
+  .health-page .hr-add-pop { left: 0; right: auto; min-width: 100%; }
+  .health-page .hr-w-row { gap: 10px; }
+  .health-page .hr-ring { width: 68px; height: 68px; }
+  .health-page .hr-vtiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .health-page .hr-injury-side { width: 100%; }
+  .health-page .hr-injury-side .btn { margin-left: auto; }
+  /* 详细记录卡标题在窄屏允许工具组换行，h3 本身不逐字折行 */
+  .health-page .hr-detail .card-title { flex-wrap: wrap; align-items: flex-start; row-gap: 10px; }
+  .health-page .hr-detail .card-title h3 { white-space: nowrap; }
+  .health-page .hr-detail .shop-tools { flex-wrap: wrap; row-gap: 8px; }
+}

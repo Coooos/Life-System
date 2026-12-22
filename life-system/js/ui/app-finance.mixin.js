@@ -14,8 +14,6 @@
         tf: { date: today, type: "out", category: "餐饮", amount: null, note: "" },
         financeTotalInput: { income: null, expense: null, note: "" },
         financeReviewDraft: { score: null, highlights: "", shortcomings: "", nextPlan: "" },
-        txReviewId: null,
-        txReviewDraft: { verdict: "", score: null, note: "" },
         budgetInput: ""
       };
     },
@@ -24,16 +22,6 @@
       finStats() { return E.financeStats({ transactions: this.transactions, financeSummaries: this.financeSummaries }, this.fYM); },
       financeSummary() { return this.financeSummaries[this.fYM] || null; },
       financeReview() { return this.financeReviews[this.fYM] || null; },
-      reviewedOutCount() { return this.txList.filter((t) => t.type === "out" && t.review_verdict).length; },
-      financeReviewStats() {
-        const out = this.txList.filter((t) => t.type === "out");
-        const reviewed = out.filter((t) => t.review_verdict);
-        const scores = reviewed.map((t) => +t.review_score).filter((n) => Number.isFinite(n) && n > 0);
-        return { total: out.length, reviewed: reviewed.length, rate: out.length ? Math.round(reviewed.length / out.length * 100) : 0, avg: scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null };
-      },
-      /* 分类占比按金额降序，最大的一类排最前 */
-      outCatRows() { return E.sortCatEntries(this.finStats.cats); },
-      inCatRows() { return E.sortCatEntries(this.finStats.incCats); },
       budgetLeft() {
         return E.budgetLeft({ transactions: this.transactions, financeSummaries: this.financeSummaries, budgets: this.budgets }, this.fYM);
       },
@@ -76,11 +64,6 @@
 
       /* ---- 财务 ---- */
       shiftF(d) { this.shiftAnchorMonth(d); },
-      // 空态「记第一笔」：滚动到记一笔并聚焦金额框
-      focusAdd() {
-        const el = document.getElementById("amountInput");
-        if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); setTimeout(() => el.focus(), 300); }
-      },
       // 当前收支类型对应的分类列表
       txCats() { return this.tf.type === "in" ? this.settings.inCats : this.settings.outCats; },
       // 切换「收入/支出」时，把分类下拉重置为该类型的第一项
@@ -114,7 +97,6 @@
         this.financeTotalInput = { income: s ? s.totalIncome : null, expense: s ? s.totalExpense : null, note: s ? (s.note || "") : "" };
         const r = this.financeReview;
         this.financeReviewDraft = { score: r ? r.score : null, highlights: r ? (r.highlights || "") : "", shortcomings: r ? (r.shortcomings || "") : "", nextPlan: r ? (r.nextPlan || "") : "" };
-        this.txReviewId = null;
       },
       saveFinanceTotals() {
         const income = Number(this.financeTotalInput.income), expense = Number(this.financeTotalInput.expense);
@@ -131,25 +113,6 @@
         this.saveTxs();
         this.flash("已删除记录");
       },
-      openTxReview(t) {
-        this.txReviewId = t.id;
-        this.txReviewDraft = { verdict: t.review_verdict || "", score: t.review_score || null, note: t.review_note || "" };
-      },
-      cancelTxReview() { this.txReviewId = null; },
-      saveTxReview(t) {
-        const verdict = String(this.txReviewDraft.verdict || "");
-        const score = Number(this.txReviewDraft.score);
-        if (!["worth", "mixed", "not_worth", "defer"].includes(verdict)) { this.flashErr("请选择这笔支出的价值判断"); return; }
-        if (!Number.isInteger(score) || score < 1 || score > 5) { this.flashErr("请给这笔支出打 1–5 分"); return; }
-        t.review_verdict = verdict;
-        t.review_score = score;
-        t.review_note = String(this.txReviewDraft.note || "").trim();
-        t.reviewed_at = new Date().toISOString();
-        this.saveTxs();
-        const awarded = this.awardFinanceExpenseReview(t);
-        this.txReviewId = null;
-        this.flash(awarded ? "评价已保存，获得 " + awarded + " 分" : "评价已保存");
-      },
       saveFinanceReview() {
         const r = this.financeReviewDraft || {};
         const has = String(r.highlights || r.shortcomings || r.nextPlan || "").trim();
@@ -160,17 +123,6 @@
         this.saveTxs();
         const awarded = this.awardFinanceMonthReview(this.fYM);
         this.flash(awarded ? "财务复盘已保存，获得 " + awarded + " 分" : "财务复盘已保存");
-      },
-      downloadFinanceReviewTemplate() {
-        const esc = (v) => String(v == null ? "" : v).replace(/\|/g, "/").replace(/\r?\n/g, " ").trim();
-        const out = this.outTxList;
-        const r = this.financeReview || {};
-        const lines = ["# " + this.fYM + " 财务复盘（AI 修正模板）", "", "## 本月总账", "- 总收入：¥" + this.finStats.inc.toFixed(2), "- 总支出：¥" + this.finStats.out.toFixed(2), "- 结余：¥" + this.finStats.bal.toFixed(2), "", "## 大额支出价值评价", "| 日期 | 分类 | 金额 | 判断 | 评分 | 原因 |", "| --- | --- | ---: | --- | ---: | --- |"];
-        if (!out.length) lines.push("| 暂无 |  |  |  |  |  |");
-        out.forEach((t) => lines.push("| " + t.date + " | " + esc(t.category) + " | ¥" + (+t.amount || 0).toFixed(2) + " | " + (t.review_verdict || "未评价") + " | " + (t.review_score || "") + " | " + esc(t.review_note || t.note) + " |"));
-        lines.push("", "## 本月复盘", "- 自评分：" + (r.score ? r.score + " / 10" : "未评分"), "- 值得保留：" + esc(r.highlights || "未填写"), "- 需要修正：" + esc(r.shortcomings || "未填写"), "- 下月消费规则：" + esc(r.nextPlan || "未填写"), "", "## 请 AI 输出", "1. 判断每笔大额支出的价值是否合理，并指出依据。", "2. 总结 3 个值得保留、3 个需要修正的消费决策。", "3. 给出下月 3 条具体可执行的消费规则。", "4. 区分事实、推断和建议，不为了省钱牺牲健康与长期价值。", "");
-        this.downloadMd(lines.join("\n"), this.fYM + "财务复盘-AI模板.md");
-        this.flash("已下载财务复盘 AI 模板");
       },
       setBudget() {
         const v = +this.budgetInput;
