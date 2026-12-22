@@ -308,6 +308,16 @@ const purgeDb = CapturedApp.methods.purgeDb;
   ok(/this\.externalUnsubscribe = S\.onExternalChange\(/.test(appCode), "app.js mounted 订阅跨标签外部变更");
   ok(/if \(this\.externalUnsubscribe\) this\.externalUnsubscribe\(\)/.test(appCode), "app.js beforeUnmount 取消订阅");
 
+  /* ---------- 9. 任务行键盘激活（Enter/Space；.self 避免焦点在内部按钮时双触发） ---------- */
+  const acTpl2 = fs.readFileSync(path.join(ROOT, "js", "ui", "templates", "action-center.js"), "utf8");
+  const acKeyCount = (acTpl2.match(/@keydown\.enter\.space\.self\.prevent=/g) || []).length;
+  ok(acKeyCount >= 9, "行动中心任务/池/看板行均绑定 Enter/Space 键盘激活（≥9 处）", acKeyCount);
+  ok(/class="ac-row ac-task-row"[^>]*tabindex="0"[^>]*@keydown\.enter\.space\.self\.prevent="selectedTaskId=a\.id"/.test(acTpl2), "今日任务行可聚焦并键盘打开详情");
+  ok(/class="ac-pool-row dim"[^>]*tabindex="0"[^>]*@keydown\.enter\.space\.self\.prevent="selectedTaskId=t\.id"/.test(acTpl2), "归档池任务行可键盘激活");
+  ok(/class="kb-card"[^>]*tabindex="0"[^>]*@keydown\.enter\.space\.self\.prevent="selectedTaskId=task\.id"/.test(acTpl2), "看板任务卡可键盘激活");
+  const recTpl = fs.readFileSync(path.join(ROOT, "js", "ui", "templates", "recurring.js"), "utf8");
+  ok(/class="rec-row-main" role="button" tabindex="0"[^>]*@keydown\.enter\.space\.self\.prevent="openTaskFromOverview\(item\.task\)"/.test(recTpl), "周期总览任务主区可键盘激活");
+
   console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
   process.exit(fail ? 1 : 0);
 })();
