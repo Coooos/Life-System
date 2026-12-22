@@ -326,6 +326,13 @@ const purgeDb = CapturedApp.methods.purgeDb;
   ok(/const initialPage = readHashPage\(\)/.test(appCode), "mounted 启动时读取初始 hash 深链");
   ok(/onHashChange\(\) \{[\s\S]*?readHashPage\(\)/.test(appCode), "onHashChange 按 hash 切页");
 
+  /* ---------- 11. wealth-panel emoji 换 ui-icon（线性图标随 currentColor 适配暗色） ---------- */
+  const wealthTpl3 = fs.readFileSync(path.join(ROOT, "js", "ui", "templates", "wealth-panel.js"), "utf8");
+  const iconsSrc = fs.readFileSync(path.join(ROOT, "js", "ui", "icons.js"), "utf8");
+  ok(!/[🔔📆🌙✅🔴⚠]/u.test(wealthTpl3), "wealth-panel 已移除彩色 emoji（🔔📆🌙✅🔴⚠）");
+  ok(["bell", "calendar-days", "circle-check", "moon", "triangle-alert"].every((n) => wealthTpl3.includes('name="' + n + '"')), "wealth-panel 替换为对应 ui-icon");
+  ok(iconsSrc.includes('"triangle-alert"'), "icons.js 补充 triangle-alert 图标");
+
   console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
   process.exit(fail ? 1 : 0);
 })();
