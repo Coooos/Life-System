@@ -14,8 +14,6 @@
         tf: { date: today, type: "out", category: "餐饮", amount: null, note: "" },
         financeTotalInput: { income: null, expense: null, note: "" },
         financeReviewDraft: { score: null, highlights: "", shortcomings: "", nextPlan: "" },
-        txReviewId: null,
-        txReviewDraft: { verdict: "", score: null, note: "" },
         budgetInput: ""
       };
     },
@@ -99,7 +97,6 @@
         this.financeTotalInput = { income: s ? s.totalIncome : null, expense: s ? s.totalExpense : null, note: s ? (s.note || "") : "" };
         const r = this.financeReview;
         this.financeReviewDraft = { score: r ? r.score : null, highlights: r ? (r.highlights || "") : "", shortcomings: r ? (r.shortcomings || "") : "", nextPlan: r ? (r.nextPlan || "") : "" };
-        this.txReviewId = null;
       },
       saveFinanceTotals() {
         const income = Number(this.financeTotalInput.income), expense = Number(this.financeTotalInput.expense);
