@@ -11,6 +11,7 @@ require("../js/core/rules-config.js");
 const Engine = require("../js/domain/engine.js");
 const { LifeDb } = require("../db/index.js");
 const AB = require("../tools/agent-brief.js");
+const WB = require("../tools/weekly-brief.js");
 
 let pass = 0, fail = 0;
 function ok(cond, name, extra) {
@@ -73,7 +74,9 @@ const mkdirTmp = (name) => { const d = path.join(TMP, name); fs.mkdirSync(d, { r
   const rows = db.read("aiReviews");
   const rec = rows[0];
   ok(rows.length === 1, "aiReviews 写入 1 条", rows.length);
-  ok(rec.id === WEEK + "|doubao-agent|agent", "默认 id = 区间|doubao-agent|agent", rec.id);
+  ok(rec.id === WB.reviewMarkerId(WEEK, "doubao-agent", "agent")
+    && /^2026-W\d{2}\|[0-9a-f]{12}$/.test(rec.id)
+    && !rec.id.includes("doubao-agent") && !rec.id.includes("agent"), "默认 id = 区间|12位摘要（不含 provider/model 原文）", rec.id);
   ok(rec.rangeKey === WEEK && rec.weekKey === WEEK && rec.since === SINCE && rec.until === UNTIL, "区间 / 周键 / 起止正确", rec);
   ok(rec.provider === "doubao-agent" && rec.model === "agent", "provider / model 默认值", [rec.provider, rec.model]);
   ok(/^weekly-brief@1-[0-9a-f]{8}$/.test(rec.promptVersion), "promptVersion 与 weekly-brief 同口径", rec.promptVersion);
@@ -96,7 +99,7 @@ const mkdirTmp = (name) => { const d = path.join(TMP, name); fs.mkdirSync(d, { r
 
   const review3 = writeTmp("review-3.md", "另一个模型的评语。");
   const r3 = AB.submitReview({ db, week: WEEK, today: TODAY, file: review3, mdDir, out: outDir, model: "other", config: { obsidian: { interviewDir: mdDir } } });
-  ok(db.read("aiReviews").length === 2 && r3.record.id === WEEK + "|doubao-agent|other", "换 model 并存", db.read("aiReviews").map((x) => x.id));
+  ok(db.read("aiReviews").length === 2 && r3.record.id === WB.reviewMarkerId(WEEK, "doubao-agent", "other"), "换 model 并存（摘要 id 不同）", db.read("aiReviews").map((x) => x.id));
 
   /* list / show */
   const listed = AB.listReviews({ db });
@@ -148,6 +151,62 @@ const mkdirTmp = (name) => { const d = path.join(TMP, name); fs.mkdirSync(d, { r
   threw = false;
   try { AB.submitReview({ db, week: WEEK, today: TODAY }); } catch (e) { threw = /需要 --file/.test(e.message); }
   ok(threw, "缺 --file 报错");
+  db.close();
+}
+
+/* ---- 6. marker id 摘要化 + 旧明文 id 兼容（md 标记与 aiReviews 库行两处） ---- */
+{
+  console.log("marker id 摘要与旧 id 兼容");
+  const db = seed(freshDb());
+  const mdDir = mkdirTmp("md-marker");
+  const packet = { range: { key: WEEK, weekKeys: [WEEK], since: SINCE, until: UNTIL } };
+
+  /* 6.1 新 id：12 位 hex 摘要、不含 provider/model 原文、同输入稳定、不同组合不同 */
+  const rec1 = WB.makeRecord(packet, "doubao-agent", "agent", "v1", "摘要化 marker 评语");
+  ok(/^2026-W\d{2}\|[0-9a-f]{12}$/.test(rec1.id), "新 marker id = 区间|12位hex摘要", rec1.id);
+  ok(rec1.id === WB.reviewMarkerId(WEEK, "doubao-agent", "agent"), "id 与 reviewMarkerId helper 一致", rec1.id);
+  ok(!rec1.id.includes("doubao-agent") && !rec1.id.includes("agent"), "摘要段不含 provider/model 原文", rec1.id);
+  const rec1b = WB.makeRecord(packet, "doubao-agent", "agent", "v1", "摘要化 marker 评语");
+  ok(rec1b.id === rec1.id, "同一 provider/model 重复生成 id 稳定", rec1.id);
+  const recModel = WB.makeRecord(packet, "doubao-agent", "other-model", "v1", "换模型");
+  const recProvider = WB.makeRecord(packet, "ollama", "agent", "v1", "换 provider");
+  ok(recModel.id !== rec1.id && recProvider.id !== rec1.id && recModel.id !== recProvider.id,
+    "不同 provider/model 摘要互不相同", [rec1.id, recModel.id, recProvider.id]);
+
+  /* 6.2 老文件里的旧明文 marker 能被识别：原位替换成新 id 块，不追加重复块 */
+  const legacyId = WEEK + "|doubao-agent|agent";
+  const interview = path.join(mdDir, SINCE + "-AI周评.md");
+  const legacyBlock =
+    "## AI 评语（" + SINCE + " ~ " + UNTIL + "）\n\n" +
+    "- 生成时间：2026-12-21 10:00:00\n- 模型：doubao-agent / agent\n- 提示词版本：old\n- 记录 id：" + legacyId + "\n\n旧评语正文\n";
+  fs.writeFileSync(interview,
+    "# " + SINCE + " AI 周评\n\n- 覆盖周：" + SINCE + " ~ " + UNTIL + "\n\n" +
+    "<!-- ai-review:start " + legacyId + " -->\n" + legacyBlock + "\n<!-- ai-review:end -->\n", "utf8");
+
+  const up = WB.upsertReviewBlock(mdDir, rec1, SINCE);
+  ok(up.created === false, "识别旧文件走更新而非新建", up);
+  const bodyAfter = fs.readFileSync(interview, "utf8");
+  ok(bodyAfter.split("ai-review:start").length - 1 === 1, "旧 marker 原位替换，不产生第二个块", bodyAfter.split("ai-review:start").length - 1);
+  ok(bodyAfter.includes("<!-- ai-review:start " + rec1.id + " -->"), "替换后 marker 升级为新摘要 id", rec1.id);
+  ok(!bodyAfter.includes("<!-- ai-review:start " + legacyId + " -->"), "旧明文 marker 已被替换掉");
+  ok(bodyAfter.includes("摘要化 marker 评语"), "新评语内容写入块内");
+
+  /* 6.3 同一新 id 重复 upsert 幂等：仍只有一块 */
+  WB.upsertReviewBlock(mdDir, rec1, SINCE);
+  const body2 = fs.readFileSync(interview, "utf8");
+  ok(body2.split("ai-review:start").length - 1 === 1, "同一新 id 重复运行不重复生成块");
+
+  /* 6.4 writeBackDb 按身份去重：老库残留明文 id 行时，新写入替换它而不是堆叠成两条 */
+  const legacyRow = {
+    id: legacyId, rangeKey: WEEK, weekKey: WEEK, since: SINCE, until: UNTIL,
+    provider: "doubao-agent", model: "agent", promptVersion: "old", review: "旧库评语", createdAt: "2026-12-21 10:00:00"
+  };
+  db.replace("aiReviews", [legacyRow], { source: "test" });
+  ok(db.read("aiReviews").length === 1, "预置旧明文 id 记录 1 条");
+  WB.writeBackDb(db, rec1);
+  const afterRows = db.read("aiReviews");
+  ok(afterRows.length === 1, "writeBackDb 按 rangeKey+provider+model 身份去重，旧行不残留成重复", afterRows.map((x) => x.id));
+  ok(afterRows[0].id === rec1.id && afterRows[0].review === "摘要化 marker 评语", "库内只剩新 id 记录且内容更新", afterRows[0]);
   db.close();
 }
 

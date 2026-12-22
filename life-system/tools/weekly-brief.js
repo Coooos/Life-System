@@ -417,9 +417,30 @@ function nowLocal() {
     p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
 }
 
+/* marker / 记录 id 里不再拼 provider/model 原文（模型名可能含特殊字符，也避免原文进 md 标记）：
+ * 对 provider + "\0" + model 做 sha1 取前 12 位，区间键保留在前缀用于按周定位。
+ * 旧版 id 形如「区间|provider|model」，老 md 文件里的历史标记由 upsertReviewBlock 兼容识别。 */
+function reviewMarkerId(rangeKey, providerName, model) {
+  const digest = crypto.createHash("sha1")
+    .update(String(providerName) + "\u0000" + String(model))
+    .digest("hex").slice(0, 12);
+  return String(rangeKey) + "|" + digest;
+}
+
+/* 旧版明文 marker id：仅用于识别老文件里的历史标记；新写入一律用 reviewMarkerId。 */
+function legacyReviewMarkerId(record) {
+  return record.rangeKey + "|" + record.provider + "|" + record.model;
+}
+
+/* 同一「区间 + provider + model」身份判定。id 改摘要后，老库行 id 是明文格式，
+ * 不能再按 r.id !== record.id 去重，否则旧行残留、整表 replace 后变成两条重复记录。 */
+function sameReviewIdentity(a, b) {
+  return !!a && !!b && a.rangeKey === b.rangeKey && a.provider === b.provider && a.model === b.model;
+}
+
 function makeRecord(packet, providerName, model, version, review) {
   return {
-    id: packet.range.key + "|" + providerName + "|" + model,
+    id: reviewMarkerId(packet.range.key, providerName, model),
     rangeKey: packet.range.key,
     weekKey: packet.range.weekKeys[0] || "",
     since: packet.range.since,
@@ -432,10 +453,10 @@ function makeRecord(packet, providerName, model, version, review) {
   };
 }
 
-/* 读出全部记录 → 换掉同 id 那条 → 整表替换（不带上别人的记录会被软删，所以必须先读全） */
+/* 读出全部记录 → 换掉同一身份那条（新旧 id 都认）→ 整表替换（不带上别人的记录会被软删，所以必须先读全） */
 function writeBackDb(db, record) {
   const rows = db.read("aiReviews") || [];
-  const next = rows.filter((r) => r.id !== record.id).concat([record]);
+  const next = rows.filter((r) => !sameReviewIdentity(r, record)).concat([record]);
   return db.replace("aiReviews", next, { source: "weekly-brief", sourceRef: record.rangeKey, note: "tools/weekly-brief.js" });
 }
 
@@ -487,7 +508,13 @@ function upsertReviewBlock(dir, record, since) {
   }
 
   let body = fs.readFileSync(file, "utf8");
-  const i = body.indexOf(start);
+  /* 先找新 id marker；找不到再找旧版明文 id marker（老文件兼容）。
+   * 命中旧 marker 时也用新块（新 id）原位替换，避免旧标记匹配不到而被当成新条目追加、产生重复块。 */
+  let i = body.indexOf(start);
+  if (i < 0) {
+    const legacyStart = "<!-- ai-review:start " + legacyReviewMarkerId(record) + " -->";
+    i = body.indexOf(legacyStart);
+  }
   if (i >= 0) {
     const j = body.indexOf(end, i);
     if (j < 0) throw new Error("文件里的 ai-review 标记不完整：" + file);
@@ -601,5 +628,6 @@ if (require.main === module) {
 
 module.exports = {
   USAGE, parseArgs, resolveRange, buildPacket, renderFacts, renderPrompt, loadTemplate, promptVersion,
+  reviewMarkerId, legacyReviewMarkerId, sameReviewIdentity,
   makeRecord, writeBackDb, findInterviewFile, upsertReviewBlock, run, TEMPLATE_FILE, DEFAULT_OUT
 };

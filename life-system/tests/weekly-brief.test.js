@@ -223,7 +223,10 @@ function seed(db) {
   const r1 = await WB.run({ db: db2, week: WK, today: TODAY, provider: "dry-run", out: out2, mdDir: mdDir2, config: {}, env: {} });
   const rows1 = db2.read("aiReviews");
   ok(r1.wroteDb === true && rows1.length === 1, "数据库写入一条 aiReviews", rows1);
-  ok(rows1[0].id === WK + "|dry-run|dry-run" && rows1[0].rangeKey === WK && rows1[0].since === SINCE, "记录 id = 区间|provider|模型", rows1[0]);
+  ok(rows1[0].id === WB.reviewMarkerId(WK, "dry-run", "dry-run")
+    && /^2026-W\d{2}\|[0-9a-f]{12}$/.test(rows1[0].id)
+    && !rows1[0].id.includes("dry-run")
+    && rows1[0].rangeKey === WK && rows1[0].since === SINCE, "记录 id = 区间|12位摘要（不含 provider/model 原文）", rows1[0]);
   ok(rows1[0].promptVersion === r1.promptVersion && rows1[0].review.includes("dry-run"), "提示词版本与评语落库");
   ok(r1.wroteMd && r1.wroteMd.file === interview && r1.wroteMd.created === false, "写进已有访谈记录而不是新建", r1.wroteMd);
   const body1 = fs.readFileSync(interview, "utf8");

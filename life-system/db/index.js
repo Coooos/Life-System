@@ -590,18 +590,30 @@ class LifeDb {
     const tables = order
       .concat(ALL_KEYS.filter((k) => COLLECTIONS[k].kind !== "kv").map((k) => COLLECTIONS[k].table))
       .filter((t, i, a) => a.indexOf(t) === i);
-    for (const t of tables) {
-      /* <= 而非 <：days=0 时 cutoff 就是当下，同一秒内软删的行也要清掉 */
-      const rows = this.db.prepare("SELECT id FROM " + t + " WHERE deleted_at IS NOT NULL AND deleted_at <= ?").all(cutoff);
-      const r = this.db.prepare(
-        "DELETE FROM " + t + " WHERE deleted_at IS NOT NULL AND deleted_at <= ?"
-      ).run(cutoff);
-      if (r.changes) {
-        purged[t] = r.changes;
-        for (const row of rows) this._writeAudit("purge", t, row.id, reason, "物理清理软删除记录");
+    /* 多表 DELETE + 审计必须同事务：旧实现逐表提交，中途某步（DELETE 或审计写入）失败时，
+     * 前几张表已物理删除、后几张没删，留下半清理状态且无法回滚。风格与 softDelete/restore/replace 一致。
+     * purge 内部只调 _writeAudit（不开事务），调用方 server.js 路由也无外层事务，不存在嵌套 BEGIN。 */
+    this.db.exec("BEGIN");
+    let committed = false;
+    try {
+      for (const t of tables) {
+        /* <= 而非 <：days=0 时 cutoff 就是当下，同一秒内软删的行也要清掉 */
+        const rows = this.db.prepare("SELECT id FROM " + t + " WHERE deleted_at IS NOT NULL AND deleted_at <= ?").all(cutoff);
+        const r = this.db.prepare(
+          "DELETE FROM " + t + " WHERE deleted_at IS NOT NULL AND deleted_at <= ?"
+        ).run(cutoff);
+        if (r.changes) {
+          purged[t] = r.changes;
+          for (const row of rows) this._writeAudit("purge", t, row.id, reason, "物理清理软删除记录");
+        }
       }
+      this.db.exec("COMMIT");
+      committed = true;
+      return purged;
+    } catch (e) {
+      if (!committed) { try { this.db.exec("ROLLBACK"); } catch (_) { /* 事务已不在，忽略 */ } }
+      throw e;
     }
-    return purged;
   }
 
   /* ---------- 观测 ---------- */

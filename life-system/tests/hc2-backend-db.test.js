@@ -96,5 +96,42 @@ function fresh() { return new LifeDb(":memory:").open(); }
   db.close();
 }
 
+/* ---- 6. purge 多表删除必须同事务：中途失败整体回滚，不留半删状态；回滚后连接仍可用 ---- */
+{
+  const db = fresh();
+  db.replace("habits", [{ id: "h1", name: "跑步", group: "健康", active: true }]);
+  db.replace("habitLogs", { h1: { "2026-09-01": 1, "2026-09-02": 1 } });
+  db.softDelete("habits", ["h1"]); // 级联软删 2 条打卡
+  ok(db.stats().collections.habits.deleted === 1 && db.stats().collections.habitLogs.deleted === 2,
+    "前置：habits 1 条、habitLogs 2 条均已软删", db.stats().collections);
+
+  /* stub 审计写入：habit_logs 的 DELETE 成功后、写第一条审计时抛错，模拟中途失败 */
+  const origAudit = db._writeAudit;
+  db._writeAudit = function () { throw new Error("simulated audit failure"); };
+  let threw = false;
+  try { db.purge(0, "test-fail"); }
+  catch (e) { threw = /simulated audit failure/.test(e.message); }
+  finally { db._writeAudit = origAudit; }
+  ok(threw, "purge 中途抛错向上传播（不吞异常）");
+
+  /* 回滚后：软删计数不变，物理行还在，失败事务里的审计也一并回滚 */
+  ok(db.stats().collections.habits.deleted === 1 && db.stats().collections.habitLogs.deleted === 2,
+    "purge 失败后软删计数不变（无半删）", db.stats().collections);
+  const rawHabits = db.db.prepare("SELECT COUNT(*) AS n FROM habits WHERE deleted_at IS NOT NULL").get().n;
+  const rawLogs = db.db.prepare("SELECT COUNT(*) AS n FROM habit_logs WHERE deleted_at IS NOT NULL").get().n;
+  ok(rawHabits === 1 && rawLogs === 2, "物理行未被删除（DELETE 已回滚）", { rawHabits, rawLogs });
+  const failedAudit = db.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE reason='test-fail'").get().n;
+  ok(failedAudit === 0, "失败事务内的审计写入一并回滚", failedAudit);
+
+  /* 回滚后连接仍可用：正常 purge(0) 一次清掉，结果与旧实现一致 */
+  const p = db.purge(0, "after-recovery");
+  ok((p.habit_logs || 0) === 2 && (p.habits || 0) === 1, "回滚后正常 purge 清除软删行", p);
+  ok(db.stats().collections.habits.deleted === 0 && db.stats().collections.habitLogs.deleted === 0,
+    "成功 purge 后无残留", db.stats().collections);
+  const okAudit = db.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action='purge' AND reason='after-recovery'").get().n;
+  ok(okAudit === 3, "成功 purge 写入 3 条审计（2 打卡 + 1 习惯）", okAudit);
+  db.close();
+}
+
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);
