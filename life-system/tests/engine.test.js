@@ -531,5 +531,44 @@ const partialScore = E.monthScore(partialWStore, "2026-12");
 ok(Number.isFinite(partialScore), "部分权重月评分仍为有限数（修前 NaN）", partialScore);
 ok(partialScore === 4.0, "部分权重按 50/20/20 加权 = 4.0", partialScore);
 
+/* ================= 决策1：monthDueParts 整月口径 vs habitRateParts 按今天截断 ================= */
+{
+  /* 固定「今天」为 2026-02-15：每日习惯只在 1~15 号打卡。
+   * 整月（truncateToday=false）扫满 28 天：16~28 号是未来日但结算口径不截断，故 due=28、done=15、full=false；
+   * 打卡率（truncateToday=true）只到今天：due=15、done=15、full=true。 */
+  const realToday = E.today;
+  E.today = () => "2026-02-15";
+  const store = { habits: [{ id: "hc", name: "每日", active: true }], habitLogs: { hc: {} } };
+  for (let d = 1; d <= 15; d++) store.habitLogs.hc["2026-02-" + String(d).padStart(2, "0")] = true;
+  const whole = E.monthDueParts(store, "2026-02", false);
+  const truncated = E.monthDueParts(store, "2026-02", true);
+  ok(whole.due === 28 && whole.done === 15 && whole.full === false,
+    "monthDueParts 整月不截断：28 应做 / 15 完成 / 不全勤", whole);
+  ok(truncated.due === 15 && truncated.done === 15 && truncated.full === true,
+    "monthDueParts 按今天截断：15 应做全完成 → full", truncated);
+  /* habitRateParts 仍保留「按今天截断」行为（进行中的当月打卡率），返回 {done,total,rate} */
+  const rateParts = E.habitRateParts(store, "2026-02");
+  ok(rateParts.total === 15 && rateParts.done === 15 && rateParts.rate === 100,
+    "habitRateParts 委托截断口径：15/15=100%", rateParts);
+  E.today = realToday;
+
+  /* 非法月份 / 无习惯：零值且 full=false（不得抛错） */
+  ok(E.monthDueParts({ habits: [], habitLogs: {} }, "bad", false).due === 0, "monthDueParts 非法 ym 返回零值");
+  ok(E.monthDueParts({ habits: [], habitLogs: {} }, "2026-02", false).full === false, "monthDueParts 无习惯 full=false");
+
+  /* everyN 非应做日不计入：把所有应做日（隔天）打卡后 full=true，02-02 这类非应做日缺卡不影响 */
+  const enStore = { habits: [{ id: "he", name: "隔天", active: true, schedType: "everyN", schedN: 2, validFrom: "2026-02-01" }], habitLogs: { he: {} } };
+  const enH = enStore.habits[0];
+  const enCtx = E.habitCtx(enStore);
+  const enFrom = E.habitFrom(enH, enCtx);
+  for (let d = 1; d <= 28; d++) {
+    const ds = "2026-02-" + String(d).padStart(2, "0");
+    if (E.isHabitDue(enH, ds, enStore.habitLogs.he, enFrom)) enStore.habitLogs.he[ds] = true;
+  }
+  const enParts = E.monthDueParts(enStore, "2026-02", false);
+  ok(enParts.full === true && enParts.due === Object.keys(enStore.habitLogs.he).length && !("2026-02-02" in enStore.habitLogs.he),
+    "monthDueParts everyN：非应做日（02-02）缺卡仍全勤", enParts);
+}
+
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);
