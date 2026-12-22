@@ -318,6 +318,14 @@ const purgeDb = CapturedApp.methods.purgeDb;
   const recTpl = fs.readFileSync(path.join(ROOT, "js", "ui", "templates", "recurring.js"), "utf8");
   ok(/class="rec-row-main" role="button" tabindex="0"[^>]*@keydown\.enter\.space\.self\.prevent="openTaskFromOverview\(item\.task\)"/.test(recTpl), "周期总览任务主区可键盘激活");
 
+  /* ---------- 10. 极简 hash 路由（只做 #/page；replaceState 不新增历史栈、不触发 hashchange） ---------- */
+  ok(/function readHashPage\(\)/.test(appCode) && /function writeHashPage\(key\)/.test(appCode), "app.js 含 hash 读写辅助函数");
+  ok(/writeHashPage\(key\)/.test(appCode), "goPage 切换页面后同步 hash");
+  ok(/addEventListener\("hashchange", this\.onHashChange\)/.test(appCode), "mounted 注册 hashchange 监听");
+  ok(/removeEventListener\("hashchange", this\.onHashChange\)/.test(appCode), "beforeUnmount 移除 hashchange 监听");
+  ok(/const initialPage = readHashPage\(\)/.test(appCode), "mounted 启动时读取初始 hash 深链");
+  ok(/onHashChange\(\) \{[\s\S]*?readHashPage\(\)/.test(appCode), "onHashChange 按 hash 切页");
+
   console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
   process.exit(fail ? 1 : 0);
 })();
