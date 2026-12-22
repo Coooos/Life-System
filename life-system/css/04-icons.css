@@ -10,7 +10,6 @@
 .ui-icon svg { width: 100%; height: 100%; display: block; }
 
 /* 按钮 / 胶囊里的图标跟着字号走 */
-.quick-btn { display: inline-flex; align-items: center; gap: 5px; }
 .nav-toggle .ui-icon { width: 20px; height: 20px; }
 .modal-head h3 { display: inline-flex; align-items: center; gap: 7px; }
 /* 行内文字里的图标：基线略抬一点，跟汉字视觉中心对齐 */

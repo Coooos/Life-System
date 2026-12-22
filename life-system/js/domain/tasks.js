@@ -54,11 +54,6 @@
   /* 星期几：1=周一 … 7=周日 */
   function weekdayOf(ymd) { return scheduleEngine().weekdayMon1(ymd); }
   function weekdayName(n) { return scheduleEngine().weekdayName(n); }
-  /* 从 ymd 起（含当天）第一个星期 wd 的日期 */
-  function nextWeekdayOnOrAfter(ymd, wd) {
-    const cur = weekdayOf(ymd); if (!cur) return "";
-    return shiftDateDays(ymd, (wd - cur + 7) % 7);
-  }
   function isDoneVal(v) { return v === true || v === "done"; }
   /* 例外值：skip（跳过本次）/ moved:YYYY-MM-DD（改期到指定日） */
   function isSkipVal(v) { return v === "skip"; }
@@ -521,25 +516,6 @@
     const diff = (p.y - a.y) * 12 + (p.m - a.m);
     if (diff < 0 || diff % n !== 0) return false;
     return p.d === Math.min(a.d, daysInMonth(p.y, p.m));
-  }
-  function nextEveryNAfter(anchor, n, ymd) {
-    const d = daysBetween(anchor, ymd);
-    if (!Number.isFinite(d) || d < 0) return anchor;
-    return shiftDateDays(anchor, (Math.floor(d / n) + 1) * n);
-  }
-  function nextMonthlyAfter(anchor, n, ymd) {
-    const a = parseYmd(anchor), p = parseYmd(ymd);
-    if (!a || !p) return "";
-    const diff = (p.y - a.y) * 12 + (p.m - a.m);
-    let k = diff < 0 ? 0 : Math.floor(diff / n);
-    for (let guard = 0; guard < 500; guard++, k++) {
-      const total = a.m - 1 + k * n;
-      const y = a.y + Math.floor(total / 12);
-      const m = (total % 12) + 1;
-      const cand = y + "-" + pad2(m) + "-" + pad2(Math.min(a.d, daysInMonth(y, m)));
-      if (cand > ymd) return cand;
-    }
-    return "";
   }
   /* 从 start（含）起找第一个「有效出现的非完成日期」：
    * 改期移入（movedIn）且当天未完成/未跳过 → 当天；否则当天不是 done/skip/moved 且 isScheduledOn → 当天。
@@ -1114,11 +1090,11 @@
   }
   const api = {
     migrateActions, weekStart, inWeekRange, todayTasks, isOpenStatus, BOARD_COLUMNS, boardColumnOf, boardSource, sortBoardColumn, boardColumns,
-    taskSchedule, scheduleLabel, isRecurring, isRecurringActive, anchorOf, anchorChangeBlock, endDateChangeBlock, recurState, isScheduledOn, recurringRest, recurringDoneToday,
+    taskSchedule, scheduleLabel, isRecurring, isRecurringActive, anchorChangeBlock, endDateChangeBlock, recurState, isScheduledOn, recurringRest, recurringDoneToday,
     scheduleParamBlock, scheduleLimit, scheduleDefaultN, scheduleExtraBlock, scheduleDefaultExtra, taskFieldErrors,
     remindTimeOf, dueReminders,
     recurringCompleteBlock,
-isDoneVal, isSkipVal, isExceptionVal, moveTargetOf, movedInFrom, endDateOf, isRecurringEnded, endDateLabel,
+isDoneVal, endDateOf, isRecurringEnded, endDateLabel,
     skipOccurrenceBlock, moveOccurrenceBlock, clearExceptionBlock, exceptionsOf, missedOccurrences, occurrenceMark, completionHistory, upcomingOccurrences, recurrenceSummary,
     taskCompletionSummary, weeklyGoalProgress,
     RECURRING_STATUSES, isRecurringStatusValid, normalizeRecurringStatus,

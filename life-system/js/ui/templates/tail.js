@@ -8,31 +8,6 @@
   "use strict";
   const T = window.TPL;
   T.tail = `
-    <div v-if="quickOpen" class="overlay quick-overlay" @click.self="closeQuick">
-      <div class="modal quick-modal" role="dialog" aria-modal="true" aria-label="快速捕捉">
-        <div class="modal-head">
-        <h3><ui-icon :name="quickType==='action' ? 'plus' : quickType==='goal' ? 'target' : quickType==='fun' ? 'heart' : 'wallet'" />{{ quickType==='action' ? '快速添加任务' : quickType==='goal' ? '快速添加目标' : quickType==='fun' ? '记录趣事' : '记一笔大笔收支' }}</h3>
-          <button class="close-x" aria-label="关闭" @click="closeQuick">✕</button>
-        </div>
-        <p class="quick-help" v-if="quickType==='action'">先写下要做的下一步，截止日期可以稍后补。</p>
-        <p class="quick-help" v-else-if="quickType==='goal'">提交后会打开目标页，你可以继续补充进度和优先级。</p>
-        <p class="quick-help" v-else-if="quickType==='fun'">记录一个值得回看的瞬间，不需要写得完整。</p>
-        <p class="quick-help" v-else>只记影响复盘的大笔收入或支出，日常小额账单不用逐笔录入。</p>
-
-        <div v-if="quickType==='action'" class="quick-form">
-          <input v-model="quickDraft.title" placeholder="用动词写，例如：预约体检" @keyup.enter="submitQuick">
-          <div class="quick-form-row"><input v-model="quickDraft.dueDate" type="date" aria-label="截止日期"><select v-model="quickDraft.status" aria-label="行动状态"><option value="next">下一步</option><option value="inbox">稍后整理</option></select></div>
-        </div>
-        <div v-else-if="quickType==='goal'" class="quick-form"><input v-model="quickDraft.goalText" placeholder="想在本月完成什么？" @keyup.enter="submitQuick"></div>
-        <div v-else-if="quickType==='fun'" class="quick-form"><textarea v-model="quickDraft.funContent" rows="4" placeholder="今天有什么值得记住？" @keyup.ctrl.enter="submitQuick"></textarea></div>
-        <div v-else class="quick-form">
-          <div class="quick-form-row"><select v-model="quickDraft.txType"><option value="out">支出</option><option value="in">收入</option></select><input v-model.number="quickDraft.txAmount" type="number" min="0" step="0.01" placeholder="金额"><select v-model="quickDraft.txCategory"><option v-for="c in (quickDraft.txType==='in' ? settings.inCats : settings.outCats)" :key="c">{{ c }}</option></select></div>
-          <input v-model="quickDraft.txNote" placeholder="备注（可选）" @keyup.enter="submitQuick">
-        </div>
-        <div class="quick-actions"><button class="btn btn-ghost" @click="closeQuick">取消</button><button class="btn btn-primary" @click="submitQuick">保存</button></div>
-      </div>
-    </div>
-
     <section v-if="page==='mine'" class="settings-page ops-page">
       <!-- ========== 页头 ========== -->
       <header class="ops-top">

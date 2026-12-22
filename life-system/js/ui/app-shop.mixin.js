@@ -264,11 +264,6 @@
         this.pointLogs = r.logs; this.savePointLogs();
         return r.added ? r.added.points : 0;
       },
-      awardFinanceExpenseReview(t) {
-        const r = P.award(this.pointLogs, { source: "financeExpenseReview", points: R.POINTS.financeExpenseReview, ref: "tx@" + t.id, date: E.today(), note: "评价大额支出：" + (t.category || "未分类") });
-        this.pointLogs = r.logs; this.savePointLogs();
-        return r.added ? r.added.points : 0;
-      },
       awardFinanceMonthReview(ym) {
         const r = P.award(this.pointLogs, { source: "financeMonthReview", points: R.POINTS.financeMonthReview, ref: "finance-review@" + ym, date: E.today(), note: "完成 " + ym + " 财务月度复盘" });
         this.pointLogs = r.logs; this.savePointLogs();
