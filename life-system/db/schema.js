@@ -316,7 +316,9 @@ const TABLES = [
 
   /* ---------- AI 评语（脚本独占，前端不读写） ----------
    * 由 tools/weekly-brief.js 写入：一次「区间 + provider + 模型」的评语一条记录。
-   * id = rangeKey|provider|model，重跑同一组合是覆盖而不是堆叠，换模型则并存便于对比。 */
+   * id = rangeKey|sha1(provider + "\0" + model) 前 12 位（2026-12-23 起摘要化，不再含模型名明文；
+   * 旧明文 id rangeKey|provider|model 仍可识别并在回写时原位替换成新 id 块），
+   * 重跑同一组合是覆盖而不是堆叠，换模型则并存便于对比。 */
   `CREATE TABLE IF NOT EXISTS ai_reviews (
     id TEXT PRIMARY KEY,
     range_key TEXT NOT NULL,
