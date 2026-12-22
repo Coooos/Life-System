@@ -1,0 +1,2000 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LifeOS · 方案 B 午夜终端 · v3 优化稿</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23111214'/%3E%3Ctext x='32' y='44' font-size='36' text-anchor='middle' fill='%23F4EFE4' font-family='Georgia,serif'%3EL%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@300;400;500;700;900&family=JetBrains+Mono:wght@400;500;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Inter+Tight:wght@400;500;600;700&display=swap">
+<style>
+/* =========================================================
+   0. Reset & Review Chrome（评审页外壳）
+   ========================================================= */
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:#111214;color:#f2efe9;font-family:'Noto Sans SC',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+button{font:inherit}
+a{color:inherit}
+
+.review-bar{position:sticky;top:0;z-index:100;height:64px;display:flex;align-items:center;gap:22px;padding:0 26px;background:rgba(14,15,17,.93);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid rgba(255,255,255,.08)}
+.rb-brand{display:flex;align-items:center;gap:10px;flex:none}
+.rb-mark{width:34px;height:34px;border-radius:10px;background:#f4efe4;color:#111214;display:grid;place-items:center;font-family:'Bricolage Grotesque',Georgia,serif;font-size:21px;font-weight:800;line-height:1;padding-bottom:2px}
+.rb-brand b{display:block;font-size:14px;font-weight:700;letter-spacing:.02em;line-height:1.15}
+.rb-brand small{display:block;font-size:10px;color:#8c8a86;letter-spacing:.08em;margin-top:2px}
+.rb-tabs{display:flex;align-items:center;gap:6px;margin:0 auto;background:rgba(255,255,255,.045);padding:4px;border-radius:999px;border:1px solid rgba(255,255,255,.07);overflow-x:auto;max-width:100%}
+.rb-tab{display:flex;align-items:center;gap:8px;border:0;background:transparent;color:#a7a49e;padding:7px 14px 7px 8px;border-radius:999px;cursor:pointer;white-space:nowrap;transition:background .18s,color .18s}
+.rb-tab i{font-style:normal;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.08);font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;color:#d9d5cc}
+.rb-tab span{font-size:13px;font-weight:600}
+.rb-tab em{font-style:normal;font-size:10px;letter-spacing:.06em;text-transform:uppercase;opacity:.55}
+.rb-tab:hover{color:#f2efe9}
+.rb-tab.is-active{background:#f4efe4;color:#141518}
+.rb-tab.is-active i{background:#141518;color:#f4efe4}
+.rb-meta{flex:none;font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:.12em;color:#77746e}
+
+/* =========================================================
+   1. Scheme 共用：主题变量 + 说明区 + 规范卡 + 落地要点
+   ========================================================= */
+.scheme{min-height:calc(100vh - 64px);padding-bottom:72px;font-family:var(--rv-body);color:var(--rv-text);background-color:var(--rv-bg)}
+.scheme[hidden]{display:none}
+.scheme-b{--rv-bg:#0B1015;--rv-text:#E9EFF5;--rv-muted:#8B9BAC;--rv-line:#1E2A36;--rv-surface:#111821;--rv-accent:#A9CF8E;--rv-display:'JetBrains Mono','Noto Sans SC',monospace;--rv-body:'Noto Sans SC',sans-serif;--rv-mono:'JetBrains Mono',monospace;--rv-radius:10px;background-image:linear-gradient(rgba(140,170,200,.022) 1px,transparent 1px),linear-gradient(90deg,rgba(140,170,200,.022) 1px,transparent 1px);background-size:36px 36px}
+.scheme-c{--rv-bg:#F7F2E9;--rv-text:#2A2633;--rv-muted:#6E6680;--rv-line:#2A2633;--rv-surface:#FFFDF9;--rv-accent:#C0744C;--rv-display:'Bricolage Grotesque','Noto Sans SC',sans-serif;--rv-body:'Noto Sans SC',sans-serif;--rv-mono:'Bricolage Grotesque','Noto Sans SC',sans-serif;--rv-radius:20px;background-image:radial-gradient(rgba(180,160,130,.22) 1.6px,transparent 1.6px);background-size:26px 26px}
+.scheme-d{--rv-bg:#F5F5F2;--rv-text:#111214;--rv-muted:#696A66;--rv-line:#D8D7D0;--rv-surface:#FFFFFF;--rv-accent:#254EDB;--rv-display:'Inter Tight','Noto Sans SC',sans-serif;--rv-body:'Noto Sans SC',sans-serif;--rv-mono:'Inter Tight','Noto Sans SC',sans-serif;--rv-radius:8px;background-image:linear-gradient(rgba(17,18,20,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(17,18,20,.03) 1px,transparent 1px);background-size:56px 56px}
+
+.wrap{max-width:1380px;margin:0 auto;padding:0 40px}
+.intro{display:grid;grid-template-columns:1.02fr 1.3fr;gap:48px;align-items:start;padding:44px 0 32px;border-bottom:1px solid var(--rv-line)}
+.eyebrow{font-family:var(--rv-mono);font-size:11px;font-weight:500;letter-spacing:.16em;text-transform:uppercase;color:var(--rv-accent);display:flex;align-items:center;gap:10px}
+.eyebrow::before{content:"";width:26px;height:1px;background:currentColor;display:inline-block}
+.eyebrow b{font-weight:600;color:var(--rv-muted);letter-spacing:.08em;border:1px solid var(--rv-line);padding:1px 6px;border-radius:999px;font-size:9.5px}
+.intro h1{font-family:var(--rv-display);font-size:54px;line-height:1.08;margin:16px 0 16px;font-weight:700;letter-spacing:-.01em}
+.intro h1 span{font-weight:500;font-size:.5em;margin-left:10px;color:var(--rv-accent);letter-spacing:.01em;vertical-align:middle}
+.scheme-b .intro h1{font-weight:700;font-size:48px}
+.scheme-b .intro h1 span{font-family:'JetBrains Mono',monospace;font-size:.42em;letter-spacing:.02em}
+.scheme-b .lede code{font-family:'JetBrains Mono',monospace;font-size:11.5px;background:rgba(255,255,255,.05);border:1px solid var(--rv-line);padding:1px 5px;border-radius:4px;color:#C9D6E2}
+.scheme-c .intro h1{font-family:'Bricolage Grotesque','Noto Sans SC',sans-serif;font-weight:800;letter-spacing:-.02em}
+.scheme-c .intro h1 span{font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:.52em}
+.scheme-d .intro h1{font-family:'Inter Tight','Noto Sans SC',sans-serif;font-weight:700;font-size:52px;letter-spacing:-.025em}
+.scheme-d .intro h1 span{font-family:'Inter Tight',sans-serif;font-weight:500;font-size:.5em;letter-spacing:-.01em}
+.lede{font-size:15px;line-height:1.9;color:var(--rv-muted);max-width:570px;margin:0 0 16px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.chips span{font-size:12px;padding:5px 12px;border:1px solid var(--rv-line);border-radius:999px;color:var(--rv-text);background:transparent}
+.scheme-b .chips span{border-radius:4px;font-family:'JetBrains Mono','Noto Sans SC',monospace;font-size:11px}
+.scheme-c .chips span{border-width:2px;background:#FFFDF9;font-weight:700;box-shadow:2px 2px 0 #2A2633}
+.scheme-d .chips span{border-radius:2px;font-size:11.5px;letter-spacing:.02em}
+.ref{font-size:12px;color:var(--rv-muted);letter-spacing:.01em;line-height:1.7}
+.ref b{font-weight:600;color:var(--rv-text)}
+
+.spec{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.spec-card{background:var(--rv-surface);border:1px solid var(--rv-line);border-radius:var(--rv-radius);padding:15px 18px 16px;min-height:126px}
+.spec-card h4{margin:0 0 10px;display:flex;justify-content:space-between;font-family:var(--rv-mono);font-size:10px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--rv-muted)}
+.scheme-c .spec-card{border-width:2px;border-radius:20px;box-shadow:3px 3px 0 #2A2633}
+.scheme-c .spec-card h4{font-weight:700;color:#2A2633}
+.scheme-d .spec-card{border-radius:6px;background:#fff}
+
+/* scheme B · spec cards */
+.b-type-h{font-family:'Noto Sans SC',sans-serif;font-weight:600;font-size:22px;line-height:1.15;margin-bottom:8px;color:#E7EDF3}
+.b-type-row{display:flex;justify-content:space-between;align-items:baseline;font-size:11px;padding:3px 0;border-top:1px dashed #222E3A}
+.b-type-row b{font-weight:500;color:#A9CF8E;font-family:'JetBrains Mono',monospace;font-size:10.5px}
+.b-type-row span{color:#8B9BAC;font-size:10px}
+.b-radii{display:flex;gap:16px;align-items:flex-end;padding-top:2px}
+.b-radii div{display:flex;flex-direction:column;gap:3px;align-items:center;font-size:10px;color:#8B9BAC}
+.b-radii i{display:block;width:44px;height:36px;background:#0F161E;border:1px solid #2C3A48}
+.b-radii b{font-family:'JetBrains Mono',monospace;font-size:11px;color:#A9CF8E}
+.b-swatches{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
+.b-swatches div{display:flex;flex-direction:column;gap:2px;font-size:9px;color:#8B9BAC}
+.b-swatches i{height:30px;border:1px solid #263645;border-radius:3px;display:block;margin-bottom:2px}
+.b-swatches b{font-family:'JetBrains Mono',monospace;font-weight:500;font-size:7.5px;color:#B7C7D4}
+.b-demo-glow{display:inline-flex;align-items:center;gap:8px;font-family:'JetBrains Mono','Noto Sans SC',monospace;font-size:10px;color:#A9CF8E;border:1px solid rgba(169,207,142,.32);background:rgba(169,207,142,.07);padding:5px 10px;border-radius:6px}
+.b-surface-note ul{margin:8px 0 0;padding-left:14px;font-size:11px;line-height:1.7;color:#8B9BAC}
+
+/* scheme C · spec cards */
+.c-type-h{font-family:'Bricolage Grotesque','Noto Sans SC',sans-serif;font-weight:800;font-size:24px;line-height:1.1;margin-bottom:8px}
+.c-type-row{display:flex;justify-content:space-between;align-items:baseline;font-size:11px;padding:3px 0;border-top:2px dashed #EAE2D4}
+.c-type-row b{font-weight:800;color:#2A2633}
+.c-type-row span{color:#6E6680;font-size:10px;font-weight:500}
+.c-radii{display:flex;gap:14px;align-items:flex-end;padding-top:2px}
+.c-radii div{display:flex;flex-direction:column;gap:3px;align-items:center;font-size:10px;color:#6E6680;font-weight:600}
+.c-radii i{display:block;width:42px;height:34px;background:#F4DA94;border:2px solid #2A2633}
+.c-radii b{font-family:'Bricolage Grotesque',sans-serif;font-size:11px;color:#2A2633}
+.c-swatches{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
+.c-swatches div{display:flex;flex-direction:column;gap:2px;font-size:9px;color:#6E6680;font-weight:600}
+.c-swatches i{height:28px;border:2px solid #2A2633;border-radius:8px;display:block;margin-bottom:2px}
+.c-swatches b{font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:7.5px;color:#2A2633}
+.c-demo-pill{display:inline-flex;align-items:center;gap:8px;font-size:10.5px;font-weight:800;color:#2A2633;background:#BFDFC5;border:2px solid #2A2633;border-radius:999px;padding:5px 11px;box-shadow:2px 2px 0 #2A2633}
+.c-surface-note ul{margin:8px 0 0;padding-left:14px;font-size:11px;line-height:1.7;color:#6E6680;font-weight:500}
+
+/* scheme D · spec cards */
+.d-type-h{font-family:'Inter Tight','Noto Sans SC',sans-serif;font-weight:700;font-size:24px;line-height:1.1;margin-bottom:8px;letter-spacing:-.01em}
+.d-type-row{display:flex;justify-content:space-between;align-items:baseline;font-size:11px;padding:3px 0;border-top:1px solid #E4E3DC}
+.d-type-row b{font-weight:600;color:#111214}
+.d-type-row span{color:#696A66;font-size:10px}
+.d-radii{display:flex;gap:16px;align-items:flex-end;padding-top:2px}
+.d-radii div{display:flex;flex-direction:column;gap:3px;align-items:center;font-size:10px;color:#696A66}
+.d-radii i{display:block;width:44px;height:36px;background:#F5F5F2;border:1px solid #111214}
+.d-radii b{font-family:'Inter Tight',sans-serif;font-size:11px;font-weight:600;color:#111214}
+.d-swatches{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
+.d-swatches div{display:flex;flex-direction:column;gap:2px;font-size:9px;color:#696A66}
+.d-swatches i{height:30px;border:1px solid #D2D1CA;display:block;margin-bottom:2px}
+.d-swatches b{font-family:'Inter Tight',monospace;font-weight:600;font-size:7.5px;color:#111214}
+.d-demo-line{display:flex;align-items:center;gap:8px;font-family:'Inter Tight','Noto Sans SC',sans-serif;font-size:10px;color:#111214;border-top:2px solid #111214;border-bottom:1px solid #DCDBD4;padding:5px 0}
+.d-demo-line span{margin-left:auto;color:#8A8B86;letter-spacing:.08em}
+.d-surface-note ul{margin:8px 0 0;padding-left:14px;font-size:11px;line-height:1.7;color:#696A66}
+
+.stage-bar{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-top:30px}
+.stage-cap{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-family:var(--rv-mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--rv-muted)}
+.stage-cap b{color:var(--rv-text);font-weight:600}
+.stage-cap i{font-style:normal;opacity:.7}
+.view-tabs{display:flex;gap:2px;padding:3px;border:1px solid var(--rv-line);border-radius:999px;background:var(--rv-surface)}
+.view-tabs button{border:0;background:transparent;color:var(--rv-muted);padding:5px 14px;border-radius:999px;cursor:pointer;font-size:12px;font-weight:600;font-family:var(--rv-body);white-space:nowrap}
+.view-tabs button.is-active{background:var(--rv-text);color:var(--rv-surface)}
+.scheme-b .view-tabs{border-radius:8px}
+.scheme-b .view-tabs button{border-radius:5px;font-family:'JetBrains Mono','Noto Sans SC',monospace;font-size:11px}
+.scheme-b .view-tabs button.is-active{background:#A9CF8E;color:#0C1117}
+.scheme-c .view-tabs{border-width:2px;box-shadow:2px 2px 0 #2A2633}
+.scheme-c .view-tabs button.is-active{background:#2A2633;color:#FFFDF9}
+.scheme-d .view-tabs{border-radius:4px;border-color:#111214}
+.scheme-d .view-tabs button{border-radius:2px}
+.scheme-d .view-tabs button.is-active{background:#111214;color:#fff}
+.scheme-d .stage-cap{font-family:'Inter Tight','Noto Sans SC',sans-serif}
+
+.stage{padding-top:14px;overflow-x:auto;overflow-y:hidden}
+.stage-fit{position:relative;width:100%}
+.stage-inner{width:1240px;transform-origin:top left;will-change:transform}
+.mock-view{display:none}
+.mock-view.is-active{display:block}
+
+.notes{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:34px}
+.note{border:1px solid var(--rv-line);background:var(--rv-surface);border-radius:var(--rv-radius);padding:16px 18px}
+.note h5{margin:0 0 8px;font-family:var(--rv-mono);font-size:10px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--rv-accent)}
+.note ul{margin:0;padding:0 0 0 16px;font-size:12.5px;line-height:1.85;color:var(--rv-muted)}
+.note li::marker{color:var(--rv-accent)}
+.note code{font-family:'JetBrains Mono',monospace;font-size:11px;background:rgba(127,127,127,.13);padding:1px 4px;border-radius:3px;color:var(--rv-text)}
+.scheme-c .note{border-width:2px;box-shadow:3px 3px 0 #2A2633}
+.scheme-c .note h5{color:#2A2633}
+.scheme-c .note ul{font-weight:500}
+.scheme-c .note code{border-radius:6px;background:#F7F2E9;border:1px solid rgba(42,38,51,.2)}
+.scheme-d .note{border-radius:6px;background:#fff}
+.scheme-d .note h5{color:#254EDB}
+.scheme-d .note code{border-radius:2px}
+
+/* =========================================================
+   2. Scheme B · 午夜终端 Night Terminal（v3 深化稿）
+   ========================================================= */
+.b-app{position:relative;width:1240px;background:#0B1015;color:#E9EFF5;font-family:'Noto Sans SC',sans-serif;border:1px solid #243140;border-radius:14px;overflow:hidden;box-shadow:0 36px 80px rgba(0,0,0,.55);font-variant-numeric:tabular-nums}
+.b-app::before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(120,160,190,.02) 1px,transparent 1px),linear-gradient(90deg,rgba(120,160,190,.02) 1px,transparent 1px);background-size:36px 36px;pointer-events:none}
+.b-app>*{position:relative;z-index:1}
+.b-sysbar{height:42px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;border-bottom:1px solid #1A2530;background:#0D131A;font-family:'JetBrains Mono','Noto Sans SC',monospace;font-size:10.5px;letter-spacing:.05em;color:#8295A7}
+.b-sys-left{display:flex;align-items:center;gap:8px}
+.b-sys-left b{font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;letter-spacing:.08em;color:#DCE6EF}
+.b-sys-left .b-dim{color:#445566}
+.b-sys-page{color:#9FB1C1;font-family:'Noto Sans SC',sans-serif;font-size:11px}
+.b-dot{width:6px;height:6px;border-radius:50%;background:#A9CF8E;flex:none}
+.b-sys-mid{color:#A7B7C6;letter-spacing:.08em}
+.b-sys-right{display:flex;align-items:center;gap:14px}
+.b-ok{color:#8FA79A;display:inline-flex;align-items:center;gap:6px}
+.b-ok::before{content:"";width:5px;height:5px;border-radius:50%;background:#A9CF8E;display:inline-block}
+.b-skin{display:flex;align-items:center;gap:4px;color:#5B6C7D}
+.b-skin>span{font-size:9px;letter-spacing:.12em;margin-right:2px}
+.b-skin button{background:transparent;border:1px solid #263442;color:#8295A7;font-family:'JetBrains Mono','Noto Sans SC',monospace;font-size:9.5px;padding:2px 6px;border-radius:4px;cursor:pointer}
+.b-skin button.is-on{color:#0B1015;background:#A9CF8E;border-color:#A9CF8E;font-weight:600}
+.b-clock{color:#DCE6EF;padding:2px 6px;border:1px solid #263442;border-radius:4px}
+.b-body{display:grid;grid-template-columns:76px minmax(0,1fr)}
+.b-rail{border-right:1px solid #1A2530;padding:16px 0 14px;display:flex;flex-direction:column;align-items:center;gap:14px;background:#0D131A}
+.b-rail-logo{width:38px;height:38px;border-radius:10px;background:#111922;border:1px solid rgba(169,207,142,.4);color:#A9CF8E;display:grid;place-items:center;font-family:'JetBrains Mono',monospace;font-weight:700;font-size:17px}
+.b-rail nav{display:flex;flex-direction:column;gap:4px;margin-top:6px}
+.b-rail a{width:56px;padding:8px 0 6px;display:flex;flex-direction:column;align-items:center;gap:4px;border-radius:8px;color:#647789;font-size:9.5px;cursor:pointer;border:1px solid transparent}
+.b-rail a .ic{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.b-rail a.active{color:#A9CF8E;background:rgba(169,207,142,.065);border-color:rgba(169,207,142,.22)}
+.b-rail a:hover:not(.active){color:#C4D0DB}
+.b-rail-bottom{margin-top:auto;font-family:'JetBrains Mono',monospace;font-size:9px;color:#647789;text-align:center;line-height:1.6;letter-spacing:.08em}
+.b-main{padding:22px 24px 24px;min-width:0}
+.b-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:18px;gap:16px}
+.b-kicker{font-family:'JetBrains Mono','Noto Sans SC',monospace;font-size:10px;letter-spacing:.12em;color:#7F93A5}
+.b-top h2{margin:7px 0 6px;font-size:27px;font-weight:600;letter-spacing:.01em;line-height:1.2}
+.b-cursor{color:#A9CF8E;font-family:'JetBrains Mono',monospace;margin-left:3px;opacity:.85}
+.b-sub{font-family:'Noto Sans SC',sans-serif;font-size:11px;letter-spacing:.02em;color:#7F93A5}
+.b-sub b{font-family:'JetBrains Mono',monospace;color:#B9C9D8;font-weight:500}
+.b-actions{display:flex;gap:8px;flex:none}
+.b-btn{font-family:'Noto Sans SC',sans-serif;font-size:12px;padding:8px 14px;border-radius:6px;cursor:pointer;border:1px solid #2A3846;background:#111821;color:#B9C9D8;white-space:nowrap;line-height:1.2}
+.b-btn:hover{border-color:#3A4D60;color:#DCE6EF}
+.b-btn-solid{background:#A9CF8E;border-color:#A9CF8E;color:#0B1015;font-weight:600}
+.b-btn-solid:hover{color:#0B1015}
+.b-btn-ghost{border-color:transparent;background:transparent;color:#8295A7}
+.b-btn-danger{border-color:rgba(217,131,138,.4);color:#D9838A;background:transparent}
+.b-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:12px}
+.b-panel{background:#111821;border:1px solid #1E2A36;border-radius:10px;padding:15px 17px 16px;position:relative;box-shadow:inset 0 1px 0 rgba(255,255,255,.03)}
+.b-panel:hover{border-color:#283847}
+.b-ph{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:11px;border-bottom:1px solid #1A2530;margin-bottom:11px}
+.b-ph-t{display:flex;align-items:baseline;gap:8px}
+.b-ph-t b{font-family:'Noto Sans SC',sans-serif;font-size:13.5px;font-weight:600;color:#E9EFF5;letter-spacing:.01em}
+.b-ph-t em{font-style:normal;font-family:'JetBrains Mono',monospace;font-size:8.5px;letter-spacing:.14em;color:#5A6D7F}
+.b-ph>span{font-family:'JetBrains Mono','Noto Sans SC',monospace;font-size:9.5px;color:#8093A5;letter-spacing:.04em}
+.b-ph>span b{color:#C1D0DD;font-weight:500}
+.b-actions-panel{grid-column:span 7;grid-row:span 2;display:flex;flex-direction:column}
+.b-subhead{display:flex;justify-content:space-between;font-family:'JetBrains Mono',monospace;font-size:8.5px;letter-spacing:.16em;color:#5A6D7F;margin:11px 2px 4px}
+.b-subhead:first-of-type{margin-top:0}
+.b-habit{display:flex;align-items:center;gap:11px;padding:10px 6px;border-bottom:1px solid #18222C;border-radius:6px;cursor:pointer;transition:background .15s}
+.b-habit:hover{background:rgba(255,255,255,.018)}
+.b-check{width:19px;height:19px;border-radius:4px;border:1px solid #3A4C5E;background:#0B1118;padding:0;cursor:pointer;display:grid;place-items:center;flex:none;transition:background .15s,border-color .15s}
+.b-habit.done .b-check{background:#A9CF8E;border-color:#A9CF8E}
+.b-habit.done .b-check::after{content:"✓";color:#0B1015;font-size:11px;font-weight:700;line-height:1}
+.b-hname{flex:1;font-size:13.5px;color:#E9EFF5;display:flex;align-items:baseline;gap:10px;min-width:0}
+.b-hname b{font-weight:500;white-space:nowrap}
+.b-hname small{font-size:10px;color:#72869A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.b-habit.done .b-hname b{color:#8FA2B4}
+.b-habit.done .b-hname small{color:#5E7184}
+.b-streak{font-family:'JetBrains Mono',monospace;font-size:9.5px;color:#93A6B8;border:1px solid #263442;background:rgba(255,255,255,.02);padding:2px 7px;border-radius:4px;white-space:nowrap;letter-spacing:.03em}
+.b-streak--due{color:#D3A15C;border-color:rgba(211,161,92,.32);background:rgba(211,161,92,.06)}
+.b-add-row{display:flex;align-items:center;justify-content:space-between;margin-top:10px;padding:8px 10px;border:1px dashed #263442;border-radius:6px;color:#7F93A5;font-size:11.5px;cursor:pointer}
+.b-add-row:hover{border-color:#36495B;color:#B9C9D8}
+.b-add-row kbd{font-family:'JetBrains Mono',monospace;font-size:9px;border:1px solid #263442;border-radius:3px;padding:1px 5px;color:#6B7E91;background:#0D141B}
+.b-actions-foot{margin-top:auto;padding-top:13px;border-top:1px solid #1A2530}
+.b-af-head{display:flex;justify-content:space-between;align-items:baseline;font-size:11px;color:#93A6B8;margin-bottom:6px}
+.b-af-head b{font-family:'JetBrains Mono',monospace;font-weight:500;color:#C9D6E2}
+.b-af-bar{height:4px;border-radius:2px;background:#1D2A37;overflow:hidden}
+.b-af-bar i{display:block;height:100%;width:50%;background:#A9CF8E;border-radius:2px;transition:width .2s}
+.b-af-note{font-size:10px;color:#72869A;margin-top:6px}
+.b-score-panel{grid-column:span 5}
+.b-score-wrap{display:flex;align-items:center;gap:18px;padding:2px 2px 2px}
+.b-ring-box{position:relative;width:104px;height:104px;flex:none}
+.b-ring{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.b-ring circle{fill:none;stroke:#1C2834;stroke-width:8}
+.b-ring .b-ring-val{stroke:#A9CF8E;stroke-linecap:round;stroke-dasharray:270 314}
+.b-score-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace}
+.b-score-center b{font-size:26px;color:#E9EFF5;line-height:1}
+.b-score-center span{font-size:9px;color:#72869A;margin-top:3px}
+.b-score-side{flex:1;display:flex;flex-direction:column;gap:8px;border-left:1px solid #1A2530;padding-left:16px}
+.b-score-side small{display:block;font-family:'JetBrains Mono',monospace;font-size:8.5px;letter-spacing:.08em;color:#72869A;margin-bottom:1px}
+.b-score-side b{font-family:'JetBrains Mono',monospace;font-size:15px;font-weight:500;color:#E9EFF5}
+.b-score-side .up{color:#A9CF8E}
+.b-week{margin-top:12px;border-top:1px solid #1A2530;padding-top:9px}
+.b-week-head{display:flex;justify-content:space-between;font-family:'JetBrains Mono','Noto Sans SC',monospace;font-size:8.5px;letter-spacing:.1em;color:#5A6D7F;margin-bottom:6px}
+.b-week-bars{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;align-items:end;height:28px}
+.b-week-bars i{display:block;border-radius:2px 2px 0 0;background:#35495C}
+.b-week-bars i.best{background:#A9CF8E}
+.b-week-days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;font-family:'JetBrains Mono',monospace;font-size:8px;color:#5A6D7F;text-align:center;margin-top:4px}
+.b-cash-panel{grid-column:span 5}
+.b-cash-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.b-cash-top small{font-size:10.5px;color:#8295A7}
+.b-cash-num{font-family:'JetBrains Mono',monospace;font-size:29px;font-weight:600;letter-spacing:-.02em;color:#E9EFF5;margin-top:2px}
+.b-cash-badges{display:flex;flex-direction:column;gap:5px;align-items:flex-end}
+.b-cash-badges span{font-family:'JetBrains Mono','Noto Sans SC',monospace;font-size:9.5px;color:#9FB1C0;border:1px solid #263442;padding:3px 6px;border-radius:4px;white-space:nowrap;background:#0E151D}
+.b-spark{width:100%;height:60px;display:block;margin-top:6px}
+.b-spark .line{fill:none;stroke:#79B4C4;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+.b-cash-foot{display:flex;justify-content:space-between;font-family:'JetBrains Mono','Noto Sans SC',monospace;font-size:9.5px;color:#72869A;margin-top:4px}
+.b-cash-foot i{font-style:normal;color:#A9CF8E}
+.b-wealth-panel{grid-column:span 5}
+.b-wealth-top{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
+.b-wealth-top b{font-family:'JetBrains Mono',monospace;font-size:28px;color:#A9CF8E;line-height:1}
+.b-wealth-top small{font-size:15px;color:#72869A;font-family:'JetBrains Mono',monospace}
+.b-wealth-top span{font-size:11px;color:#9FB1C0}
+.b-signal{display:flex;align-items:center;gap:8px;font-size:12px;padding:5px 0;border-top:1px solid #1A2530}
+.b-signal i{width:7px;height:7px;border-radius:50%;flex:none}
+.b-signal i.on{background:#A9CF8E}
+.b-signal i.mid{background:#D3A15C}
+.b-signal i.off{background:#D9838A}
+.b-signal span{flex:1;color:#C4D0DB}
+.b-signal em{font-style:normal;font-family:'JetBrains Mono','Noto Sans SC',monospace;font-size:10px;color:#7F93A5}
+.b-signal b{font-family:'JetBrains Mono',monospace;font-size:10px;color:#79B4C4;font-weight:500;width:52px;text-align:right}
+.b-health-panel{grid-column:span 4}
+.b-health-num{display:flex;align-items:baseline;gap:6px}
+.b-health-num b{font-family:'JetBrains Mono',monospace;font-size:30px;font-weight:600}
+.b-health-num span{font-family:'JetBrains Mono',monospace;font-size:11px;color:#8295A7}
+.b-health-num i{color:#A9CF8E;font-style:normal;margin-left:4px}
+.b-seg{margin-top:13px;font-family:'JetBrains Mono','Noto Sans SC',monospace;font-size:10px;color:#8295A7}
+.b-segs{display:flex;gap:4px;margin-top:6px}
+.b-segs i{flex:1;height:5px;border-radius:2px;background:#1D2A37}
+.b-segs i.on{background:#A9CF8E}
+.b-count-panel{grid-column:span 3}
+.b-count-label{font-size:11px;color:#9FB1C0;margin-bottom:5px}
+.b-count-num{display:flex;align-items:baseline;gap:6px}
+.b-count-num b{font-family:'JetBrains Mono',monospace;font-size:34px;line-height:1;color:#79B4C4}
+.b-count-num span{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:.12em;color:#72869A}
+.b-count-date{margin-top:9px;font-family:'JetBrains Mono','Noto Sans SC',monospace;font-size:9.5px;color:#72869A}
+
+/* B · wealth view */
+.b-grid--wealth .b-w-summary{grid-column:span 7}
+.b-grid--wealth .b-w-alloc{grid-column:span 5}
+.b-grid--wealth .b-w-signals{grid-column:span 7}
+.b-grid--wealth .b-w-ledger{grid-column:span 5}
+.b-stat-row{display:grid;grid-template-columns:repeat(3,1fr);margin:2px 0 10px}
+.b-stat{padding:2px 14px;border-left:1px solid #1A2530}
+.b-stat:first-child{padding-left:2px;border-left:0}
+.b-stat small{display:block;font-family:'JetBrains Mono','Noto Sans SC',monospace;font-size:9px;letter-spacing:.08em;color:#72869A;margin-bottom:5px}
+.b-stat b{font-family:'JetBrains Mono',monospace;font-size:23px;font-weight:600;color:#E9EFF5;line-height:1}
+.b-stat b em{font-style:normal;font-size:12px;color:#A9CF8E;margin-left:4px;font-weight:500}
+.b-stat span{display:block;font-size:10px;color:#7F93A5;margin-top:5px}
+.b-alloc-bar{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:6px 0 14px;background:#1B2631}
+.b-alloc-bar i{display:block;height:100%}
+.b-alloc-row{display:flex;align-items:center;gap:8px;font-size:12px;padding:6px 0;border-top:1px solid #1A2530;color:#C4D0DB}
+.b-alloc-row i{width:8px;height:8px;border-radius:2px;flex:none}
+.b-alloc-row b{flex:1;font-weight:400}
+.b-alloc-row em{font-style:normal;font-family:'JetBrains Mono',monospace;font-size:10px;color:#7F93A5}
+.b-alloc-row span{font-family:'JetBrains Mono',monospace;font-size:10px;color:#9FB1C0;width:52px;text-align:right}
+.b-sig-row{display:flex;align-items:center;gap:12px;padding:11px 2px;border-top:1px solid #1A2530}
+.b-sig-row:first-of-type{border-top:0}
+.b-sig-dot{width:9px;height:9px;border-radius:50%;flex:none;background:#A9CF8E}
+.b-sig-dot.mid{background:#D3A15C}
+.b-sig-name{flex:1;min-width:0}
+.b-sig-name b{display:block;font-size:13.5px;font-weight:500;color:#E9EFF5}
+.b-sig-name small{display:block;font-size:10px;color:#72869A;margin-top:2px}
+.b-sig-pe{font-family:'JetBrains Mono',monospace;font-size:10px;color:#7F93A5;width:88px;white-space:nowrap}
+.b-sig-act{font-family:'JetBrains Mono','Noto Sans SC',monospace;font-size:10.5px;color:#A9CF8E;width:138px;text-align:right;white-space:nowrap}
+.b-sig-act.mid{color:#D3A15C}
+.b-ledger-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid #1A2530;font-size:12px}
+.b-ledger-row:first-of-type{border-top:0}
+.b-ledger-row time{font-family:'JetBrains Mono',monospace;font-size:10px;color:#72869A;width:44px;flex:none}
+.b-ledger-row b{flex:1;font-weight:400;color:#C4D0DB}
+.b-ledger-row em{font-style:normal;font-family:'JetBrains Mono','Noto Sans SC',monospace;font-size:10px;color:#7F93A5}
+.b-ledger-row span{font-family:'JetBrains Mono',monospace;font-size:11px;color:#E9EFF5;width:64px;text-align:right}
+.b-ledger-row span.buy{color:#A9CF8E}
+.b-ledger-row span.hold{color:#7F93A5}
+
+/* B · kit view */
+.b-kit-grid{display:grid;grid-template-columns:repeat(12,1fr);gap:12px}
+.b-kit-grid>.b-panel{grid-column:span 3}
+.b-kit-grid>.b-kit-wide{grid-column:span 12}
+.b-kit-btns{display:flex;flex-wrap:wrap;gap:8px}
+.b-kit-field{margin-bottom:10px}
+.b-kit-field:last-child{margin-bottom:0}
+.b-kit-field label{display:block;font-family:'JetBrains Mono','Noto Sans SC',monospace;font-size:9.5px;color:#7F93A5;margin-bottom:5px;letter-spacing:.04em}
+.b-input{width:100%;height:34px;background:#0B1118;border:1px solid #2A3846;border-radius:6px;padding:0 10px;color:#E9EFF5;font-size:12px;font-family:'Noto Sans SC',sans-serif}
+.b-input:focus{outline:none;border-color:#A9CF8E;box-shadow:0 0 0 2px rgba(169,207,142,.1)}
+.b-input::placeholder{color:#56697C}
+.b-kit-field small{display:block;font-size:10px;color:#72869A;margin-top:5px}
+.b-tags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.b-tag{font-family:'JetBrains Mono','Noto Sans SC',monospace;font-size:10px;padding:3px 8px;border-radius:4px;border:1px solid #2A3846;color:#9FB1C0;background:#0E151D}
+.b-tag.accent{color:#A9CF8E;border-color:rgba(169,207,142,.3);background:rgba(169,207,142,.06)}
+.b-tag.cyan{color:#79B4C4;border-color:rgba(121,180,196,.3);background:rgba(121,180,196,.06)}
+.b-tag.dim{color:#647789;background:transparent}
+.b-check-demo{display:flex;align-items:center;gap:10px;font-size:12px;color:#C4D0DB;margin-top:6px}
+.b-check-demo .b-check{pointer-events:none}
+.b-bar-line{display:flex;justify-content:space-between;font-family:'JetBrains Mono','Noto Sans SC',monospace;font-size:10px;color:#8295A7;margin:0 0 5px}
+.b-bar-line b{color:#E9EFF5;font-weight:500}
+.b-bar{height:5px;border-radius:3px;background:#1D2A37;overflow:hidden;margin-bottom:12px}
+.b-bar i{display:block;height:100%;border-radius:3px;background:#A9CF8E}
+.b-bar.cyan i{background:#79B4C4}
+.b-kit-flex{display:flex;gap:12px;align-items:flex-start}
+.b-kit-flex>*{flex:1;min-width:0}
+.b-toast{display:flex;align-items:center;gap:8px;background:#121D17;border:1px solid rgba(169,207,142,.28);color:#DCE8D2;font-size:12px;padding:10px 12px;border-radius:6px;line-height:1.5}
+.b-toast b{color:#A9CF8E;font-weight:500;white-space:nowrap}
+.b-confirm{background:#0E151D;border:1px solid #2A3846;border-radius:8px;padding:12px 14px}
+.b-confirm h5{margin:0 0 4px;font-size:12.5px;font-weight:600;color:#E9EFF5}
+.b-confirm p{margin:0 0 10px;font-size:10.5px;color:#8295A7;line-height:1.6}
+.b-confirm .row{display:flex;gap:6px;justify-content:flex-end}
+.b-confirm .b-btn{padding:5px 10px;font-size:11px}
+.b-confirm .b-btn-solid{background:#D9838A;border-color:#D9838A;color:#160C0D}
+
+/* =========================================================
+   3. Scheme C · 软糖便当 Soft Bento Pop（v2 低糖版）
+   ========================================================= */
+.c-app{position:relative;width:1240px;background-color:#F7F2E9;color:#2A2633;font-family:'Noto Sans SC',sans-serif;border:2px solid #2A2633;border-radius:30px;padding:14px;display:grid;grid-template-columns:200px minmax(0,1fr);gap:14px;box-shadow:5px 5px 0 rgba(42,38,51,.9);background-image:radial-gradient(rgba(180,160,130,.22) 1.6px,transparent 1.6px);background-size:22px 22px;background-position:6px 6px}
+.c-side{background:#FFFDF9;border:2px solid #2A2633;border-radius:24px;padding:14px 10px 12px;display:flex;flex-direction:column;box-shadow:3px 3px 0 #2A2633}
+.c-logo{display:flex;align-items:center;gap:10px;padding:2px 6px 13px}
+.c-logo-mark{width:38px;height:38px;border-radius:12px;background:#E9A178;border:2px solid #2A2633;display:grid;place-items:center;font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:20px;box-shadow:2px 2px 0 #2A2633}
+.c-logo div{font-family:'Bricolage Grotesque','Noto Sans SC',sans-serif;font-weight:800;font-size:18px;line-height:1.05}
+.c-logo small{display:block;font-family:'Noto Sans SC',sans-serif;font-size:9px;font-weight:500;color:#6E6680;letter-spacing:.06em;margin-top:2px}
+.c-nav{display:flex;flex-direction:column;gap:3px}
+.c-nav a{display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:999px;font-size:12.5px;font-weight:600;color:#5C546E;border:2px solid transparent;cursor:pointer}
+.c-nav a .ic{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.c-nav a.active{background:#F4DA94;color:#2A2633;border-color:#2A2633;box-shadow:2px 2px 0 #2A2633;font-weight:800}
+.c-nav a:hover:not(.active){background:#F1ECF7}
+.c-profile{margin-top:auto;display:flex;align-items:center;gap:9px;padding:8px 9px;border:2px solid #2A2633;border-radius:16px;background:#D8CEEF;box-shadow:2px 2px 0 #2A2633}
+.c-avatar{width:30px;height:30px;border-radius:50%;background:#F4DA94;border:2px solid #2A2633;display:grid;place-items:center;font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:13px}
+.c-profile b{display:block;font-size:12.5px;font-weight:800;line-height:1.1}
+.c-profile small{font-size:9px;color:#3A3450;font-weight:500}
+.c-main{min-width:0;padding:6px 6px 6px 2px}
+.c-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px;padding:4px 2px 0}
+.c-top-meta{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.c-date{display:inline-flex;font-size:10.5px;font-weight:700;background:#FFFDF9;border:2px solid #2A2633;border-radius:999px;padding:3px 10px;box-shadow:2px 2px 0 #2A2633}
+.c-skin{display:flex;gap:2px;padding:2px;border:2px solid #2A2633;border-radius:999px;background:#FFFDF9;box-shadow:2px 2px 0 #2A2633}
+.c-skin button{border:0;background:transparent;font-family:'Noto Sans SC',sans-serif;font-size:9.5px;font-weight:700;color:#6E6680;padding:2px 7px;border-radius:999px;cursor:pointer}
+.c-skin button.is-on{background:#F4DA94;color:#2A2633}
+.c-top h2{margin:0 0 4px;font-size:28px;font-weight:900;letter-spacing:-.01em;line-height:1.15}
+.c-sub{margin:0;font-size:12px;color:#6E6680;font-weight:500}
+.c-sub b{color:#2A2633}
+.c-top-right{display:flex;align-items:center;gap:8px}
+.c-coin{display:flex;align-items:center;gap:6px;background:#FFFDF9;border:2px solid #2A2633;border-radius:999px;padding:7px 13px;font-size:11.5px;font-weight:700;box-shadow:2px 2px 0 #2A2633}
+.c-coin i{width:10px;height:10px;border-radius:50%;background:#F4DA94;border:2px solid #2A2633;display:inline-block}
+.c-coin b{font-family:'Bricolage Grotesque',sans-serif;font-size:14px;font-weight:800}
+.c-add{background:#2A2633;color:#FFFDF9;border:2px solid #2A2633;border-radius:999px;padding:8px 15px;font-size:12px;font-weight:700;cursor:pointer;box-shadow:3px 3px 0 #D8CEEF;font-family:'Noto Sans SC',sans-serif}
+.c-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:12px}
+.c-tile{border:2px solid #2A2633;border-radius:22px;padding:14px 16px;box-shadow:3px 3px 0 #2A2633;position:relative}
+.c-tile-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.c-tile-head h3{margin:0;font-size:15px;font-weight:900;letter-spacing:.01em}
+.c-pill{font-family:'Bricolage Grotesque','Noto Sans SC',sans-serif;font-size:10.5px;font-weight:700;padding:2px 9px;border-radius:999px;border:2px solid #2A2633;background:#FFFDF9;white-space:nowrap}
+.c-pill--butter{background:#F4DA94}
+.c-habits{grid-column:span 7;background:#F4DA94}
+.c-habit{display:flex;align-items:center;gap:10px;background:#FFFDF9;border:2px solid #2A2633;border-radius:14px;padding:6px 11px;margin-bottom:7px;cursor:pointer;box-shadow:2px 2px 0 #2A2633;transition:transform .12s,box-shadow .12s}
+.c-habit:active{transform:translate(2px,2px);box-shadow:none}
+.c-check{width:22px;height:22px;border-radius:50%;border:2px solid #2A2633;background:#FFFDF9;padding:0;cursor:pointer;flex:none;display:grid;place-items:center}
+.c-habit.done .c-check{background:#86BF97}
+.c-habit.done .c-check::after{content:"✓";font-weight:900;font-size:12px;color:#2A2633}
+.c-habit b{font-size:13px;font-weight:800;display:block;line-height:1.25}
+.c-habit.done b{color:#4A4358}
+.c-habit small{font-size:9.5px;color:#6E6680;font-weight:500}
+.c-grow{flex:1}
+.c-tag{font-size:9.5px;font-weight:700;padding:2px 8px;border-radius:999px;border:2px solid #2A2633;background:#FFFDF9;white-space:nowrap}
+.c-tag--sage{background:#BFDFC5}
+.c-tag--sky{background:#C4DAF0}
+.c-todo-divider{display:flex;align-items:center;gap:8px;font-size:10px;font-weight:800;color:#6B5A23;margin:9px 2px 7px;letter-spacing:.04em}
+.c-todo-divider::after{content:"";flex:1;height:2px;background:repeating-linear-gradient(90deg,rgba(42,38,51,.28) 0 5px,transparent 5px 10px);border-radius:2px}
+.c-score{grid-column:span 5;background:#D8CEEF;display:flex;flex-direction:column}
+.c-score-body{flex:1;display:flex;align-items:center;gap:14px}
+.c-ring-box{position:relative;width:122px;height:122px;flex:none}
+.c-ring-svg{width:100%;height:100%;transform:rotate(-90deg)}
+.c-ring-svg circle{fill:none;stroke:#2A2633;stroke-opacity:.14;stroke-width:9}
+.c-ring-svg .val{stroke:#2A2633;stroke-opacity:1;stroke-linecap:round;stroke-dasharray:270 314}
+.c-ring-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.c-ring-center b{font-family:'Bricolage Grotesque',sans-serif;font-size:38px;font-weight:800;line-height:1;letter-spacing:-.02em}
+.c-ring-center small{font-size:9.5px;font-weight:700;color:#3A3450}
+.c-score-note{display:flex;flex-direction:column;gap:6px}
+.c-chip-up{align-self:flex-start;background:#BFDFC5;border:2px solid #2A2633;border-radius:999px;padding:2px 9px;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:11.5px;box-shadow:2px 2px 0 #2A2633}
+.c-score-note p{margin:0;font-size:11px;font-weight:600;line-height:1.55;color:#3A3450}
+.c-score-foot{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.c-score-foot div{background:#FFFDF9;border:2px solid #2A2633;border-radius:12px;padding:6px 9px}
+.c-score-foot small{display:block;font-size:9.5px;font-weight:700;color:#4A4358;margin-bottom:2px}
+.c-score-foot b{font-family:'Bricolage Grotesque',sans-serif;font-size:16px;font-weight:800;line-height:1.1}
+.c-finance{grid-column:span 5;background:#C4DAF0}
+.c-big-money{font-family:'Bricolage Grotesque',sans-serif;font-size:36px;font-weight:800;letter-spacing:-.02em;line-height:1;margin:2px 0 4px}
+.c-fin-spark{width:100%;height:42px;display:block}
+.c-fin-spark .line{fill:none;stroke:#2A2633;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.c-mini-stats{display:flex;gap:6px;margin-top:4px}
+.c-mini-stats span{font-size:10px;font-weight:700;background:#FFFDF9;border:2px solid #2A2633;border-radius:999px;padding:2px 9px}
+.c-wealth{grid-column:span 4;background:#F2C6B4}
+.c-leds{display:flex;gap:5px;margin:2px 0 9px}
+.c-leds i{width:15px;height:15px;border-radius:50%;border:2px solid #2A2633;background:#FFFDF9}
+.c-leds i.on{background:#86BF97}
+.c-leds i.mid{background:#EDD082}
+.c-wrow{display:flex;align-items:center;gap:7px;font-size:11.5px;padding:4px 0;border-top:2px dashed rgba(42,38,51,.18)}
+.c-wrow b{font-weight:800;flex:1}
+.c-wrow em{font-style:normal;font-size:10px;font-weight:700;background:#FFFDF9;border:2px solid #2A2633;border-radius:999px;padding:1px 8px}
+.c-health{grid-column:span 3;background:#FFFDF9}
+.c-health-num{font-family:'Bricolage Grotesque',sans-serif;font-size:32px;font-weight:800;line-height:1}
+.c-health-num small{font-family:'Noto Sans SC',sans-serif;font-size:10.5px;font-weight:700;margin-left:3px}
+.c-chip-down{display:inline-block;margin:5px 0 9px;font-size:10.5px;font-weight:800;background:#BFDFC5;border:2px solid #2A2633;border-radius:999px;padding:2px 8px}
+.c-train{font-size:10.5px;font-weight:700;display:flex;align-items:center;gap:5px}
+.c-train i{width:11px;height:11px;border-radius:50%;border:2px solid #2A2633;background:#fff}
+.c-train i.on{background:#86BF97}
+.c-goals{grid-column:span 7;background:#FFFDF9}
+.c-goal{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:2px dashed rgba(42,38,51,.15)}
+.c-goal-ic{width:23px;height:23px;border-radius:8px;border:2px solid #2A2633;display:grid;place-items:center;font-size:11px;font-weight:900;flex:none}
+.c-goal-ic--sage{background:#BFDFC5}
+.c-goal-ic--butter{background:#F4DA94}
+.c-goal-ic--lilac{background:#D8CEEF}
+.c-goal b{flex:1;font-size:13px;font-weight:800}
+.c-goal em{font-style:normal;font-size:10px;font-weight:700;color:#6E6680;border:2px solid #2A2633;background:#fff;border-radius:999px;padding:2px 9px;white-space:nowrap}
+.c-goal em.c-rating--on{background:#F4DA94;color:#2A2633}
+.c-count{grid-column:span 5;background:#BFDFC5}
+.c-count-main{display:flex;align-items:center;gap:12px}
+.c-count-main b{font-family:'Bricolage Grotesque',sans-serif;font-size:60px;font-weight:800;line-height:.9;letter-spacing:-.03em}
+.c-count-main span{font-size:12px;font-weight:800;line-height:1.45}
+.c-count-date{margin-top:8px;font-size:10.5px;font-weight:700}
+
+/* C · wealth view */
+.c-grid--wealth .c-w-summary{grid-column:span 5;background:#C4DAF0}
+.c-grid--wealth .c-w-alloc{grid-column:span 7;background:#FFFDF9}
+.c-grid--wealth .c-w-signals{grid-column:span 7;background:#FFFDF9}
+.c-grid--wealth .c-w-ledger{grid-column:span 5;background:#D8CEEF}
+.c-big-num{font-family:'Bricolage Grotesque',sans-serif;font-size:38px;font-weight:800;letter-spacing:-.02em;line-height:1;margin:2px 0 8px}
+.c-chip-soft{display:inline-block;font-size:10.5px;font-weight:800;background:#FFFDF9;border:2px solid #2A2633;border-radius:999px;padding:2px 9px}
+.c-w-mini{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+.c-w-mini div{display:flex;justify-content:space-between;align-items:center;font-size:11.5px;font-weight:700;background:#FFFDF9;border:2px solid #2A2633;border-radius:12px;padding:6px 10px}
+.c-w-mini b{font-family:'Bricolage Grotesque',sans-serif;font-size:13px;font-weight:800}
+.c-seg-bar{display:flex;height:14px;border:2px solid #2A2633;border-radius:999px;overflow:hidden;background:#FFFDF9;margin:2px 0 12px}
+.c-seg-bar i{display:block;height:100%;border-right:2px solid #2A2633}
+.c-seg-bar i:last-child{border-right:0}
+.c-alloc-list{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px}
+.c-alloc-list div{display:flex;align-items:center;gap:8px;font-size:11.5px;font-weight:700;padding:4px 0;border-top:2px dashed rgba(42,38,51,.15)}
+.c-alloc-list i{width:10px;height:10px;border:2px solid #2A2633;border-radius:4px;flex:none}
+.c-alloc-list b{flex:1;font-weight:800}
+.c-alloc-list span{font-family:'Bricolage Grotesque',sans-serif;font-size:11.5px;font-weight:800;color:#4A4358}
+.c-sig-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:2px dashed rgba(42,38,51,.15)}
+.c-sig-row:first-of-type{border-top:0}
+.c-sig-dot{width:12px;height:12px;border-radius:50%;border:2px solid #2A2633;background:#86BF97;flex:none}
+.c-sig-dot.mid{background:#EDD082}
+.c-sig-name{flex:1;min-width:0}
+.c-sig-name b{display:block;font-size:12.5px;font-weight:800}
+.c-sig-name small{display:block;font-size:9.5px;color:#6E6680;font-weight:500;margin-top:1px}
+.c-sig-pe{font-family:'Bricolage Grotesque',sans-serif;font-size:10.5px;font-weight:700;color:#6E6680;width:74px}
+.c-sig-act{font-size:10.5px;font-weight:800;background:#FFFDF9;border:2px solid #2A2633;border-radius:999px;padding:2px 9px;white-space:nowrap}
+.c-ledger-row{display:flex;align-items:center;gap:9px;padding:8px 0;border-top:2px dashed rgba(42,38,51,.15);font-size:11.5px}
+.c-ledger-row:first-of-type{border-top:0}
+.c-ledger-row time{font-family:'Bricolage Grotesque',sans-serif;font-size:10px;font-weight:700;color:#4A4358;width:42px;flex:none}
+.c-ledger-row b{flex:1;font-weight:800}
+.c-ledger-row em{font-style:normal;font-size:10px;font-weight:700;color:#4A4358}
+.c-ledger-row span{font-family:'Bricolage Grotesque',sans-serif;font-size:11px;font-weight:800;width:58px;text-align:right}
+
+/* C · kit view */
+.c-kit-grid{display:grid;grid-template-columns:repeat(12,1fr);gap:12px}
+.c-kit-grid .c-kit-4{grid-column:span 4}
+.c-kit-grid .c-kit-6{grid-column:span 6}
+.c-kit-btns{display:flex;flex-wrap:wrap;gap:8px}
+.c-btn{font-family:'Noto Sans SC',sans-serif;font-size:12px;font-weight:800;border:2px solid #2A2633;border-radius:999px;padding:8px 15px;background:#FFFDF9;color:#2A2633;cursor:pointer;box-shadow:2px 2px 0 #2A2633}
+.c-btn-solid{background:#2A2633;color:#FFFDF9;box-shadow:2px 2px 0 #D8CEEF}
+.c-btn-ghost{border-color:transparent;background:transparent;box-shadow:none;color:#5C546E}
+.c-btn-danger{background:#F2C6B4;box-shadow:2px 2px 0 #2A2633}
+.c-kit-field{margin-bottom:10px}
+.c-kit-field:last-child{margin-bottom:0}
+.c-kit-field label{display:block;font-size:10px;font-weight:800;color:#4A4358;margin-bottom:4px}
+.c-input{width:100%;height:34px;border:2px solid #2A2633;border-radius:12px;padding:0 11px;font-family:'Noto Sans SC',sans-serif;font-size:12px;background:#FFFDF9;color:#2A2633}
+.c-input:focus{outline:none;box-shadow:2px 2px 0 #F4DA94}
+.c-input::placeholder{color:#9C94AB}
+.c-kit-field small{display:block;font-size:9.5px;color:#6E6680;font-weight:500;margin-top:4px}
+.c-tags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.c-check-demo{display:flex;align-items:center;gap:9px;font-size:11.5px;font-weight:700;color:#3A3450;margin-top:7px}
+.c-check-demo .c-check{pointer-events:none;width:20px;height:20px}
+.c-bar-line{display:flex;justify-content:space-between;font-size:10.5px;font-weight:700;color:#4A4358;margin-bottom:5px}
+.c-bar{height:12px;border:2px solid #2A2633;border-radius:999px;background:#FFFDF9;overflow:hidden;margin-bottom:10px}
+.c-bar i{display:block;height:100%;background:#86BF97;border-right:2px solid #2A2633}
+.c-bar.butter i{background:#F4DA94}
+.c-kit-flex{display:flex;gap:12px;align-items:flex-start}
+.c-kit-flex>*{flex:1;min-width:0}
+.c-toast{display:flex;align-items:center;gap:8px;background:#FFFDF9;border:2px solid #2A2633;border-radius:14px;box-shadow:2px 2px 0 #2A2633;padding:10px 12px;font-size:11.5px;font-weight:700;line-height:1.5}
+.c-toast b{color:#2F6B49;font-weight:800;white-space:nowrap}
+.c-confirm{background:#FFFDF9;border:2px solid #2A2633;border-radius:16px;box-shadow:2px 2px 0 #2A2633;padding:12px 14px}
+.c-confirm h5{margin:0 0 4px;font-size:12.5px;font-weight:800}
+.c-confirm p{margin:0 0 10px;font-size:10.5px;color:#6E6680;line-height:1.6;font-weight:500}
+.c-confirm .row{display:flex;gap:6px;justify-content:flex-end}
+.c-confirm .c-btn{padding:5px 12px;font-size:11px}
+
+/* =========================================================
+   4. Scheme D · 瑞士网格 Swiss Clarity（新方向）
+   ========================================================= */
+.d-app{position:relative;width:1240px;background:#F5F5F2;color:#111214;font-family:'Noto Sans SC',sans-serif;border:1px solid #111214;box-shadow:0 24px 60px rgba(20,22,28,.14)}
+.d-shell{display:grid;grid-template-columns:212px minmax(0,1fr)}
+.d-side{background:#FFFFFF;border-right:1px solid #DCDBD4;padding:20px 0 16px;display:flex;flex-direction:column}
+.d-brand{display:flex;align-items:center;gap:10px;padding:0 20px 16px;border-bottom:1px solid #E6E5DE;margin-bottom:10px}
+.d-logo{width:30px;height:30px;background:#111214;color:#fff;display:grid;place-items:center;font-family:'Inter Tight',sans-serif;font-weight:700;font-size:18px;line-height:1;padding-bottom:1px}
+.d-brand b{font-family:'Inter Tight','Noto Sans SC',sans-serif;font-size:17px;font-weight:700;letter-spacing:-.01em;line-height:1;display:block}
+.d-brand small{display:block;font-family:'Inter Tight','Noto Sans SC',sans-serif;font-size:8.5px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:#6E6F6B;margin-top:4px}
+.d-nav-label{font-family:'Inter Tight','Noto Sans SC',sans-serif;font-size:9px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:#8A8B86;padding:8px 20px 5px}
+.d-nav a{display:flex;align-items:center;gap:10px;padding:8px 20px;font-size:13px;font-weight:500;color:#4B4C48;border-left:2px solid transparent;cursor:pointer;text-decoration:none}
+.d-nav a .ic{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.d-nav a.active{color:#111214;font-weight:700;border-left-color:#254EDB;background:#F0F1EE}
+.d-nav a:hover:not(.active){background:#F7F7F5;color:#111214}
+.d-nav a .d-badge{margin-left:auto;font-family:'Inter Tight',sans-serif;font-size:10px;font-weight:600;color:#254EDB}
+.d-side-foot{margin-top:auto;padding:14px 20px 0;border-top:1px solid #E6E5DE;font-family:'Inter Tight','Noto Sans SC',sans-serif;font-size:9.5px;letter-spacing:.06em;color:#8A8B86;line-height:1.7}
+.d-side-foot b{color:#111214;font-weight:600}
+.d-right{min-width:0;display:flex;flex-direction:column}
+.d-topbar{display:flex;justify-content:space-between;align-items:center;padding:0 28px;height:50px;border-bottom:1px solid #DCDBD4;background:#FFFFFF}
+.d-crumb{font-family:'Inter Tight','Noto Sans SC',sans-serif;font-size:11px;letter-spacing:.04em;color:#6E6F6B;display:flex;gap:8px;align-items:center}
+.d-crumb b{color:#111214;font-weight:600}
+.d-crumb i{font-style:normal;color:#BEBDB6}
+.d-top-right{display:flex;align-items:center;gap:10px}
+.d-search{display:flex;align-items:center;gap:6px;height:30px;padding:0 10px;border:1px solid #DCDBD4;background:#F7F7F5;font-size:11px;color:#8A8B86;width:170px;border-radius:4px}
+.d-search kbd{margin-left:auto;font-family:'Inter Tight',sans-serif;font-size:9px;border:1px solid #DCDBD4;padding:1px 4px;background:#fff;border-radius:2px;color:#6E6F6B}
+.d-skin{display:flex;border:1px solid #DCDBD4;border-radius:4px;overflow:hidden;background:#F7F7F5}
+.d-skin button{border:0;background:transparent;font-family:'Noto Sans SC',sans-serif;font-size:10px;font-weight:600;padding:5px 9px;color:#6E6F6B;cursor:pointer;border-right:1px solid #E2E1DA}
+.d-skin button:last-child{border-right:0}
+.d-skin button.is-on{background:#111214;color:#fff}
+.d-view{padding:24px 28px 28px}
+.d-head{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;padding-bottom:16px;border-bottom:2px solid #111214}
+.d-eyebrow{font-family:'Inter Tight','Noto Sans SC',sans-serif;font-size:10px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:#254EDB;margin-bottom:8px}
+.d-head h2{margin:0 0 5px;font-weight:700;font-size:29px;letter-spacing:-.01em}
+.d-head p{margin:0;font-size:12px;color:#6E6F6B}
+.d-head-actions{display:flex;gap:8px}
+.d-btn{font-family:'Noto Sans SC',sans-serif;font-size:12px;font-weight:500;padding:8px 14px;border:1px solid #111214;background:transparent;border-radius:4px;cursor:pointer;color:#111214;white-space:nowrap}
+.d-btn-solid{background:#111214;color:#fff}
+.d-btn-accent{background:#254EDB;border-color:#254EDB;color:#fff}
+.d-kpis{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid #DCDBD4;margin-bottom:20px}
+.d-kpi{padding:16px 18px 16px 0;border-right:1px solid #DCDBD4;margin-right:18px}
+.d-kpi:last-child{border-right:0;margin-right:0}
+.d-kpi>small{display:block;font-family:'Inter Tight','Noto Sans SC',sans-serif;font-size:9.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:#6E6F6B;margin-bottom:7px}
+.d-kpi b{font-family:'Inter Tight','Noto Sans SC',sans-serif;font-size:34px;font-weight:600;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums;display:block}
+.d-kpi b small{font-size:14px;font-weight:500;letter-spacing:0;color:#6E6F6B;margin-left:2px}
+.d-kpi span{display:block;font-size:10.5px;color:#6E6F6B;margin-top:6px}
+.d-kpi span em{font-style:normal;color:#1B7F4C;font-weight:600}
+.d-kpi span em.neg{color:#C0392B}
+.d-grid{display:grid;grid-template-columns:repeat(12,1fr);gap:20px}
+.d-col-7{grid-column:span 7}
+.d-col-5{grid-column:span 5}
+.d-col-12{grid-column:span 12}
+.d-col-4{grid-column:span 4}
+.d-col-6{grid-column:span 6}
+.d-sec-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:6px}
+.d-sec-head h3{margin:0;font-size:15px;font-weight:700;display:flex;align-items:baseline;gap:8px}
+.d-sec-head h3 i{font-family:'Inter Tight',sans-serif;font-style:normal;font-size:11px;font-weight:600;color:#254EDB}
+.d-sec-head>span{font-family:'Inter Tight','Noto Sans SC',sans-serif;font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:#8A8B86}
+.d-subhead{font-family:'Inter Tight','Noto Sans SC',sans-serif;font-size:9px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:#8A8B86;margin:12px 0 2px}
+.d-row{display:flex;align-items:center;gap:11px;padding:9px 0;border-top:1px solid #E2E1DA;cursor:pointer}
+.d-check{width:17px;height:17px;border:1.5px solid #111214;background:transparent;border-radius:2px;padding:0;display:grid;place-items:center;flex:none;cursor:pointer}
+.d-row.done .d-check{background:#111214}
+.d-row.done .d-check::after{content:"✓";color:#fff;font-size:11px;line-height:1}
+.d-row-main{flex:1;display:flex;align-items:baseline;gap:12px;min-width:0}
+.d-row-name{font-size:14px;font-weight:500}
+.d-row.done .d-row-name{color:#8A8B86;text-decoration:line-through;text-decoration-thickness:1px}
+.d-row-meta{font-size:10.5px;color:#8A8B86;white-space:nowrap}
+.d-row-tag{font-family:'Inter Tight','Noto Sans SC',sans-serif;font-size:8.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#6E6F6B;border:1px solid #DCDBD4;padding:2px 6px;border-radius:2px;background:#fff;flex:none}
+.d-panel{background:#FFFFFF;border:1px solid #DCDBD4;border-radius:6px;padding:16px 18px}
+.d-side-block{background:#FFFFFF;border:1px solid #DCDBD4;border-radius:6px;padding:16px 18px}
+.d-side-block + .d-side-block{margin-top:14px}
+.d-block-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}
+.d-block-head h4{margin:0;font-size:13px;font-weight:700}
+.d-block-head span{font-family:'Inter Tight','Noto Sans SC',sans-serif;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:#8A8B86}
+.d-goal{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #E9E8E2;font-size:12.5px}
+.d-goal b{flex:1;font-weight:500}
+.d-goal em{font-style:normal;font-family:'Inter Tight','Noto Sans SC',sans-serif;font-size:10px;font-weight:600;padding:2px 7px;border:1px solid #DCDBD4;border-radius:2px;color:#6E6F6B}
+.d-goal em.on{background:#111214;color:#fff;border-color:#111214}
+.d-money{font-family:'Inter Tight',sans-serif;font-size:36px;font-weight:600;letter-spacing:-.03em;line-height:1.05;margin:2px 0 4px;font-variant-numeric:tabular-nums}
+.d-money small{font-size:13px;font-weight:500;color:#6E6F6B;margin-left:6px;letter-spacing:0}
+.d-spark{width:100%;height:46px;display:block;margin:4px 0}
+.d-spark .line{fill:none;stroke:#111214;stroke-width:1.6}
+.d-spark .area{fill:rgba(37,78,219,.08)}
+.d-mini-row{display:flex;justify-content:space-between;font-size:10.5px;color:#6E6F6B;border-top:1px solid #E9E8E2;padding-top:8px;margin-top:4px}
+.d-lights div{display:flex;align-items:center;gap:8px;font-size:12px;padding:6px 0;border-top:1px solid #E9E8E2}
+.d-led{width:8px;height:8px;border-radius:50%;flex:none;background:#1B7F4C}
+.d-led.warn{background:#C98A2E}
+.d-led.off{background:#C0392B}
+.d-lights div b{margin-left:auto;font-family:'Inter Tight','Noto Sans SC',sans-serif;font-size:10px;font-weight:500;color:#6E6F6B}
+.d-inline-stats{display:grid;grid-template-columns:1fr 1fr;gap:0}
+.d-inline-stats div{padding:8px 0;border-top:1px solid #E9E8E2}
+.d-inline-stats small{display:block;font-family:'Inter Tight','Noto Sans SC',sans-serif;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:#8A8B86;margin-bottom:3px}
+.d-inline-stats b{font-family:'Inter Tight','Noto Sans SC',sans-serif;font-size:19px;font-weight:600;font-variant-numeric:tabular-nums}
+.d-inline-stats b small{display:inline;font-size:10px;color:#6E6F6B;margin-left:2px;letter-spacing:0}
+.d-alloc-bar{display:flex;height:18px;border:1px solid #111214;overflow:hidden;margin:6px 0 14px}
+.d-alloc-bar i{display:block;height:100%;border-right:1px solid #111214}
+.d-alloc-bar i:last-child{border-right:0}
+.d-legend{display:grid;grid-template-columns:1fr 1fr;gap:8px 18px}
+.d-legend div{display:flex;align-items:center;gap:8px;font-size:12px;padding-bottom:6px;border-bottom:1px solid #E9E8E2}
+.d-legend i{width:10px;height:10px;flex:none;border:1px solid #111214}
+.d-legend b{margin-left:auto;font-family:'Inter Tight','Noto Sans SC',sans-serif;font-weight:600}
+.d-legend span{color:#6E6F6B;font-size:10.5px;font-family:'Inter Tight',sans-serif}
+.d-table{width:100%;border-collapse:collapse;margin-top:8px}
+.d-table th{text-align:left;font-family:'Inter Tight','Noto Sans SC',sans-serif;font-size:9px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:#8A8B86;padding:0 8px 8px 0;border-bottom:1px solid #111214}
+.d-table td{font-size:12px;padding:10px 8px 10px 0;border-bottom:1px solid #E9E8E2;vertical-align:middle}
+.d-table td.num{font-family:'Inter Tight',sans-serif;font-variant-numeric:tabular-nums;font-weight:600}
+.d-table td.mono{font-family:'Inter Tight',sans-serif;font-size:11px;color:#6E6F6B}
+.d-table tr:last-child td{border-bottom:0}
+.d-sig{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;font-weight:600}
+.d-sig::before{content:"";width:7px;height:7px;border-radius:50%;background:#1B7F4C}
+.d-sig.warn::before{background:#C98A2E}
+.d-sig.off::before{background:#C0392B}
+.d-chip{display:inline-block;font-family:'Inter Tight','Noto Sans SC',sans-serif;font-size:9px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;padding:2px 6px;border:1px solid #DCDBD4;border-radius:2px;background:#fff;color:#4B4C48}
+.d-chip.blue{background:#EAF0FF;border-color:#C7D5FF;color:#254EDB}
+.d-chip.green{background:#EAF5EE;border-color:#C9E3D2;color:#1B7F4C}
+.d-input{width:100%;height:34px;border:1px solid #111214;border-radius:4px;padding:0 10px;font-family:'Noto Sans SC',sans-serif;font-size:12px;background:#fff;color:#111214}
+.d-input::placeholder{color:#A2A39E}
+.d-input:focus{outline:none;box-shadow:0 0 0 1px #111214, 0 0 0 4px rgba(37,78,219,.12)}
+.d-field{margin-bottom:10px}
+.d-field:last-child{margin-bottom:0}
+.d-field label{display:block;font-size:10px;font-weight:600;color:#6E6F6B;margin-bottom:4px;letter-spacing:.02em}
+.d-field small{display:block;font-size:10px;color:#8A8B86;margin-top:4px}
+.d-tags{display:flex;flex-wrap:wrap;gap:6px}
+.d-toast{display:flex;align-items:center;gap:8px;background:#111214;color:#fff;font-size:12px;padding:10px 12px;border-radius:4px}
+.d-toast b{color:#9DB7FF;font-weight:600}
+.d-confirm{border:1px solid #111214;background:#fff;padding:12px 14px;border-radius:4px}
+.d-confirm h5{margin:0 0 4px;font-size:12.5px}
+.d-confirm p{margin:0 0 10px;font-size:11px;color:#6E6F6B;line-height:1.6}
+.d-confirm .row{display:flex;gap:8px}
+.d-confirm .d-btn{padding:5px 10px;font-size:11px}
+.d-kit-flex{display:flex;gap:12px;align-items:flex-start}
+.d-kit-flex>*{flex:1;min-width:0}
+.d-bar-line{display:flex;justify-content:space-between;font-family:'Inter Tight','Noto Sans SC',sans-serif;font-size:10px;color:#6E6F6B;margin-bottom:5px}
+.d-bar-line b{color:#111214;font-weight:600}
+.d-bar{height:5px;background:#E9E8E2;margin-bottom:12px}
+.d-bar i{display:block;height:100%;background:#111214}
+.d-bar.blue i{background:#254EDB}
+
+/* =========================================================
+   5. Responsive（评审页外壳）
+   ========================================================= */
+@media (max-width:1080px){
+  .wrap{padding:0 22px}
+  .intro{grid-template-columns:1fr;gap:24px;padding:32px 0 26px}
+  .intro h1{font-size:42px}
+  .scheme-d .intro h1{font-size:40px}
+  .notes{grid-template-columns:1fr}
+  .rb-meta{display:none}
+  .rb-brand small{display:none}
+}
+@media (max-width:720px){
+  .review-bar{gap:10px;padding:0 12px}
+  .rb-tab em{display:none}
+  .rb-tab{padding:6px 10px 6px 6px}
+  .spec{grid-template-columns:1fr}
+  .intro h1{font-size:34px}
+  .scheme-b .intro h1{font-size:30px}
+  .stage-bar{align-items:flex-start;flex-direction:column}
+}
+</style>
+</head>
+<body>
+
+<!-- ===== SVG icon sprite ===== -->
+<svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 4v16h16"/><path d="M8 16v-4"/><path d="M12 16V8"/><path d="M16 16v-5"/><path d="M20 16V6"/></symbol>
+  <symbol id="i-review" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 13.6-5.6L20 8"/><path d="M20 4v4h-4"/><path d="M20 12a8 8 0 0 1-13.6 5.6L4 16"/><path d="M4 20v-4h4"/></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24"><rect x="3.5" y="6" width="17" height="13" rx="2.5"/><path d="M3.5 10h17"/><circle cx="16.5" cy="14.5" r="1.2"/></symbol>
+  <symbol id="i-candle" viewBox="0 0 24 24"><path d="M7 4v4"/><rect x="5" y="8" width="4" height="7" rx="1"/><path d="M7 15v5"/><path d="M17 3v3"/><rect x="15" y="6" width="4" height="8" rx="1"/><path d="M17 14v6"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 7a4 4 0 0 1 7 3.4C19 15.6 12 20 12 20Z"/></symbol>
+  <symbol id="i-gift" viewBox="0 0 24 24"><rect x="4" y="9" width="16" height="11" rx="1.5"/><path d="M3 9h18"/><path d="M12 9v11"/><path d="M12 9C10 4.5 5.5 5 6.5 8.5 7 9.6 9.5 9.6 12 9Zm0 0c2-4.5 6.5-4 5.5-.5C17 9.6 14.5 9.6 12 9Z"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M18 6l-1.6 1.6M7.6 16.4 6 18"/></symbol>
+</svg>
+
+<!-- ===== 顶部方案切换 ===== -->
+<header class="review-bar">
+  <div class="rb-brand">
+    <span class="rb-mark">L</span>
+    <div><b>LifeOS</b><small>UI 重构 · 已选 B · v3 优化稿</small></div>
+  </div>
+  <nav class="rb-tabs" role="tablist" aria-label="视觉方案">
+    <button class="rb-tab is-active" data-target="b" role="tab" aria-selected="true"><i>B</i><span>午夜终端</span><em>已选 · V3</em></button>
+    <button class="rb-tab" data-target="c" role="tab" aria-selected="false"><i>C</i><span>软糖便当</span><em>Bento Pop</em></button>
+    <button class="rb-tab" data-target="d" role="tab" aria-selected="false"><i>D</i><span>瑞士网格</span><em>Swiss Grid</em></button>
+  </nav>
+  <div class="rb-meta">v3 · 2026.12.21</div>
+</header>
+
+<!-- =========================================================
+     方案 B · 午夜终端 Night Terminal（v3 深化稿 · 已选）
+     ========================================================= -->
+<section class="scheme scheme-b" id="scheme-b" data-scheme="b">
+  <div class="wrap">
+    <header class="intro">
+      <div class="intro-copy">
+        <div class="eyebrow">已选方案 · Direction B <b>v3 优化</b></div>
+        <h1>午夜终端<span>Night Terminal</span></h1>
+        <p class="lede">v3 在 v2 降噪基础上继续收：拿掉终端扮演式的装饰文案（<code>LIFEOS://</code>、<code>DB OK</code>、<code>01 //</code> 这类），面板标题改为中文优先、等宽英文只做后缀；绿色只留给勾选、主按钮与正向状态，连续天数等标签回到中性灰；列表更紧凑、数字全部等宽对齐，并补上近 7 日评分条与结余脚注。</p>
+        <div class="chips"><span>中文优先</span><span>绿色只给状态</span><span>等宽数字</span><span>单行紧凑列表</span></div>
+        <div class="ref">参考气质：<b>Copilot Money 的深色财务面板 × Linear 的工程感 × 交易终端</b></div>
+      </div>
+      <div class="spec">
+        <div class="spec-card">
+          <h4><span>字体</span><span>Type</span></h4>
+          <div class="b-type-h">晚上好，Cos<span style="color:#A9CF8E;font-family:'JetBrains Mono',monospace">_</span></div>
+          <div class="b-type-row"><b>JetBrains Mono</b><span>数字 / 英文 / 时间</span></div>
+          <div class="b-type-row"><b>Noto Sans SC 500–600</b><span>中文标题与正文</span></div>
+          <div class="b-type-row"><b>tabular-nums</b><span>全部数字等宽对齐</span></div>
+        </div>
+        <div class="spec-card">
+          <h4><span>圆角</span><span>Radius</span></h4>
+          <div class="b-radii">
+            <div><i style="border-radius:10px"></i><b>10px</b><span>面板</span></div>
+            <div><i style="border-radius:6px"></i><b>6px</b><span>按钮 / 输入</span></div>
+            <div><i style="border-radius:4px"></i><b>4px</b><span>标签 / 勾选</span></div>
+          </div>
+        </div>
+        <div class="spec-card">
+          <h4><span>配色</span><span>Palette</span></h4>
+          <div class="b-swatches">
+            <div><i style="background:#0B1015"></i><b>#0B1015</b><span>底</span></div>
+            <div><i style="background:#111821"></i><b>#111821</b><span>面板</span></div>
+            <div><i style="background:#1E2A36"></i><b>#1E2A36</b><span>描边</span></div>
+            <div><i style="background:#A9CF8E"></i><b>#A9CF8E</b><span>灰绿</span></div>
+            <div><i style="background:#79B4C4"></i><b>#79B4C4</b><span>灰青</span></div>
+            <div><i style="background:#D3A15C"></i><b>#D3A15C</b><span>琥珀</span></div>
+          </div>
+        </div>
+        <div class="spec-card">
+          <h4><span>质感</span><span>Surface</span></h4>
+          <div class="b-demo-glow">● 状态绿 <span style="color:#7D8E9F">/ 1px 描边 + 6% 底色</span></div>
+          <div class="b-surface-note">
+            <ul><li>无外发光、无渐变：1px 描边 + 细顶高光分层</li><li>绿色只给勾选 / 主按钮 / 进度环 / 正向状态</li><li>标题中文优先，等宽英文只做后缀与数字</li></ul>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div class="stage-bar">
+      <div class="stage-cap"><span><b>● 原型预览</b></span><span>同一组数据的 3 个视图</span><span><i>点击任意条目可打卡（计数实时更新）· 右上角「SKIN」可切外观 · 键盘 1 / 2 / 3</i></span></div>
+      <div class="view-tabs" role="tablist" aria-label="原型视图">
+        <button class="is-active" data-view-btn="today">今日</button>
+        <button data-view-btn="wealth">理财</button>
+        <button data-view-btn="kit">组件样张</button>
+      </div>
+    </div>
+    <div class="stage">
+      <div class="stage-fit">
+        <div class="stage-inner">
+          <div class="app b-app">
+            <div class="b-sysbar">
+              <div class="b-sys-left"><span class="b-dot"></span><b>LifeOS</b><span class="b-dim">/</span><span class="b-sys-page">今日</span></div>
+              <div class="b-sys-mid">2026-12-21 周一 · 第 52 周</div>
+              <div class="b-sys-right">
+                <span class="b-ok">本地数据</span>
+                <div class="b-skin" aria-label="外观切换"><span>SKIN</span><button class="is-on" data-skin="b">终端</button><button data-skin="c">便当</button><button data-skin="d">网格</button></div>
+                <span class="b-clock">20:14</span>
+              </div>
+            </div>
+            <div class="b-body">
+              <aside class="b-rail">
+                <div class="b-rail-logo">L</div>
+                <nav>
+                  <a class="active"><svg class="ic"><use href="#i-home"/></svg><span>今日</span></a>
+                  <a><svg class="ic"><use href="#i-chart"/></svg><span>数据</span></a>
+                  <a><svg class="ic"><use href="#i-review"/></svg><span>复盘</span></a>
+                  <a><svg class="ic"><use href="#i-wallet"/></svg><span>财务</span></a>
+                  <a><svg class="ic"><use href="#i-candle"/></svg><span>理财</span></a>
+                  <a><svg class="ic"><use href="#i-heart"/></svg><span>健康</span></a>
+                  <a><svg class="ic"><use href="#i-gift"/></svg><span>奖励</span></a>
+                  <a><svg class="ic"><use href="#i-gear"/></svg><span>设置</span></a>
+                </nav>
+                <div class="b-rail-bottom">COS<br><span>ESTP</span></div>
+              </aside>
+
+              <main class="b-main">
+                <!-- B 视图 1：今日 -->
+                <div class="mock-view is-active" data-view="today">
+                  <div class="b-top">
+                    <div>
+                      <div class="b-kicker">2026.12.21 · 周一 · 第 52 周</div>
+                      <h2>晚上好，Cos<span class="b-cursor">_</span></h2>
+                      <div class="b-sub">已完成 <b data-b-done>3</b> / <span data-b-total>6</span> 项 · +18 积分 · 连续 12 天</div>
+                    </div>
+                    <div class="b-actions">
+                      <button class="b-btn">＋ 记一笔</button>
+                      <button class="b-btn b-btn-solid">＋ 新任务</button>
+                    </div>
+                  </div>
+
+                  <div class="b-grid">
+                    <section class="b-panel b-actions-panel">
+                      <header class="b-ph"><div class="b-ph-t"><b>今日行动</b><em>ACTIONS</em></div><span><b data-b-done>3</b> / <span data-b-total>6</span> 完成</span></header>
+
+                      <div class="b-subhead"><span>习惯 · HABITS</span><span>STREAK</span></div>
+                      <div class="b-habit" data-habit>
+                        <button class="b-check" data-check aria-label="打卡"></button>
+                        <div class="b-hname"><b>早睡 23:30</b><small>健康 · 今晚目标</small></div>
+                        <span class="b-streak">0D</span>
+                      </div>
+                      <div class="b-habit done" data-habit>
+                        <button class="b-check" data-check aria-label="取消打卡"></button>
+                        <div class="b-hname"><b>运动 30 分钟</b><small>健康 · 力量训练</small></div>
+                        <span class="b-streak">4D</span>
+                      </div>
+                      <div class="b-habit done" data-habit>
+                        <button class="b-check" data-check aria-label="取消打卡"></button>
+                        <div class="b-hname"><b>读书 20 页</b><small>成长 · 《深度工作》</small></div>
+                        <span class="b-streak">4D</span>
+                      </div>
+                      <div class="b-habit done" data-habit>
+                        <button class="b-check" data-check aria-label="取消打卡"></button>
+                        <div class="b-hname"><b>记单词</b><small>成长 · 六级高频词</small></div>
+                        <span class="b-streak">1D</span>
+                      </div>
+
+                      <div class="b-subhead"><span>待办 · TASKS</span><span>DUE</span></div>
+                      <div class="b-habit" data-habit>
+                        <button class="b-check" data-check aria-label="完成待办"></button>
+                        <div class="b-hname"><b>把本月复盘写完</b><small>来自月度复盘</small></div>
+                        <span class="b-streak b-streak--due">今天</span>
+                      </div>
+                      <div class="b-habit" data-habit>
+                        <button class="b-check" data-check aria-label="完成待办"></button>
+                        <div class="b-hname"><b>更新简历</b><small>求职</small></div>
+                        <span class="b-streak">明天</span>
+                      </div>
+                      <div class="b-add-row"><span>＋ 添加习惯或任务</span><kbd>N</kbd></div>
+                      <div class="b-actions-foot">
+                        <div class="b-af-head"><span>今日进度</span><b><span data-b-done>3</span> / <span data-b-total>6</span> 项</b></div>
+                        <div class="b-af-bar"><i data-b-bar style="width:50%"></i></div>
+                        <div class="b-af-note">完成全部待办再 +6 分 · 连续天数保持中</div>
+                      </div>
+                    </section>
+
+                    <section class="b-panel b-score-panel">
+                      <header class="b-ph"><div class="b-ph-t"><b>本月评分</b><em>SCORE</em></div><span>DEC</span></header>
+                      <div class="b-score-wrap">
+                        <div class="b-ring-box">
+                          <svg class="b-ring" viewBox="0 0 120 120" aria-hidden="true">
+                            <circle cx="60" cy="60" r="50"/>
+                            <circle class="b-ring-val" cx="60" cy="60" r="50"/>
+                          </svg>
+                          <div class="b-score-center"><b>8.6</b><span>/ 10</span></div>
+                        </div>
+                        <div class="b-score-side">
+                          <div><small>VS LAST MONTH</small><b class="up">▲ 0.4</b></div>
+                          <div><small>POINTS</small><b>1,280 PTS</b></div>
+                          <div><small>STREAK</small><b>12 DAYS</b></div>
+                        </div>
+                      </div>
+                      <div class="b-week">
+                        <div class="b-week-head"><span>近 7 日评分 · LAST 7 DAYS</span><span>均值 8.2</span></div>
+                        <div class="b-week-bars"><i style="height:58%"></i><i style="height:72%"></i><i style="height:50%"></i><i style="height:88%"></i><i style="height:64%"></i><i style="height:79%"></i><i class="best" style="height:94%"></i></div>
+                        <div class="b-week-days"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div>
+                      </div>
+                    </section>
+
+                    <section class="b-panel b-cash-panel">
+                      <header class="b-ph"><div class="b-ph-t"><b>本月结余</b><em>CASH FLOW</em></div><span>DEC</span></header>
+                      <div class="b-cash-top">
+                        <div><small>本月结余 · 较月初</small><div class="b-cash-num">¥4,280</div></div>
+                        <div class="b-cash-badges"><span>储蓄率 42%</span><span>预算余 ¥1,650</span></div>
+                      </div>
+                      <svg class="b-spark" viewBox="0 0 380 64" preserveAspectRatio="none" aria-hidden="true">
+                        <defs>
+                          <linearGradient id="bGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0" stop-color="#79B4C4" stop-opacity=".16"/>
+                            <stop offset="1" stop-color="#79B4C4" stop-opacity="0"/>
+                          </linearGradient>
+                        </defs>
+                        <path d="M0,50 L30,44 L60,47 L90,37 L120,40 L150,30 L180,34 L210,23 L240,27 L270,18 L300,21 L330,11 L360,15 L380,8 L380,64 L0,64 Z" fill="url(#bGrad)"/>
+                        <polyline class="line" points="0,50 30,44 60,47 90,37 120,40 150,30 180,34 210,23 240,27 270,18 300,21 330,11 360,15 380,8"/>
+                        <circle cx="380" cy="8" r="2.6" fill="#A9CF8E"/>
+                      </svg>
+                      <div class="b-cash-foot"><span>月初 ¥3,640</span><span>今日 ¥4,280 <i>▲ 640</i></span></div>
+                    </section>
+
+                    <section class="b-panel b-wealth-panel">
+                      <header class="b-ph"><div class="b-ph-t"><b>理财信号</b><em>WEALTH</em></div><span>行情 12-19</span></header>
+                      <div class="b-wealth-top"><b>5</b><small>/6</small><span>六维绿灯 · 可执行</span></div>
+                      <div class="b-signal"><i class="on"></i><span>纳指 100</span><em>定投</em><b>12.25</b></div>
+                      <div class="b-signal"><i class="mid"></i><span>创业板指</span><em>观望</em><b>—</b></div>
+                      <div class="b-signal"><i class="on"></i><span>红利低波</span><em>低估</em><b>+2.1%</b></div>
+                    </section>
+
+                    <section class="b-panel b-health-panel">
+                      <header class="b-ph"><div class="b-ph-t"><b>健康</b><em>HEALTH</em></div><span>W52</span></header>
+                      <div class="b-health-num"><b>76.4</b><span>kg <i>▼ 0.8</i></span></div>
+                      <div class="b-seg">训练 2 / 3
+                        <div class="b-segs"><i class="on"></i><i class="on"></i><i></i></div>
+                      </div>
+                    </section>
+
+                    <section class="b-panel b-count-panel">
+                      <header class="b-ph"><div class="b-ph-t"><b>倒数日</b><em>EVENT</em></div><span>NEXT</span></header>
+                      <div class="b-count-label">元旦出行</div>
+                      <div class="b-count-num"><b>11</b><span>DAYS</span></div>
+                      <div class="b-count-date">2027.01.01 · 和 Lulu</div>
+                    </section>
+                  </div>
+                </div>
+
+                <!-- B 视图 2：理财 -->
+                <div class="mock-view" data-view="wealth">
+                  <div class="b-top">
+                    <div>
+                      <div class="b-kicker">行情 12-19 · 2 天前 · 仓位 62% / 红线 80%</div>
+                      <h2>理财总览<span class="b-cursor">_</span></h2>
+                      <div class="b-sub">总资产 ¥128,400 · 本月 +3.1% · 六维绿灯 5 / 6</div>
+                    </div>
+                    <div class="b-actions">
+                      <button class="b-btn">＋ 记一笔操作</button>
+                      <button class="b-btn b-btn-solid">刷新行情</button>
+                    </div>
+                  </div>
+
+                  <div class="b-grid b-grid--wealth">
+                    <section class="b-panel b-w-summary">
+                      <header class="b-ph"><div class="b-ph-t"><b>资产总览</b><em>OVERVIEW</em></div><span>12-19</span></header>
+                      <div class="b-stat-row">
+                        <div class="b-stat"><small>总资产</small><b>¥128,400</b><span>较上月 +¥3,860</span></div>
+                        <div class="b-stat"><small>本月收益</small><b>+3.1%</b><span>纳指 100 贡献最大</span></div>
+                        <div class="b-stat"><small>仓位</small><b>62%<em>/ 80%</em></b><span>距红线还有 18%</span></div>
+                      </div>
+                      <div class="b-subhead"><span>近 6 月净值 · EQUITY</span><span>+9.4%</span></div>
+                      <svg class="b-spark" viewBox="0 0 620 70" preserveAspectRatio="none" aria-hidden="true">
+                        <polyline class="line" points="0,58 44,55 88,57 132,48 176,50 220,42 264,45 308,36 352,39 396,29 440,32 484,24 528,27 572,17 620,12"/>
+                        <circle cx="620" cy="12" r="2.6" fill="#A9CF8E"/>
+                      </svg>
+                    </section>
+
+                    <section class="b-panel b-w-alloc">
+                      <header class="b-ph"><div class="b-ph-t"><b>资产配置</b><em>ALLOCATION</em></div><span>目标 vs 实际</span></header>
+                      <div class="b-alloc-bar">
+                        <i style="width:45%;background:#A9CF8E"></i><i style="width:20%;background:#79B4C4"></i><i style="width:25%;background:#7E9FD1"></i><i style="width:10%;background:#3A4A59"></i>
+                      </div>
+                      <div class="b-alloc-row"><i style="background:#A9CF8E"></i><b>纳指 100</b><em>45%</em><span>¥57,800</span></div>
+                      <div class="b-alloc-row"><i style="background:#79B4C4"></i><b>创业板指</b><em>20%</em><span>¥25,680</span></div>
+                      <div class="b-alloc-row"><i style="background:#7E9FD1"></i><b>红利低波</b><em>25%</em><span>¥32,100</span></div>
+                      <div class="b-alloc-row"><i style="background:#3A4A59"></i><b>现金</b><em>10%</em><span>¥12,820</span></div>
+                    </section>
+
+                    <section class="b-panel b-w-signals">
+                      <header class="b-ph"><div class="b-ph-t"><b>标的信号</b><em>SIGNALS</em></div><span>5 / 6 绿灯</span></header>
+                      <div class="b-sig-row">
+                        <span class="b-sig-dot"></span>
+                        <div class="b-sig-name"><b>纳指 100 · 定投</b><small>每月 25 日 · 长期持有</small></div>
+                        <span class="b-sig-pe">PE 分位 68%</span>
+                        <span class="b-sig-act">12.25 定投 ¥1,500</span>
+                      </div>
+                      <div class="b-sig-row">
+                        <span class="b-sig-dot mid"></span>
+                        <div class="b-sig-name"><b>创业板指 · 波段</b><small>区间 1900–2300 · 不追高</small></div>
+                        <span class="b-sig-pe">PE 分位 34%</span>
+                        <span class="b-sig-act mid">观望 · 等 2100 点</span>
+                      </div>
+                      <div class="b-sig-row">
+                        <span class="b-sig-dot"></span>
+                        <div class="b-sig-name"><b>红利低波 · 波段</b><small>股息率 5.1% · 回撤保护</small></div>
+                        <span class="b-sig-pe">PE 分位 18%</span>
+                        <span class="b-sig-act">低估 · 可加 ¥2,000</span>
+                      </div>
+                    </section>
+
+                    <section class="b-panel b-w-ledger">
+                      <header class="b-ph"><div class="b-ph-t"><b>操作台账</b><em>LEDGER</em></div><span>DEC</span></header>
+                      <div class="b-ledger-row"><time>12-18</time><b>红利低波</b><em>买入</em><span class="buy">+¥2,000</span></div>
+                      <div class="b-ledger-row"><time>12-15</time><b>纳指 100</b><em>定投</em><span class="buy">+¥1,500</span></div>
+                      <div class="b-ledger-row"><time>12-08</time><b>创业板指</b><em>观察</em><span class="hold">未操作</span></div>
+                      <div class="b-ledger-row"><time>12-01</time><b>红利低波</b><em>分红</em><span class="buy">+¥186</span></div>
+                    </section>
+                  </div>
+                </div>
+
+                <!-- B 视图 3：组件样张 -->
+                <div class="mock-view" data-view="kit">
+                  <div class="b-top">
+                    <div>
+                      <div class="b-kicker">UI KIT · 2026.12</div>
+                      <h2>组件样张<span class="b-cursor">_</span></h2>
+                      <div class="b-sub">按钮 · 输入 · 标签 · 进度 · 反馈</div>
+                    </div>
+                  </div>
+                  <div class="b-kit-grid">
+                    <section class="b-panel">
+                      <header class="b-ph"><div class="b-ph-t"><b>按钮</b><em>BUTTONS</em></div></header>
+                      <div class="b-kit-btns">
+                        <button class="b-btn b-btn-solid">＋ 新任务</button>
+                        <button class="b-btn">次要按钮</button>
+                        <button class="b-btn b-btn-ghost">幽灵按钮</button>
+                        <button class="b-btn b-btn-danger">删除习惯</button>
+                      </div>
+                    </section>
+                    <section class="b-panel">
+                      <header class="b-ph"><div class="b-ph-t"><b>输入</b><em>INPUTS</em></div></header>
+                      <div class="b-kit-field">
+                        <label>任务名称</label>
+                        <input class="b-input" value="把本月复盘写完">
+                        <small>截止 12-21 · 来自月度复盘</small>
+                      </div>
+                      <div class="b-kit-field">
+                        <label>金额</label>
+                        <input class="b-input" placeholder="¥ 0.00">
+                      </div>
+                    </section>
+                    <section class="b-panel">
+                      <header class="b-ph"><div class="b-ph-t"><b>标签与复选</b><em>TAGS</em></div></header>
+                      <div class="b-tags">
+                        <span class="b-tag accent">习惯</span>
+                        <span class="b-tag">待办</span>
+                        <span class="b-tag cyan">进行中</span>
+                        <span class="b-tag dim">已归档</span>
+                      </div>
+                      <div class="b-check-demo"><button class="b-check"></button>未完成</div>
+                      <div class="b-check-demo"><button class="b-check" style="background:#A9CF8E;border-color:#A9CF8E"></button>已完成</div>
+                    </section>
+                    <section class="b-panel">
+                      <header class="b-ph"><div class="b-ph-t"><b>进度</b><em>PROGRESS</em></div></header>
+                      <div class="b-bar-line"><span>月评分</span><b>8.6 / 10</b></div>
+                      <div class="b-bar"><i style="width:86%"></i></div>
+                      <div class="b-bar-line"><span>训练</span><b>2 / 3</b></div>
+                      <div class="b-bar cyan"><i style="width:66%"></i></div>
+                      <div class="b-bar-line"><span>预算使用</span><b>58%</b></div>
+                      <div class="b-bar"><i style="width:58%"></i></div>
+                    </section>
+                    <section class="b-panel b-kit-wide">
+                      <header class="b-ph"><div class="b-ph-t"><b>反馈与确认</b><em>FEEDBACK</em></div><span>TOAST · CONFIRM · EMPTY</span></header>
+                      <div class="b-kit-flex">
+                        <div class="b-toast">✓ 已完成「运动 30 分钟」 <b>+2 分 · 连续 5 天</b></div>
+                        <div class="b-confirm">
+                          <h5>删除这个习惯？</h5>
+                          <p>打卡记录与历史统计会完整保留，删除后可在 24 小时内恢复。</p>
+                          <div class="row"><button class="b-btn">取消</button><button class="b-btn b-btn-solid">确认删除</button></div>
+                        </div>
+                        <div class="b-panel" style="border-style:dashed;display:grid;place-items:center;min-height:92px;color:#72869A;font-size:12px;text-align:center">暂无记录<br><span style="font-family:'JetBrains Mono',monospace;font-size:10px;color:#5A6D7F">EMPTY STATE · ＋ 添加第一个习惯</span></div>
+                      </div>
+                    </section>
+                  </div>
+                </div>
+              </main>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="notes">
+      <div class="note">
+        <h5>tokens.css 映射</h5>
+        <ul>
+          <li><code>--bg-0: #0B1015</code>、<code>--card: #111821</code>、<code>--line: #1E2A36</code></li>
+          <li><code>--accent: #A9CF8E</code>、<code>--sky: #79B4C4</code>、<code>--amber: #D3A15C</code>；正文主字 <code>#E9EFF5</code>，次级字 <code>#A8B7C6</code></li>
+          <li><code>--radius-lg: 10px</code>、<code>--radius-md: 6px</code>、标签 <code>4px</code>；glow 阴影令牌全部删除，只保留 <code>inset 0 1px 0 rgba(255,255,255,.03)</code></li>
+        </ul>
+      </div>
+      <div class="note">
+        <h5>v3 优化清单</h5>
+        <ul>
+          <li>去掉 <code>LIFEOS://</code>、<code>DB OK</code>、<code>01 //</code> 等装饰文案：顶栏与面板标题改中文优先，等宽英文只做后缀</li>
+          <li>绿色只留给勾选 / 主按钮 / 进度环 / 正向状态；连续天数标签改中性灰，待办到期用琥珀色</li>
+          <li>习惯行改单行紧凑排版，6 项一屏可扫完；全站数字统一 <code>tabular-nums</code></li>
+          <li>新增近 7 日评分条、结余区间脚注、虚线「添加」入口；点击条目会实时更新完成数</li>
+        </ul>
+      </div>
+      <div class="note">
+        <h5>取舍 / 风险</h5>
+        <ul>
+          <li>仍是暗色：白天阅读、打印 / 导出要配浅色映射（D 的配色可直接当「日间模式」）</li>
+          <li>终端味从「装饰文案」转到「等宽数字 + 深色面板」，更耐看，但角色扮演的玩心少了</li>
+          <li>如果觉得太素：可保留底栏 COS / ESTP，或给 logo 加回极轻的同色描边光</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- =========================================================
+     方案 C · 软糖便当 Soft Bento Pop（v2 低糖版）
+     ========================================================= -->
+<section class="scheme scheme-c" id="scheme-c" data-scheme="c" hidden>
+  <div class="wrap">
+    <header class="intro">
+      <div class="intro-copy">
+        <div class="eyebrow">方案 C · Direction 02 <b>v2 低糖</b></div>
+        <h1>软糖便当<span>Soft Bento Pop</span></h1>
+        <p class="lede">v2 把「软糖便当」的糖度调低：彩色从荧光糖果换成奶油粉彩，拿掉全部 emoji，硬投影缩小、描边改为柔墨色。便当盒与大圆角的快乐还在，但不再抢数据的戏。</p>
+        <div class="chips"><span>奶油粉彩</span><span>去 emoji</span><span>柔墨描边</span><span>22px 圆角</span></div>
+        <div class="ref">参考气质：<b>Duolingo / Habitica 的游戏化 × Apple Bento 的多彩模块</b></div>
+      </div>
+      <div class="spec">
+        <div class="spec-card">
+          <h4><span>字体</span><span>Type</span></h4>
+          <div class="c-type-h">晚上好，Cos</div>
+          <div class="c-type-row"><b>Bricolage Grotesque 800</b><span>大数字 / 英文</span></div>
+          <div class="c-type-row"><b>Noto Sans SC 900</b><span>中文标题</span></div>
+          <div class="c-type-row"><b style="font-weight:500">Noto Sans SC 500</b><span>正文 / 说明</span></div>
+        </div>
+        <div class="spec-card">
+          <h4><span>圆角</span><span>Radius</span></h4>
+          <div class="c-radii">
+            <div><i style="border-radius:13px;box-shadow:2px 2px 0 #2A2633"></i><b>22px</b><span>卡片</span></div>
+            <div><i style="border-radius:8px"></i><b>14px</b><span>内层控件</span></div>
+            <div><i style="border-radius:999px"></i><b>999px</b><span>按钮 / 标签</span></div>
+          </div>
+        </div>
+        <div class="spec-card">
+          <h4><span>配色</span><span>Palette</span></h4>
+          <div class="c-swatches">
+            <div><i style="background:#F7F2E9"></i><b>#F7F2E9</b><span>奶油</span></div>
+            <div><i style="background:#F4DA94"></i><b>#F4DA94</b><span>杏黄</span></div>
+            <div><i style="background:#BFDFC5"></i><b>#BFDFC5</b><span>鼠尾草</span></div>
+            <div><i style="background:#C4DAF0"></i><b>#C4DAF0</b><span>雾蓝</span></div>
+            <div><i style="background:#D8CEEF"></i><b>#D8CEEF</b><span>藕紫</span></div>
+            <div><i style="background:#F2C6B4"></i><b>#F2C6B4</b><span>蜜桃</span></div>
+          </div>
+        </div>
+        <div class="spec-card">
+          <h4><span>质感</span><span>Surface</span></h4>
+          <div class="c-demo-pill">2px 柔墨线 + 硬投影 3px</div>
+          <div class="c-surface-note">
+            <ul><li>墨线 <code style="font-family:'JetBrains Mono';font-size:10px">#2A2633</code>，阴影 <code style="font-family:'JetBrains Mono';font-size:10px">3px 3px 0</code></li><li>彩色块只占首页约 45%，数据页以白卡为主</li><li>图标统一 SVG 线性，不再用 emoji</li></ul>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div class="stage-bar">
+      <div class="stage-cap"><span><b>● 原型预览</b></span><span>同一组数据的 3 个视图</span><span><i>点击任意条目可打卡 · 左上角「外观」可直接切皮肤 · 键盘 1 / 2 / 3</i></span></div>
+      <div class="view-tabs" role="tablist" aria-label="原型视图">
+        <button class="is-active" data-view-btn="today">今日</button>
+        <button data-view-btn="wealth">理财</button>
+        <button data-view-btn="kit">组件样张</button>
+      </div>
+    </div>
+    <div class="stage">
+      <div class="stage-fit">
+        <div class="stage-inner">
+          <div class="app c-app">
+            <aside class="c-side">
+              <div class="c-logo">
+                <span class="c-logo-mark">L</span>
+                <div>LifeOS<small>生活游乐场</small></div>
+              </div>
+              <nav class="c-nav">
+                <a class="active"><svg class="ic"><use href="#i-home"/></svg>今日</a>
+                <a><svg class="ic"><use href="#i-chart"/></svg>数据分析</a>
+                <a><svg class="ic"><use href="#i-review"/></svg>复盘</a>
+                <a><svg class="ic"><use href="#i-wallet"/></svg>财务</a>
+                <a><svg class="ic"><use href="#i-candle"/></svg>理财</a>
+                <a><svg class="ic"><use href="#i-heart"/></svg>健康</a>
+                <a><svg class="ic"><use href="#i-gift"/></svg>奖励</a>
+                <a><svg class="ic"><use href="#i-gear"/></svg>设置</a>
+              </nav>
+              <div class="c-profile">
+                <div class="c-avatar">C</div>
+                <div><b>Cos</b><small>连续 12 天</small></div>
+              </div>
+            </aside>
+
+            <main class="c-main">
+              <!-- C 视图 1：今日 -->
+              <div class="mock-view is-active" data-view="today">
+                <div class="c-top">
+                  <div>
+                    <div class="c-top-meta">
+                      <span class="c-date">12月21日 · 周一</span>
+                      <div class="c-skin" aria-label="外观切换"><button class="is-on" data-skin="c">便当</button><button data-skin="b">终端</button><button data-skin="d">网格</button></div>
+                    </div>
+                    <h2>晚上好，Cos</h2>
+                    <p class="c-sub">今天已完成 <b>3 / 7</b>，再打卡 1 个习惯就凑齐 4 连击。</p>
+                  </div>
+                  <div class="c-top-right">
+                    <div class="c-coin"><i></i>积分 <b>1,280</b></div>
+                    <button class="c-add">＋ 快速记录</button>
+                  </div>
+                </div>
+
+                <div class="c-grid">
+                  <section class="c-tile c-habits">
+                    <div class="c-tile-head"><h3>今日打卡</h3><span class="c-pill">3 / 4</span></div>
+
+                    <div class="c-habit" data-habit>
+                      <button class="c-check" data-check aria-label="打卡"></button>
+                      <div class="c-grow"><b>早睡 23:30</b><small>健康 · 今晚目标</small></div>
+                      <span class="c-tag">习惯</span>
+                    </div>
+                    <div class="c-habit done" data-habit>
+                      <button class="c-check" data-check aria-label="取消打卡"></button>
+                      <div class="c-grow"><b>运动 30 分钟</b><small>健康 · 连续 4 天</small></div>
+                      <span class="c-tag c-tag--sage">习惯</span>
+                    </div>
+                    <div class="c-habit done" data-habit>
+                      <button class="c-check" data-check aria-label="取消打卡"></button>
+                      <div class="c-grow"><b>读书 20 页</b><small>成长 · 连续 4 天</small></div>
+                      <span class="c-tag c-tag--sage">习惯</span>
+                    </div>
+                    <div class="c-habit done" data-habit>
+                      <button class="c-check" data-check aria-label="取消打卡"></button>
+                      <div class="c-grow"><b>记单词</b><small>成长 · 连续 1 天</small></div>
+                      <span class="c-tag c-tag--sage">习惯</span>
+                    </div>
+
+                    <div class="c-todo-divider">待办 · 2 件</div>
+                    <div class="c-habit" data-habit>
+                      <button class="c-check" data-check aria-label="完成待办"></button>
+                      <div class="c-grow"><b>把本月复盘写完</b><small>截止今天 · 来自月度复盘</small></div>
+                      <span class="c-tag c-tag--sky">待办</span>
+                    </div>
+                    <div class="c-habit" data-habit>
+                      <button class="c-check" data-check aria-label="完成待办"></button>
+                      <div class="c-grow"><b>更新简历</b><small>明天 · 求职</small></div>
+                      <span class="c-tag c-tag--sky">待办</span>
+                    </div>
+                  </section>
+
+                  <section class="c-tile c-score">
+                    <div class="c-tile-head"><h3>本月评分</h3><span class="c-pill">12 月</span></div>
+                    <div class="c-score-body">
+                      <div class="c-ring-box">
+                        <svg class="c-ring-svg" viewBox="0 0 120 120" aria-hidden="true">
+                          <circle cx="60" cy="60" r="50"/>
+                          <circle class="val" cx="60" cy="60" r="50"/>
+                        </svg>
+                        <div class="c-ring-center"><b>8.6</b><small>/ 10</small></div>
+                      </div>
+                      <div class="c-score-note">
+                        <span class="c-chip-up">↑ 0.4</span>
+                        <p>比上月更稳<br>超过 82% 的月份</p>
+                      </div>
+                    </div>
+                    <div class="c-score-foot">
+                      <div><small>习惯完成</small><b>86%</b></div>
+                      <div><small>目标达成</small><b>2/3</b></div>
+                      <div><small>本周得分</small><b>+1.2</b></div>
+                    </div>
+                  </section>
+
+                  <section class="c-tile c-finance">
+                    <div class="c-tile-head"><h3>本月结余</h3><span class="c-pill">财务</span></div>
+                    <div class="c-big-money">¥4,280</div>
+                    <svg class="c-fin-spark" viewBox="0 0 300 44" preserveAspectRatio="none" aria-hidden="true">
+                      <polyline class="line" points="0,34 28,29 56,31 84,22 112,25 140,17 168,20 196,11 224,14 252,6 276,9 300,3"/>
+                    </svg>
+                    <div class="c-mini-stats"><span>储蓄率 42%</span><span>预算余 ¥1,650</span></div>
+                  </section>
+
+                  <section class="c-tile c-wealth">
+                    <div class="c-tile-head"><h3>六维绿灯</h3><span class="c-pill">5 / 6</span></div>
+                    <div class="c-leds"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="mid"></i></div>
+                    <div class="c-wrow"><b>纳指 100</b><em>定投</em></div>
+                    <div class="c-wrow"><b>创业板指</b><em>观望</em></div>
+                    <div class="c-wrow"><b>红利低波</b><em>低估</em></div>
+                  </section>
+
+                  <section class="c-tile c-health">
+                    <div class="c-tile-head"><h3>健康</h3><span class="c-pill c-pill--butter">周报</span></div>
+                    <div class="c-health-num">76.4<small>kg</small></div>
+                    <span class="c-chip-down">↓ 0.8</span>
+                    <div class="c-train">训练 2/3 <i class="on"></i><i class="on"></i><i></i></div>
+                  </section>
+
+                  <section class="c-tile c-count">
+                    <div class="c-tile-head"><h3>倒数日</h3><span class="c-pill c-pill--butter">下个</span></div>
+                    <div class="c-count-main"><b>11</b><span>天后<br>元旦出行</span></div>
+                    <div class="c-count-date">2027.01.01 · 和 Lulu 出发</div>
+                  </section>
+
+                  <section class="c-tile c-goals">
+                    <div class="c-tile-head"><h3>本月目标</h3><span class="c-pill c-pill--butter">1 / 3 完成</span></div>
+                    <div class="c-goal">
+                      <span class="c-goal-ic c-goal-ic--sage">✓</span>
+                      <b>读完全书《深度工作》</b>
+                      <em class="c-rating--on">优秀</em>
+                    </div>
+                    <div class="c-goal">
+                      <span class="c-goal-ic c-goal-ic--butter"></span>
+                      <b>每周三次力量训练</b>
+                      <em>2 / 3 周 · 良好</em>
+                    </div>
+                    <div class="c-goal">
+                      <span class="c-goal-ic c-goal-ic--lilac"></span>
+                      <b>月度储蓄达标</b>
+                      <em>进行中</em>
+                    </div>
+                  </section>
+                </div>
+              </div>
+
+              <!-- C 视图 2：理财 -->
+              <div class="mock-view" data-view="wealth">
+                <div class="c-top">
+                  <div>
+                    <div class="c-top-meta">
+                      <span class="c-date">理财 · 六维绿灯 · 12 月</span>
+                      <div class="c-skin" aria-label="外观切换"><button class="is-on" data-skin="c">便当</button><button data-skin="b">终端</button><button data-skin="d">网格</button></div>
+                    </div>
+                    <h2>理财总览</h2>
+                    <p class="c-sub">行情更新于 12-19 · 仓位 62%，离红线还有 18%。</p>
+                  </div>
+                  <div class="c-top-right">
+                    <button class="c-btn">＋ 记一笔操作</button>
+                    <button class="c-btn c-btn-solid">刷新行情</button>
+                  </div>
+                </div>
+
+                <div class="c-grid c-grid--wealth">
+                  <section class="c-tile c-w-summary">
+                    <div class="c-tile-head"><h3>总资产</h3><span class="c-pill">12-19</span></div>
+                    <div class="c-big-num">¥128,400</div>
+                    <span class="c-chip-soft">本月 +3.1%</span>
+                    <div class="c-w-mini">
+                      <div><span>本月收益</span><b>+¥3,860</b></div>
+                      <div><span>仓位 / 红线</span><b>62% / 80%</b></div>
+                    </div>
+                  </section>
+
+                  <section class="c-tile c-w-alloc">
+                    <div class="c-tile-head"><h3>资产配置</h3><span class="c-pill">目标 vs 实际</span></div>
+                    <div class="c-seg-bar">
+                      <i style="width:45%;background:#EDD082"></i><i style="width:20%;background:#A9CFAF"></i><i style="width:25%;background:#B8C6DE"></i><i style="width:10%;background:#FFFDF9"></i>
+                    </div>
+                    <div class="c-alloc-list">
+                      <div><i style="background:#EDD082"></i><b>纳指 100</b><span>45% · ¥57,800</span></div>
+                      <div><i style="background:#A9CFAF"></i><b>创业板指</b><span>20% · ¥25,680</span></div>
+                      <div><i style="background:#B8C6DE"></i><b>红利低波</b><span>25% · ¥32,100</span></div>
+                      <div><i style="background:#FFFDF9"></i><b>现金</b><span>10% · ¥12,820</span></div>
+                    </div>
+                  </section>
+
+                  <section class="c-tile c-w-signals">
+                    <div class="c-tile-head"><h3>标的信号</h3><span class="c-pill">5 / 6 绿灯</span></div>
+                    <div class="c-sig-row">
+                      <span class="c-sig-dot"></span>
+                      <div class="c-sig-name"><b>纳指 100 · 定投</b><small>每月 25 日 · 长期持有</small></div>
+                      <span class="c-sig-pe">PE 68%</span>
+                      <span class="c-sig-act">12.25 定投 ¥1,500</span>
+                    </div>
+                    <div class="c-sig-row">
+                      <span class="c-sig-dot mid"></span>
+                      <div class="c-sig-name"><b>创业板指 · 波段</b><small>区间 1900–2300 · 不追高</small></div>
+                      <span class="c-sig-pe">PE 34%</span>
+                      <span class="c-sig-act">观望 · 等 2100 点</span>
+                    </div>
+                    <div class="c-sig-row">
+                      <span class="c-sig-dot"></span>
+                      <div class="c-sig-name"><b>红利低波 · 波段</b><small>股息率 5.1% · 回撤保护</small></div>
+                      <span class="c-sig-pe">PE 18%</span>
+                      <span class="c-sig-act">低估 · 可加 ¥2,000</span>
+                    </div>
+                  </section>
+
+                  <section class="c-tile c-w-ledger">
+                    <div class="c-tile-head"><h3>操作台账</h3><span class="c-pill">DEC</span></div>
+                    <div class="c-ledger-row"><time>12-18</time><b>红利低波</b><em>买入</em><span>+¥2,000</span></div>
+                    <div class="c-ledger-row"><time>12-15</time><b>纳指 100</b><em>定投</em><span>+¥1,500</span></div>
+                    <div class="c-ledger-row"><time>12-08</time><b>创业板指</b><em>观察</em><span>—</span></div>
+                    <div class="c-ledger-row"><time>12-01</time><b>红利低波</b><em>分红</em><span>+¥186</span></div>
+                  </section>
+                </div>
+              </div>
+
+              <!-- C 视图 3：组件样张 -->
+              <div class="mock-view" data-view="kit">
+                <div class="c-top">
+                  <div>
+                    <div class="c-top-meta">
+                      <span class="c-date">组件样张 · UI KIT</span>
+                      <div class="c-skin" aria-label="外观切换"><button class="is-on" data-skin="c">便当</button><button data-skin="b">终端</button><button data-skin="d">网格</button></div>
+                    </div>
+                    <h2>组件与状态</h2>
+                    <p class="c-sub">按钮、输入、标签、进度与反馈，统一 2px 柔墨描边。</p>
+                  </div>
+                </div>
+                <div class="c-kit-grid">
+                  <section class="c-tile c-kit-4" style="background:#F4DA94">
+                    <div class="c-tile-head"><h3>按钮</h3><span class="c-pill">4 种</span></div>
+                    <div class="c-kit-btns">
+                      <button class="c-btn c-btn-solid">＋ 新任务</button>
+                      <button class="c-btn">次要按钮</button>
+                      <button class="c-btn c-btn-ghost">幽灵按钮</button>
+                      <button class="c-btn c-btn-danger">删除习惯</button>
+                    </div>
+                  </section>
+                  <section class="c-tile c-kit-4" style="background:#FFFDF9">
+                    <div class="c-tile-head"><h3>输入</h3><span class="c-pill">INPUT</span></div>
+                    <div class="c-kit-field">
+                      <label>任务名称</label>
+                      <input class="c-input" value="把本月复盘写完">
+                      <small>截止 12-21 · 来自月度复盘</small>
+                    </div>
+                    <div class="c-kit-field">
+                      <label>金额</label>
+                      <input class="c-input" placeholder="¥ 0.00">
+                    </div>
+                  </section>
+                  <section class="c-tile c-kit-4" style="background:#FFFDF9">
+                    <div class="c-tile-head"><h3>标签与复选</h3><span class="c-pill">TAGS</span></div>
+                    <div class="c-tags">
+                      <span class="c-tag c-tag--sage">习惯</span>
+                      <span class="c-tag c-tag--sky">待办</span>
+                      <span class="c-tag c-tag--lilac" style="background:#D8CEEF">进行中</span>
+                      <span class="c-tag">已归档</span>
+                    </div>
+                    <div class="c-check-demo"><span class="c-check"></span>未完成</div>
+                    <div class="c-check-demo"><span class="c-check" style="background:#86BF97">✓</span>已完成</div>
+                  </section>
+                  <section class="c-tile c-kit-6" style="background:#C4DAF0">
+                    <div class="c-tile-head"><h3>进度</h3><span class="c-pill">PROGRESS</span></div>
+                    <div class="c-bar-line"><span>月评分</span><span>8.6 / 10</span></div>
+                    <div class="c-bar"><i style="width:86%"></i></div>
+                    <div class="c-bar-line"><span>训练</span><span>2 / 3</span></div>
+                    <div class="c-bar butter"><i style="width:66%"></i></div>
+                    <div class="c-bar-line"><span>预算使用</span><span>58%</span></div>
+                    <div class="c-bar"><i style="width:58%"></i></div>
+                  </section>
+                  <section class="c-tile c-kit-6" style="background:#FFFDF9">
+                    <div class="c-tile-head"><h3>反馈与确认</h3><span class="c-pill">FEEDBACK</span></div>
+                    <div class="c-kit-flex">
+                      <div class="c-toast">✓ 已完成「运动 30 分钟」 <b>+2 分 · 连续 5 天</b></div>
+                      <div class="c-confirm">
+                        <h5>删除这个习惯？</h5>
+                        <p>打卡记录与历史统计会完整保留，删除后可在 24 小时内恢复。</p>
+                        <div class="row"><button class="c-btn">取消</button><button class="c-btn c-btn-solid">确认删除</button></div>
+                      </div>
+                    </div>
+                  </section>
+                </div>
+              </div>
+            </main>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="notes">
+      <div class="note">
+        <h5>tokens.css 映射</h5>
+        <ul>
+          <li><code>--bg-0: #F7F2E9</code>、<code>--card: #FFFDF9</code>、<code>--ink: #2A2633</code></li>
+          <li><code>--radius-lg: 22px</code>、<code>--radius-md: 14px</code>、按钮 / 标签统一胶囊</li>
+          <li>糖果色降饱和为 5 个粉彩：<code>#F4DA94</code> <code>#BFDFC5</code> <code>#C4DAF0</code> <code>#D8CEEF</code> <code>#F2C6B4</code></li>
+        </ul>
+      </div>
+      <div class="note">
+        <h5>v2 降糖清单</h5>
+        <ul>
+          <li>荧光糖果色 → 奶油粉彩，明度提高、饱和度降约 20%</li>
+          <li>去掉全部 emoji，改成统一的 SVG 线性图标</li>
+          <li>墨线改柔墨 <code>#2A2633</code>，硬投影 4px → 3px，外框 8px → 5px</li>
+          <li>理财页以白卡为主，彩色只做点缀；统一补齐组件样张</li>
+        </ul>
+      </div>
+      <div class="note">
+        <h5>取舍 / 风险</h5>
+        <ul>
+          <li>保留游戏化的愉悦感，但比 v1 更耐看，适合日常高频打开</li>
+          <li>彩色块仍占首页约 45%，分析与台账页要主动收着用</li>
+          <li>若还想更素：可把彩色 tile 底改成「白卡 + 彩色顶条 + 胶囊」</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- =========================================================
+     方案 D · 瑞士网格 Swiss Clarity（新方向）
+     ========================================================= -->
+<section class="scheme scheme-d" id="scheme-d" data-scheme="d" hidden>
+  <div class="wrap">
+    <header class="intro">
+      <div class="intro-copy">
+        <div class="eyebrow">方案 D · Direction 03 <b>新方向</b></div>
+        <h1>瑞士网格<span>Swiss Clarity</span></h1>
+        <p class="lede">把 LifeOS 做成一份排好版的每日简报：纯白纸面、黑墨字、单一钴蓝强调色，发丝线 + 8px 小圆角 + 表格化栅格，信息像印刷品一样对齐。不靠色彩和投影，只靠字号、留白与秩序。</p>
+        <div class="chips"><span>瑞士栅格</span><span>单一钴蓝</span><span>发丝线</span><span>无阴影</span></div>
+        <div class="ref">参考气质：<b>瑞士国际主义栅格（Müller-Brockmann 网格系统）× 浅色数据仪表盘</b></div>
+      </div>
+      <div class="spec">
+        <div class="spec-card">
+          <h4><span>字体</span><span>Type</span></h4>
+          <div class="d-type-h">晚上好，Cos</div>
+          <div class="d-type-row"><b style="font-family:'Inter Tight',sans-serif">Inter Tight 600</b><span>数字 / 英文 / 标签</span></div>
+          <div class="d-type-row"><b>Noto Sans SC 700</b><span>中文标题</span></div>
+          <div class="d-type-row"><b style="font-weight:400">Noto Sans SC 400</b><span>正文 / 说明</span></div>
+        </div>
+        <div class="spec-card">
+          <h4><span>圆角</span><span>Radius</span></h4>
+          <div class="d-radii">
+            <div><i style="border-radius:6px"></i><b>6–8px</b><span>卡片</span></div>
+            <div><i style="border-radius:4px"></i><b>4px</b><span>按钮 / 输入</span></div>
+            <div><i style="border-radius:2px"></i><b>2px</b><span>标签</span></div>
+          </div>
+        </div>
+        <div class="spec-card">
+          <h4><span>配色</span><span>Palette</span></h4>
+          <div class="d-swatches">
+            <div><i style="background:#F5F5F2"></i><b>#F5F5F2</b><span>底</span></div>
+            <div><i style="background:#FFFFFF"></i><b>#FFFFFF</b><span>卡面</span></div>
+            <div><i style="background:#111214"></i><b>#111214</b><span>墨</span></div>
+            <div><i style="background:#DCDBD4"></i><b>#DCDBD4</b><span>发丝线</span></div>
+            <div><i style="background:#254EDB"></i><b>#254EDB</b><span>钴蓝</span></div>
+            <div><i style="background:#1B7F4C"></i><b>#1B7F4C</b><span>语义绿</span></div>
+          </div>
+        </div>
+        <div class="spec-card">
+          <h4><span>质感</span><span>Surface</span></h4>
+          <div class="d-demo-line">2px 黑顶线 + 1px 发丝线 <span>NO SHADOW</span></div>
+          <div class="d-surface-note">
+            <ul><li>无阴影、无渐变；层级靠 1px 线与留白</li><li>钴蓝只做「当前选中 / 可操作」，占比 &lt; 8%</li><li>数字统一 tabular，表格右对齐</li></ul>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div class="stage-bar">
+      <div class="stage-cap"><span><b>● 原型预览</b></span><span>同一组数据的 3 个视图</span><span><i>点击任意条目可打卡 · 顶栏可直接切外观 · 键盘 1 / 2 / 3</i></span></div>
+      <div class="view-tabs" role="tablist" aria-label="原型视图">
+        <button class="is-active" data-view-btn="today">今日</button>
+        <button data-view-btn="wealth">理财</button>
+        <button data-view-btn="kit">组件样张</button>
+      </div>
+    </div>
+    <div class="stage">
+      <div class="stage-fit">
+        <div class="stage-inner">
+          <div class="app d-app">
+            <div class="d-shell">
+              <aside class="d-side">
+                <div class="d-brand">
+                  <span class="d-logo">L</span>
+                  <div><b>Life OS</b><small>Personal Ledger</small></div>
+                </div>
+                <div class="d-nav-label">Workspace</div>
+                <nav class="d-nav">
+                  <a class="active"><svg class="ic"><use href="#i-home"/></svg>今日 <span class="d-badge">3/7</span></a>
+                  <a><svg class="ic"><use href="#i-chart"/></svg>数据分析</a>
+                  <a><svg class="ic"><use href="#i-review"/></svg>复盘</a>
+                </nav>
+                <div class="d-nav-label">Ledger</div>
+                <nav class="d-nav">
+                  <a><svg class="ic"><use href="#i-wallet"/></svg>财务</a>
+                  <a><svg class="ic"><use href="#i-candle"/></svg>理财</a>
+                  <a><svg class="ic"><use href="#i-heart"/></svg>健康</a>
+                  <a><svg class="ic"><use href="#i-gift"/></svg>奖励</a>
+                </nav>
+                <div class="d-side-foot">
+                  <b>LOCAL · SQLITE</b><br>
+                  已备份 2026-12-20<br>
+                  数据只在本机
+                </div>
+              </aside>
+
+              <div class="d-right">
+                <div class="d-topbar">
+                  <div class="d-crumb"><b>今日</b><i>/</i><span>2026.12.21 周一 · 第 52 周</span></div>
+                  <div class="d-top-right">
+                    <div class="d-skin" aria-label="外观切换"><button class="is-on" data-skin="d">网格</button><button data-skin="b">终端</button><button data-skin="c">便当</button></div>
+                    <div class="d-search">搜索任务、账目…<kbd>⌘K</kbd></div>
+                  </div>
+                </div>
+
+                <!-- D 视图 1：今日 -->
+                <div class="mock-view is-active" data-view="today">
+                  <div class="d-view">
+                    <div class="d-head">
+                      <div>
+                        <div class="d-eyebrow">Monday · 21 Dec · 晚上好</div>
+                        <h2>晚上好，Cos</h2>
+                        <p>今天完成了 3 / 7 件事，还有 2 件待办。把最重要的那件先做完。</p>
+                      </div>
+                      <div class="d-head-actions">
+                        <button class="d-btn">＋ 记一笔</button>
+                        <button class="d-btn d-btn-solid">＋ 新任务</button>
+                      </div>
+                    </div>
+
+                    <div class="d-kpis">
+                      <div class="d-kpi"><small>本月评分</small><b>8.6<small>/10</small></b><span><em>↑ 0.4</em> 较上月 · 超过 82% 的月份</span></div>
+                      <div class="d-kpi"><small>可用积分</small><b>1,280</b><span>距「心仪大奖」还差 220</span></div>
+                      <div class="d-kpi"><small>连续打卡</small><b>12<small>天</small></b><span>最长连续 21 天</span></div>
+                      <div class="d-kpi"><small>本月结余</small><b>¥4,280</b><span><em>+3.1%</em> · 储蓄率 42%</span></div>
+                    </div>
+
+                    <div class="d-grid">
+                      <section class="d-col-7">
+                        <div class="d-sec-head"><h3><i>01</i>今日行动</h3><span>Habits &amp; Tasks</span></div>
+                        <div class="d-subhead">习惯 · HABITS</div>
+                        <div class="d-row" data-habit>
+                          <button class="d-check" data-check aria-label="打卡"></button>
+                          <div class="d-row-main"><span class="d-row-name">早睡 23:30</span><span class="d-row-meta">健康 · 今晚目标</span></div>
+                          <span class="d-row-tag">习惯</span>
+                        </div>
+                        <div class="d-row done" data-habit>
+                          <button class="d-check" data-check aria-label="取消打卡"></button>
+                          <div class="d-row-main"><span class="d-row-name">运动 30 分钟</span><span class="d-row-meta">健康 · 连续 4 天</span></div>
+                          <span class="d-row-tag">习惯</span>
+                        </div>
+                        <div class="d-row done" data-habit>
+                          <button class="d-check" data-check aria-label="取消打卡"></button>
+                          <div class="d-row-main"><span class="d-row-name">读书 20 页</span><span class="d-row-meta">成长 · 连续 4 天</span></div>
+                          <span class="d-row-tag">习惯</span>
+                        </div>
+                        <div class="d-row done" data-habit>
+                          <button class="d-check" data-check aria-label="取消打卡"></button>
+                          <div class="d-row-main"><span class="d-row-name">记单词</span><span class="d-row-meta">成长 · 连续 1 天</span></div>
+                          <span class="d-row-tag">习惯</span>
+                        </div>
+                        <div class="d-subhead">待办 · TASKS</div>
+                        <div class="d-row" data-habit>
+                          <button class="d-check" data-check aria-label="完成待办"></button>
+                          <div class="d-row-main"><span class="d-row-name">把本月复盘写完</span><span class="d-row-meta">截止今天 · 来自月度复盘</span></div>
+                          <span class="d-row-tag">待办</span>
+                        </div>
+                        <div class="d-row" data-habit>
+                          <button class="d-check" data-check aria-label="完成待办"></button>
+                          <div class="d-row-main"><span class="d-row-name">更新简历</span><span class="d-row-meta">明天 · 求职</span></div>
+                          <span class="d-row-tag">待办</span>
+                        </div>
+                      </section>
+
+                      <aside class="d-col-5">
+                        <div class="d-side-block">
+                          <div class="d-block-head"><h4>本月目标</h4><span>1 / 3 完成</span></div>
+                          <div class="d-goal"><b>读完全书《深度工作》</b><em class="on">优秀</em></div>
+                          <div class="d-goal"><b>每周三次力量训练</b><em>2 / 3 周 · 良好</em></div>
+                          <div class="d-goal"><b>月度储蓄达标</b><em>进行中</em></div>
+                        </div>
+                        <div class="d-side-block">
+                          <div class="d-block-head"><h4>本月结余</h4><span>DEC · 财务</span></div>
+                          <div class="d-money">¥4,280<small>储蓄率 42%</small></div>
+                          <svg class="d-spark" viewBox="0 0 360 46" preserveAspectRatio="none" aria-hidden="true">
+                            <path class="area" d="M0,36 L30,31 L60,33 L90,25 L120,27 L150,19 L180,22 L210,14 L240,17 L270,11 L300,13 L330,6 L360,9 L360,46 L0,46 Z"/>
+                            <polyline class="line" points="0,36 30,31 60,33 90,25 120,27 150,19 180,22 210,14 240,17 270,11 300,13 330,6 360,9"/>
+                          </svg>
+                          <div class="d-mini-row"><span>预算余 ¥1,650</span><span>较上月 +¥620</span></div>
+                        </div>
+                        <div class="d-side-block">
+                          <div class="d-block-head"><h4>理财 · 六维绿灯</h4><span>行情 12-19</span></div>
+                          <div class="d-lights">
+                            <div><span class="d-led"></span>纳指 100 · 定投<b>12.25</b></div>
+                            <div><span class="d-led warn"></span>创业板指 · 观望<b>PE 34%</b></div>
+                            <div><span class="d-led"></span>红利低波 · 低估<b>+2.1%</b></div>
+                          </div>
+                        </div>
+                        <div class="d-side-block">
+                          <div class="d-block-head"><h4>健康与倒数日</h4><span>WEEK 52</span></div>
+                          <div class="d-inline-stats">
+                            <div><small>体重</small><b>76.4<small>kg ↓ 0.8</small></b></div>
+                            <div><small>训练</small><b>2<small>/ 3 次</small></b></div>
+                            <div><small>元旦出行</small><b>11<small>天</small></b></div>
+                            <div><small>纪念日</small><b>30<small>天</small></b></div>
+                          </div>
+                        </div>
+                      </aside>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- D 视图 2：理财 -->
+                <div class="mock-view" data-view="wealth">
+                  <div class="d-view">
+                    <div class="d-head">
+                      <div>
+                        <div class="d-eyebrow">Wealth · Six-Light Check · 2026-12</div>
+                        <h2>理财总览</h2>
+                        <p>行情更新于 12-19（2 天前）· 仓位 62% / 红线 80%。</p>
+                      </div>
+                      <div class="d-head-actions">
+                        <button class="d-btn">＋ 记一笔操作</button>
+                        <button class="d-btn d-btn-solid">刷新行情</button>
+                      </div>
+                    </div>
+
+                    <div class="d-kpis">
+                      <div class="d-kpi"><small>总资产</small><b>¥128,400</b><span>较上月 +¥3,860</span></div>
+                      <div class="d-kpi"><small>本月收益</small><b>+3.1<small>%</small></b><span><em>纳指 100 贡献最大</em></span></div>
+                      <div class="d-kpi"><small>六维绿灯</small><b>5<small>/ 6</small></b><span>可执行 · 1 项观望</span></div>
+                      <div class="d-kpi"><small>仓位</small><b>62<small>%</small></b><span>距红线 80% 还有 18%</span></div>
+                    </div>
+
+                    <div class="d-grid">
+                      <section class="d-panel d-col-5">
+                        <div class="d-block-head"><h4>资产配置</h4><span>Target vs Actual</span></div>
+                        <div class="d-alloc-bar">
+                          <i style="width:45%;background:#111214"></i><i style="width:20%;background:#254EDB"></i><i style="width:25%;background:#8C9FC4"></i><i style="width:10%;background:#E9E8E2"></i>
+                        </div>
+                        <div class="d-legend">
+                          <div><i style="background:#111214"></i><b>纳指 100</b><span>45% · ¥57,800</span></div>
+                          <div><i style="background:#254EDB"></i><b>创业板指</b><span>20% · ¥25,680</span></div>
+                          <div><i style="background:#8C9FC4"></i><b>红利低波</b><span>25% · ¥32,100</span></div>
+                          <div><i style="background:#E9E8E2"></i><b>现金</b><span>10% · ¥12,820</span></div>
+                        </div>
+                      </section>
+
+                      <section class="d-panel d-col-7">
+                        <div class="d-block-head"><h4>标的信号</h4><span>六维绿灯 · 5 / 6</span></div>
+                        <table class="d-table">
+                          <thead><tr><th>标的</th><th>信号</th><th>估值分位</th><th>本月</th><th>动作</th></tr></thead>
+                          <tbody>
+                            <tr><td><b>纳指 100</b><br><span style="font-size:10px;color:#8A8B86">定投 · 长期持有</span></td><td><span class="d-sig">绿灯</span></td><td class="num">68%</td><td class="num" style="color:#1B7F4C">+2.4%</td><td><span class="d-chip blue">12.25 定投 ¥1,500</span></td></tr>
+                            <tr><td><b>创业板指</b><br><span style="font-size:10px;color:#8A8B86">波段 · 区间 1900–2300</span></td><td><span class="d-sig warn">黄灯</span></td><td class="num">34%</td><td class="num" style="color:#C0392B">-0.8%</td><td><span class="d-chip">观望 · 等 2100 点</span></td></tr>
+                            <tr><td><b>红利低波</b><br><span style="font-size:10px;color:#8A8B86">波段 · 股息率 5.1%</span></td><td><span class="d-sig">绿灯</span></td><td class="num">18%</td><td class="num" style="color:#1B7F4C">+1.1%</td><td><span class="d-chip green">低估 · 可加 ¥2,000</span></td></tr>
+                          </tbody>
+                        </table>
+                      </section>
+
+                      <section class="d-panel d-col-12">
+                        <div class="d-block-head"><h4>操作台账</h4><span>DECEMBER · 4 条</span></div>
+                        <table class="d-table">
+                          <thead><tr><th>日期</th><th>标的</th><th>动作</th><th>金额</th><th>状态</th><th>备注</th></tr></thead>
+                          <tbody>
+                            <tr><td class="mono">12-18</td><td><b>红利低波</b></td><td><span class="d-chip green">买入</span></td><td class="num">+¥2,000</td><td><span class="d-sig">已成交</span></td><td style="color:#6E6F6B">低估区间第三笔</td></tr>
+                            <tr><td class="mono">12-15</td><td><b>纳指 100</b></td><td><span class="d-chip blue">定投</span></td><td class="num">+¥1,500</td><td><span class="d-sig">已成交</span></td><td style="color:#6E6F6B">每月 25 日计划提前</td></tr>
+                            <tr><td class="mono">12-08</td><td><b>创业板指</b></td><td><span class="d-chip">观察</span></td><td class="num">—</td><td><span class="d-sig warn">未操作</span></td><td style="color:#6E6F6B">等 2100 点以下再考虑</td></tr>
+                            <tr><td class="mono">12-01</td><td><b>红利低波</b></td><td><span class="d-chip">分红</span></td><td class="num">+¥186</td><td><span class="d-sig">已到账</span></td><td style="color:#6E6F6B">季度分红</td></tr>
+                          </tbody>
+                        </table>
+                      </section>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- D 视图 3：组件样张 -->
+                <div class="mock-view" data-view="kit">
+                  <div class="d-view">
+                    <div class="d-head">
+                      <div>
+                        <div class="d-eyebrow">UI Kit · Components</div>
+                        <h2>组件样张</h2>
+                        <p>按钮、输入、标签、进度与反馈，统一 4px 圆角与 1px 描边。</p>
+                      </div>
+                    </div>
+                    <div class="d-grid" style="margin-top:20px">
+                      <section class="d-panel d-col-4">
+                        <div class="d-block-head"><h4>按钮</h4><span>Buttons</span></div>
+                        <div style="display:flex;flex-wrap:wrap;gap:8px">
+                          <button class="d-btn d-btn-solid">＋ 新任务</button>
+                          <button class="d-btn d-btn-accent">记一笔</button>
+                          <button class="d-btn">次要按钮</button>
+                          <button class="d-btn" style="border-color:transparent;color:#6E6F6B">幽灵按钮</button>
+                          <button class="d-btn" style="border-color:#C0392B;color:#C0392B">删除习惯</button>
+                        </div>
+                      </section>
+                      <section class="d-panel d-col-4">
+                        <div class="d-block-head"><h4>输入</h4><span>Inputs</span></div>
+                        <div class="d-field">
+                          <label>任务名称</label>
+                          <input class="d-input" value="把本月复盘写完">
+                          <small>截止 12-21 · 来自月度复盘</small>
+                        </div>
+                        <div class="d-field">
+                          <label>金额</label>
+                          <input class="d-input" placeholder="¥ 0.00">
+                        </div>
+                      </section>
+                      <section class="d-panel d-col-4">
+                        <div class="d-block-head"><h4>标签与复选</h4><span>Tags &amp; States</span></div>
+                        <div class="d-tags" style="margin-bottom:12px">
+                          <span class="d-chip blue">习惯</span>
+                          <span class="d-chip">待办</span>
+                          <span class="d-chip green">已完成</span>
+                          <span class="d-chip">已归档</span>
+                        </div>
+                        <div class="d-row" style="cursor:default">
+                          <button class="d-check" style="pointer-events:none"></button>
+                          <div class="d-row-main"><span class="d-row-name">未完成</span></div>
+                        </div>
+                        <div class="d-row done" style="cursor:default">
+                          <button class="d-check" style="pointer-events:none"></button>
+                          <div class="d-row-main"><span class="d-row-name">已完成</span></div>
+                        </div>
+                      </section>
+                      <section class="d-panel d-col-6">
+                        <div class="d-block-head"><h4>进度</h4><span>Progress</span></div>
+                        <div class="d-bar-line"><span>月评分</span><b>8.6 / 10</b></div>
+                        <div class="d-bar"><i style="width:86%"></i></div>
+                        <div class="d-bar-line"><span>训练</span><b>2 / 3</b></div>
+                        <div class="d-bar blue"><i style="width:66%"></i></div>
+                        <div class="d-bar-line"><span>预算使用</span><b>58%</b></div>
+                        <div class="d-bar"><i style="width:58%"></i></div>
+                      </section>
+                      <section class="d-panel d-col-6">
+                        <div class="d-block-head"><h4>反馈与确认</h4><span>Feedback</span></div>
+                        <div class="d-kit-flex">
+                          <div class="d-toast">✓ 已完成「运动 30 分钟」 <b>+2 分 · 连续 5 天</b></div>
+                          <div class="d-confirm">
+                            <h5>删除这个习惯？</h5>
+                            <p>打卡记录与历史统计会完整保留，删除后可在 24 小时内恢复。</p>
+                            <div class="row"><button class="d-btn">取消</button><button class="d-btn d-btn-solid">确认删除</button></div>
+                          </div>
+                        </div>
+                      </section>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="notes">
+      <div class="note">
+        <h5>tokens.css 映射</h5>
+        <ul>
+          <li><code>--bg-0: #F5F5F2</code>、<code>--card: #FFFFFF</code>、<code>--text: #111214</code>、<code>--line: #DCDBD4</code></li>
+          <li><code>--accent: #254EDB</code> 单一强调色；语义绿 / 红只用于涨跌与状态</li>
+          <li><code>--radius-lg: 6px</code>、<code>--radius-md: 4px</code>、标签 <code>2px</code>；阴影令牌全部归零</li>
+        </ul>
+      </div>
+      <div class="note">
+        <h5>需要动的地方</h5>
+        <ul>
+          <li>引入 <code>Inter Tight</code> 专供拉丁字母与数字，中文保持 <code>Noto Sans SC</code></li>
+          <li>侧栏改纯白目录：左侧 2px 钴蓝选中条，去掉圆角卡片</li>
+          <li>首页改 7 / 5 栅格：左边行动清单，右边目标 / 财务 / 理财三块；顶部四格 KPI</li>
+          <li>理财页做成完整数据表：KPI + 配置条 + 标的表 + 台账表</li>
+        </ul>
+      </div>
+      <div class="note">
+        <h5>取舍 / 风险</h5>
+        <ul>
+          <li>三套里最克制、最耐看，信息层级最清楚，适合「工具」定位</li>
+          <li>奖励 / 打卡的愉悦感偏弱，需要靠文案与轻量过渡动效补情绪</li>
+          <li>要注意避免「企业后台」味：靠大字号数字、留白和统一的 8px 节奏撑气质</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+(function () {
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('.rb-tab'));
+  var schemes = Array.prototype.slice.call(document.querySelectorAll('.scheme'));
+
+  function fitStages() {
+    var visible = document.querySelectorAll('.scheme:not([hidden]) .stage-fit');
+    Array.prototype.forEach.call(visible, function (fit) {
+      var inner = fit.querySelector('.stage-inner');
+      if (!inner) return;
+      var w = fit.clientWidth;
+      var scale = Math.min(1, Math.max(0.42, w / 1240));
+      var offset = Math.max(0, (w - 1240 * scale) / 2);
+      inner.style.transform = 'translateX(' + offset + 'px) scale(' + scale + ')';
+      fit.style.height = (inner.offsetHeight * scale + 10) + 'px';
+    });
+  }
+
+  function show(id, updateHash) {
+    tabs.forEach(function (t) {
+      var on = t.getAttribute('data-target') === id;
+      t.classList.toggle('is-active', on);
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    schemes.forEach(function (s) {
+      s.hidden = s.getAttribute('data-scheme') !== id;
+    });
+    if (updateHash !== false && history.replaceState) {
+      try { history.replaceState(null, '', '#' + id); } catch (e) {}
+    }
+    requestAnimationFrame(fitStages);
+    setTimeout(fitStages, 60);
+  }
+
+  tabs.forEach(function (t) {
+    t.addEventListener('click', function () {
+      show(t.getAttribute('data-target'));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  });
+
+  document.addEventListener('click', function (e) {
+    if (!e.target || !e.target.closest) return;
+
+    /* 原型内的「外观」切换 */
+    var skinBtn = e.target.closest('[data-skin]');
+    if (skinBtn) {
+      show(skinBtn.getAttribute('data-skin'));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    /* 视图切换：今日 / 理财 / 组件样张 */
+    var vbtn = e.target.closest('[data-view-btn]');
+    if (vbtn) {
+      var scheme = vbtn.closest('.scheme');
+      var v = vbtn.getAttribute('data-view-btn');
+      if (!scheme) return;
+      Array.prototype.forEach.call(scheme.querySelectorAll('[data-view-btn]'), function (b) {
+        b.classList.toggle('is-active', b.getAttribute('data-view-btn') === v);
+      });
+      Array.prototype.forEach.call(scheme.querySelectorAll('.mock-view'), function (mv) {
+        mv.classList.toggle('is-active', mv.getAttribute('data-view') === v);
+      });
+      /* 同步侧栏高亮与顶栏面包屑 */
+      var navSel = scheme.classList.contains('scheme-b') ? '.b-rail nav a' : (scheme.classList.contains('scheme-c') ? '.c-nav a' : '.d-nav a');
+      var links = scheme.querySelectorAll(navSel);
+      if (links.length) {
+        var activeIndex = (v === 'wealth') ? 4 : 0;
+        Array.prototype.forEach.call(links, function (a, i) { a.classList.toggle('active', i === activeIndex); });
+      }
+      var crumb = scheme.querySelector('.d-crumb b');
+      if (crumb) crumb.textContent = v === 'wealth' ? '理财' : (v === 'kit' ? '组件样张' : '今日');
+      var sysPage = scheme.querySelector('.b-sys-page');
+      if (sysPage) sysPage.textContent = v === 'wealth' ? '理财' : (v === 'kit' ? '组件样张' : '今日');
+      requestAnimationFrame(fitStages);
+      setTimeout(fitStages, 80);
+      return;
+    }
+
+    /* 打卡 */
+    var item = e.target.closest('[data-habit]');
+    if (item) {
+      item.classList.toggle('done');
+      updateBCount();
+    }
+  });
+
+  function updateBCount() {
+    var rows = document.querySelectorAll('.scheme-b .mock-view[data-view="today"] [data-habit]');
+    if (!rows.length) return;
+    var done = 0;
+    Array.prototype.forEach.call(rows, function (r) { if (r.classList.contains('done')) done++; });
+    Array.prototype.forEach.call(document.querySelectorAll('.scheme-b [data-b-done]'), function (el) { el.textContent = done; });
+    Array.prototype.forEach.call(document.querySelectorAll('.scheme-b [data-b-total]'), function (el) { el.textContent = rows.length; });
+    var bar = document.querySelector('.scheme-b [data-b-bar]');
+    if (bar) bar.style.width = Math.round(done / rows.length * 100) + '%';
+  }
+
+  window.addEventListener('keydown', function (e) {
+    if (e.key === '1') { show('b'); window.scrollTo({ top: 0 }); }
+    if (e.key === '2') { show('c'); window.scrollTo({ top: 0 }); }
+    if (e.key === '3') { show('d'); window.scrollTo({ top: 0 }); }
+  });
+
+  var resizeTimer = null;
+  window.addEventListener('resize', function () {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(fitStages, 120);
+  });
+
+  window.addEventListener('load', fitStages);
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(fitStages);
+  }
+  setTimeout(fitStages, 300);
+
+  var hash = (location.hash || '').replace('#', '');
+  if (hash === 'b' || hash === 'c' || hash === 'd') {
+    show(hash, false);
+  } else {
+    show('b', false);
+  }
+})();
+</script>
+</body>
+</html>
