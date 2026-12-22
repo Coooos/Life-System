@@ -108,9 +108,9 @@ cd life-system/mcp
 npm test
 ```
 
-`node --test` 跑 65 条：CLI 参数、HTTP 客户端（配置校验 / 超时 / 错误映射 / `rev`→`baseRev` 与 409 `conflict`）、工具逻辑（用假客户端跑读写与幂等）、以及真实 SDK stdio + 真实 `server.js` + 真实 SQLite 的端到端。
+`node --test` 跑 68 条：CLI 参数、HTTP 客户端（配置校验 / 超时 / 错误映射 / `rev`→`baseRev` 与 409 `conflict`）、工具逻辑（用假客户端跑读写与幂等）、以及真实 SDK stdio + 真实 `server.js` + 真实 SQLite 的端到端。
 
-仓库根的 `node tests/run-all.js` 里有一个 `tests/mcp.test.js` 桥接：装了 `mcp/node_modules` 就自动带上这 65 条，没装就打印跳过。
+仓库根的 `node tests/run-all.js` 里有一个 `tests/mcp.test.js` 桥接：装了 `mcp/node_modules` 就自动带上这 68 条，没装就打印跳过。
 
 ## 目录
 

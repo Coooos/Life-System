@@ -1,12 +1,13 @@
 # infra · 当前状态
 
 > 跨功能的地基：仓库归属、知识库与文档结构、测试框架、提交流程。
-> 上次更新：2026-12-21
+> 上次更新：2026-12-23
 
 ## 正在做
 
 | 任务 | 优先级 | 状态 | 依赖 | 怎么算做完 |
 |---|---|---|---|---|
+| L-022 文档清理与重写（根 README + docs 四份现行文档） | P1 | **已完成（已合回 `dev`）** | — | 分支 `docs/docs-overhaul`（从 `dev` 出，2 笔提交 `881475f` / `8be36a8`，`--no-ff` 合回 `dev` `3f31288`，已删分支，未 push）：① `git rm` 过时文档 38 个（`docs/archive` 4、`design` 7、`research` 2、`study` 10、`diagrams` 10、`images` 4、`项目逻辑链表.md`），`docs/` 只留 4 份现行文档；② 按源码重写根 `README.md`（7 个一级页 + 3 个二级页、44 套件、26 集合、SCHEMA_VERSION 18、VERSION 2.4.0、真实 API：`/api/sync/obsidian` 不存在，实际是 `GET/POST /api/finance/{YYYY-MM}` 与 `POST /api/report/{YYYY-MM}`、MCP 11 工具、mcp 测试 68 条）；③ 重写 `docs/ARCHITECTURE.md`（13 章）、`docs/REQUIREMENTS.md`（15 章，清掉「三个分页 / 习惯上限 3 / 🚧」等旧内容）、`docs/README.md`（文档索引）；核对 `docs/AI-BRIDGE.md`（weekly-brief / agent-brief 直连 SQLite、不需要 8848；MCP 工具清单、命令与配置优先级）；④ 清理活跃引用：`CONTRIBUTING.md`（`docs/study/00-项目地图.md` → `docs/README.md`、31 → 44 套件）、knowledge 04 / 05 / 06 / 07 共 6 处 `docs/design` 原型路径、`mcp/README.md` 测试数 65 → 68；08 / 09 变更日志与 `experience/` 历史记录不动；⑤ 验证：`pwsh -File tools/agent-lint.ps1` error=0 warn=2（01 / 07 册超 30KB）；`node tests/run-all.js` 43 通过 / 1 失败——`report.test.js` 37 通过 / 1 失败（「skip/moved 不计完成」跨天日期依赖的既有失败，修复在另一条未合并分支 `fix/p3-report-test-date` `ab9b459`，不是本轮引入）（2026-12-23） |
 | L-021 AI 桥接（豆包 Agent 周评闭环 + MCP 并发保护） | P1 | **已完成（已合回 `dev`）** | — | 分支 `feat/ai-bridge`（从 `dev` 出，已 `--no-ff` 合回 `dev`、未推送）：① `tools/agent-brief.js`（`packet` / `submit` / `list` / `show`，把交互式 Agent 写的评语 + 对话纪要按 weekly-brief 同格式回写 `aiReviews` + Obsidian，记录 id `区间\|doubao-agent\|agent`，`source=agent-brief`），`tests/agent-brief.test.js` 38 条进 run-all（22 套件）；② 修 `upsertReviewBlock` 新建 `{起}-AI周评.md` 缺「覆盖周：」导致第二次找不到、会重写覆盖的缺口；③ MCP `client.js`：GET 记住 `rev`、`saveCollection` 自动带 `baseRev`、409 → `conflict` 错误并清缓存（mcp 测试 63→65）；④ 新增 `docs/AI-BRIDGE.md` + 豆包本地 Skill `life-system-bridge`；⑤ `docs/research/2026-12-21-产品成熟度对标与AI桥接方案.md`（商业对标 / 开源 LifeOS / MCP 成熟度评估 / 路线图）。22 套件全绿（2026-12-21） |
 | L-001 冻结未提交改动 | P0 | **已完成** | — | 2026-11-13 拆 4 笔提交（`fbba573` / `2a90965` / `e2b6541` / `45476c6`），`git status` 干净，16/16 绿 |
 | L-007 定唯一真相仓库 | P0 | **已完成** | — | 2026-12-03 定为 `Tools/.git`（远端 `Coooos/Life-System`）；`life-system/.git` 移到 `_private/life-system.git.bak` 后 `git -C life-system` 正确落到外层仓库 |
@@ -30,6 +31,8 @@
 | L-010 docs 文件名中文化 | P2 | **已完成** | — | 顶层 7 + study 4 个英文 md 改中文名；正文引用与 study 坏链接（`./docs/` → `./study/`）同步修好；`ARCHITECTURE.md` / `REQUIREMENTS.md` 保留英文（README/AGENTS/skills 硬引用）；16/16 复跑通过。4 份历史文档（`产品路线图.md` / `迭代执行计划.md` / `理财内联方案.md` / `UI重设计提示词.md`）已于 L-006 分层归位（2026-12-20） |
 
 ## 下一步
+
+**2026-12-23 L-022 文档清理与重写已合回 `dev`**（`docs/docs-overhaul` → `3f31288`）：`docs/` 只剩 `README.md` / `ARCHITECTURE.md` / `REQUIREMENTS.md` / `AI-BRIDGE.md`，根 `README.md` 与这三份已按当前源码重写；旧 `study / design / research / archive / diagrams / images` 与 `项目逻辑链表.md` 已删（可在 git 历史里查）。留意：`node tests/run-all.js` 在 2026-12-23 有 1 条既有失败 `report.test.js`（跨天日期依赖），修复提交在未合并分支 `fix/p3-report-test-date`（`ab9b459`，该提交同时带上了本轮那 38 个 docs 删除，与 `dev` 已删内容一致）。`dev` 领先 `origin/dev` 更多了，仍未推送。
 
 **L-019 与 L-020 都已合回 `dev`**（L-019 `1de823a`；L-020 的 `refactor/structure-split` 已 `--no-ff` 合并并删分支）：**尚未推送 `origin/dev`**——本地 `dev` 领先远端一批提交（含此前未推送的任务排程与本轮结构拆分），要推先确认这一批都一起上远端。两件要留意：① `status/health/STATUS.md` 记的 `stash@{0}` 冲突清单含 `app-templates.js` 与 `style.css`，这两个文件已拆分 / 删除，**别直接 `git stash pop`**；② `docs/research/前端性能优化调研.md` 仍是未跟踪文件（本轮只移动位置、未入库）。下一轮候选（都不在本轮）：理财文件收拢到 `js/wealth/`（用户明确暂不做，等理财整体并入系统再说）、增量写接口 + 关掉 db 模式 localStorage 镜像、写入时的业务级校验器、软删行的回收站界面、骨架屏 / 列表筛选 / README 过期截图 / CSV 导出。
 
