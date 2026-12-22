@@ -51,6 +51,7 @@ const SUITES = [
   "hc2-backend-store.test.js",
   "hc2-backend-sync.test.js",
   "hc2-backend-tools.test.js",
+  "clean-streak-points.test.js",
   "template.test.js",
   "hc-ui-edge.test.js",
   "hc2-ui-interaction.test.js",
