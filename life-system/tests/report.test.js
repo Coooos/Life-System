@@ -134,9 +134,15 @@ function makeStore(over = {}) {
   ok("报告长度 < 6000 字符（实际 " + md.length + "）", md.length < 6000);
 }
 
-/* 8. P1② 本月任务汇总行（统一口径：skip/moved 不计完成） */
+/* 8. P1② 本月任务汇总行（统一口径：skip/moved 不计完成）
+ * 注意：月报的「错过」以当天为界（moved-in 目标日 / 固定日排程日 < 今天才算错过），
+ * 所以本组断言把「今天」临时固定为 2026-12-22，避免测试数据写死 2026-12 的日期后
+ * 跨天失效（2026-12-23 起 moved-in 的 12-22 会被算成错过、每周三 12-23 也会变成错过）。 */
 {
   console.log("本月任务汇总");
+  const realToday = Engine.today;
+  Engine.today = () => "2026-12-22";
+  try {
   const store = makeStore({
     tasks: [
       { id: "r-s1", title: "写完周报", status: "done", completedAt: "2026-12-15T09:00:00" },
@@ -161,6 +167,7 @@ function makeStore(over = {}) {
   const md3 = Report.build(makeStore(), "2026-09");
   ok("无任务时输出零值任务行",
     has(md3, "- 本月任务：已完成 0 次（单次 0 · 周期 0）；跳过 0；改期 0；错过 0"));
+  } finally { Engine.today = realToday; }
 }
 
 /* 9. 打卡率整数百分比单次舍入（BUG-3：r1 后再 toFixed(0) 会二次进位，与数据分析页不一致） */
