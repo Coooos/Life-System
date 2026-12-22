@@ -300,6 +300,14 @@ const purgeDb = CapturedApp.methods.purgeDb;
   ok(purgeFetchCalls === 1 && stats === 1 && /2/.test(flashed || ""), "purgeDb 确认后发请求、刷新统计并提示清理条数", { purgeFetchCalls, stats, flashed });
   ok(/async purgeDb\(\)/.test(appCode) && /await this\.askConfirm\(/.test(appCode), "purgeDb 源码先 await askConfirm 再发请求");
 
+  /* ---------- 8. local 模式跨标签 storage 同步（db 模式走 BroadcastChannel，不重复） ---------- */
+  const storeCode = fs.readFileSync(path.join(ROOT, "js", "data", "store.js"), "utf8");
+  ok(/function installLocalStorageSync\(\)[\s\S]*?addEventListener\("storage", onLocalStorageEvent\)/.test(storeCode), "store.js 安装 storage 事件监听");
+  ok(/function onLocalStorageEvent\(e\) \{[\s\S]*?mode !== "local"/.test(storeCode), "storage 回调仅在 local 模式生效，避免与 DB BroadcastChannel 重复");
+  ok(/onExternalChange,/.test(storeCode), "store.js 导出 onExternalChange 订阅接口");
+  ok(/this\.externalUnsubscribe = S\.onExternalChange\(/.test(appCode), "app.js mounted 订阅跨标签外部变更");
+  ok(/if \(this\.externalUnsubscribe\) this\.externalUnsubscribe\(\)/.test(appCode), "app.js beforeUnmount 取消订阅");
+
   console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
   process.exit(fail ? 1 : 0);
 })();

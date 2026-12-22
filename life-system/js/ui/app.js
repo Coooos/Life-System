@@ -61,6 +61,7 @@
         navOpen: false,
         saveState: S.getSaveState(),
         saveStateUnsubscribe: null,
+        externalUnsubscribe: null,   /* local 模式跨标签 storage 变更订阅 */
         dbFile: "",
         dbVersion: null,      /* /api/db/stats 的 schema version（设置页 C「运维终端」页头 kicker 用） */
         dbLoadedAt: "",       /* 最近一次成功读取 /api/db/stats 的时刻 HH:MM */
@@ -1822,6 +1823,11 @@
         this.saveState = state;
         if (state && state.stale && state.stale.length) this.onStoreStale(state.stale);
       });
+      /* local 模式：其它标签写 localStorage 后，Store 已刷新内存镜像，这里整表重载 Vue 字段。
+         db 模式走 BroadcastChannel + onStoreStale，onExternalChange 在 db 下不会触发，不重复。 */
+      if (typeof S.onExternalChange === "function") {
+        this.externalUnsubscribe = S.onExternalChange(() => { this.reloadAll(); });
+      }
       window.addEventListener("keydown", this.onGlobalKeydown);
       /* 捕获阶段记录最近点击的任务触发行（列表行 / 池行 / 看板卡 / 日历任务钮），
          供抽屉关闭时把焦点还给触发元素；行本身无 tabindex，鼠标点击时 activeElement 为 BODY。 */
@@ -1847,6 +1853,7 @@
 
     beforeUnmount() {
       if (this.saveStateUnsubscribe) this.saveStateUnsubscribe();
+      if (this.externalUnsubscribe) this.externalUnsubscribe();
       window.removeEventListener("keydown", this.onGlobalKeydown);
       if (this._onDrawerTriggerClick) document.removeEventListener("click", this._onDrawerTriggerClick, true);
       if (this._remindTimer) { clearInterval(this._remindTimer); this._remindTimer = null; }
