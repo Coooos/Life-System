@@ -13,7 +13,8 @@
  *
  * 依赖：db/index.js（node:sqlite）、js/domain/engine.js、tools/weekly-brief.js、tools/ai-providers.js
  * 零第三方包。与 weekly-brief 共用同一套 packet / record / md 标记格式：
- * 记录 id = 区间|provider|模型（同 id 覆盖，换模型并存），不新增表、不改 schema。
+ * 记录 id = 区间|sha1(provider\0model) 前 12 位（同一区间+provider+model 覆盖，换模型并存），
+ * 不新增表、不改 schema；旧版明文 id 的历史 marker / 库行仍可识别并在重写时迁移。
  */
 "use strict";
 const fs = require("node:fs");
@@ -93,7 +94,7 @@ function writeFile(dir, name, content) {
   return file;
 }
 
-/* 文件名片段消毒：provider 会进评语副本文件名，只保留文件名安全字符（DB 里的 record.id 仍用原值） */
+/* 文件名片段消毒：provider 会进评语副本文件名，只保留文件名安全字符 */
 function safeFileToken(s, fallback) {
   const cleaned = String(s == null ? "" : s).replace(/[^0-9A-Za-z._-]/g, "_").slice(0, 60);
   return cleaned || fallback;
@@ -166,10 +167,10 @@ function submitReview(opts = {}) {
   }
 }
 
-/* 与 weekly-brief.writeBackDb 同语义：读全量 → 换同 id → 整表 replace；source 记成 agent-brief 方便审计 */
+/* 与 weekly-brief.writeBackDb 同语义：读全量 → 换同一身份（新旧 id 都认）→ 整表 replace；source 记成 agent-brief 方便审计 */
 function writeBackAiReview(db, record) {
   const rows = db.read("aiReviews") || [];
-  const next = rows.filter((r) => r.id !== record.id).concat([record]);
+  const next = rows.filter((r) => !WB.sameReviewIdentity(r, record)).concat([record]);
   return db.replace("aiReviews", next, { source: "agent-brief", sourceRef: record.rangeKey, note: "tools/agent-brief.js" });
 }
 
