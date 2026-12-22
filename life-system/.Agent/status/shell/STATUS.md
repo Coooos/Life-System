@@ -1,7 +1,7 @@
 # shell · 当前状态
 
 > 主壳、页面路由、渲染模板、样式。
-> 上次更新：2026-12-22
+> 上次更新：2026-12-23
 
 ## 正在做
 
@@ -28,15 +28,17 @@
 
 | S-012 项目体检两轮（6 域 + 4 域并行，直接修） | P1 | **已交付 · 待验收** | — | 第一轮 6 域（后端数据 / 前端逻辑 / 视觉响应式 / 数据口径 / 测试质量 / 性能加载）`fix/hc-*` → `--no-ff` 合入 `dev` `dc01bd5`（40 提交）；第二轮 4 域（死代码清理 `38facec` / 前端交互无障碍 `224ea47` / 后端数据层 `0bc2e3c` / 数据口径 domain `afff05d`，23 提交）→ `dev` `afff05d`；两轮共 63 个修复/测试/清理提交，未 push，分支与 worktree 已删。`node tests/run-all.js` **44 套件全绿**（template 425 / engine 221 / points 128 / report 38 / dashboard 66 / health 88 / hc-ui-edge 55 / hc2-ui-interaction 22 / hc2-data-month-guard 192 / hc2-data-anni-lunar-crossyear 13 / hc2-data-holiday-guard 71 / hc2-data-health-weight 14 / hc2-data-points-streak 12 / hc2-data-wealth-store 26 / hc2-data-wealth-engine 10 / mcp 67 / hc2-backend-* 92 等）。8848 重启为 PID 31064，`/api/health` 200、`/api/db/stats` v18、`GET /db/life-system.db` 404、`POST` 405、woff2 `font/woff2`；合并副本 8861 复跑 `audit-bc.mjs`（consoleErrors 0、overflow []、contrast {}、BC 交互全过）与 `browser-scan.cjs`（appFailures 0、extFailures 0、consoleErrors 0、test.html 29/0、wealth-browser 55/0）；`agent-lint` error=0 warn=2；knowledge 01/02/04/05/06/07/08 + README / ARCHITECTURE / CONTRIBUTING / 项目逻辑链表 / .Agent/skills/skills.md 同步（2026-12-22） |
 
+| S-013 第三阶段收尾（五路并行 → 串行合并 → v1.5.0） | P1 | **已交付 · 待验收** | — | 五条并行分支（`fix/p3-semantics` 3 提交 / `fix/p3-backend` 2 / `refactor/p3-clean` 5 / `fix/p3-ui` 9 / `docs/p3-knowledge` 2）在独立 worktree 做完，串行 `--no-ff` 合入 `merge/p3` → fast-forward `dev`，`RULES.VERSION` 2.4.0→2.5.0、发 `v1.5.0`。① 口径：`Engine.monthDueParts` 整月应做格；`settleMonth` 全勤整月口径、`score@ym` 单 ref 只升不降；`Points.streakPlan` 全局连续 + `rebuild` 复用（engine 227 / points 152 / hc2 streak 24）。② 后端：`db.purge` 事务化；ai-review marker id 摘要化为 `区间\|sha1(...)前12位`（兼容旧明文 id 原位替换、写回按身份去重）。③ 清理：`tasks.js` 死函数 + 导出收窄；`03-dashboard` 删 226 条死规则（48.5→21.4KB）、`07-skin` 删 25 条；删 `txReviewId/txReviewDraft`、`awardFinanceExpenseReview`；整套删无入口的快速捕捉弹层；删未引用 assets（`life-system-icon.png` / `.ico`）。④ UI：9 项小修（`opsWeightSum` 口径、任务行键盘激活、`#/page` hash 路由、local 跨标签 storage 同步、奖励 390 换行、渐变 id 唯一、focus-visible 去重含 07-skin 续删、删 `overview.strength`）+ wealth-panel 6 处 emoji→`<ui-icon>`（`triangle-alert` 新图标，无新 token）；hc-ui-edge 74。⑤ knowledge 01（1+4）/ 07（1+5）拆分 ≤30KB，agent-lint warn 2→0。⑥ 主库 streak 流水对账：`tools/clean-streak-points.js` + 测试 22 条；备份 `db/backups/life-system.db.bak-20261222164026`；streak 54 条 820 分 → 26 条 720 分（删 53 条 810、补 25 条 710，净 −100），余额 837→737、earned 2567→2467、spent 1730 不变；停 8848 改库后重启，`/api/health` ok、`/api/db/stats` v18、`diagnose-data` 0 错 0 警。⑦ `tests/report.test.js` 月报用例固定今天为 2026-12-22；`db/schema.js` ai_reviews 注释同步。⑧ `node tests/run-all.js` **45 套件全绿**；`agent-lint` error=0 warn=0；8861 副本 `audit-bc`（亮暗 × 1440/1280/1024/390：console 0 / overflow 0 / 对比度 0）+ `browser-scan`（appFailures 0 / extFailures 0 / consoleErrors 0；test.html 29/0、wealth-browser 55/0）；knowledge 05 / 07 / 10 / 08 同步（2026-12-23） |
+
 ## 下一步
 
-S-012（项目体检两轮，63 提交）已合入 `dev`，待用户验收。体检修掉的主要项：趣事/训练/tags 缺字段整页崩溃、任务抽屉 ESC/背景滚动锁/焦点与 ARIA、purgeDb 确认+权重校验、理财面板畸形存储+UTC 日期错日、静态托管敏感文件与符号链接/方法守卫、baseRev 严格类型、db.purge/restore 守卫、import failedCount 上报与迁移标志只在全成功时打标、server-sync 畸形输入、非法月份/农历腊月跨年/同日体重/置换流水/streakAwards/权重 NaN 等 domain 边界、两轮旧 CSS 与死方法清理；未修的待用户拍板项见第五轮汇报（settleMonth 全勤定义、8/9 档共用 ref、历史重复 streak 流水是否迁移、streak 全局 vs 分习惯段、快速捕捉孤儿入口、任务行键盘激活、assets 未引用二进制、03-dashboard 旧样式大块第二批清）。
+S-013（第三阶段收尾：五路并行 `wt3-*` → 串行 `--no-ff` 合入 `merge/p3` → fast-forward `dev`，`RULES.VERSION` 2.5.0、发 `v1.5.0`）已合入 `dev`，待用户验收。包含：三条产品口径（`settleMonth` 全勤整月口径 / `score@ym` 单 ref 只升不降 / streak 全局连续 `Points.streakPlan` 且 `rebuild` 复用）、主库 streak 流水一次性对账（`tools/clean-streak-points.js`，54→26 条、净 −100 分、余额 837→737、备份 `db/backups/life-system.db.bak-20261222164026`）、`db.purge` 事务化、ai-review marker id 摘要化（兼容旧明文 id）、第二批清理（死代码 / 03·07 旧样式 / 快速捕捉弹层 / 未引用资源）、界面 9 项小修 + 理财面板 emoji→`<ui-icon>`、knowledge 01/07 拆分到 30KB 内（agent-lint warn 0）、`report.test.js` 月报用例固定今天。`node tests/run-all.js` 45 套件全绿；8861 副本 `audit-bc` + `browser-scan` 全 0。
 
-待办（无阻塞）：`backup/pre-hc-merge` 分支（指向 35dfde0）保留作退路，用户确认可删；第二迭代体检的第二批死样式/孤儿方法（`03-dashboard` 旧目标页/任务工作台/旧柱状图、快速捕捉弹层、`weight-*`、`scores/sf/sfS` 数据字段）需成套清，等用户拍板。
+仍待用户确认的小项（不阻塞）：`R.POINTS.financeExpenseReview` 在删掉 `awardFinanceExpenseReview` 后无代码调用（规则常量仍展示在奖励页，是否下线走 SOP-3 再定）；`docs/REQUIREMENTS.md` 与 `docs/archive/*`、`docs/design/*` 里关于「快速捕捉」的历史描述未动（文档清理另在 `docs/docs-overhaul`）。
 
-S-009（午夜终端 v7 双主题）、S-010（五页排版 AABBB）与 S-011（奖励 B + 设置 C）均已合入 `dev`，待用户验收。之后改样式只改 `css/tokens.css`（亮 `:root` 日间终端 + 暗 `[data-theme="dark"]` 午夜终端各一套完整 token），页面排版层再叠 `08–14`（各自页面根作用域：08 行动 / 09 复盘 / 10 健康 / 11 理财 / 12 数据分析 / 13 奖励 / 14 设置）；`01–07` 只消费 `var()`、不再写 token 块（`template.test.js` §10 会拦）。页面结构断言已改为方案版式（五页 A/B/B/B/B + 奖励 B + 设置 C）；如用户要继续微调某一页，改对应模板 + 该页 `08–14` 排版层，别动 `tokens.css` 的值。
+S-009（午夜终端 v7 双主题）、S-010（五页排版 AABBB）、S-011（奖励 B + 设置 C）、S-012（体检两轮）均已合入 `dev`，待用户验收。之后改样式只改 `css/tokens.css`（亮 `:root` 日间终端 + 暗 `[data-theme="dark"]` 午夜终端各一套完整 token），页面排版层再叠 `08–14`（各自页面根作用域：08 行动 / 09 复盘 / 10 健康 / 11 理财 / 12 数据分析 / 13 奖励 / 14 设置）；`01–07` 只消费 `var()`、不再写 token 块（`template.test.js` §10 会拦）。页面结构断言已改为方案版式（五页 A/B/B/B/B + 奖励 B + 设置 C）；如用户要继续微调某一页，改对应模板 + 该页 `08–14` 排版层，别动 `tokens.css` 的值。理财面板 6 处彩色 emoji 已换 `<ui-icon>`（currentColor 自动适配暗色，wealth.css 未新增 token）。
 
-遗留（有意没做）：理财面板 `T.wealthPanel` 有自己的设计系统与暗色块，本轮**没纳入图标替换**，里面仍有 emoji（`📝` 备注、`🔔` 待更新、`✅ 全亮 / 🌙 未全亮`、`📆` 定投计划、`🔴` 超预算）。要统一得先确认理财面板是否跟主壳共用同一套 `<ui-icon>`。
+## 验证
 
 ## 已排除
 
@@ -88,3 +90,7 @@ S-009（午夜终端 v7 双主题）、S-010（五页排版 AABBB）与 S-011（
 | 体检后 8848 重启 | `Get-NetTCPConnection -LocalPort 8848 -State Listen` + `/api/health` + `/api/db/stats` + `GET/POST /db/life-system.db` + woff2 | PID 31064（前 27692）；health 200 `{"ok":true}`；stats version 18、26 集合；GET 404、POST 405；woff2 `font/woff2`（2026-12-22） |
 | 体检后合并副本 8861 审计 | `audit-bc.mjs .shots/layout-bc/run-merged2-audit http://127.0.0.1:8861/`；`browser-scan.cjs http://127.0.0.1:8861` | consoleErrors 0、overflow []、contrast {}、BC 交互通过；appFailures 0 / extFailures 0 / consoleErrors 0；test.html 29/0、wealth-browser 55/0；10 路由 × 亮暗全渲染（2026-12-22） |
 | agent-lint（两轮体检文档同步后） | `pwsh -File tools/agent-lint.ps1` | error=0 warn=2（既有 01 行动中心 74.2KB / 07 地基 48.9KB 超预算告警）（2026-12-22） |
+| 全量回归（第三阶段合并后） | `node tests/run-all.js` | **45/45 通过，退出码 0**（engine 227 / points 152 / report 38 / hc-ui-edge 74 / hc2-data-points-streak 24 / hc2-backend-db 26 / agent-brief 52 / weekly-brief 114 / clean-streak-points 22 / template 425 / mcp 67）（2026-12-23） |
+| agent-lint（knowledge 拆分 + 阶段三文档同步后） | `pwsh -File tools/agent-lint.ps1` | **error=0 warn=0**（01/07 拆分后 11 个分册全部 ≤30KB）（2026-12-23） |
+| 主库 streak 流水对账 | `node tools/clean-streak-points.js --db db/life-system.db --apply`（先 dry-run / 副本验证 / 停 8848 / 备份 `db/backups/life-system.db.bak-20261222164026`） | streak 54 条 820 分 → 26 条 720 分（删 53 条 810、补 25 条 710）；余额 837→737、earned 2567→2467、spent 1730；verify 全绿（idempotent / rebuildStreakAdded 0 / rebuildSecondAdded 0 / diagnoseErrors 0）；重启 8848 后 `/api/health` ok、`/api/db/stats` pointLogs alive 395、`tools/diagnose-data.js` 0 错 0 警（2026-12-23） |
+| 8861 副本审计（第三阶段合并后） | `node .shots/layout-bc/audit-bc.mjs .shots/p3/audit-bc http://127.0.0.1:8861/`；`node .shots/hc-quality/browser-scan.cjs http://127.0.0.1:8861` | audit-bc：consoleErrors 0、overflow 0、对比度 0（亮暗 × 1440/1280/1024/390，BC 交互通过）；browser-scan：appFailures 0 / extFailures 0 / consoleErrors 0、10 路由 × 亮暗全渲染、test.html 29/0、wealth-browser 55/0（2026-12-23） |
