@@ -548,3 +548,13 @@ html[data-theme="dark"] .wd-page .neg { color: #7CC79A; }
 html[data-theme="dark"] .wd-page input,
 html[data-theme="dark"] .wd-page select,
 html[data-theme="dark"] .wd-page textarea { background: var(--bg-1); }
+
+/* ============================================================
+   18. wealth-panel 行内 ui-icon 对齐（emoji 换线性图标；颜色继承父级语义色，暗色自动适配）
+   ============================================================ */
+.wd-page .wd-desk-stale-ico .ui-icon { width: 16px; height: 16px; }
+.wd-page .wd-desk-violation .ui-icon,
+.wd-page .cooldown-warn .ui-icon { width: 14px; height: 14px; margin-right: 5px; vertical-align: -0.18em; }
+.wd-page .over-tag .ui-icon { width: 12px; height: 12px; margin-right: 3px; vertical-align: -0.14em; }
+.wd-page .gl-state .ui-icon { width: 14px; height: 14px; margin-right: 5px; vertical-align: -0.18em; }
+.wd-page .drip-bar .ui-icon { width: 14px; height: 14px; margin-right: 5px; vertical-align: -0.18em; }

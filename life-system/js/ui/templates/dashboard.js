@@ -284,7 +284,7 @@
               </div>
               <svg v-if="weekTrend.has" class="trend-svg svg-w" viewBox="0 0 560 212" role="img" aria-label="近8周评分趋势折线图">
                 <defs>
-                  <linearGradient id="tgW" x1="0" y1="0" x2="0" y2="1">
+                  <linearGradient id="tgWD" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.30"/>
                     <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.02"/>
                   </linearGradient>
@@ -293,7 +293,7 @@
                   <line v-for="g in weekTrend.grid" :key="'wg' + g.label" :x1="g.x1" :y1="g.y" :x2="g.x2" :y2="g.y"/>
                   <text v-for="g in weekTrend.grid" :key="'wt' + g.label" :x="g.tx" :y="g.ty" class="trend-axis">{{ g.label }}</text>
                 </g>
-                <path v-for="(a, i) in weekTrend.areas" :key="'wa' + i" :d="a" class="trend-area" fill="url(#tgW)"/>
+                <path v-for="(a, i) in weekTrend.areas" :key="'wa' + i" :d="a" class="trend-area" fill="url(#tgWD)"/>
                 <path v-for="(s, i) in weekTrend.segs" :key="'ws' + i" :d="s" class="trend-line"/>
                 <g v-for="p in weekTrend.points" :key="'wp' + p.x">
                   <circle :cx="p.x" :cy="p.y" :r="p.cur ? 5 : 3.6" :class="['trend-dot', {cur: p.cur}]"/>
@@ -313,7 +313,7 @@
               </div>
               <svg v-if="monthTrend.has" class="trend-svg svg-m" viewBox="0 0 560 212" role="img" aria-label="近12个月评分趋势折线图">
                 <defs>
-                  <linearGradient id="tgM" x1="0" y1="0" x2="0" y2="1">
+                  <linearGradient id="tgMD" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stop-color="var(--cyan)" stop-opacity="0.30"/>
                     <stop offset="100%" stop-color="var(--cyan)" stop-opacity="0.02"/>
                   </linearGradient>
@@ -322,7 +322,7 @@
                   <line v-for="g in monthTrend.grid" :key="'mg' + g.label" :x1="g.x1" :y1="g.y" :x2="g.x2" :y2="g.y"/>
                   <text v-for="g in monthTrend.grid" :key="'mt' + g.label" :x="g.tx" :y="g.ty" class="trend-axis">{{ g.label }}</text>
                 </g>
-                <path v-for="(a, i) in monthTrend.areas" :key="'ma' + i" :d="a" class="trend-area" fill="url(#tgM)"/>
+                <path v-for="(a, i) in monthTrend.areas" :key="'ma' + i" :d="a" class="trend-area" fill="url(#tgMD)"/>
                 <path v-for="(s, i) in monthTrend.segs" :key="'ms' + i" :d="s" class="trend-line"/>
                 <g v-for="p in monthTrend.points" :key="'mp' + p.x">
                   <circle :cx="p.x" :cy="p.y" :r="p.cur ? 5 : 3.6" :class="['trend-dot', {cur: p.cur}]"/>

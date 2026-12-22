@@ -563,10 +563,7 @@ body {
   margin:0 0 10px; padding:7px 12px; border:1px solid color-mix(in srgb, var(--accent) 28%, var(--line));
   border-radius:var(--radius-md); background:var(--accent-soft); color:var(--text); font-size:12.5px;
 }
-button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
+/* 全局焦点环统一在 01-base.css 定义（07-skin.css 另有一份由其 owner 维护），此处不再重复 */
 
 @media (min-width: 921px) { .main { margin-left: 232px; } }
 @media (max-width: 920px) {

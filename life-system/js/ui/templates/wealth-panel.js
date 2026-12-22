@@ -33,7 +33,7 @@
   </div>
 
   <div v-if="staleCount > 0" class="wd-desk-stale" role="status">
-    <span class="wd-desk-stale-ico" aria-hidden="true">🔔</span>
+    <span class="wd-desk-stale-ico" aria-hidden="true"><ui-icon name="bell" /></span>
     <span>{{ staleCount }} 项行情 / 估值数据待更新：档位与建议仅供参考，历史台账仍可查看和记录。</span>
   </div>
 
@@ -77,7 +77,7 @@
           <summary>管理持仓 / 明细<em v-if="violations.length" class="wd-desk-manage-warn">{{ violations.length }} 项风控提示</em></summary>
           <div class="wd-desk-manage-body">
             <div class="wd-desk-violations" v-if="violations.length">
-              <div class="wd-desk-violation" v-for="(v, i) in violations" :key="i">⚠ {{ v }}</div>
+              <div class="wd-desk-violation" v-for="(v, i) in violations" :key="i"><ui-icon name="triangle-alert" /> {{ v }}</div>
             </div>
             <div class="ratio-bar">
               <div class="ratio-long" :style="{width: longPct+'%'}"></div>
@@ -108,7 +108,7 @@
                     <td><b>{{ p.pct === null ? '—' : p.pct + '%' }}</b></td>
                     <td v-if="p.gain !== null"><span :class="pctClass(p.gain)">{{ p.gain > 0 ? '+' : '' }}{{ fmt(p.gain) }}（{{ p.gainPct > 0 ? '+' : '' }}{{ p.gainPct }}%）</span></td>
                     <td v-else class="muted">—</td>
-                    <td><span v-if="p.over1w" class="over-tag">🔴 超1w</span><button class="btn-del" @click="delPosition(p.id)">删</button></td>
+                    <td><span v-if="p.over1w" class="over-tag"><ui-icon name="triangle-alert" /> 超1w</span><button class="btn-del" @click="delPosition(p.id)">删</button></td>
                   </tr>
                 </tbody>
               </table>
@@ -236,7 +236,10 @@
               {{ g.name }}
             </span>
             <span class="gl-state" :class="staleCount > 0 ? 'drip-miss' : (greenAll ? 'drip-ok' : 'drip-miss')">
-              {{ staleCount > 0 ? '⚠ 数据不足' : (greenAll ? '✅ 全亮 · 可操作' : '🌙 未全亮 · 不操作') }}
+              <ui-icon v-if="staleCount > 0" name="triangle-alert" />
+              <ui-icon v-else-if="greenAll" name="circle-check" />
+              <ui-icon v-else name="moon" />
+              {{ staleCount > 0 ? '数据不足' : (greenAll ? '全亮 · 可操作' : '未全亮 · 不操作') }}
             </span>
           </div>
           <div class="src">六维绿灯是操作前提：全亮才可买红利/创业板，任意一个不亮 = 不操作（点灯可手动切换）。纳指为长期定投，绿灯不拦截，按每日额度执行。出处：基金交易手册.md 每日绿灯原则</div>
@@ -247,7 +250,7 @@
         <div class="card-head"><h3>交易台账</h3><span class="badge badge-wait">{{ trades.length }} 笔</span></div>
         <div class="card-body">
           <div class="drip-bar" v-if="dripOn">
-            <span>📆 定投计划：{{ settings.dripPlan.target }} 每日 ¥{{ fmt(settings.dripPlan.daily) }}</span>
+            <span><ui-icon name="calendar-days" /> 定投计划：{{ settings.dripPlan.target }} 每日 ¥{{ fmt(settings.dripPlan.daily) }}</span>
             <span :class="dripToday ? 'drip-ok' : 'drip-miss'">{{ dripToday ? '✓ 今日已自动记录' : '今日未记录（打开页面自动记）' }}</span>
           </div>
           <div class="drip-bar muted" v-else>定投计划未启用，去「设置 → 定投计划」设定后每天自动记一笔。</div>
@@ -259,7 +262,7 @@
             <input v-model.trim="tf.note" placeholder="备注(可选)">
             <button class="btn" type="submit">记一笔</button>
           </form>
-          <div class="cooldown-warn warning" v-if="cooldownHit">⚠ {{ cooldownHit }}</div>
+          <div class="cooldown-warn warning" v-if="cooldownHit"><ui-icon name="triangle-alert" /> {{ cooldownHit }}</div>
           <table class="tbl">
             <thead><tr><th>日期</th><th>操作</th><th>标的</th><th>金额</th><th>备注</th><th></th></tr></thead>
             <tbody>

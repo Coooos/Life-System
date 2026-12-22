@@ -17,6 +17,27 @@
     bodyChecks: "体检记录", injuries: "伤病记录", settings: "设置", actions: "旧行动"
   };
 
+  /* 极简 hash 路由：只同步顶层 page（#/action-center 等 10 个页面）。
+     理财 tab 等组件内部状态不进 hash；node 测试 vm / 无 location 环境安全降级。 */
+  const HASH_PAGES = ["action-center", "today", "recurring", "countdown", "review", "health", "wealth", "dashboard", "shop", "mine"];
+  function readHashPage() {
+    try {
+      if (typeof window === "undefined" || !window.location) return null;
+      const m = /^#\/?([a-z-]+)/.exec(window.location.hash || "");
+      if (!m) return null;
+      let key = m[1];
+      if (key === "tasks") key = "action-center"; /* 旧入口兼容 */
+      return HASH_PAGES.indexOf(key) >= 0 ? key : null;
+    } catch (e) { return null; }
+  }
+  function writeHashPage(key) {
+    try {
+      if (typeof window === "undefined" || !window.location || !window.history) return;
+      const want = "#/" + key;
+      if (window.location.hash !== want) window.history.replaceState(null, "", want);
+    } catch (e) { /* file:// 或受限环境忽略 */ }
+  }
+
   const App = {
     mixins: [window.LifeMixin, window.ReviewMixin, window.FinanceMixin, window.ShopMixin, window.AnniMixin, window.DashMixin, window.HealthMixin],
 
@@ -61,6 +82,7 @@
         navOpen: false,
         saveState: S.getSaveState(),
         saveStateUnsubscribe: null,
+        externalUnsubscribe: null,   /* local 模式跨标签 storage 变更订阅 */
         dbFile: "",
         dbVersion: null,      /* /api/db/stats 的 schema version（设置页 C「运维终端」页头 kicker 用） */
         dbLoadedAt: "",       /* 最近一次成功读取 /api/db/stats 的时刻 HH:MM */
@@ -304,10 +326,12 @@
           restCount: rest.length, restAlive: rest.reduce((s, r) => s + r.alive, 0)
         };
       },
-      /* 月评分权重之和（≠ 100 时提示，和 saveWeights 的校验同一口径） */
+      /* 月评分权重之和：走 Engine.weightsOf（缺键 / 非有限值逐键回退默认），
+         与 saveWeights 校验、overview 月评分同一口径；最后 Number.isFinite 兜底，绝不显示 NaN */
       opsWeightSum() {
-        const w = (this.settings && this.settings.weights) || {};
-        return (+w.week || 0) + (+w.goal || 0) + (+w.habit || 0);
+        const w = E.weightsOf({ settings: this.settings });
+        const sum = (Number(w.week) || 0) + (Number(w.goal) || 0) + (Number(w.habit) || 0);
+        return Number.isFinite(sum) ? sum : 0;
       },
       /* 权重改动后的实时月评分（overview.score 走 Engine.monthScore，吃 settings.weights） */
       opsMonthScore() {
@@ -1471,10 +1495,17 @@
         /* 离开行动中心时收起任务详情抽屉，避免 selectedTaskId 残留导致抽屉状态/滚动锁泄漏 */
         if (key !== "action-center") this.selectedTaskId = "";
         if (key === "mine" && S.mode() === "db") { this.loadDbStats(); this.loadBackups(); }
+        /* 同步地址栏 hash（replaceState 不新增历史栈、不触发 hashchange，避免循环） */
+        writeHashPage(key);
       },
       openSettings() {
         /* 设置是嵌入主区的普通页面（page='mine'），不再是弹层；统计刷新在 goPage 里做 */
         this.goPage("mine");
+      },
+      /* 浏览器前进/后退或手动改 hash：hashchange 时按 hash 切页（goPage 内 replaceState 不会再触发） */
+      onHashChange() {
+        const key = readHashPage();
+        if (key && key !== this.page) this.goPage(key);
       },
 
       /* 时间戳 → 本地「MM-DD HH:MM」：备份 mtime / lastDbBackup 都是 UTC ISO，必须走 Date 转本地时区 */
@@ -1820,7 +1851,13 @@
         this.saveState = state;
         if (state && state.stale && state.stale.length) this.onStoreStale(state.stale);
       });
+      /* local 模式：其它标签写 localStorage 后，Store 已刷新内存镜像，这里整表重载 Vue 字段。
+         db 模式走 BroadcastChannel + onStoreStale，onExternalChange 在 db 下不会触发，不重复。 */
+      if (typeof S.onExternalChange === "function") {
+        this.externalUnsubscribe = S.onExternalChange(() => { this.reloadAll(); });
+      }
       window.addEventListener("keydown", this.onGlobalKeydown);
+      window.addEventListener("hashchange", this.onHashChange);
       /* 捕获阶段记录最近点击的任务触发行（列表行 / 池行 / 看板卡 / 日历任务钮），
          供抽屉关闭时把焦点还给触发元素；行本身无 tabindex，鼠标点击时 activeElement 为 BODY。 */
       this._onDrawerTriggerClick = (e) => {
@@ -1841,11 +1878,16 @@
       if (fixedTasks.length) this.flash("已自动修复 " + fixedTasks.length + " 条周期任务的状态（完成记录不受影响）");
       this.checkBackup();
       this.startRemindTimer();
+      /* 首次进入按地址栏 #/page 深链恢复（如刷新停在理财页）；无 hash 则保持默认行动中心 */
+      const initialPage = readHashPage();
+      if (initialPage && initialPage !== this.page) this.goPage(initialPage);
     },
 
     beforeUnmount() {
       if (this.saveStateUnsubscribe) this.saveStateUnsubscribe();
+      if (this.externalUnsubscribe) this.externalUnsubscribe();
       window.removeEventListener("keydown", this.onGlobalKeydown);
+      window.removeEventListener("hashchange", this.onHashChange);
       if (this._onDrawerTriggerClick) document.removeEventListener("click", this._onDrawerTriggerClick, true);
       if (this._remindTimer) { clearInterval(this._remindTimer); this._remindTimer = null; }
       if (this._drawerPrevOverflow !== undefined) {

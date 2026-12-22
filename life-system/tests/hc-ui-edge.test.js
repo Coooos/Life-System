@@ -300,6 +300,39 @@ const purgeDb = CapturedApp.methods.purgeDb;
   ok(purgeFetchCalls === 1 && stats === 1 && /2/.test(flashed || ""), "purgeDb 确认后发请求、刷新统计并提示清理条数", { purgeFetchCalls, stats, flashed });
   ok(/async purgeDb\(\)/.test(appCode) && /await this\.askConfirm\(/.test(appCode), "purgeDb 源码先 await askConfirm 再发请求");
 
+  /* ---------- 8. local 模式跨标签 storage 同步（db 模式走 BroadcastChannel，不重复） ---------- */
+  const storeCode = fs.readFileSync(path.join(ROOT, "js", "data", "store.js"), "utf8");
+  ok(/function installLocalStorageSync\(\)[\s\S]*?addEventListener\("storage", onLocalStorageEvent\)/.test(storeCode), "store.js 安装 storage 事件监听");
+  ok(/function onLocalStorageEvent\(e\) \{[\s\S]*?mode !== "local"/.test(storeCode), "storage 回调仅在 local 模式生效，避免与 DB BroadcastChannel 重复");
+  ok(/onExternalChange,/.test(storeCode), "store.js 导出 onExternalChange 订阅接口");
+  ok(/this\.externalUnsubscribe = S\.onExternalChange\(/.test(appCode), "app.js mounted 订阅跨标签外部变更");
+  ok(/if \(this\.externalUnsubscribe\) this\.externalUnsubscribe\(\)/.test(appCode), "app.js beforeUnmount 取消订阅");
+
+  /* ---------- 9. 任务行键盘激活（Enter/Space；.self 避免焦点在内部按钮时双触发） ---------- */
+  const acTpl2 = fs.readFileSync(path.join(ROOT, "js", "ui", "templates", "action-center.js"), "utf8");
+  const acKeyCount = (acTpl2.match(/@keydown\.enter\.space\.self\.prevent=/g) || []).length;
+  ok(acKeyCount >= 9, "行动中心任务/池/看板行均绑定 Enter/Space 键盘激活（≥9 处）", acKeyCount);
+  ok(/class="ac-row ac-task-row"[^>]*tabindex="0"[^>]*@keydown\.enter\.space\.self\.prevent="selectedTaskId=a\.id"/.test(acTpl2), "今日任务行可聚焦并键盘打开详情");
+  ok(/class="ac-pool-row dim"[^>]*tabindex="0"[^>]*@keydown\.enter\.space\.self\.prevent="selectedTaskId=t\.id"/.test(acTpl2), "归档池任务行可键盘激活");
+  ok(/class="kb-card"[^>]*tabindex="0"[^>]*@keydown\.enter\.space\.self\.prevent="selectedTaskId=task\.id"/.test(acTpl2), "看板任务卡可键盘激活");
+  const recTpl = fs.readFileSync(path.join(ROOT, "js", "ui", "templates", "recurring.js"), "utf8");
+  ok(/class="rec-row-main" role="button" tabindex="0"[^>]*@keydown\.enter\.space\.self\.prevent="openTaskFromOverview\(item\.task\)"/.test(recTpl), "周期总览任务主区可键盘激活");
+
+  /* ---------- 10. 极简 hash 路由（只做 #/page；replaceState 不新增历史栈、不触发 hashchange） ---------- */
+  ok(/function readHashPage\(\)/.test(appCode) && /function writeHashPage\(key\)/.test(appCode), "app.js 含 hash 读写辅助函数");
+  ok(/writeHashPage\(key\)/.test(appCode), "goPage 切换页面后同步 hash");
+  ok(/addEventListener\("hashchange", this\.onHashChange\)/.test(appCode), "mounted 注册 hashchange 监听");
+  ok(/removeEventListener\("hashchange", this\.onHashChange\)/.test(appCode), "beforeUnmount 移除 hashchange 监听");
+  ok(/const initialPage = readHashPage\(\)/.test(appCode), "mounted 启动时读取初始 hash 深链");
+  ok(/onHashChange\(\) \{[\s\S]*?readHashPage\(\)/.test(appCode), "onHashChange 按 hash 切页");
+
+  /* ---------- 11. wealth-panel emoji 换 ui-icon（线性图标随 currentColor 适配暗色） ---------- */
+  const wealthTpl3 = fs.readFileSync(path.join(ROOT, "js", "ui", "templates", "wealth-panel.js"), "utf8");
+  const iconsSrc = fs.readFileSync(path.join(ROOT, "js", "ui", "icons.js"), "utf8");
+  ok(!/[🔔📆🌙✅🔴⚠]/u.test(wealthTpl3), "wealth-panel 已移除彩色 emoji（🔔📆🌙✅🔴⚠）");
+  ok(["bell", "calendar-days", "circle-check", "moon", "triangle-alert"].every((n) => wealthTpl3.includes('name="' + n + '"')), "wealth-panel 替换为对应 ui-icon");
+  ok(iconsSrc.includes('"triangle-alert"'), "icons.js 补充 triangle-alert 图标");
+
   console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
   process.exit(fail ? 1 : 0);
 })();

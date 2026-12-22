@@ -34,7 +34,7 @@
           </header>
           <div class="rec-group-rows">
             <div v-for="item in g.tasks" :key="item.task.id" class="rec-row" :class="'rec-row-' + g.key">
-              <div class="rec-row-main" @click="openTaskFromOverview(item.task)">
+              <div class="rec-row-main" role="button" tabindex="0" :aria-label="'打开任务：' + item.task.title" @click="openTaskFromOverview(item.task)" @keydown.enter.space.self.prevent="openTaskFromOverview(item.task)">
                 <div class="rec-row-title">
                   <b class="rec-row-name">{{ item.task.title }}</b>
                   <span class="rec-state-tag" :class="'st-' + g.key">{{ item.stateText }}</span>

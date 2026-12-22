@@ -109,7 +109,7 @@ T.actionCenter = `
                 <span class="ac-deck-subhead-label">TASKS · {{ actionList.length + recurringRestTasks.length }}</span>
                 <span class="ac-deck-subhead-right">DUE</span>
               </div>
-              <div v-for="a in actionList" :key="a.id" class="ac-row ac-task-row" :class="{selected: selectedTaskId===a.id}" @click="selectedTaskId=a.id">
+              <div v-for="a in actionList" :key="a.id" class="ac-row ac-task-row" :class="{selected: selectedTaskId===a.id}" tabindex="0" @click="selectedTaskId=a.id" @keydown.enter.space.self.prevent="selectedTaskId=a.id">
                 <button class="ac-check" :aria-label="'完成：' + a.title" @click.stop="completeAction(a)"></button>
                 <div class="ac-row-main">
                   <b>{{ a.title }}</b>
@@ -156,7 +156,7 @@ T.actionCenter = `
                   </template>
                 </div>
               </div>
-              <div v-for="t in recurringRestTasks" :key="'rest-' + t.id" class="ac-row ac-task-row rest" :class="{selected: selectedTaskId===t.id}" @click="selectedTaskId=t.id">
+              <div v-for="t in recurringRestTasks" :key="'rest-' + t.id" class="ac-row ac-task-row rest" :class="{selected: selectedTaskId===t.id}" tabindex="0" @click="selectedTaskId=t.id" @keydown.enter.space.self.prevent="selectedTaskId=t.id">
                 <button class="ac-check" disabled aria-label="今日无需" title="今日无需"></button>
                 <div class="ac-row-main">
                   <b>{{ t.title }}</b>
@@ -195,7 +195,7 @@ T.actionCenter = `
                   <span class="ac-done-more">{{ actionDoneOpen ? '收起' : '展开' }}<span class="ac-caret" :class="{open: actionDoneOpen}"><ui-icon name="chevron-right" /></span></span>
                 </button>
                 <template v-if="actionDoneOpen">
-                  <div v-for="a in doneTodayActions" :key="'d' + a.id" class="ac-row ac-task-row done" @click="selectedTaskId=a.id">
+                  <div v-for="a in doneTodayActions" :key="'d' + a.id" class="ac-row ac-task-row done" tabindex="0" @click="selectedTaskId=a.id" @keydown.enter.space.self.prevent="selectedTaskId=a.id">
                     <button class="ac-check on" :aria-label="'恢复：' + a.title" @click.stop="undoAction(a)"><ui-icon name="check" /></button>
                     <div class="ac-row-main">
                       <b>{{ a.title }}</b>
@@ -216,7 +216,7 @@ T.actionCenter = `
                     <span class="ac-caret" :class="{open: recurEndedOpen}"><ui-icon name="chevron-right" /></span>
                   </button>
                   <div v-if="recurEndedOpen" class="ac-pool-rows">
-                    <div v-for="t in endedRecurringTasks" :key="'ended-' + t.id" class="ac-pool-row dim" @click="selectedTaskId=t.id">
+                    <div v-for="t in endedRecurringTasks" :key="'ended-' + t.id" class="ac-pool-row dim" tabindex="0" @click="selectedTaskId=t.id" @keydown.enter.space.self.prevent="selectedTaskId=t.id">
                       <div class="ac-row-main">
                         <b>{{ t.title }}</b>
                         <div class="ac-row-meta"><span class="ac-tag recur">周期 · {{ taskSchedLabel(t) }}</span><span class="ac-tag date">{{ taskEndLabel(t) }}</span><span v-if="t.active === false" class="ac-meta-plain">已暂停</span><span v-if="t.note" class="ac-row-note">{{ t.note }}</span></div>
@@ -235,7 +235,7 @@ T.actionCenter = `
                     <span class="ac-caret" :class="{open: recurIdleOpen}"><ui-icon name="chevron-right" /></span>
                   </button>
                   <div v-if="recurIdleOpen" class="ac-pool-rows">
-                    <div v-for="t in idleRecurringTasks" :key="'idle-' + t.id" class="ac-pool-row" @click="selectedTaskId=t.id">
+                    <div v-for="t in idleRecurringTasks" :key="'idle-' + t.id" class="ac-pool-row" tabindex="0" @click="selectedTaskId=t.id" @keydown.enter.space.self.prevent="selectedTaskId=t.id">
                       <div class="ac-row-main">
                         <b>{{ t.title }}</b>
                         <div class="ac-row-meta"><span class="ac-tag recur">周期 · {{ taskSchedLabel(t) }}</span><span v-if="t.note" class="ac-row-note">{{ t.note }}</span></div>
@@ -254,7 +254,7 @@ T.actionCenter = `
                     <span class="ac-caret" :class="{open: recurArchOpen}"><ui-icon name="chevron-right" /></span>
                   </button>
                   <div v-if="recurArchOpen" class="ac-pool-rows">
-                    <div v-for="t in archivedRecurringTasks" :key="'arch-' + t.id" class="ac-pool-row dim" @click="selectedTaskId=t.id">
+                    <div v-for="t in archivedRecurringTasks" :key="'arch-' + t.id" class="ac-pool-row dim" tabindex="0" @click="selectedTaskId=t.id" @keydown.enter.space.self.prevent="selectedTaskId=t.id">
                       <div class="ac-row-main">
                         <b>{{ t.title }}</b>
                         <div class="ac-row-meta"><span class="ac-tag recur">周期 · {{ taskSchedLabel(t) }}</span><span v-if="t.note" class="ac-row-note">{{ t.note }}</span></div>
@@ -274,7 +274,7 @@ T.actionCenter = `
                     <span class="ac-caret" :class="{open: oneOffArchOpen}"><ui-icon name="chevron-right" /></span>
                   </button>
                   <div v-if="oneOffArchOpen" class="ac-pool-rows">
-                    <div v-for="t in archivedOneOffTasks" :key="'arch-one-' + t.id" class="ac-pool-row dim" @click="selectedTaskId=t.id">
+                    <div v-for="t in archivedOneOffTasks" :key="'arch-one-' + t.id" class="ac-pool-row dim" tabindex="0" @click="selectedTaskId=t.id" @keydown.enter.space.self.prevent="selectedTaskId=t.id">
                       <div class="ac-row-main">
                         <b>{{ t.title }}</b>
                         <div class="ac-row-meta">
@@ -461,7 +461,7 @@ T.actionCenter = `
               <span class="kb-col-count" :title="'任务 ' + col.taskTotal + ' · 习惯 ' + col.habits.length">{{ col.total }}</span>
             </header>
             <div class="kb-cards">
-              <article v-for="h in col.habits" :key="'habit-' + h.id" class="kb-card kb-habit-card" :class="['hb-tone-' + h.tone, {done: h.done, rest: !h.due}]" :title="h.done ? '点击取消打卡' : '点击打卡'" @click="toggleHabit(h.id)">
+              <article v-for="h in col.habits" :key="'habit-' + h.id" class="kb-card kb-habit-card" :class="['hb-tone-' + h.tone, {done: h.done, rest: !h.due}]" :title="h.done ? '点击取消打卡' : '点击打卡'" tabindex="0" @click="toggleHabit(h.id)" @keydown.enter.space.self.prevent="toggleHabit(h.id)">
                 <div class="kb-card-top">
                   <button type="button" class="kb-habit-check" :class="{on: h.done}" :aria-label="h.done ? '取消今日打卡' : '完成今日打卡'" @click.stop="toggleHabit(h.id)"><ui-icon v-if="h.done" name="check" /></button>
                   <span class="kb-title">{{ h.name }}</span>
@@ -475,7 +475,7 @@ T.actionCenter = `
                   <span v-if="h.done" class="kb-chip habit-done">已打卡</span>
                 </div>
               </article>
-              <article v-for="task in col.tasks" :key="task.id" class="kb-card" :class="{selected:selectedTaskId===task.id, dragging:boardDragId===task.id, 'is-done':task.status==='done', 'recur-rest':isRecurringTask(task) && task.schedType==='weekly' && taskRecurState(task).state==='rest'}" :draggable="!isRecurringTask(task)" @dragstart="onBoardDragStart(task, $event)" @dragend="onBoardDragEnd" @click="selectedTaskId=task.id" @drop.stop.prevent="onBoardDropOnCard(col.key, task, $event)">
+              <article v-for="task in col.tasks" :key="task.id" class="kb-card" :class="{selected:selectedTaskId===task.id, dragging:boardDragId===task.id, 'is-done':task.status==='done', 'recur-rest':isRecurringTask(task) && task.schedType==='weekly' && taskRecurState(task).state==='rest'}" :draggable="!isRecurringTask(task)" @dragstart="onBoardDragStart(task, $event)" @dragend="onBoardDragEnd" @click="selectedTaskId=task.id" tabindex="0" @keydown.enter.space.self.prevent="selectedTaskId=task.id" @drop.stop.prevent="onBoardDropOnCard(col.key, task, $event)">
                 <div class="kb-card-top">
                   <span v-if="task.status==='done' || (isRecurringTask(task) && taskRecurState(task).doneToday)" class="kb-checkmark"><ui-icon name="check" /></span>
                   <i v-else class="kb-prio" :class="task.priority!=='none' ? task.priority : ''"></i>

@@ -51,6 +51,10 @@
   let flushTimer = null;
   let retryTimer = null;
   const FLUSH_DELAY = 400;
+  /* local 模式跨标签同步：storage 事件驱动（db 模式由 BroadcastChannel 负责，不重复） */
+  const externalListeners = new Set();
+  let localSyncTimer = null;
+  const localSyncPending = new Set();
   /* Chrome 对 keepalive 请求有 64KB/请求 的配额，超了直接 Failed to fetch（不是排队、不会自动拆包）。
    * pointLogs / habitLogs / transactions 都是整表替换，用久了必然越过这条线；
    * 所以按体积决定：小请求带 keepalive（切页/关页时还能写出去），大请求退回普通请求。
@@ -256,6 +260,57 @@
     try { channel.postMessage({ key, rev: revs[key] }); } catch (e) { /* 通道已关闭 */ }
   }
 
+  /* ---- local 模式跨标签同步 ----
+   * 浏览器规范：storage 事件只在「其它」标签触发，本标签 save() 不会自激，天然无循环。
+   * 150ms 防抖合并同一批事件；handler 内再按 mode==="local" 兜底（db 模式走 installChannel）。 */
+  function localKeyToLogical() {
+    const map = {};
+    KEY_LIST.forEach((k) => { map[KEYS[k]] = k; });
+    return map;
+  }
+  function emitExternalChange(keys) {
+    externalListeners.forEach((fn) => { try { fn(keys); } catch (e) { warn("外部变更监听器异常: " + e.message); } });
+  }
+  function scheduleLocalSync(logicalKey) {
+    if (mode !== "local") return;
+    localSyncPending.add(logicalKey);
+    if (localSyncTimer) clearTimeout(localSyncTimer);
+    localSyncTimer = setTimeout(() => {
+      localSyncTimer = null;
+      const keys = Array.from(localSyncPending);
+      localSyncPending.clear();
+      const changed = [];
+      keys.forEach((k) => {
+        if (mode !== "local") return;
+        try {
+          let fresh = readLocal(k);
+          if (k === "settings") fresh = mergeSettings(fresh);
+          /* 深比较兜底：值没变就不通知 UI，避免无谓整表重载 */
+          if (JSON.stringify(cache[k]) !== JSON.stringify(fresh)) {
+            cache[k] = fresh;
+            changed.push(k);
+          }
+        } catch (e) { warn("跨标签同步读取失败: " + k + " " + e.message); }
+      });
+      if (changed.length) emitExternalChange(changed);
+    }, 150);
+  }
+  function onLocalStorageEvent(e) {
+    if (mode !== "local" || !e || !e.key) return;
+    const logical = localKeyToLogical()[e.key];
+    if (logical) scheduleLocalSync(logical);
+  }
+  function installLocalStorageSync() {
+    /* node 测试环境无 localStorage / addEventListener，直接跳过 */
+    if (typeof global.addEventListener !== "function" || typeof global.localStorage === "undefined") return;
+    global.addEventListener("storage", onLocalStorageEvent);
+  }
+  function onExternalChange(listener) {
+    if (typeof listener !== "function") return () => {};
+    externalListeners.add(listener);
+    return () => externalListeners.delete(listener);
+  }
+
   function consumeStale() {
     if (!staleKeys.size) return [];
     const keys = Array.from(staleKeys);
@@ -456,6 +511,8 @@
   function boot() {
     if (booted) return Promise.resolve(mode);
     booted = true;
+    /* 先装 storage 监听；是否真正生效由 onLocalStorageEvent 内 mode==="local" 决定 */
+    installLocalStorageSync();
     KEY_LIST.forEach((k) => { if (cache[k] === undefined) cache[k] = readLocal(k); });
     const online = typeof global.location !== "undefined" && global.location.protocol === "http:";
     if (!online || typeof global.fetch !== "function") {
@@ -739,6 +796,8 @@
     load, save, uid, exportAll, importAll, previewImport, downloadJSON, migrateFromV1, migrateActionsToTasks, defaults,
     boot, flush,
     getSaveState: saveState, retrySave, onSaveStateChange,
+    /* local 模式跨标签 storage 变更订阅（db 模式用 consumeStale / BroadcastChannel） */
+    onExternalChange,
     /* 并发保护：被服务端判定过期的集合（UI 据此刷新并提示）、主动比对服务端版本号 */
     consumeStale, syncRevs,
     /* 当前存储模式：db（SQLite）/ local（localStorage 降级） */

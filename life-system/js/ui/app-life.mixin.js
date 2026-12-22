@@ -183,8 +183,8 @@
           a: E.monthWeekAvg({ weekScores: this.weekScores, settings: this.settings }, this.mYM) || 0,
           g: E.goalScore({ goals: this.goals }, this.mYM),
           h: E.habitScore({ habits: this.habits, habitLogs: this.habitLogs }, this.mYM),
+          /* rate 仍被 app-review.mixin.js 的复盘打卡率读取，勿删；strength 字段无引用已移除（强度走 strengthPct） */
           rate: E.monthHabitRate({ habits: this.habits, habitLogs: this.habitLogs }, this.mYM),
-          strength: this.strengthNow,
           goalDone: g.done, goalTotal: g.total,
           w: this.settings.weights
         };
