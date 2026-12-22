@@ -408,28 +408,40 @@
     },
 
     /* ============ 统计 ============ */
-    /* 当月打卡率原始分子/分母（0-100 未舍入）：分母只算「应做日」——隔天、每周 3 次的习惯
-     * 在不该做的日子既不进分母也不算漏打。界面上的「习惯打卡率」卡用 monthHabitRate（r1）；
-     * 月报等需要整数百分比的场景用 monthHabitRateRaw 一次性舍入，避免 r1 后再 toFixed(0) 二次进位。 */
-    habitRateParts(store, ym) {
+    /* 当月「应做格」统计的共享实现（决策1：全勤判定与打卡率共用同一套逐日口径）。
+     * truncateToday=true：只统计到今天（进行中的当月打卡率 habitRateParts 用，未来日不计）；
+     * truncateToday=false：扫完整自然月（已完月结算 settleMonth 用，统计不用「今天」截断）。
+     * 逐日对「当天在场 + isHabitDue 应做」的 习惯×日 格子计数：due=应做格总数，done=完成数。
+     * full = 至少 1 个应做格（due>0）且全部完成（done===due）：
+     *   非每日排程只看排程日（everyN/weekly 非应做日不计入）；月中新建/首次打卡前的日子
+     *   因习惯不在存在期而不计；已归档习惯只在自身存在期内参与。 */
+    monthDueParts(store, ym, truncateToday) {
       const p = Engine.parseMonth(ym);
-      if (!p) return { done: 0, total: 0, rate: 0 };
+      if (!p) return { due: 0, done: 0, full: false };
       const ctx = Engine.habitCtx(store);
       const today = Engine.today();
       const days = Engine.daysInMonth(p.y, p.m);
       const prefix = Engine.monthKey(p.y, p.m) + "-";
       const logs = store.habitLogs || {};
-      let done = 0, total = 0;
+      let due = 0, done = 0;
       for (let d = 1; d <= days; d++) {
         const ds = prefix + String(d).padStart(2, "0");
-        if (ds > today) break;
+        if (truncateToday && ds > today) break;
         for (const h of Engine.habitsOn(store, ds, ctx)) {
           if (!Engine.isHabitDue(h, ds, logs[h.id], Engine.habitFrom(h, ctx))) continue;
-          total++;
+          due++;
           if (Engine.isDoneVal(logs[h.id] && logs[h.id][ds])) done++;
         }
       }
-      return { done, total, rate: total ? (done / total) * 100 : 0 };
+      return { due, done, full: due > 0 && done === due };
+    },
+    /* 当月打卡率原始分子/分母（0-100 未舍入）：分母只算「应做日」——隔天、每周 3 次的习惯
+     * 在不该做的日子既不进分母也不算漏打。界面上的「习惯打卡率」卡用 monthHabitRate（r1）；
+     * 月报等需要整数百分比的场景用 monthHabitRateRaw 一次性舍入，避免 r1 后再 toFixed(0) 二次进位。
+     * 进行中的当月按今天截断（truncateToday=true）；已完月整月口径请直接用 monthDueParts(store, ym)。 */
+    habitRateParts(store, ym) {
+      const parts = Engine.monthDueParts(store, ym, true);
+      return { done: parts.done, total: parts.due, rate: parts.due ? (parts.done / parts.due) * 100 : 0 };
     },
     /* 当月打卡率（0-100，保留 1 位小数）：已完成格 / 应做格。
      * 分母只算「应做日」——隔天、每周 3 次的习惯在不该做的日子既不进分母也不算漏打。
@@ -609,9 +621,6 @@
           if (!monthPos.some((p) => p.m === m)) monthPos.push({ m, i });
         }
       });
-      // 截至今天的已过天数（用于完成率）
-      const today = new Date();
-      const daysElapsed = Math.max(1, Math.min(365, Math.round((today - start) / 864e5) + 1));
       // 最长连续打卡（截至今天的连续天数 + 历史最长）
       let curStreak = 0, bestStreak = 0;
       for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {

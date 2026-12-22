@@ -377,5 +377,155 @@ ok(P.streakAwards(j100.logs, 101, "2026-04-11").added.length === 0, "100 档次�
   ok(rvOk.refunded === 30 && rvOk.logs.length === 1 && rvOk.redemptions.length === 0, "正常撤销兑换仍删流水+记录并退 30 分");
 }
 
+/* ================= 决策1：settleMonth 全勤改整月应做格口径（everyN/weekly/存在期/月中新建） ================= */
+function settleStore(ym, habits, habitLogs, extra) {
+  return Object.assign({
+    habits: habits || [], habitLogs: habitLogs || {}, goals: {}, weekScores: {},
+    settings: { weights: W }, pointLogs: []
+  }, extra || {});
+}
+/* 按排程把某月所有「应做日」动态打卡（weekly 打满当周名额后，剩余日自然非应做） */
+function fillDueDays(store, habit, ym) {
+  const p = E.parseMonth(ym), days = E.daysInMonth(p.y, p.m);
+  const ctx = E.habitCtx(store);
+  const from = E.habitFrom(habit, ctx);
+  const bucket = store.habitLogs[habit.id] || (store.habitLogs[habit.id] = {});
+  for (let d = 1; d <= days; d++) {
+    const ds = ym + "-" + String(d).padStart(2, "0");
+    if (E.isHabitDue(habit, ds, bucket, from)) bucket[ds] = true;
+  }
+}
+/* everyN 非应做日缺卡仍算全勤 */
+{
+  const h = { id: "he", active: true, schedType: "everyN", schedN: 2, validFrom: "2026-02-01" };
+  const st = settleStore("2026-02", [h], { he: {} });
+  fillDueDays(st, h, "2026-02");
+  const parts = E.monthDueParts(st, "2026-02");
+  ok(parts.full === true && parts.due > 0 && !("2026-02-02" in st.habitLogs.he), "决策1 everyN：非应做日缺打卡仍算全勤", parts);
+  const r = P.settleMonth(st, "2026-02");
+  ok(r.added.some((x) => x.source === "fullMonth" && x.points === 70), "决策1 everyN 全勤发 70");
+}
+/* weekly 达标周：剩余天非应做，不扣全勤 */
+{
+  const h = { id: "hw", active: true, schedType: "weekly", schedN: 1, validFrom: "2026-03-01" };
+  const st = settleStore("2026-03", [h], { hw: {} });
+  fillDueDays(st, h, "2026-03");
+  const parts = E.monthDueParts(st, "2026-03");
+  ok(parts.full === true && parts.due > 0, "决策1 weekly：每周达标后剩余天不计应做，仍全勤", parts);
+}
+/* 月中才首次打卡：前半月不在存在期，不拖累全勤 */
+{
+  const st = settleStore("2026-02", [{ id: "hm", active: true }], { hm: {} });
+  for (let d = 15; d <= 28; d++) st.habitLogs.hm["2026-02-" + String(d).padStart(2, "0")] = true;
+  const parts = E.monthDueParts(st, "2026-02");
+  ok(parts.full === true && parts.due === 14, "决策1 月中首次打卡：due=14（15~28）全完成", parts);
+  const r = P.settleMonth(st, "2026-02");
+  ok(r.added.some((x) => x.source === "fullMonth"), "决策1 月中新建习惯全勤发奖");
+}
+/* 无习惯 / 无应做格 → 不全勤、不发奖 */
+{
+  const noHab = P.settleMonth(settleStore("2026-02", [], {}), "2026-02");
+  ok(!noHab.added.some((x) => x.source === "fullMonth"), "决策1 无习惯不发全勤奖");
+  const h = { id: "hf", active: true, validFrom: "2026-03-01" };
+  const noDue = settleStore("2026-02", [h], { hf: {} });
+  ok(E.monthDueParts(noDue, "2026-02").full === false, "决策1 习惯下月才开始：本月无应做格不全勤");
+  const r = P.settleMonth(noDue, "2026-02");
+  ok(!r.added.some((x) => x.source === "fullMonth"), "决策1 无应做格不发全勤奖");
+}
+/* 已归档习惯只在存在期内参与；存在期内缺一天则不全勤 */
+{
+  const arc = settleStore("2026-02", [{ id: "ha", active: false, archived: true }], { ha: {} });
+  ["2026-02-10", "2026-02-11", "2026-02-12"].forEach((d) => (arc.habitLogs.ha[d] = true));
+  const parts = E.monthDueParts(arc, "2026-02");
+  ok(parts.full === true && parts.due === 3, "决策1 归档习惯只算存在期（10~12）3 个应做格", parts);
+  const r = P.settleMonth(arc, "2026-02");
+  ok(r.added.some((x) => x.source === "fullMonth"), "决策1 归档习惯存在期内全勤仍发奖");
+
+  const gap = settleStore("2026-02", [{ id: "ha2", active: false, archived: true }], { ha2: { "2026-02-10": true, "2026-02-12": true } });
+  const gp = E.monthDueParts(gap, "2026-02");
+  ok(gp.full === false && gp.due === 3 && gp.done === 2, "决策1 归档习惯存在期内缺一天不全勤", gp);
+}
+
+/* ================= 决策2：score@ym 单 ref 只升不降、原地升级 ================= */
+{
+  const realMS = E.monthScore;
+  try {
+    /* 8 档发 60，重复结算不重复发 */
+    const s8 = scoreStore(8.3);
+    const a8 = P.settleMonth(s8, "2026-08"); s8.pointLogs = a8.logs;
+    const b8 = P.settleMonth(s8, "2026-08");
+    ok(b8.added.length === 0 && s8.pointLogs.filter((l) => l.source === "monthScore").length === 1,
+      "决策2 8档重复结算不重复发");
+
+    /* 8→9：仍只有 1 条 score@ym，points=100，余额净增 40，保留 id/date/ref，note 改 ≥9 */
+    const up = scoreStore(8.3);
+    const first = P.settleMonth(up, "2026-08"); up.pointLogs = first.logs;
+    const oldId = up.pointLogs.find((l) => l.ref === "score@2026-08").id;
+    const balBefore = P.totals(up.pointLogs, "2026-08-01").balance;
+    E.monthScore = () => 9.2;
+    const up9 = P.settleMonth(up, "2026-08"); up.pointLogs = up9.logs;
+    const sc = up.pointLogs.filter((l) => l.source === "monthScore" && l.ref === "score@2026-08");
+    ok(sc.length === 1, "决策2 升到9仍只有1条 score@ym", sc.length);
+    ok(sc[0].points === 100 && sc[0].note === "2026-08 月评分 ≥9", "决策2 升级 points=100、note 改 ≥9", sc[0]);
+    ok(sc[0].id === oldId && sc[0].date === "2026-08-01" && sc[0].ref === "score@2026-08", "决策2 原地升级保留 id/date/ref");
+    ok(P.totals(up.pointLogs, "2026-08-01").balance - balBefore === 40, "决策2 余额净增 40（60→100）");
+
+    /* 9 档再结算不变 */
+    const again = P.settleMonth(up, "2026-08");
+    ok(again.added.length === 0 && up.pointLogs.filter((l) => l.ref === "score@2026-08").length === 1, "决策2 9档再结算不变");
+
+    /* 9 档后降到 8 档：不降级、不收回 */
+    E.monthScore = () => 8.1;
+    const down = P.settleMonth(up, "2026-08"); up.pointLogs = down.logs;
+    ok(down.added.length === 0 && up.pointLogs.find((l) => l.ref === "score@2026-08").points === 100,
+      "决策2 9档后降到8档不降分不收回");
+
+    /* 旧数据 score@ym=60，按 9 档结算能原地升级（保留旧 id/at） */
+    const old = scoreStore(9.2);
+    old.pointLogs = [{ id: "old-score-id", date: "2026-08-01", kind: "earn", source: "monthScore", points: 60, ref: "score@2026-08", note: "2026-08 月评分 ≥8", at: "2026-09-01T00:00:00.000Z" }];
+    const oldR = P.settleMonth(old, "2026-08");
+    const oldUp = oldR.logs.filter((l) => l.ref === "score@2026-08");
+    ok(oldUp.length === 1 && oldUp[0].id === "old-score-id" && oldUp[0].points === 100 &&
+      oldUp[0].note === "2026-08 月评分 ≥9" && oldUp[0].at === "2026-09-01T00:00:00.000Z",
+      "决策2 旧60流水按9档原地升级并保留 id/at", oldUp[0]);
+
+    /* rebuild 两次幂等：旧 60 先升到 100，第二次无评分新增 */
+    const rbStore = {
+      habits: [{ id: "h1", active: true }], habitLogs: { h1: { "2026-08-15": true } },
+      goals: {}, weekScores: {}, monthSummaries: {}, transactions: [], yearGoals: [],
+      workouts: [], bodyMetrics: [], bodyChecks: [], tasks: [], taskLogs: {},
+      settings: { weights: W },
+      pointLogs: [{ id: "old60", date: "2026-08-01", kind: "earn", source: "monthScore", points: 60, ref: "score@2026-08", note: "old", at: "x" }]
+    };
+    E.monthScore = () => 9.2;
+    const rb1 = P.rebuild(rbStore, "2026-09-01");
+    const rbScore1 = rb1.logs.filter((l) => l.ref === "score@2026-08");
+    ok(rbScore1.length === 1 && rbScore1[0].points === 100, "决策2 rebuild 旧60升级到100");
+    const rb2 = P.rebuild(Object.assign({}, rbStore, { pointLogs: rb1.logs }), "2026-09-01");
+    ok(rb2.added.filter((a) => a.source === "monthScore").length === 0, "决策2 rebuild 二次执行无评分新增（幂等）");
+  } finally {
+    E.monthScore = realMS;
+  }
+}
+
+/* ================= 决策4：streakPlan 导出与全局连续（重叠习惯不重复发） ================= */
+{
+  ok(typeof P.streakPlan === "function", "决策4 Points.streakPlan 已导出");
+  const hA = { id: "hA", active: true, schedType: "daily", validFrom: "2026-01-01" };
+  const hB = { id: "hB", active: true, schedType: "daily", validFrom: "2026-01-01" };
+  const hl = { hA: {}, hB: {} };
+  for (let d = 1; d <= 7; d++) { const ds = "2026-01-" + String(d).padStart(2, "0"); hl.hA[ds] = true; }
+  hl.hB["2026-01-04"] = true;
+  const plan = P.streakPlan({ habits: [hA, hB], habitLogs: hl }, "2026-01-07");
+  const p7 = plan.filter((p) => p.k === 7);
+  ok(p7.length === 1 && p7[0].ref === "streak7@2026-01-07" && p7[0].points === 10,
+    "决策4 重叠双习惯（B 仅中间一天）streakPlan 只产 1 条 streak7", plan);
+  /* 完全重叠 7 天：旧按习惯分段会发两条，全局口径仍只一条 */
+  const hl2 = { hA: {}, hB: {} };
+  for (let d = 1; d <= 7; d++) { const ds = "2026-01-" + String(d).padStart(2, "0"); hl2.hA[ds] = true; hl2.hB[ds] = true; }
+  const plan2 = P.streakPlan({ habits: [hA, hB], habitLogs: hl2 }, "2026-01-07");
+  ok(plan2.filter((p) => p.k === 7).length === 1, "决策4 双习惯完全重叠 7 天仍只 1 条 streak7", plan2.map((p) => p.ref));
+}
+
 console.log("\n==== points: " + pass + " 通过, " + fail + " 失败 ====");
 process.exit(fail ? 1 : 0);

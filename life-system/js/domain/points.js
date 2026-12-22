@@ -317,9 +317,9 @@
       };
     },
 
-    /* 连续里程碑：传入当前连续天数，跨过 7/30/100 阈值即发（可多个）。
-     * 每个「连续段」每档只发一次（与 rebuild 第 2 段 len===k 当天发奖、rules-config
-     * 「里程碑一次性」一致）：
+    /* 连续里程碑（live 入口）：传入当前连续天数，跨过 7/30/100 阈值即发（可多个）。
+     * 每个「连续段」每档只发一次（live 用 E.calcStreak 的当前 streak；rebuild 用 streakPlan
+     * 全局连续计划，两者产出的 ref 同构；rules-config「里程碑一次性」）：
      *  - 该档从未发过（首次达成 / 跳档补算）→ 发；
      *  - 已发过且本次 streak 恰好等于 k（断档后新连续段重新到达该档）→ 用新日期 ref 再发；
      *  - 已发过且 streak > k（同一连续段越过该档后的日常打卡）→ 不重发。
@@ -349,8 +349,54 @@
       return { logs: list, added };
     },
 
+    /* 连续里程碑计划（决策4：全局连续口径，rebuild 补算与 live 对照共用）。
+     * 连续打卡 = 任一在场习惯当天完成即算该天连续（与 E.calcStreak 一致），不再按单个习惯
+     * 分段——重叠的两个习惯同一天打卡只算一个连续日，避免对重叠习惯重复发奖。
+     * 取 store.habitLogs 中所有「有完成记录且 <= today」的日期，再用 E.habitsOn + E.isDoneVal
+     * 过滤出当天确实有人打卡的日期，按日期升序跑 run：与上一个有人打卡日相差恰好 1 天则
+     * run+1，否则重置为 1；run===k（7/30/100）时产出一条计划。同一连续段 run 单调递增，
+     * 每档只在恰好等于 k 的那天命中一次；断档后新段再达 k 会用新日期产出新 ref。
+     * 返回 [{ k, date, ref, points }]，按日期升序；today 缺省取 E.today()。
+     * 本函数只产出「应发计划」，幂等去重由 Points.award 的 source+ref 完成。 */
+    streakPlan(store, today) {
+      today = today || E.today();
+      const logs = (store && store.habitLogs) || {};
+      const ctx = E.habitCtx(store);
+      const dateSet = new Set();
+      Object.keys(logs).forEach((hid) => {
+        const bucket = logs[hid] || {};
+        Object.keys(bucket).forEach((d) => {
+          if (d <= today && E.isDoneVal(bucket[d])) dateSet.add(d);
+        });
+      });
+      const out = [];
+      let run = 0, prev = null;
+      Array.from(dateSet).sort().forEach((d) => {
+        /* 完成记录落在存在期外等异常情况：当天没有在场习惯完成，不算打卡日 */
+        const anyDone = E.habitsOn(store, d, ctx)
+          .some((h) => E.isDoneVal(logs[h.id] && logs[h.id][d]));
+        if (!anyDone) return;
+        run = prev && E.daysBetween(prev, d) === 1 ? run + 1 : 1;
+        prev = d;
+        Object.keys(P.streak).forEach((n) => {
+          const k = +n;
+          if (run === k) {
+            out.push({ k, date: d, ref: "streak" + k + "@" + d, points: P.streak[n] });
+          }
+        });
+      });
+      return out;
+    },
+
     /* 月度结算（月份数据定型后调用，幂等）：全勤奖 + 月评分达标。返回 { logs, added }
-     * 全勤口径：该月每一天、每个 active 习惯都完成（习惯集合月中变动时为近似） */
+     * 全勤口径（决策1）：整月（不按今天截断）每个「在场且应做」的习惯×日格子全部完成，
+     *   且至少 1 个应做格（due>0）；非每日排程只看排程日，月中新建/首次打卡前、已归档
+     *   存在期外的日子不计。判定复用 E.monthDueParts。
+     * 月评分口径（决策2）：8 档与 9 档是同一奖项的不同等级，只保留单个 ref score@ym，
+     *   历史最高档、只升不降：无流水按当前档新增（≥9=100，≥8=60）；已有且分值≥当前档不动；
+     *   已有但分值<当前档则原地升级同一条流水（保留 id/date/ref/at 等其余字段，只改 points/note）；
+     *   当前评分不足 8 不降级、不收回。Points.award 本身不改。
+     * 注意：原地升级也计入 added（UI settleDue 仅在 added 非空时持久化 logs 并提示）。 */
     settleMonth(store, ym) {
       let list = (store.pointLogs || []).slice();
       const added = [];
@@ -360,24 +406,30 @@
         if (r.added) added.push(r.added);
       };
 
-      const habits = (store.habits || []).filter((h) => h.active);
-      const p = E.parseMonth(ym);
-      let full = habits.length > 0 && !!p;
-      if (full) {
-        const days = E.daysInMonth(p.y, p.m);
-        const logs = store.habitLogs || {};
-        for (let d = 1; d <= days && full; d++) {
-          const ds = E.monthKey(p.y, p.m) + "-" + String(d).padStart(2, "0");
-          for (const h of habits) {
-            if (!E.isDoneVal(logs[h.id] && logs[h.id][ds])) { full = false; break; }
-          }
-        }
+      /* 全勤：整月应做格全部完成且 due>0（E.monthDueParts 为整月口径，不截断今天） */
+      const parts = E.monthDueParts(store, ym);
+      if (parts.full) {
+        run({ source: "fullMonth", points: P.fullMonth, ref: "full@" + ym, date: ym + "-01", note: ym + " 月度全勤" });
       }
-      if (full) run({ source: "fullMonth", points: P.fullMonth, ref: "full@" + ym, date: ym + "-01", note: ym + " 月度全勤" });
 
+      /* 月评分：单 ref score@ym，只升不降（8/9 档同一奖项，不拆成两个 ref） */
       const score = E.monthScore(store, ym);
-      if (score >= 9) run({ source: "monthScore", points: P.monthScore[9], ref: "score@" + ym, date: ym + "-01", note: ym + " 月评分 ≥9" });
-      else if (score >= 8) run({ source: "monthScore", points: P.monthScore[8], ref: "score@" + ym, date: ym + "-01", note: ym + " 月评分 ≥8" });
+      const tier = score >= 9 ? 9 : (score >= 8 ? 8 : 0);
+      if (tier) {
+        const wantPoints = P.monthScore[tier];
+        const wantNote = ym + " 月评分 ≥" + tier;
+        const existing = list.find((l) => l.source === "monthScore" && l.ref === "score@" + ym);
+        if (!existing) {
+          run({ source: "monthScore", points: wantPoints, ref: "score@" + ym, date: ym + "-01", note: wantNote });
+        } else if ((+existing.points || 0) < wantPoints) {
+          /* 原地升级：保留 id/date/ref/at 等其余字段，只改 points/note。
+           * 用新对象替换数组元素，避免改到 store.pointLogs 原对象（纯函数约定）。 */
+          const upgraded = Object.assign({}, existing, { points: wantPoints, note: wantNote });
+          list = list.map((l) => (l === existing ? upgraded : l));
+          added.push(upgraded);
+        }
+        /* 已有分值 >= 当前档：不动（含 9 档后降到 8 档：不降级、不收回） */
+      }
 
       return { logs: list, added };
     },
@@ -436,20 +488,11 @@
         doneDates[hid] = arr.sort();
       });
 
-      /* 2) 连续里程碑：每习惯按日期扫连续段，恰好达到 7/30/100 的当天发奖 */
-      Object.keys(doneDates).forEach((hid) => {
-        let len = 0, prev = null;
-        doneDates[hid].forEach((d) => {
-          if (prev) {
-            const diff = Math.round((new Date(d + "T00:00:00") - new Date(prev + "T00:00:00")) / 86400000);
-            len = diff === 1 ? len + 1 : 1;
-          } else len = 1;
-          Object.keys(P.streak).forEach((n) => {
-            const k = +n;
-            if (len === k) run({ source: "streak", points: P.streak[n], ref: "streak" + k + "@" + d, date: d, note: "连续打卡 " + k + " 天（补算）" });
-          });
-          prev = d;
-        });
+      /* 2) 连续里程碑（决策4 全局连续口径）：streakPlan 按「任一在场习惯当天完成」的打卡日
+       * 跑全局 run，逐条 award（source+ref 幂等）；与 live streakAwards 产出同一组 ref，
+       * 重叠习惯不再按习惯分段重复发奖。 */
+      Points.streakPlan(store, today).forEach((p) => {
+        run({ source: "streak", points: p.points, ref: p.ref, date: p.date, note: "连续打卡 " + p.k + " 天（补算）" });
       });
 
       /* 3) 月度目标完成 */
