@@ -1,149 +1,299 @@
 # Life System · 生活系统
 
-一个**纯本地、零依赖、双击即用**的个人生活管理系统：习惯打卡、目标、周/月复盘、收支账本、积分奖励、理财仪表盘、体重与训练记录，数据全部留在你自己的电脑上，不上云、不注册、不联网。
+一个**本地优先、纯前端 + 本地 Node 服务**的个人生活管理系统：习惯打卡、任务与周期排程、目标、周/月复盘、收支账本、积分奖励、理财台账、体重与训练记录，数据全部留在自己的电脑上，不上云、不注册、不内置第三方统计。
 
-不是又一个「效率 App」，而是把「我今天做了什么」变成「我这个月在往哪走」的一台私人记录仪。
+它把「我今天做了什么」串成「我这个月在往哪走」：打卡 → 评分 → 积分 → 兑换奖励，每月自动结算，复盘和理财数据也在同一套本地存储里。
 
-![行动中心](docs/images/01-action-center.png)
+主应用**不需要 `npm install`**：Vue 3 以单文件形式放在 `lib/`，服务端只用 Node 内置模块（`node:http`、`node:sqlite`）。唯一需要安装依赖的是可选的 `mcp/` 目录。
 
-## 为什么做它
+当前版本：`VERSION = 2.4.0`，数据库结构版本 `SCHEMA_VERSION = 18`。
 
-市面上的打卡 / 记账 App 大多有两个问题：数据在别人的服务器上，以及功能太多、入口太散。这个项目反过来做：
+## 它是什么
 
-- **数据是你的**：主数据落在本机 SQLite 文件，换机器就拷文件；不用注册，不发一封邮件。
-- **零依赖**：不需要 `npm install`，Vue 3 用仓库里的单文件构建；`node server.js` 就能跑。
-- **一张闭环**：打卡 → 评分 → 积分 → 兑换奖励，每个月自动结算、自动补算历史。
-- **愿意让人看懂**：仓库里带着架构图、业务地图和一套可运行的测试，用来练手也合适。
+- **数据是你的**：服务模式下主数据落在本机 SQLite 文件 `db/life-system.db`，换机器拷文件即可；`file://` 直接打开时降级到浏览器 `localStorage`。
+- **一张闭环**：习惯与任务打卡、周/月评分、积分发放、商城兑换、健康与理财记录，都在同一个页面体系里。
+- **规则集中管理**：所有数字（上限、权重、积分、排程范围）只在 `js/core/rules-config.js`（理财规则在 `js/core/wealth-rules-config.js`），改规则只动这两个文件。
+- **可测试、可扩展**：`node tests/run-all.js` 一键跑 44 个测试套件；业务逻辑放在 `js/domain/` 纯函数层，UI 只负责取值和渲染。
+- **可选 AI 通道**：命令行周评脚本（可换模型）、交互式 Agent 回写脚本、本地 stdio MCP Server，三条通道都不强制使用。
+
+## 核心功能
+
+侧栏固定 **7 个一级页**（`js/ui/app.js` 的 `navGroups`，顺序即侧栏顺序）：行动中心、复盘、健康、理财、数据分析、奖励、设置。另有 3 个从页面内进入的二级页：今日、倒数日、周期任务总览。
+
+### 行动中心（`action-center`，默认页）
+
+统一工作台，同一页切三种视图（`taskMode`）：
+
+- **列表视图**：今日行动卡（任务 + 习惯同一张卡，完成项自动沉底）、本周节奏、本月目标、倒数日大卡；年度目标折叠在下方，支持四档评分与归档。
+- **看板视图**：任务与习惯卡片分列的三列看板，支持列内快捷添加与拖拽。
+- **日历视图**：月历上同时显示任务、习惯打卡和目标截止日，可切换月份。
+
+任务支持 10 种排程（见下文「规则速览」），周期任务支持结束重复、单次跳过/改期/清除例外、到点提醒；点任务打开右侧详情抽屉，可看完成历史与下次发生时间。
+
+二级页：
+
+- **今日（`today`）**：今日任务、习惯、倒数日与复盘入口的汇总页。
+- **倒数日（`countdown`）**：生日、纪念日、重要日期列表，支持农历日期与提前提醒。
+- **周期任务总览（`recurring`）**：按启用中 / 已暂停 / 已结束重复 / 已归档四组汇总周期任务，可暂停、启用、归档、恢复。
+
+### 复盘（`review`）
+
+- **周复盘**：健康 / 学习工作 / 情绪 / 社交 / 财务五维星级评分（每维 1–5 星，内部按 0–10 存储），写亮点、不足与下一步；周综合分默认取五维均值，可手动覆盖。
+- **月总结**：按月写亮点、不足与下月计划，可生成月度复盘 Markdown。
+- **收支卡**：记收入/支出、分类、预算、大额支出评价、明细列表；可一键同步到 Obsidian《YYYY-MM月度收支.md》（按区块更新，不覆盖手写内容，写前自动备份）。
+- **生活趣事**：随手记一条当天的小事，供复盘和回顾使用。
+
+### 健康（`health`）
+
+- 体重与 BMI、三围（胸 / 腰 / 臀）折线记录，单周体重变化过大时提示。
+- 训练只要求一句话摘要（日期、类型、时长、主观强度、备注），不做动作库和逐组录入；周训练目标 3 次、参考时长 150 分钟。
+- 体检指标按次记录（一次体检多条指标），复检周期 365 天、提前 30 天提醒，按时复检发积分。
+- 伤病复发历史：同一部位多次发作记录为复发，已恢复伤病保留最近若干条。
+- 当月没有更新健康记录时给出提醒，可静音。
+
+### 理财（`wealth`，内联组件 `<wealth-panel />`）
+
+独立的理财子系统，数据走 `wd_*` 命名空间，与主账套分开。三个页签：
+
+- **仪表盘**：红利低波年线滚动、纳指 100 估值定投、创业板指 PE 定投的档位与定投系数；仓位四象限环境提示（绿 ≤80% / 黄 ≤50% / 橙 ≤30% / 红 强制空仓）、单板块与产业链集中度警告、数据时效提醒。
+- **评分台账**：买入七维评分（方法、主逻辑、盘面锚点、买卖点、盈亏比、仓位暴露、退出计划）与卖出六维评分（卖因、卖出锚点、目标仓位、再买回条件、冷却期、是否按系统执行）；交易流水与卖因 S1–S6、冷却期记录。
+- **设置**：持仓与交易手动录入、行情与估值参数、数据导入导出、清空示例数据。
+
+首次打开会载入一份**虚构示例**（5 条持仓 + 2 条示例交易，`js/data/wealth-seed.js`），只用于展示界面；换成自己的数据请在理财页 → 设置里清空后逐笔添加。
+
+### 数据分析（`dashboard`）
+
+月度仪表盘：月评分环、本月每日打卡折线、近 8 周与近 12 个月评分趋势、五维能力雷达（本周对比近 4 周均值）、年度打卡热力图、积分流水、财务摘要与预算剩余，并可生成月度复盘报告。
+
+### 奖励（`shop`）
+
+积分商城：积分余额与流水、默认商品与自定义商品（总数上限 15）、兑换与撤销（撤销会回退对应积分流水）。积分只奖不罚，锚定「1 分 ≈ ¥1」，商品按真实价格上架。
+
+### 设置（`mine`，嵌入主区的普通页面）
+
+- 本地备份导出 / 导入（JSON，带结构版本号）。
+- 数据库备份列表、从备份恢复（恢复前自动给当前库留保护备份）。
+- 数据诊断（各集合存活 / 软删条数、来源元数据）与软删记录物理清理。
+- Obsidian 财务目录、主题、日志级别、旧版 localStorage 数据迁移等。
 
 ## 快速开始
 
-需要 Node.js 22+（用到内置的 `node:sqlite`，不装任何第三方包）。
+### 环境要求
+
+- Node.js 22 或更新版本（服务端使用内置 `node:sqlite`，无需安装数据库驱动）。
+- 主应用运行不需要 `npm install`；只有可选的 `mcp/` 目录需要安装依赖。
+
+### Windows 一键启动
+
+双击 `启动生活系统.bat`：
+
+1. 先尝试用 Python 刷新理财行情（`tools/fetch_wealth_market.py`，60 秒超时，失败自动跳过）。
+2. 若 8848 端口未监听，后台静默启动 `node server.js`。
+3. 等待约 2 秒后用默认浏览器打开 `http://127.0.0.1:8848/`。
+
+### 任意平台手动启动
 
 ```bash
-# Windows 一键（会先刷新理财行情，再起服务并打开浏览器）
-启动生活系统.bat
-
-# 任意平台手动
 node server.js
-# 打开 http://127.0.0.1:8848/
 ```
 
-也可以直接双击 `index.html` 用 `file://` 打开 —— 这时会自动降级到浏览器 `localStorage`，功能基本可用，但**数据和服务模式不是同一份**。想长期使用请走上面两种方式。
+启动后打开 `http://127.0.0.1:8848/`。服务只监听 `127.0.0.1`；8848 被占用时会自动顺延尝试 8849–8853。Windows 下启动时会自动打开浏览器，其他平台请手动访问。关闭运行 `node server.js` 的窗口即停止服务。
 
-首次打开理财页会载入一份**虚构的示例持仓**（`js/data/wealth-seed.js`），目的是让你先看到界面长什么样。换成自己的数据：理财页 → 设置 → 手动填持仓，或先清空再逐笔添加。
+### 两种运行模式
 
-## 功能一览
+- **服务模式（推荐长期使用）**：通过 `node server.js` 或 bat 启动，数据写入 `db/life-system.db`（SQLite），支持备份、恢复、诊断、Obsidian 同步和 MCP。
+- **`file://` 模式**：直接双击 `index.html` 打开，自动降级到浏览器 `localStorage`（主数据 `ls_*`、理财 `wd_*`），功能基本可用，但数据与服务模式**不是同一份**，也没有服务端备份与同步能力。长期使用请走服务模式。
 
-| 模块 | 能做什么 |
+## 规则速览
+
+以下数字均来自当前源码，唯一来源是 `js/core/rules-config.js` 与 `js/core/wealth-rules-config.js`。
+
+### 容量上限与评分
+
+| 项目 | 数值 | 说明 |
+|---|---|---|
+| 进行中习惯 | 5 | 只有「进行中」占名额；已归档不占 |
+| 本月目标 | 3 | 每月最多 3 条 |
+| 年度目标 | 5 | 每年最多 5 条 |
+| 商城奖励 | 15 | 默认 10 个 + 自定义最多 5 个 |
+| 周评分维度 | 健康 / 学习工作 / 情绪 / 社交 / 财务 | 每维 1–5 星，内部存 0–10 |
+| 月评分权重 | 周评分 60% + 目标 20% + 习惯 20% | `WEIGHTS = { week: 60, goal: 20, habit: 20 }` |
+| 目标四档评分 | 优秀 100 / 良好 80 / 合格 60 / 未完成 0 | 各目标档位平均后归一到 0–10 |
+
+习惯有「进行中 / 已归档」两态：归档后不占名额、不出现在今日打卡，但打卡记录与历史统计完整保留（热力图、月评分不因归档变空），可随时恢复；只有彻底删除才会清空记录。
+
+### 排程类型
+
+- **习惯排程**：`daily`（每天）、`everyN`（每 N 天，N 取 2–30）、`weekly`（每周 N 次，N 取 1–7）。旧习惯缺字段时按每天处理。
+- **任务排程（10 种）**：`none`（普通单次）、`daily`、`everyN`、`weekly`、`weeklyOn`（每周几）、`monthly`（每月固定日）、`weeklyDays`（每周多选）、`monthlyWeekday`（每月第 N 个周几）、`yearly`（每年固定月日）、`lunarYearly`（每年农历）。周期任务可设结束日期，支持单次跳过 / 改期 / 清除例外与到点提醒。
+
+### 积分规则（只奖不罚，`source + ref` 幂等去重）
+
+| 行为 | 积分 |
 |---|---|
-| ⚡ 行动中心 | 今日任务与习惯打卡、本月目标、年度目标、生活趣事、倒数日；完成项自动沉底，只留「下一步做什么」 |
-| 📊 数据分析 | 月评分（周/目标/习惯加权）、每日打卡柱、星期节律、近 6 月积分趋势、五维能力雷达（本周 vs 近 4 周均值）、年度热力图 |
-| 📋 复盘 | 本周 5 星复盘、本月总结、一键生成月度复盘 Markdown（给 AI 评判）、收支与理财复盘 |
-| 💰 财务 | 月度总账 + 大笔收支明细、分类占比、预算、一键写回 Obsidian《月度收支.md》（不覆盖你手写的内容） |
-| 📈 理财 | 内联仪表盘：定投档位、估值判断、仓位红线、六维绿灯、评分台账（数据独立，走 `wd_*` 命名空间） |
-| ❤️ 健康 | 体重与 BMI、三围（胸 / 腰 / 臀）、训练周目标（一句话补记，不逐组录动作）、体检指标复检提醒、伤病复发历史、每月没更新就提醒；称重 / 训练 / 周达标 / 体检 / 按时复检各发独立积分 |
-| 🎁 奖励 | 积分商城：完成即加分、全勤/里程碑/评分达标奖励，奖励可自由增删（上限 15），兑换写流水 |
+| 每完成 1 个习惯·天 | +1 |
+| 月度全勤（整月无缺席） | +70 |
+| 连续打卡 7 / 30 / 100 天里程碑 | +10 / +50 / +150（一次性） |
+| 完成每个本月目标 | +30 |
+| 完成每周复盘 | +15 |
+| 月评分达标 8 分 / 9 分 | +60 / +100（取高档，月结一次） |
+| 写月总结 | +30 |
+| 评价 1 笔大额支出 | +2 |
+| 完成财务月度复盘 | +20 |
+| 勾选每个年度目标 | +100 |
+| 每完成 1 次任务 | +1；「每周 N 次」周期任务自然周达标再 +5（2026-12-21 起生效，不回刷旧账） |
+| 记一次训练 / 周训练达标 | +2 / +10 |
+| 记一次体重 | +2（同一天只发一次） |
+| 录一次体检 | +20（每个自然年只发最早一次） |
+| 按时复检 | +10 |
 
-### 数据分析
+取消打卡不回收已发积分；重复加载、重复提交不会重复发分。
 
-![数据分析](docs/images/02-dashboard.png)
+### 理财规则
 
-### 复盘与财务
+理财阈值集中在 `js/core/wealth-rules-config.js`，主要包括：
 
-![复盘](docs/images/03-review.png)
+- 红利低波：年线滚动仓位（底仓 50% + 滚动仓 50%，满仓不超过总仓位 25%）。
+- 纳指 100：估值比 ≤0.90 低估、1.05 正常、1.20 极高估，按档位给定投系数。
+- 创业板指：PE-TTM 30 / 42 / 55 为低估、中性、偏高分界，配合回撤上调档位。
+- 仓位风控：单板块硬上限 1 万、最多 3 个板块、每板块最多 2 只基金；交易仓与长期仓各占总资产 50%；单一产业链合并暴露超 60% 警告。
+- 买入评分七维、卖出评分六维；卖因 S1–S6 对应不同冷却期（S3 为 0，S1/S2/S5/S6 为 3 个交易日，S4 为 5 个交易日）。
 
-### 积分商城
+### 健康规则
 
-![积分商城](docs/images/04-shop.png)
+周训练目标 3 次（参考时长 150 分钟，仅提示不发分）；体检复检周期 365 天、提前 30 天提醒；体重单周变化超过 1% 时提示「掉太快」；已恢复伤病最多展示 6 条。
 
-## 几个设计取舍
+## 数据与存储
 
-- **只奖不罚**：积分不扣分，锚定「1 分 ≈ ¥1」，商品按真实价格上架。全勤 + 评分 ≥9 + 完成目标/复盘/总结的满分月，刚好够一次 500 分的心愿大奖。
-- **习惯两态（对齐滴答清单）**：进行中（占名额、今日打卡、计评分）、已归档（不占名额；**打卡记录与历史统计完整保留**，按存在期参与，热力图与月评分不因归档变空，随时可恢复）。彻底删除才会清空记录。
-- **幂等加分**：所有加分按「来源 + 唯一引用」去重，重复加载、取消重打都不会重复发；新版本首次进入会自动补算一次历史积分。
-- **不做的事**：不做云同步、不做多用户、不做移动端适配、不内置任何第三方统计。个人系统就该是私人的。
+### 两种存储模式
 
-## 技术栈与结构
+- **服务模式**：SQLite 数据库 `db/life-system.db`，`SCHEMA_VERSION = 18`，`db/schema.js` 的 `COLLECTIONS` 登记了 26 个集合（习惯、打卡、目标、任务、复盘、收支、积分、商城、健康、纪念日、AI 评语、设置等）。每张实体表都有 `created_at / updated_at / deleted_at`：写入即 upsert，删除是软删并按外键级联（习惯 → 打卡、任务 → 任务记录、商品 → 兑换记录），`purge` 才做物理删除。
+- **`file://` 模式**：浏览器 `localStorage`，主数据键前缀 `ls_`，理财数据键前缀 `wd_`。
 
-Node 22（原生 `http` + `node:sqlite`）+ Vue 3（单文件构建）+ 无构建步骤。改代码刷新页面即生效。
+### 写入、并发与跨标签同步
 
+- `js/data/store.js` 的 `save()` 先写内存镜像，再以 400ms 合并排队 POST 整表；切后台或关页面前强制 flush，失败按退避策略重试，另有定时兜底扫描防止丢写。
+- 每个集合有服务端版本号 `rev`，写入时带 `baseRev`；若期间被其他标签页或客户端改过，服务端返回 409 并带回最新值，前端刷新为最新内容后重试，不会静默覆盖。
+- 同一浏览器的多个标签页通过 `BroadcastChannel("life-system-sync")` 互相同步版本变化。
+
+### 备份、恢复与导入导出
+
+- **设置页导出 / 导入**：把全部集合导出为 JSON 文件（含结构版本号），导入时按版本判断是否需要迁移。
+- **服务端自动快照**：每次启动服务时检查当天是否已备份，没有则在 `db/backups/` 存一份快照，默认保留 7 份。
+- **手动备份**：`POST /api/db/backup`（`keep` 取 1–20，默认 5）；CLI 可用 `node tools/backup-db.js [dbPath] [keep]`。
+- **恢复**：设置页从备份列表恢复，或 `POST /api/db/restore-file`；恢复前自动关闭连接、校验备份完整性，并给当前库留一份 `.before-restore-` 保护备份。CLI 为 `node tools/restore-db.js 备份文件 目标数据库`。
+- **诊断**：`GET /api/db/diagnose`、`GET /api/db/stats` 查看集合健康与软删条数；`node tools/diagnose-data.js` 可在命令行排查。
+- **旧数据迁移**：`POST /api/db/import` 可把 localStorage 导出的旧 dump 灌入 SQLite（默认只填空集合，`onlyIfEmpty=false` 可覆盖）；前端也有从旧版 `lifeSystem_v1` 键迁移的逻辑。
+
+### Obsidian 同步
+
+- 复盘页收支卡通过 `GET/POST /api/finance/{YYYY-MM}` 读写 Obsidian 月度收支文件：同步前把原文件备份到该目录的 `.备份/`，按区块更新，不覆盖手写内容。
+- 月度复盘报告通过 `POST /api/report/{YYYY-MM}` 写入 Obsidian 月度记录目录的 `YYYY-MM月度复盘报告.md`。
+- 两个接口都做了月份格式校验与目录穿越防护；财务目录在设置页配置。
+
+### 服务端 API 一览
+
+服务端为零依赖 `node:http`，静态资源只接受 GET/HEAD，带 ETag/304、gzip 压缩、`/lib/` 长缓存；`db/`、`.agent/`、`.git/`、`.shots/` 目录及 `.db`、`.bak` 等文件不通过 HTTP 提供，路径穿越与符号链接均被拦截；非 GET 的 `/api` 请求校验本机 Host/Origin，请求体上限约 4MB。
+
+主要接口：
+
+- `GET /api/health`
+- `GET /api/db/all`、`GET /api/db/revs`、`GET /api/db/stats`、`GET /api/db/diagnose`、`GET /api/db/metadata`、`GET /api/db/backups`
+- `POST /api/db/backup`、`POST /api/db/import`、`POST /api/db/purge`、`POST /api/db/soft-delete`、`POST /api/db/restore`、`POST /api/db/restore-file`
+- `GET/POST /api/db/{集合名}`：GET 读单集合，POST 整表替换（带 `baseRev` 时做并发校验，冲突返回 409）
+- `GET/POST /api/finance/{YYYY-MM}`：Obsidian 月度收支摘要与同步
+- `POST /api/report/{YYYY-MM}`：月度复盘报告写回 Obsidian
+
+## 测试
+
+```bash
+node tests/run-all.js          # 全部 44 个套件，各自独立进程运行，全过退出码 0
+node tests/engine.test.js      # 只跑单个套件（文件名见 tests/ 目录）
 ```
+
+`tests/run-all.js` 的 `SUITES` 数组是套件清单的唯一来源（当前 44 个，含 `verify-split.mjs` 拆分完整性检查）。
+
+浏览器端另有两个纯断言自检页，直接用浏览器打开即可：
+
+- `tests/test.html`：主壳业务引擎自检。
+- `tests/wealth-browser.html`：理财规则引擎自检。
+
+MCP Server 自带测试：
+
+```bash
+cd mcp
+npm install
+npm test          # node --test，共 68 条；根目录 run-all 的 tests/mcp.test.js 会桥接运行
+```
+
+`mcp/node_modules` 不存在时，根目录的 `tests/mcp.test.js` 会打印跳过而不是失败。
+
+## 目录结构
+
+```text
 life-system/
-├── index.html          主壳（单页，侧边栏切换模块）
+├── index.html               主壳单页：按顺序加载 CSS 16 个文件与全部 JS
+├── server.js                本地 HTTP 服务：静态资源 + 数据库 API + Obsidian 同步
+├── server-sync.js           Obsidian 月度收支文件写入纯函数（可单测）
+├── 启动生活系统.bat          Windows 一键：刷行情 → 起服务 → 开浏览器
+├── AGENTS.md                AI agent 工作规则（开工顺序、Git 约定、边界）
+├── CONTRIBUTING.md          分支模型、PR 与提交约定
+├── README.md                本文件
+├── LICENSE                  MIT
+├── assets/                  favicon 与图标
+├── css/                     tokens.css + 01-base … 14-settings-ops + wealth.css（共 16 个）
+├── lib/                     vue.global.prod.js（仓库内单文件构建，非 npm 包）
 ├── js/
-│   ├── core/           规则常量、模块注册、日志（rules-config.js 是唯一的数字来源）
-│   ├── domain/         纯函数业务层：engine / dashboard / points / report / tasks / health-engine / wealth-engine
-│   ├── data/           存储层：store（SQLite ↔ localStorage 双写与降级）、行情与种子数据
-│   └── ui/             app.js + 按页拆分的 mixin + templates/（模板按页一个文件）
-├── css/                tokens.css + 01-base…07-skin（主壳按分节保序拆分）+ 08-ac-deck…14-settings-ops（行动中心/复盘/健康/数据/奖励/设置排版层）+ wealth.css（理财面板）
-├── db/                 schema.js（表结构与列升级）+ index.js（生命周期、软删、审计）
-├── server.js           静态服务 + 数据库 API + Obsidian 同步
-├── server-sync.js      Obsidian 写入纯函数（可单测）
-├── mcp/                可选：本地 MCP Server（让 Claude / Cursor 等 AI 客户端读写生活系统）
-├── tools/              备份 / 恢复 / 诊断 / 行情抓取
-├── tests/              31 个套件，node tests/run-all.js 一键跑
-└── docs/               根目录是现行权威（ARCHITECTURE / REQUIREMENTS / 项目逻辑链表），其余按 design / research / archive / study 分层
+│   ├── core/                rules-config.js（主规则）、wealth-rules-config.js（理财规则）、modules.js、logger.js
+│   ├── domain/              纯函数业务层：engine / dashboard / points / report / tasks /
+│   │                        schedule-engine / health-engine / wealth-engine / anniversary / holiday / lunar
+│   ├── data/                store.js（镜像 + SQLite/localStorage 双写）、wealth-store / wealth-loader /
+│   │                        wealth-market（行情快照）/ wealth-seed（虚构示例）
+│   └── ui/                  app.js（壳与路由）、icons.js、wealth-panel.js、7 个 app-*.mixin.js、
+│                            templates/（_base 建模板、各页挂字符串、_full 组装）
+├── db/
+│   ├── schema.js            SCHEMA_VERSION、建表 DDL、COLLECTIONS、级联与列升级
+│   ├── index.js             SQLite 生命周期：open / all / replace / stats / purge / 备份恢复
+│   ├── life-system.db      运行时数据库（gitignore，不入库）
+│   ├── backups/             自动与手动备份（gitignore）
+│   └── archive/             备份归档（gitignore）
+├── docs/                    现行文档：README / ARCHITECTURE / REQUIREMENTS / AI-BRIDGE
+├── tests/                   44 个套件 + test.html / wealth-browser.html + fixtures/
+├── tools/                   周评脚本、AI 适配层、备份恢复诊断、行情抓取、agent-lint / git-guard
+│   └── prompts/             周评提示词模板
+├── mcp/                     可选本地 stdio MCP Server（src/ + test/ + package.json + README）
+└── .Agent/                  agent 工作文档：status / knowledge / experience / skills
 ```
 
-更多：`docs/README.md`（文档分层索引）、`docs/study/00-项目地图.md`（从这里进入文档）、`docs/diagrams/`（7 张交互式架构/时序/ER 图）、`docs/REQUIREMENTS.md`（功能规则表）。
+根目录**没有 `package.json`**：主应用零 npm 依赖；`node_modules/` 仅为本地测试工具存在且已 gitignore。`mcp/` 有自己的 `package.json`，是唯一需要 `npm install` 的目录。
 
-### 数据存在哪
+## 工具脚本
 
-- 服务模式：`db/life-system.db`（SQLite）。一个对象一张表，外键表达关系；写入即 upsert，删除是软删并级联，可恢复。
-- `file://` 模式：浏览器 `localStorage`（`ls_*` / `wd_*`）。
-- 备份：设置 → 导出本地备份（JSON）；数据库备份可轮换保留最近 5 份。
+`tools/` 下的脚本均为零第三方包（行情脚本用 Python 标准库）：
 
-## 开发与测试
+- `weekly-brief.js`：命令行 AI 周评闭环（读库 → 拼事实包 → 套提示词 → 调模型 → 回写数据库与 Obsidian）。默认 provider 为 `dry-run`，只校验配置不发请求；常用参数：`--week 2026-W51`、`--since/--until`、`--no-llm`、`--provider ollama --model ...`。
+- `agent-brief.js`：交互式 Agent 回写桥接，子命令 `packet`（出数据包与提示词）、`submit`（把写好的评语与对话纪要回写）、`list`、`show`。
+- `ai-providers.js`：模型适配层，支持 `dry-run` / `ollama` / `openai`（任意 OpenAI 兼容接口）；配置优先级为命令行参数 > 环境变量 > `tools/ai.config.json`，都没有时兜底 `dry-run`。
+- `ai.config.example.json`：复制为 `tools/ai.config.json` 后填写（该文件已 gitignore，apiKey 不入库）。
+- `fetch_wealth_market.py`：理财行情抓取（纯标准库、多源降级），输出 `js/data/wealth-market.js`；可跳过，改为理财页手动填数。
+- `backup-db.js` / `db-backup.js` / `restore-db.js` / `diagnose-data.js`：数据库备份、完整性检查、恢复与诊断。
+- `agent-lint.ps1`：只读文档体检（断链、状态表一致性、索引登记、遗留占位符等），`error=0` 才算收工。
+- `git-guard.ps1`：提交前自检（分支、暂存黑名单、提交信息格式等），只读不改文件。
 
-```bash
-node tests/run-all.js        # 全部套件（引擎、存储、SQLite 生命周期、HTTP、模板、拆分完整性）
-node tests/dashboard.test.js # 单个套件
-```
+## MCP Server（可选）
 
-浏览器端另有 `tests/test.html`（主壳）与 `tests/wealth-browser.html`（理财规则/引擎）。
+`mcp/` 是本地 stdio MCP Server，让 Claude Desktop / Cursor / Codex 等 AI 客户端通过本机 HTTP API 读写生活系统，**不直接碰数据库文件**；规则与积分复用 `js/domain/` 的同一套纯函数。
 
-改代码前的约定见 [AGENTS.md](AGENTS.md)：先读 `.Agent/status/README.md` 确认当前进度，改规则只改 `rules-config.js`，改表结构三处齐改并升 `SCHEMA_VERSION`。
-
-### AI 周评（命令行，可换模型）
-
-`tools/weekly-brief.js` 把「读库 → 拼事实 → 套模板 → 调模型 → 回写」串成一条命令，模型可换，不绑定任何一家。
-
-```bash
-node tools/weekly-brief.js --help                          # 看全部参数
-node tools/weekly-brief.js --no-llm                        # 只出数据包与提示词，不调模型
-node tools/weekly-brief.js --week 2026-W51                 # 指定 ISO 周
-node tools/weekly-brief.js --since 2026-12-01 --until 2026-12-14  # 指定任意区间
-node tools/weekly-brief.js --provider ollama --model qwen2.5:7b   # 换本地模型
-```
-
-- **先 dry-run**：默认 provider 是 `dry-run`，只校验配置、不真调；确认无误再切 `ollama` / `openai`（任何 OpenAI 兼容接口）。
-- **配置**：`tools/ai.config.example.json` 复制为 `tools/ai.config.json`（已在 `.gitignore`，可放 apiKey）；也可用 `AI_PROVIDER`、`OLLAMA_BASE_URL`、`OPENAI_BASE_URL`、`OPENAI_API_KEY` 等环境变量覆盖。
-- **回写两处**：数据库 `ai_reviews` 集合（一次区间 × provider × 模型一条，重跑覆盖、换模型并存）+ Obsidian 访谈记录里追加 `ai-review` 块（没有对应访谈就新建 `-AI周评.md`，改前自动备份）。
-
-### AI 周评（豆包 Agent 交互式回写）
-
-没有模型 API key、或想先和 AI 聊几轮再落盘时，用 `tools/agent-brief.js` 把「数据包 → Agent 写评语 → 对话 → 回写」接起来。它与 `weekly-brief.js` 共用同一套数据包、记录 id 与 Obsidian 标记块，不新增表、不改 schema：
-
-```bash
-node tools/agent-brief.js packet --week 2026-W51        # 1. 出数据包 + 提示词（不调模型、不回写）
-# 2. 让 AI 按 tools/out/<区间>.prompt.md 写评语；聊完把纪要另存一个 md
-node tools/agent-brief.js submit --week 2026-W51 --file tools/out/2026-W51.review.md --dialogue tools/out/2026-W51.dialogue.md
-node tools/agent-brief.js list                          # 看已回写的评语
-node tools/agent-brief.js show --week 2026-W51          # 看某区间最近一条评语
-```
-
-默认记录 id 为 `区间|doubao-agent|agent`（`--provider` / `--model` 可改），`--no-md` 可只写库不碰 Obsidian。完整流程（含对话节奏与回写后的任务落地）见 [`docs/AI-BRIDGE.md`](docs/AI-BRIDGE.md)。
-
-### MCP Server（让 AI 客户端直接读写生活系统）
-
-`mcp/` 是一个本地 stdio MCP Server（可选组件，主应用仍然零 npm 依赖）：Claude Desktop / Cursor 等客户端拉起它之后，可以查今日概览、任务、习惯、目标、收支、健康数据，也能建任务、打卡、记账、记体重/训练。它只通过本机 HTTP API（`http://127.0.0.1:8848`）读写，不直接碰数据库文件；规则与积分复用 `js/domain/` 的同一套纯函数。
+- 工具共 **11 个**：1 个只读工具 `life_query`（用 `type` 选择 overview / tasks / task / task_lists / habits / habit_logs / goals / transactions / body_metrics / workouts / points / anniversaries），加 10 个写工具：`life_create_task`、`life_update_task`、`life_complete_task`、`life_delete_task`、`life_checkin_habit`、`life_uncheckin_habit`、`life_log_transaction`、`life_delete_transaction`、`life_log_body_metric`、`life_log_workout`。
+- 写操作沿用主应用的整表保存语义并带 `baseRev` 并发保护，冲突时返回 `conflict` 且本次不落库。
+- 只接受本机回环地址，接口白名单仅 `/api/health` 与 `/api/db/*`。
 
 ```powershell
 cd mcp
-npm install          # 只有这里要装依赖（@modelcontextprotocol/sdk + zod）
+npm install
 ```
 
-客户端 `mcpServers` 配置加一段（路径按你的机器改）：
+客户端 `mcpServers` 配置示例（路径按本机修改）：
 
 ```json
 {
@@ -157,25 +307,40 @@ npm install          # 只有这里要装依赖（@modelcontextprotocol/sdk + zo
 }
 ```
 
-前置：先启动生活系统服务（`node server.js`）。工具清单、参数、行为注意与测试见 [`mcp/README.md`](mcp/README.md)。
+前置：先启动生活系统服务（`node server.js`）。完整工具清单、参数、环境变量与测试说明见 [`mcp/README.md`](mcp/README.md)。
 
-## 隐私
+## AI 周评桥接
 
-- **不联网**：除理财行情抓取（`tools/fetch_wealth_market.py`，可关闭并手填）外，没有任何出站请求。
-- **不上传**：写本机文件的只有「财务 → 同步到 Obsidian」和数据库本身。
-- **仓库内无真实数据**：示例持仓、示例打卡、示例账目全部是虚构的；`db/`、`_private/`、行情缓存都在 `.gitignore` 里。
-- 如果部署到公网，请先读 `docs/study/软件工程实战课.md` 第 8 章的安全清单 —— 这个项目默认按「只在本机跑」设计。
+项目提供两条 AI 通道：
 
-## 路线图
+1. **命令行模型通道**：`node tools/weekly-brief.js`，需要模型 API key 或本地 Ollama，一条命令完成读库、生成、回写。
+2. **交互式 Agent 通道**：没有 API key 时，用 `node tools/agent-brief.js packet` 出数据包，由对话式 AI 写评语，再用 `submit` 回写；与 `weekly-brief.js` 共用同一套数据包、记录 id 与 Obsidian 标记块，不新增表、不改 schema。
 
-- [ ] 数据导入导出格式稳定化（v1 → v2 迁移器）
-- [x] 周报/月报的 AI 评判闭环做成可插拔（不绑定具体模型）
-- [ ] 移动端只读视图
-- [ ] 更多规则模板（不同作息/预算体系）
+完整流程（对话节奏、命令速查、回写位置与边界）见 [`docs/AI-BRIDGE.md`](docs/AI-BRIDGE.md)。
+
+## 文档与进一步阅读
+
+- [`docs/README.md`](docs/README.md)：文档索引（docs/ 下四份现行文档 + `.Agent/knowledge/` 各分册导览）。
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)：四层架构、数据流向与脚本加载顺序。
+- [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md)：功能需求与规则口径。
+- [`docs/AI-BRIDGE.md`](docs/AI-BRIDGE.md)：AI 周评桥接完整说明。
+- [`.Agent/knowledge/00-索引.md`](.Agent/knowledge/00-索引.md)：当前项目事实知识库，按页面分册（01 行动中心、02 数据分析、03 复盘、04 理财、05 奖励、06 设置与数据、07 地基、10 健康，以及变更日志）。
+- [`AGENTS.md`](AGENTS.md)：AI agent 与接手者的开工顺序、事实优先级、Git 与提交约定。
+- [`CONTRIBUTING.md`](CONTRIBUTING.md)：分支模型、PR 模板、代码风格与提交前检查。
+
+## 安全与部署注意
+
+- **默认只在本机跑**：服务仅绑定 `127.0.0.1`，没有登录鉴权。不要直接把端口暴露到公网；如需远程访问，请自行加反向代理与鉴权，项目本身不提供多用户能力。
+- **静态资源防护**：`db/`、`.agent/`、`.git/`、`.shots/` 目录以及 `.db`、`.sqlite`、`.bak` 等文件不会通过 HTTP 下载；服务端拦截路径穿越、符号链接与敏感文件名，非 GET 的 `/api` 请求校验本机来源。
+- **出站请求很少**：除理财行情抓取（`tools/fetch_wealth_market.py`，可关闭并手动填数）和可选的 AI 模型调用（`weekly-brief.js` 默认 `dry-run`，不发请求）外，没有其他联网行为。
+- **仓库内无真实数据**：理财示例持仓、示例交易均为虚构；`db/*.db`、`db/backups/`、`_private/`、`tools/ai.config.json`、`tools/out/`、`mcp/.env` 等都在 `.gitignore` 中。
+- **备份习惯**：长期使用建议定期在设置页导出 JSON 备份，并保留 `db/backups/` 自动快照；恢复前服务端会自动留保护备份。
 
 ## 参与
 
-Issue 和 PR 都欢迎，尤其是「另一个人的用法」。**开发分支是 `dev`，请把 PR 提到 `dev`；`main` 只放稳定版本**（分支模型见 CONTRIBUTING）。提交前请跑一遍 `node tests/run-all.js`。
+这是一个服务于「一个用户、一台电脑、一份数据」的个人项目，不上云、不做多用户、不做移动端适配是刻意的边界。Bug 修复、规则模板、测试补充和文档改进都欢迎。
+
+开发主干是 `dev`，功能 / 修复走 `feat/*`、`fix/*` 分支并提 PR 到 `dev`，`main` 只收稳定版合并；提交前请跑 `node tests/run-all.js`。完整约定见 [`CONTRIBUTING.md`](CONTRIBUTING.md) 与 [`AGENTS.md`](AGENTS.md)。
 
 ## License
 
