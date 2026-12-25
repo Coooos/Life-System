@@ -11,6 +11,9 @@ db/*.db-wal
 db/*.db-shm
 db/*.bak-*
 db/backups/
+# 后台任务运行状态（本机生成，含已弹通知记录）
+db/service-state.json
+db/service-state.json.tmp
 
 # 备份与临时产物
 .备份/

@@ -19,7 +19,7 @@
 5. **视觉变量单一来源**。颜色、圆角、阴影、间距等只定义在 `css/tokens.css`，其余样式表只引用变量。
 6. **本机优先、无账号体系**。服务默认只绑 `127.0.0.1`，安全模型是「本机用户即所有者」，不做多用户和鉴权。
 7. **数据双模式**。服务模式用 SQLite 持久化，内存镜像 + localStorage 镜像做缓存与离线兜底；文件模式降级为纯 localStorage。理财子系统是独立的 `wd_*` localStorage 命名空间，不进主库。
-8. **可测试**。`tests/run-all.js` 统一执行 46 个测试项，覆盖模块契约、领域纯函数、存储、服务端、UI 交互、MCP 与 AI 桥接；另有两个浏览器自检页。
+8. **可测试**。`tests/run-all.js` 统一执行 47 个测试项，覆盖模块契约、领域纯函数、存储、服务端、UI 交互、MCP 与 AI 桥接；另有两个浏览器自检页。
 
 ---
 
@@ -44,11 +44,15 @@
 
         │  服务模式：fetch /api/*（JSON）
         ▼
-本机服务  server.js               HTTP 服务：静态资源 + API 路由 + 安全约束；单实例探测、优雅退出
+本机服务  server.js               HTTP 服务：静态资源 + API 路由 + 安全约束；单实例探测、优雅退出、后台定时调度
 ├─ db/index.js                    LifeDb：node:sqlite 封装、迁移、软删、备份、审计
 ├─ db/schema.js                   SCHEMA_VERSION=19、COLLECTIONS、建表 DDL、迁移与列升级
 ├─ server-sync.js                 Obsidian 月度收支 Markdown 渲染纯函数
-└─ tools/service-log.js           运行日志落盘层（按天轮转、保留天数清理、零依赖）
+├─ tools/service-log.js           运行日志落盘层（按天轮转、保留天数清理、零依赖）
+├─ tools/service-jobs.js          后台调度器：每日快照 / 行情抓取 / 提醒判定与去重落盘
+├─ tools/reminder-engine.js       提醒计划纯函数（到点 / 提前窗口 / 去重键，零 IO）
+├─ tools/toast.js                 Windows 系统通知发送与脚本构建（可 dry）
+└─ db/service-state.json          后台任务状态（快照 / 行情 / 已弹通知记录，gitignore）
 
 旁路（可选）
 ├─ mcp/                           stdio MCP Server：经 HTTP 调本机服务，1 读 + 10 写工具
@@ -259,7 +263,7 @@ core/modules → core/logger → lib/vue → core/rules-config
 补充：
 
 - **导出没有服务端端点**：前端 `Store.exportAll()` 直接在浏览器生成 JSON 下载；服务端备份由 `POST /api/db/backup` 写 `db/backups/`。
-- 服务启动时自动做一次 SQLite 备份，默认保留 7 份。
+- **每日快照由后台调度器负责**：当天还没有 `.bak-` 快照时存一份，默认保留 7 份；跨天后下一次心跳（≤30 秒）补出新一天的快照，失败只记日志、隔 1 小时再试。原来 `listen` 回调里那次同步 `ensureDailyBackup` 已移到调度器首轮 tick。
 - `server-sync.js` 是从 `server.js` 抽出的纯函数层（`updateMd` 等），只负责 Markdown 文本渲染与小节替换，不碰 IO 和 HTTP，可独立单测。
 
 ### 7.1 启动、单实例与退出
@@ -269,8 +273,8 @@ core/modules → core/logger → lib/vue → core/rules-config
 - **端口不再顺延**：只监听指定端口；`EADDRINUSE` 打印中文报错（含端口号、提示服务未启动）并退出码 1；其他 listen 错误同样记日志、退出码 1。旧的「8848 被占用自动顺延 8849–8853」已取消。
 - **优雅退出**：SIGINT/SIGTERM 只处理一次 → 关空闲连接 → `server.close()` → `db.close()` → exit 0；3 秒兜底 `closeAllConnections` 强关。`uncaughtException` / `unhandledRejection` 写日志后 exit 1（让看门狗能拉起）。可测导出 `shutdown({server, db, exit, log})`，返回只执行一次的处理器。
 - **运行日志**：`tools/service-log.js`（零依赖）按本地日期写 `<项目根>/logs/server-YYYY-MM-DD.log`，行格式 `[YYYY-MM-DD HH:mm:ss] [info|warn|error] 文本`；`console.log/info/warn/error` 先落盘再照常输出到 stdout/stderr；跨天自动切文件；启动与跨天时按保留天数（默认 14，合法 1–365）清掉更早的 `server-*.log`，不删其它文件；写盘失败不崩服务。只在 `require.main === module` 的启动路径里 `initServiceLog`，被 require 时不挂 console hook。导出 `initServiceLog / createLogger / pruneOldLogs / logFileName / normalizeKeepDays`。
-- **环境变量（测试 / 运维）**：`PORT`（默认 8848）、`LIFE_LOG_DIR`（默认 `<项目根>/logs`）、`LIFE_LOG_KEEP_DAYS`（默认 14，非法回落 14）、`LIFE_DB_PATH`（默认 `<项目根>/db/life-system.db`）。
-- **server.js 导出**：`createServer / listen / readBody / monthFile / reportFile`，本轮新增 `parseArgs / probeHealth / shutdown`，并转导出 `initServiceLog / pruneOldLogs / logFileName`。
+- **环境变量（测试 / 运维）**：`PORT`（默认 8848）、`LIFE_LOG_DIR`（默认 `<项目根>/logs`）、`LIFE_LOG_KEEP_DAYS`（默认 14，非法回落 14）、`LIFE_DB_PATH`（默认 `<项目根>/db/life-system.db`）；后台任务相关：`LIFE_JOBS`（`off` 关闭后台定时任务，测试用）、`LIFE_STATE_FILE`（状态文件路径，默认 `<DB 目录>/service-state.json`）、`LIFE_TICK_MS`（心跳间隔毫秒，默认 30000）、`LIFE_WEALTH_FETCH_AT`（行情抓取时间 `HH:MM`，默认 `09:05`）、`LIFE_WEALTH_TIMEOUT_MS`（行情抓取超时毫秒，默认 60000）、`LIFE_PYTHON`（解释器，默认 win `python` / 其他 `python3`）、`LIFE_WEALTH_SCRIPT`（行情脚本路径，默认 `tools/fetch_wealth_market.py`）、`LIFE_NO_TOAST=1`（不发系统通知，dry 用）。
+- **server.js 导出**：`createServer / listen / readBody / monthFile / reportFile`，本轮新增 `parseArgs / probeHealth / shutdown`，并转导出 `initServiceLog / pruneOldLogs / logFileName`；后台任务相关新增导出 `STATE_FILE / ensureDailyBackup / listDatabaseBackups / localDate / hasTodaySnapshot`。`shutdown({server, db, exit, log, beforeExit})` 的 `beforeExit` 是可选回调，关服务前先跑一次（用于停调度器），重复调用不重复执行。
 
 ### 7.2 Windows 自启与看门狗（`tools/service-*.ps1`，零第三方）
 
@@ -280,6 +284,23 @@ core/modules → core/logger → lib/vue → core/rules-config
 - `service-run.ps1`：参数 `-Root -NodePath -Port 8848`；`Set-Location` 到项目根后前台 `& $NodePath server.js --no-open`，退出码原样传出（任务停止时 node 一起结束）。
 - `service-watchdog.ps1`：参数 `-Root -NodePath -Port 8848`；探测 `http://127.0.0.1:<port>/api/health`（超时 3 秒），200 且响应含 `life-system-server` → 安静退出 0 不写日志；不通 → 追加一行到 `<项目根>\logs\watchdog.log`（超过 1MB 滚动为 `watchdog.log.old`），`Start-Process` 隐藏拉起一次 `server.js --no-open`，最多等 5 秒轮询是否恢复（写「已恢复（新 PID …）」或「拉起后仍未恢复」），脚本始终 exit 0；用 `<项目根>\logs\watchdog.lock`（60 秒内视为在跑）防并发；端口被别的程序占着时只试一次不循环。
 - `service-uninstall.ps1`：参数 `-TaskPrefix`（默认 `LifeSystem`）、`[switch]$StopServer`、`-Port`（默认 8848）。反注册两条任务，不存在提示「未安装」，可重复执行、退出 0；默认只卸载不停当前服务；`-StopServer` 才停占用该端口且命令行含 `server.js` 的 node 进程。
+
+### 7.3 后台定时任务与通知（`tools/service-jobs.js` 等）
+
+服务启动后由 `createServiceScheduler` 开一个心跳调度器：默认每 **30 秒** tick 一次（`LIFE_TICK_MS` 可改；非正数 / 非有限数回退 30000，不透传负数；首轮立即执行；`ticking` 锁防重入；`timer.unref()`；优雅退出时经 `shutdown` 的 `beforeExit` 回调调 `scheduler.stop()`）。`LIFE_JOBS=off` 时不启动，打印「后台定时任务未启用」（测试用）。`tick()` 里快照 / 提醒 / 行情三步各自 try/catch，任意一步抛错只记日志，不拖累同轮另外两步。
+
+三类后台任务：
+
+- **每日快照**：每次 tick 看状态里 `backup.date === 今天` 就跳过；否则调 `ensureDailyBackup(DB, 7)`（按本地日期判断当天是否已有 `.bak-` 快照，已有不重复存，保留 7 份），有今天快照就记 `backup.date = 今天`。失败只记日志、不崩服务，隔 1 小时（`backupRetryMs`）再试；跨天后下一次 tick（≤30 秒）补出新一天快照。
+- **行情抓取后台化**：`defaultFetchWealth` spawn `python tools/fetch_wealth_market.py`（cwd = tools，`windowsHide`，stdout/stderr 各留末尾 ≤2KB），默认超时 **60 秒**（`LIFE_WEALTH_TIMEOUT_MS`），超时 kill；找不到 python / 非零退出 / 超时都算失败，写日志、不崩服务。时机：启动后异步跑一次（当天没跑过才跑，不阻塞 tick 和提醒）；之后每天到 `wealthFetchAt`（默认 `09:05`，`LIFE_WEALTH_FETCH_AT` 可改）之后跑一次；**同一天成功或失败都不重复跑**（`wealthFetch.date === 今天` 就 skip），第二天再来；`fetchRunning` 防并发。成功日志「理财行情后台抓取完成」，失败日志「理财行情后台抓取失败（不影响服务，今天不再重试）：原因」。
+- **提醒到点判定 + Windows 系统通知**：
+  - `tools/reminder-engine.js`（纯函数、零 IO）：`planReminders({tasks, taskLogs, anniversaries, today, nowHHMM, leadDays, notified}) → [{key, kind:"task"|"anni", title, body}]`。复用 `js/domain/tasks.js` 的 `dueReminders`（`remindTime <= 当前 HH:MM` 且今天该做的任务；电脑睡眠错过时段的，当天之后任意一次 tick 补弹一次，但昨天及更早不补）和 `js/domain/anniversary.js` 的 `upcoming`（`RULES.REMIND.leadDays` 默认 5 天 + 当天）。去重键：任务 `task:<id>@<today>@<remindTime>`，纪念日 `anni:<id>@<occDate>`（每个事件每次发生只弹一次）。`notified` 里只有值为 `"ok"` / `"skipped"`（或旧值 `true`）才算「已处理」；`"fail"` 不算，下一轮还会进待弹清单。domain 模块按 `mcp/src/domain.js` 的 `createRequire` 思路加载（`globalThis.window = globalThis` 后 require UMD 模块）；脏数据不抛。
+  - `tools/toast.js`（发送与判定拆开）：`sendToast({title, body})` 用 Windows 自带 PowerShell（`powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand <UTF-16LE base64>`）调 WinRT ToastNotification，AUMID 用 PowerShell 自带的 `{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe`，不装第三方包；title/body 以 base64(UTF-8) 进脚本并用 `SecurityElement.Escape` 转义进 `ToastText02` XML；超时 10 秒；`LIFE_NO_TOAST=1` 或非 Windows → `{ok:false, skipped:true}`（测试用）；永不抛异常。`buildToastScript` 可单测。
+  - 调度器每个 tick 读 DB 的 `tasks` / `taskLogs` / `anniversaries` → `planReminders` → 逐条 `await notify`（默认 sendToast）→ 成功记「已弹系统通知：标题」，失败 / skipped 记「系统通知未弹出（原因）：标题」→ 不管成败都记入状态并**立即落盘**（弹完一条写一次，崩溃重启不重弹）→ 最后清理 7 天前的通知记录（`notifyKeepDays: 7`）。通知失败不再当天直接放弃：记 `"fail"` 后隔 `notifyFailRetryMs`（默认 60000ms，1 分钟）重试；连续失败达 `notifyMaxFails`（默认 3 次）后当天不再重试（日志写「连续失败 N 次，今天不再重试」）；成功或 skipped 才清掉失败计数。每条通知有独立超时 `notifyTimeoutMs`（默认 12000ms），notify 永不返回也按失败处理，不会锁死心跳。
+
+**去重持久化**：状态文件 `<DB 目录>/service-state.json`（默认 `db/service-state.json`，`LIFE_STATE_FILE` 可覆盖），结构 `{version:1, backup:{date,at}|null, wealthFetch:{date,status:"ok"|"fail",at,error}|null, notified:{"YYYY-MM-DD": {key: "ok"|"skipped"|"fail"}}}`；`state.notified[today]` 形状非法（非对象）会先重置为 `{}` 再写；`wealthFetch.at` 与 `backup.at` 一样用 tick 传入的 `now.toISOString()`；写入先写 `.tmp` 再 rename 原子覆盖；文件不存在 / 损坏按默认状态起手。**不动数据库 schema**（不写 settings 集合，避免和前端保存冲突）；`db/service-state.json` 与 `.tmp` 已加入 `.gitignore`。服务重启后当天已弹过的不再弹，当天还没到点 / 还没弹过的照常弹。
+
+**分工口径**：Windows 系统通知统一由本机服务（后台定时任务）弹；页面只做页面内 flash 提示 + 展示，不再使用浏览器 Notification 权限，同一条提醒不会弹两次。服务没在跑（例如直接 `file://` 打开）就没有系统通知，页面内提示仍在（仅页面开着时）。
 
 ---
 
@@ -326,20 +347,20 @@ AI 不直接改主库，有两条互补通道：
 1. **脚本直连模型**：`node tools/weekly-brief.js` 读 SQLite → 生成结构化数据包 → 套 `tools/prompts/weekly-brief.md` 提示词 → 经 `tools/ai-providers.js` 调用 dry-run / ollama / openai → 回写 `aiReviews` 集合和 Obsidian 访谈记录的「AI 评语」小节。
 2. **交互式 Agent 回写**：`node tools/agent-brief.js packet` 先出数据包，Agent 按模板写评语，再用 `submit --file ...` 回写；`list`/`show` 用于查看历史。记录格式与 weekly-brief 完全一致（id = 区间|provider|模型，同 id 覆盖、换模型并存），不新增表、不改 schema。
 
-`aiReviews` 集合由上述脚本独占，前端不读写。另有 `tools/fetch_wealth_market.py` 抓取理财行情并生成 `js/data/wealth-market.js`（理财页自动行情来源）；`启动生活系统.bat` 启动前会尝试运行它（60 秒超时，失败自动跳过）。
+`aiReviews` 集合由上述脚本独占，前端不读写。另有 `tools/fetch_wealth_market.py` 抓取理财行情并生成 `js/data/wealth-market.js`（理财页自动行情来源）；由常驻服务在后台调用（启动后当天没跑先跑一次，之后每天 09:05 后跑一次，超时 60 秒，失败当天不再重试），启动脚本不再同步跑它、也不等行情返回。
 
 ---
 
 ## 11. 测试体系（`tests/`，`node tests/run-all.js` 统一入口）
 
-`run-all.js` 的 `SUITES` 共 **46 个执行项**：45 个 `*.test.js` 套件 + `verify-split.mjs`（app.js 拆分完整性校验）。`tests/test.html`（engine 自检）和 `tests/wealth-browser.html`（理财引擎自检）是浏览器手工页，不在 run-all 内。
+`run-all.js` 的 `SUITES` 共 **47 个执行项**：46 个 `*.test.js` 套件 + `verify-split.mjs`（app.js 拆分完整性校验）。`tests/test.html`（engine 自检）和 `tests/wealth-browser.html`（理财引擎自检）是浏览器手工页，不在 run-all 内。
 
 | 层次 | 套件 | 测什么 |
 |---|---|---|
 | 契约与模板守门（2） | `deps.test.js`、`template.test.js` | LS 模块注册契约（身份/悬空依赖/成环/重名）；模板加载顺序、本地引用、mixin 加载、标签配对、已删元素不回归、关键区块存在 |
 | 领域纯函数（14） | `engine`、`tasks`、`points`、`report`、`dashboard`、`health`、`holiday`、`anniversary`、`hc2-data-anni-lunar-crossyear`、`hc2-data-holiday-guard`、`hc2-data-points-streak`、`hc2-data-month-guard`、`hc2-data-health-weight`、`hc2-data-wealth-engine` | 日期/周键、排程、积分幂等、月报、仪表盘、健康清洗、节假日、农历跨年、月份边界、理财档位等 |
 | 存储与数据一致性（8） | `store`、`store-save`、`db`、`consistency`、`data-quality`、`migrate-handwritten`、`handwritten-history`、`hc2-data-wealth-store` | 内存镜像与降级、落库重试、建表/迁移/软删/备份、前后端 schema 版本一致、数据质量、手写历史迁移、wd_* 存储 |
-| 服务端与同步（15） | `server-sync`、`server-http`、`service-runtime`、`hc-backend-store/db/server/tools/sync/wealth/weekly`（7 个）、`hc2-backend-db/server/store/sync/tools`（5 个） | Obsidian Markdown 渲染替换、HTTP 路由/安全/静态/API、服务单实例/日志落盘/退出与端口行为（子进程集成）、后端存储与同步、理财与周报后端 |
+| 服务端与同步（16） | `server-sync`、`server-http`、`service-runtime`、`service-jobs`、`hc-backend-store/db/server/tools/sync/wealth/weekly`（7 个）、`hc2-backend-db/server/store/sync/tools`（5 个） | Obsidian Markdown 渲染替换、HTTP 路由/安全/静态/API、服务单实例/日志落盘/退出与端口行为（子进程集成）、后台调度器（快照 / 行情抓取 / 提醒去重 / 重启不重弹 / 跨天 / 并发）、后端存储与同步、理财与周报后端 |
 | AI 桥接（2） | `weekly-brief`、`agent-brief` | 数据包、提示词、回写格式与幂等 |
 | UI 交互（2） | `hc-ui-edge`、`hc2-ui-interaction` | 主壳边界交互与二轮 UI 交互（vm 沙箱加载脚本断言） |
 | MCP（1） | `mcp.test.js` | 桥接 `mcp/test` 套件与工具契约 |
@@ -356,13 +377,13 @@ AI 不直接改主库，有两条互补通道：
 3. **视觉变量唯一来源**：`css/tokens.css` 定义颜色、圆角、阴影、间距等变量，其余 15 个 CSS 只引用变量；CSS 加载顺序固定为 tokens → 01–14 → wealth。
 4. **双模式存储**：服务模式 = SQLite + 内存镜像 + localStorage 镜像；`file://` 降级为纯 localStorage；旧数据迁移只做一次且不覆盖已有库。
 5. **乐观锁与多标签同步**：`rev/baseRev` + 409 重试 + BroadcastChannel + 页面可见时全量对账；写操作串行化、400ms 合并、指数退避、`keepalive` 兜底卸载。
-6. **软删与审计**：业务数据 `deleted_at` 软删，恢复、级联、物理清除分离；`audit_log` 留痕；启动自动备份保留 7 份，手动备份保留 1–20 份（默认 5）。
+6. **软删与审计**：业务数据 `deleted_at` 软删，恢复、级联、物理清除分离；`audit_log` 留痕；后台调度器每日自动快照保留 7 份，手动备份保留 1–20 份（默认 5）。
 7. **本机安全模型**：仅绑回环、写接口同源校验、静态路径穿越防护、`db/` 与敏感目录不对外、请求体约 4MB、恢复文件完整性校验；无鉴权是刻意设计（本机单用户）。
 8. **理财子系统隔离**：`wd_*` localStorage + `WDRULES/WDEngine/WDStore/WDData` 独立命名空间，不写主 SQLite、不污染 `window.RULES`；UI 是主壳内联子组件而非独立应用。
 9. **日期口径统一**：界面日期用本地时区 `YYYY-MM-DD`（`Engine.today()`、理财面板 `wdToday()`），周键/农历/节假日用 UTC 计算避免时区漂移；共享日期原语收敛在 `schedule-engine.js`，`engine.js` 与 `tasks.js` 转发复用。
 10. **纯函数领域层**：`js/domain/` 不碰 DOM/Vue/IO，浏览器、Node 测试、MCP、命令行脚本共用同一套规则与排程；UI 只负责状态与渲染。
 11. **AI 旁路写入**：AI 不直接改库，统一经 MCP 工具（参数校验、幂等、积分规则）或 weekly/agent-brief 脚本（独占 `aiReviews`）；前端不读写 `aiReviews`。
-12. **测试守门**：run-all 46 个执行项覆盖契约、领域、存储、服务端、UI、MCP 与 AI 桥接；改 schema 必须三处齐改并升版本，改加载顺序或模板必须过 `template.test.js`。
+12. **测试守门**：run-all 47 个执行项覆盖契约、领域、存储、服务端、UI、MCP 与 AI 桥接；改 schema 必须三处齐改并升版本，改加载顺序或模板必须过 `template.test.js`。
 
 ---
 

@@ -7,6 +7,14 @@
  *   LIFE_LOG_DIR      日志目录，默认 <项目根>/logs
  *   LIFE_LOG_KEEP_DAYS 日志保留天数，默认 14（合法 1–365，非法回落 14）
  *   LIFE_DB_PATH      数据库文件路径，默认 <项目根>/db/life-system.db
+ *   LIFE_STATE_FILE   后台任务状态文件，默认 <DB 目录>/service-state.json
+ *   LIFE_JOBS         off 时关闭后台定时任务（测试用），默认开启
+ *   LIFE_WEALTH_FETCH_AT 行情抓取时间 HH:MM，默认 09:05
+ *   LIFE_TICK_MS      后台心跳间隔毫秒，默认 30000
+ *   LIFE_PYTHON       行情脚本解释器，默认 win python / 其他 python3
+ *   LIFE_WEALTH_SCRIPT 行情脚本路径，默认 tools/fetch_wealth_market.py
+ *   LIFE_WEALTH_TIMEOUT_MS 行情抓取超时毫秒，默认 60000
+ *   LIFE_NO_TOAST=1   不发系统通知（dry）
  */
 "use strict";
 const http = require("http");
@@ -26,7 +34,12 @@ function resolvePort(v) {
 const DEFAULT_PORT = resolvePort(process.env.PORT);
 const DB_PATH = process.env.LIFE_DB_PATH || path.join(__dirname, "db", "life-system.db");
 const LOG_DIR = process.env.LIFE_LOG_DIR || path.join(__dirname, "logs");
+const STATE_FILE = process.env.LIFE_STATE_FILE || path.join(path.dirname(DB_PATH), "service-state.json");
 const { initServiceLog, pruneOldLogs, logFileName } = require("./tools/service-log.js");
+/* 后台定时任务：每日快照 / 行情抓取 / 任务与纪念日提醒（tools/service-jobs.js） */
+const { createServiceScheduler, defaultFetchWealth } = require("./tools/service-jobs.js");
+/* 系统通知发送器（tools/toast.js）；到点判定在调度器里，这里只负责弹 */
+const { sendToast } = require("./tools/toast.js");
 /* 分类口径与前端共用（rules-config.js 为唯一来源），避免两端各自维护一份 */
 const RULES = require("./js/core/rules-config.js");
 const OBS_CATS = RULES.OBS_CATS;
@@ -253,13 +266,17 @@ function localDate(d) {
   return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
 }
 
+/* 当天是否已有一份快照（与 ensureDailyBackup 旧口径一致：只认 .bak- 快照，按本地日期） */
+function hasTodaySnapshot(db, today) {
+  return listDatabaseBackups(db).some((b) => b.kind === "snapshot" && localDate(new Date(b.mtime)) === today);
+}
+
 /* 启动时每天自动存一份快照：当天已经有备份就不重复存。失败只记日志，不影响启动 */
 async function ensureDailyBackup(db, keep = 7) {
   try {
     db.open();
     const today = localDate(new Date());
-    const exists = listDatabaseBackups(db).some((b) => b.kind === "snapshot" && localDate(new Date(b.mtime)) === today);
-    if (exists) return null;
+    if (hasTodaySnapshot(db, today)) return null;
     const made = await createDatabaseBackup(db, keep);
     console.log("已自动备份数据库：" + made.file);
     return made;
@@ -646,9 +663,10 @@ function probeHealth(port, timeoutMs = 800) {
 }
 
 /* ---------- 优雅退出 ---------- */
-/* 可测的退出逻辑：shutdown({ server, db, exit, log }) 返回一个只执行一次的处理函数。
- * 先关空闲连接、再关服务、再关数据库，最后 exit(0)；重复调用不重复执行。 */
-function shutdown({ server, db, exit, log }) {
+/* 可测的退出逻辑：shutdown({ server, db, exit, log, beforeExit }) 返回一个只执行一次的处理函数。
+ * beforeExit 是可选回调：在关服务之前先跑一次（用于停后台调度器）；重复调用不重复执行。
+ * 先关空闲连接、再关服务、再关数据库，最后 exit(0)。 */
+function shutdown({ server, db, exit, log, beforeExit }) {
   const state = { done: false };
   const logger = log || console;
   const doExit = exit || ((code) => process.exit(code));
@@ -661,6 +679,7 @@ function shutdown({ server, db, exit, log }) {
   return function onShutdown() {
     if (state.done) return;
     state.done = true;
+    try { if (typeof beforeExit === "function") beforeExit(); } catch (e) { /* 回调失败不拦退出 */ }
     try { logger.log("收到退出信号，正在关闭服务…"); } catch (e) { /* 日志失败不影响退出 */ }
     if (!server || typeof server.close !== "function") { finish(); return; }
     try {
@@ -681,8 +700,12 @@ function shutdown({ server, db, exit, log }) {
 function listen(port, options = {}) {
   const noOpen = !!options.noOpen;
   const server = createServer();
+  let scheduler = null;
 
-  const onExit = shutdown({ server, db: DB, exit: process.exit, log: console });
+  const onExit = shutdown({
+    server, db: DB, exit: process.exit, log: console,
+    beforeExit: () => { if (scheduler) scheduler.stop(); }
+  });
   process.on("SIGINT", onExit);
   process.on("SIGTERM", onExit);
   process.on("uncaughtException", (e) => {
@@ -719,8 +742,31 @@ function listen(port, options = {}) {
     const url = "http://127.0.0.1:" + port;
     console.log("生活系统已启动：" + url);
     console.log("关闭本窗口即停止服务。数据仅在本机。");
-    /* 每天首次启动自动存一份快照（保留 7 份），不用靠人记得点备份 */
-    ensureDailyBackup(DB, 7);
+
+    /* 后台定时任务：每日快照 / 行情抓取 / 任务与纪念日提醒。
+     * 原来启动时同步 ensureDailyBackup 已移到调度器首轮 tick；LIFE_JOBS=off 全关（测试用）。 */
+    if (process.env.LIFE_JOBS === "off") {
+      console.log("后台定时任务未启用（LIFE_JOBS=off）");
+    } else {
+      const fetchAtRaw = process.env.LIFE_WEALTH_FETCH_AT || "09:05";
+      const fetchAt = /^([01]\d|2[0-3]):[0-5]\d$/.test(fetchAtRaw) ? fetchAtRaw : "09:05";
+      const tickRaw = Number(process.env.LIFE_TICK_MS);
+      const tickMs = Number.isFinite(tickRaw) && tickRaw > 0 ? Math.floor(tickRaw) : 30000;
+      scheduler = createServiceScheduler({
+        db: DB, stateFile: STATE_FILE, notify: sendToast, ensureDailyBackup, hasTodaySnapshot,
+        config: { wealthFetchAt: fetchAt },
+        fetchWealth: () => defaultFetchWealth({
+          python: process.env.LIFE_PYTHON || (process.platform === "win32" ? "python" : "python3"),
+          script: process.env.LIFE_WEALTH_SCRIPT || path.join(ROOT, "tools", "fetch_wealth_market.py"),
+          cwd: path.join(ROOT, "tools"),
+          timeoutMs: Number(process.env.LIFE_WEALTH_TIMEOUT_MS) || 60000,
+          log: console
+        })
+      });
+      scheduler.start({ intervalMs: tickMs });
+      console.log("后台定时任务已启动：每日快照 / 行情抓取（每天 " + fetchAt + "，启动后当天未跑会先跑一次）/ 任务与纪念日提醒（每 " + tickMs + "ms 心跳，当天只弹一次）");
+    }
+
     if (noOpen) {
       /* --no-open：不自动打开浏览器 */
     } else if (process.platform === "win32") {
@@ -749,5 +795,6 @@ if (require.main === module) {
 module.exports = {
   createServer, listen, readBody, monthFile, reportFile,
   parseArgs, probeHealth, shutdown,
-  initServiceLog, pruneOldLogs, logFileName
+  initServiceLog, pruneOldLogs, logFileName,
+  STATE_FILE, ensureDailyBackup, listDatabaseBackups, localDate, hasTodaySnapshot
 };

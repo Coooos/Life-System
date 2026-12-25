@@ -13,7 +13,7 @@
 - **数据是你的**：服务模式下主数据落在本机 SQLite 文件 `db/life-system.db`，换机器拷文件即可；`file://` 直接打开时降级到浏览器 `localStorage`。
 - **一张闭环**：习惯与任务打卡、周/月评分、积分发放、商城兑换、健康与理财记录，都在同一个页面体系里。
 - **规则集中管理**：所有数字（上限、权重、积分、排程范围）只在 `js/core/rules-config.js`（理财规则在 `js/core/wealth-rules-config.js`），改规则只动这两个文件。
-- **可测试、可扩展**：`node tests/run-all.js` 一键跑 46 个测试套件；业务逻辑放在 `js/domain/` 纯函数层，UI 只负责取值和渲染。
+- **可测试、可扩展**：`node tests/run-all.js` 一键跑 47 个测试套件；业务逻辑放在 `js/domain/` 纯函数层，UI 只负责取值和渲染。
 - **可选 AI 通道**：命令行周评脚本（可换模型）、交互式 Agent 回写脚本、本地 stdio MCP Server，三条通道都不强制使用。
 
 ## 核心功能
@@ -28,12 +28,12 @@
 - **看板视图**：任务与习惯卡片分列的三列看板，支持列内快捷添加与拖拽。
 - **日历视图**：月历上同时显示任务、习惯打卡和目标截止日，可切换月份。
 
-任务支持 10 种排程（见下文「规则速览」），周期任务支持结束重复、单次跳过/改期/清除例外、到点提醒；点任务打开右侧详情抽屉，可看完成历史与下次发生时间。
+任务支持 10 种排程（见下文「规则速览」），周期任务支持结束重复、单次跳过/改期/清除例外、到点提醒；到点由本机服务弹 Windows 通知，页面打开时也会在页面内提示。点任务打开右侧详情抽屉，可看完成历史与下次发生时间。
 
 二级页：
 
 - **今日（`today`）**：今日任务、习惯、倒数日与复盘入口的汇总页。
-- **倒数日（`countdown`）**：生日、纪念日、重要日期列表，支持农历日期与提前提醒。
+- **倒数日（`countdown`）**：生日、纪念日、重要日期列表，支持农历日期；到期前 5 天与当天由本机服务提醒。
 - **周期任务总览（`recurring`）**：按启用中 / 已暂停 / 已结束重复 / 已归档四组汇总周期任务，可暂停、启用、归档、恢复。
 
 ### 复盘（`review`）
@@ -87,9 +87,10 @@
 
 双击 `启动生活系统.bat`：
 
-1. 先尝试用 Python 刷新理财行情（`tools/fetch_wealth_market.py`，60 秒超时，失败自动跳过）。
-2. 若 8848 端口未监听，后台静默启动 `node server.js --no-open`（浏览器由 bat 自己打开，避免弹两次）；已在运行则不动。
-3. 等待约 2 秒后用默认浏览器打开 `http://127.0.0.1:8848/`。
+1. 若 8848 端口未监听，后台静默启动 `node server.js --no-open`（浏览器由 bat 自己打开，避免弹两次）；已在运行则不动。
+2. 轮询 `/api/health` 等服务就绪（最多约 8 秒，通常不到 1 秒，就绪立刻继续），再用默认浏览器打开 `http://127.0.0.1:8848/`。
+
+行情抓取、每日快照、到点提醒都交给常驻服务在后台跑，启动脚本不再先同步跑行情、也不等行情返回。
 
 ### 任意平台手动启动
 
@@ -101,7 +102,8 @@ node server.js [--no-open]
 - 服务只监听 `127.0.0.1`。**单实例**：启动前先探测 `/api/health`，若已有生活系统在跑，打印提示后以退出码 0 直接退出；连接拒绝、超时或端口被别的程序占用时才继续启动。
 - **端口被占用不再顺延**：只监听指定端口；`EADDRINUSE` 时打印中文报错（含端口号、提示先关闭占用程序）并以退出码 1 退出。需要换端口时用环境变量 `PORT`（默认 8848），不要指望自动换号。
 - 停止服务：手动跑的方式下，关掉运行 `node server.js` 的窗口或按 Ctrl+C 即可；优雅退出（关空闲连接 → 关库 → 退出），3 秒兜底强关。
-- 可用环境变量：`PORT`（监听端口，默认 8848）、`LIFE_LOG_DIR`（日志目录，默认 `<项目根>/logs`）、`LIFE_LOG_KEEP_DAYS`（日志保留天数，默认 14，合法 1–365）、`LIFE_DB_PATH`（数据库文件路径，默认 `<项目根>/db/life-system.db`）。
+- **后台定时任务**：服务启动后自动开一个心跳调度器（默认每 30 秒 tick 一次），负责每日快照、理财行情后台抓取、任务与纪念日到点通知；状态记在 `db/service-state.json`（已弹过的当天不再弹）。用 `LIFE_JOBS=off` 可整体关掉后台任务（测试用）。
+- 可用环境变量：`PORT`（监听端口，默认 8848）、`LIFE_LOG_DIR`（日志目录，默认 `<项目根>/logs`）、`LIFE_LOG_KEEP_DAYS`（日志保留天数，默认 14，合法 1–365）、`LIFE_DB_PATH`（数据库文件路径，默认 `<项目根>/db/life-system.db`）、`LIFE_STATE_FILE`（后台任务状态文件，默认 `<DB 目录>/service-state.json`）、`LIFE_JOBS`（`off` 关后台定时任务）、`LIFE_TICK_MS`（心跳间隔毫秒，默认 30000）、`LIFE_WEALTH_FETCH_AT`（行情抓取时间，默认 `09:05`）、`LIFE_WEALTH_TIMEOUT_MS`（行情抓取超时毫秒，默认 60000）、`LIFE_PYTHON`（行情脚本解释器，默认 `python` / 非 Windows `python3`）、`LIFE_WEALTH_SCRIPT`（行情脚本路径，默认 `tools/fetch_wealth_market.py`）、`LIFE_NO_TOAST=1`（不发系统通知，dry 用）。
 
 ### 开机自启与看门狗（Windows，可选）
 
@@ -127,7 +129,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\service-uninstall.ps1
 
 ### 两种运行模式
 
-- **服务模式（推荐长期使用）**：通过 `node server.js` 或 bat 启动，数据写入 `db/life-system.db`（SQLite），支持备份、恢复、诊断、Obsidian 同步和 MCP。
+- **服务模式（推荐长期使用）**：通过 `node server.js` 或 bat 启动，数据写入 `db/life-system.db`（SQLite），支持备份、恢复、诊断、Obsidian 同步和 MCP；常驻服务后台负责每日快照、行情抓取和到点 Windows 通知。
 - **`file://` 模式**：直接双击 `index.html` 打开，自动降级到浏览器 `localStorage`（主数据 `ls_*`、理财 `wd_*`），功能基本可用，但数据与服务模式**不是同一份**，也没有服务端备份与同步能力。长期使用请走服务模式。
 
 ## 规则速览
@@ -205,7 +207,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\service-uninstall.ps1
 ### 备份、恢复与导入导出
 
 - **设置页导出 / 导入**：把全部集合导出为 JSON 文件（含结构版本号），导入时按版本判断是否需要迁移。
-- **服务端自动快照**：每次启动服务时检查当天是否已备份，没有则在 `db/backups/` 存一份快照，默认保留 7 份。
+- **服务端自动快照**：常驻服务的后台调度器每天补一份快照——当天还没有 `.bak-` 快照就存一份到 `db/backups/`，默认保留 7 份；跨天后下一次心跳（≤30 秒）就补出新一天的快照，失败只记日志、不崩服务。
 - **手动备份**：`POST /api/db/backup`（`keep` 取 1–20，默认 5）；CLI 可用 `node tools/backup-db.js [dbPath] [keep]`。
 - **恢复**：设置页从备份列表恢复，或 `POST /api/db/restore-file`；恢复前自动关闭连接、校验备份完整性，并给当前库留一份 `.before-restore-` 保护备份。CLI 为 `node tools/restore-db.js 备份文件 目标数据库`。
 - **诊断**：`GET /api/db/diagnose`、`GET /api/db/stats` 查看集合健康与软删条数；`node tools/diagnose-data.js` 可在命令行排查。
@@ -233,11 +235,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\service-uninstall.ps1
 ## 测试
 
 ```bash
-node tests/run-all.js          # 全部 46 个套件，各自独立进程运行，全过退出码 0
+node tests/run-all.js          # 全部 47 个套件，各自独立进程运行，全过退出码 0
 node tests/engine.test.js      # 只跑单个套件（文件名见 tests/ 目录）
 ```
 
-`tests/run-all.js` 的 `SUITES` 数组是套件清单的唯一来源（当前 46 个，含 `verify-split.mjs` 拆分完整性检查）。
+`tests/run-all.js` 的 `SUITES` 数组是套件清单的唯一来源（当前 47 个，含 `verify-split.mjs` 拆分完整性检查）。
 
 浏览器端另有两个纯断言自检页，直接用浏览器打开即可：
 
@@ -261,7 +263,7 @@ life-system/
 ├── index.html               主壳单页：按顺序加载 CSS 16 个文件与全部 JS
 ├── server.js                本地 HTTP 服务：静态资源 + 数据库 API + Obsidian 同步；单实例探测、优雅退出、错误退出
 ├── server-sync.js           Obsidian 月度收支文件写入纯函数（可单测）
-├── 启动生活系统.bat          Windows 一键：刷行情 → 起服务（--no-open）→ 开浏览器
+├── 启动生活系统.bat          Windows 一键：等 8848 就绪 → 开浏览器（行情 / 快照 / 提醒由常驻服务后台跑）
 ├── AGENTS.md                AI agent 工作规则（开工顺序、Git 约定、边界）
 ├── CONTRIBUTING.md          分支模型、PR 与提交约定
 ├── README.md                本文件
@@ -281,11 +283,15 @@ life-system/
 │   ├── schema.js            SCHEMA_VERSION、建表 DDL、COLLECTIONS、级联与列升级
 │   ├── index.js             SQLite 生命周期：open / all / replace / stats / purge / 备份恢复
 │   ├── life-system.db      运行时数据库（gitignore，不入库）
+│   ├── service-state.json  后台任务状态（快照 / 行情抓取 / 已弹通知记录，gitignore，不入库）
 │   ├── backups/             自动与手动备份（gitignore）
 │   └── archive/             备份归档（gitignore）
 ├── docs/                    现行文档：README / ARCHITECTURE / REQUIREMENTS / AI-BRIDGE
-├── tests/                   46 个套件 + test.html / wealth-browser.html + fixtures/
-├── tools/                   周评脚本、AI 适配层、备份恢复诊断、行情抓取、自启/看门狗 ps1、agent-lint / git-guard
+├── tests/                   47 个套件 + test.html / wealth-browser.html + fixtures/
+├── tools/                   周评脚本、AI 适配层、备份恢复诊断、行情抓取、提醒引擎与通知、后台定时任务、自启/看门狗 ps1、agent-lint / git-guard
+│   ├── service-jobs.js      后台定时调度器：每日快照 / 行情抓取 / 提醒判定与落盘
+│   ├── reminder-engine.js   提醒计划纯函数（到点 / 提前窗口 / 去重键，零 IO）
+│   ├── toast.js             Windows 系统通知发送与脚本构建（可 dry）
 │   ├── service-log.js       运行日志落盘（按天轮转、保留天数清理、零依赖）
 │   ├── service-install.ps1  登记计划任务（服务 + 看门狗），可重复执行
 │   ├── service-run.ps1       前台跑 `node server.js --no-open`，退出码原样传出
@@ -307,7 +313,8 @@ life-system/
 - `agent-brief.js`：交互式 Agent 回写桥接，子命令 `packet`（出数据包与提示词）、`submit`（把写好的评语与对话纪要回写）、`list`、`show`。
 - `ai-providers.js`：模型适配层，支持 `dry-run` / `ollama` / `openai`（任意 OpenAI 兼容接口）；配置优先级为命令行参数 > 环境变量 > `tools/ai.config.json`，都没有时兜底 `dry-run`。
 - `ai.config.example.json`：复制为 `tools/ai.config.json` 后填写（该文件已 gitignore，apiKey 不入库）。
-- `fetch_wealth_market.py`：理财行情抓取（纯标准库、多源降级），输出 `js/data/wealth-market.js`；可跳过，改为理财页手动填数。
+- `fetch_wealth_market.py`：理财行情抓取（纯标准库、多源降级），输出 `js/data/wealth-market.js`；由常驻服务在后台调用（启动后当天没跑会先跑一次，之后每天 09:05 后跑一次，超时 60 秒），失败只记日志、当天不再重试；也可跳过抓取，改为理财页手动填数。
+- `service-jobs.js`：后台定时调度器（零依赖）：心跳调度、每日快照、行情抓取子进程、提醒判定与去重落盘；`reminder-engine.js` 是提醒计划纯函数（到点条目、提前窗口、去重键），`toast.js` 负责用系统自带 PowerShell 调 WinRT 弹 Windows 通知（`LIFE_NO_TOAST=1` 可 dry）。
 - `backup-db.js` / `db-backup.js` / `restore-db.js` / `diagnose-data.js`：数据库备份、完整性检查、恢复与诊断。
 - `service-log.js`：运行日志落盘层（零依赖）：按本地日期写 `logs/server-YYYY-MM-DD.log`，行格式 `[YYYY-MM-DD HH:mm:ss] [info|warn|error] 文本`；`console.log/info/warn/error` 先落盘再照常输出到 stdout/stderr；跨天自动切文件；启动与跨天时按保留天数（默认 14，合法 1–365）清掉更早的 `server-*.log`，不删其它文件；写盘失败不崩服务。只在 `require.main === module` 的启动路径里初始化，被 require 时不挂 console hook。
 - `service-install.ps1` / `service-run.ps1` / `service-watchdog.ps1` / `service-uninstall.ps1`：Windows 开机自启与看门狗（见上文「开机自启与看门狗」）。ps1 存为 UTF-8 带 BOM，兼容 Windows PowerShell 5.1 与 PowerShell 7。

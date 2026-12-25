@@ -64,7 +64,7 @@ T.actionCenter = `
                 <select :value="(actionDraft.schedExtra || '').split('-')[1] || '1'" aria-label="农历日" style="width:80px" @change="onActionLunarPart('d', +$event.target.value)"><option v-for="d in 30" :key="d" :value="d">{{ lunarDayName(d) }}</option></select>
               </span>
               <input v-if="actionDraft.schedType !== 'none'" v-model="actionDraft.schedEnd" type="date" aria-label="结束重复（可选）" title="结束重复：不填 = 永不结束；到此日为止（含当天）">
-              <input v-model="actionDraft.remindTime" type="time" aria-label="提醒时间（可选）" title="提醒时间：当天到点提醒，需保持页面打开">
+              <input v-model="actionDraft.remindTime" type="time" aria-label="提醒时间（可选）" title="提醒时间：当天到点由本机服务弹 Windows 通知">
               <button class="btn btn-primary btn-sm" @click="addAction">保存</button>
               <button class="btn btn-sm btn-ghost" @click="actionFormOpen=false">取消</button>
             </div>
@@ -639,7 +639,7 @@ T.actionCenter = `
           <label>提醒<span class="ac-detail-list">
             <input type="time" :value="selectedTask.remindTime || ''" aria-label="提醒时间" @change="setTaskRemindTime(selectedTask, $event)">
             <button v-if="selectedTask.remindTime" type="button" class="btn btn-sm btn-ghost" @click="clearTaskRemindTime(selectedTask)">清除</button>
-          </span><small class="ac-drawer-remind-hint">当天到点提醒（需保持页面打开）</small></label>
+          </span><small class="ac-drawer-remind-hint">当天到点提醒（由本机服务弹 Windows 通知）</small></label>
           <label>优先级<select v-model="selectedTask.priority" @change="saveTasks"><option value="none">无</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option></select></label>
           <label>备注<textarea v-model="selectedTask.note" :placeholder="isRecurringTask(selectedTask) ? '固定地点 / 时间 / 注意事项（每个周期沿用）' : ''" rows="5" @change="saveTasks"></textarea></label>
           <!-- P3 子任务：轻量勾选项（不是独立任务）；勾完最后一项自动完成父任务；周期任务每次出现重新勾 -->

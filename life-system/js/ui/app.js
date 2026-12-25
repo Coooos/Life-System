@@ -691,14 +691,7 @@
         }
         task.remindTime = val;
         this.saveTasks();
-        this.flash("已设置提醒 " + val + "：" + task.title + "（当天到点提醒，需保持页面打开）");
-        /* 只在用户操作手势里请求权限，不在 on load 自动弹 */
-        if (typeof window !== "undefined" && window.Notification && window.Notification.permission === "default") {
-          try {
-            const p = window.Notification.requestPermission();
-            if (p && typeof p.then === "function") p.catch(() => {});
-          } catch (e) { /* 旧环境 / 被拒均忽略 */ }
-        }
+        this.flash("已设置提醒 " + val + "：" + task.title + "（到点由本机服务弹 Windows 通知，页面打开时也会提示）");
       },
       clearTaskRemindTime(task) {
         if (!task) return;
@@ -712,7 +705,7 @@
         const p = (n) => String(n).padStart(2, "0");
         return p(d.getHours()) + ":" + p(d.getMinutes());
       },
-      /* 到点提醒轮询：domain 派生 → 会话内 id@today@time 去重 → flash + 桌面通知；返回本轮触发项便于验收 */
+      /* 到点提醒轮询：domain 派生 → 会话内 id@today@time 去重 → 页面内 flash 提示 + 会话内去重；桌面系统通知由服务端定时任务统一发送（server.js），前端不再调浏览器 Notification；返回本轮触发项便于验收 */
       checkReminders() {
         if (!this._remindedKeys) this._remindedKeys = {};
         const today = E.today();
@@ -728,9 +721,6 @@
           this._remindedKeys[key] = true;
           fired.push(r);
           this.flash("⏰ " + r.title + " 提醒时间到了（" + r.remindTime + "）");
-          if (typeof window !== "undefined" && window.Notification && window.Notification.permission === "granted") {
-            try { new window.Notification("⏰ " + r.title, { body: "提醒时间 " + r.remindTime }); } catch (e) { /* 个别环境禁止构造，忽略 */ }
-          }
         }
         return fired;
       },
