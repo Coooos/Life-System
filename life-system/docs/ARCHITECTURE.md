@@ -46,7 +46,7 @@
         ▼
 本机服务  server.js               HTTP 服务：静态资源 + API 路由 + 安全约束
 ├─ db/index.js                    LifeDb：node:sqlite 封装、迁移、软删、备份、审计
-├─ db/schema.js                   SCHEMA_VERSION=18、COLLECTIONS、建表 DDL、迁移与列升级
+├─ db/schema.js                   SCHEMA_VERSION=19、COLLECTIONS、建表 DDL、迁移与列升级
 └─ server-sync.js                 Obsidian 月度收支 Markdown 渲染纯函数
 
 旁路（可选）
@@ -153,7 +153,7 @@ core/modules → core/logger → lib/vue → core/rules-config
 | `schedule-engine.js` | 无依赖的 UTC 日期原语：`ymdOfDate`、`parseYmd`、`daysInMonth`、`isValidYmd`、`weekStartOf`、`weekdayMon1`（周一=1）、`daysBetween`、`shiftDateDays` 等；同时是排程判定的共享底座 | 无 |
 | `lunar.js` | 1900–2100 农历转公历（位编码历表 + 经典偏移算法），供农历生日/纪念日换算 | 无 |
 | `engine.js` | 生活系统核心纯函数：日期与 ISO 周键、习惯打卡率与强度分（指数平滑）、月评分、连续天数、目标/统计约束；日期函数转发到 `ScheduleEngine` | `RULES`、`ScheduleEngine` |
-| `tasks.js` | 任务排程与完成汇总：10 种周期类型（`none/daily/everyN/weekly/weeklyOn/monthly/weeklyDays/monthlyWeekday/yearly/lunarYearly`）、排程参数校验、单次/周期完成态、`skip/move/clear` 单次例外、`end_date` 结束重复、任务完成统计 | `RULES`、`ScheduleEngine`、`Lunar`（懒加载） |
+| `tasks.js` | 任务排程与完成汇总：10 种周期类型（`none/daily/everyN/weekly/weeklyOn/monthly/weeklyDays/monthlyWeekday/yearly/lunarYearly`）、排程参数校验、单次/周期完成态、`skip/move/clear` 单次例外、`end_date` 结束重复、任务完成统计、子任务清单 `checklist`（`checklistAdd/Toggle/Rename/Remove/Replace`、`checklistItems/Summary`、`checklistFieldError`） | `RULES`、`ScheduleEngine`、`Lunar`（懒加载） |
 | `points.js` | 积分系统：只奖不罚、`source+ref` 幂等加分、任务/习惯/健康积分、里程碑、月度结算、兑换扣减、默认商城商品 | `Engine`、`RULES`、`Tasks`（懒加载） |
 | `anniversary.js` | 生日/纪念日/特别日子：下次发生日、倒计时、近 N 天提醒（默认提前 5 天）、年龄/周年、排序与增删校验 | `Lunar` |
 | `holiday.js` | 中国法定节假日与调休上班表（当前收录 2026、2027，官方公布后才补）：`isHoliday`、`isMakeupWorkday`、`isRestDay` | 无（表内数据） |
@@ -201,8 +201,8 @@ core/modules → core/logger → lib/vue → core/rules-config
 
 ### 6.1 版本、迁移与软删
 
-- **`SCHEMA_VERSION = 18`**（`db/schema.js`）；`RULES.SCHEMA_VERSION` 必须与之相等，由 `tests/consistency.test.js` 守门。
-- 启动时 `ensureSchema()`：先 `CREATE TABLE IF NOT EXISTS` 建表，再按版本顺序执行 `MIGRATIONS`（v1→v18），随后用 `COLUMN_UPGRADES` 给老表幂等补列（`ALTER TABLE ADD COLUMN`），最后写 `schema_meta`。
+- **`SCHEMA_VERSION = 19`**（`db/schema.js`）；`RULES.SCHEMA_VERSION` 必须与之相等，由 `tests/consistency.test.js` 守门。
+- 启动时 `ensureSchema()`：先 `CREATE TABLE IF NOT EXISTS` 建表，再按版本顺序执行 `MIGRATIONS`（v1→v19），随后用 `COLUMN_UPGRADES` 给老表幂等补列（`ALTER TABLE ADD COLUMN`），最后写 `schema_meta`。
 - **加字段三处齐改**：建表 DDL、`COLLECTIONS.cols`、`COLUMN_UPGRADES`，并升 `SCHEMA_VERSION`（仓库 SOP-8）。
 - **软删生命周期**：业务表都有 `deleted_at`（`NULL` 表示存活）。删除走 `softDelete`（写 `deleted_at` + 审计），可 `restore` 恢复；`purge` 物理清除并处理级联，需显式调用。
 - **审计与元数据**：`audit_log` 记录写、删、恢复、导入、备份等操作；`record_metadata` 记录集合级元数据（如导入来源）。
