@@ -369,6 +369,14 @@ ok(appSrc.includes('new window.Notification("⏰ " + r.title'), "命中且 grant
 /* CSS：行内胶囊 + 抽屉提示样式存在且复用 token */
 const actionCss = fs.readFileSync(path.join(ROOT, "css/06-action-center.css"), "utf8");
 ok(actionCss.includes(".task-remind") && actionCss.includes(".ac-drawer-remind-hint"), "06-action-center.css 含 .task-remind 与抽屉提示样式");
+/* P3 子任务清单（方案 A 轻量 checklist）：抽屉子任务区 / 列表标签 / 看板进度条 / 今日页与周期总览徽标 */
+["ac-subtask-box", "ac-subtask-list", "ac-subtask-check", "ac-subtask-text", "ac-subtask-del", "ac-subtask-input", "每次出现重新勾", "toggleSubtask(selectedTask", "renameSubtask(selectedTask", "removeSubtask(selectedTask", "addSubtask(selectedTask", "subtaskDraft"].forEach((needle) => { ok(acTpl.includes(needle), "抽屉子任务区：" + needle); });
+ok(acTpl.includes('class="ac-tag subtask"') && acTpl.includes('name="list-todo"'), "列表 / 已完成 / 周期分组行显示子任务进度标签（ac-tag subtask）");
+ok(acTpl.includes("kb-subtasks") && acTpl.includes("kb-subtask-bar") && acTpl.includes("taskChecklistPct(task)"), "看板卡片显示子任务进度条");
+ok(todayTpl.includes("task-subtask-chip"), "今日页任务行显示子任务进度 chip");
+ok(TPL.recurring.includes('class="ac-tag subtask"'), "周期任务总览行显示子任务进度标签");
+ok(actionCss.includes(".ac-subtask-check") && actionCss.includes(".ac-subtask-text") && actionCss.includes(".kb-subtask-bar") && actionCss.includes(".ac-tag.subtask"), "06-action-center.css 含子任务抽屉 / 看板 / 标签样式");
+ok(/toggleSubtask\(task, id\)\s*\{[\s\S]*?recurringCompleteBlock[\s\S]*?this\.completeAction\(task\)/.test(appSrc), "toggleSubtask：周期先过完成守卫，全部勾完调用 completeAction 自动完成父任务");
 
 /* ---- 16. P2-C 周期任务总览页（page='recurring'）：模板挂载 + 汇总分组 + 行操作 + app.js 包装方法 ---- */
 const recurringSrc = fs.readFileSync(path.join(ROOT, "js/ui/templates/recurring.js"), "utf8");

@@ -128,6 +128,7 @@
                 <span v-if="taskRemindLabel(a)" class="task-remind">⏰ {{ taskRemindLabel(a) }}</span>
                 <span v-if="isRecurringTask(a)">周期 · {{ taskSchedLabel(a) }} · {{ taskRecurStateText(a) }}<template v-if="taskEndLabel(a)"> · {{ taskEndLabel(a) }}</template><template v-if="a.note"> · {{ a.note }}</template></span>
                 <span v-else>{{ actionSourceLabel(a) }}<template v-if="a.dueDate"> · <i :class="{overdue:a.dueDate < todayStr}">{{ a.dueDate < todayStr ? '已过期 ' : '截止 ' }}{{ a.dueDate }}</i></template></span>
+                <span v-if="taskChecklistSummary(a).total" class="task-subtask-chip">☑ {{ taskChecklistSummary(a).done }}/{{ taskChecklistSummary(a).total }}</span>
               </div>
               <div class="action-tools">
                 <template v-if="!isRecurringTask(a)">

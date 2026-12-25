@@ -2,9 +2,9 @@
 
 > 本文只写「要什么功能、规则是什么」，不写实现细节。架构与模块划分见 [ARCHITECTURE.md](./ARCHITECTURE.md)，使用说明见 [../README.md](../README.md)，AI 客户端桥接见 [AI-BRIDGE.md](./AI-BRIDGE.md)。
 >
-> 事实来源：`js/core/rules-config.js`（应用版本 `VERSION = "2.4.0"`）、`js/core/wealth-rules-config.js`（理财规则 `WDRULES`）、`js/domain/` 各纯函数模块、`js/ui/app.js` 与 `js/ui/templates/`、`db/schema.js`（`SCHEMA_VERSION = 18`）、`server.js`，并与 `.Agent/knowledge/` 现行知识册逐条复核。
+> 事实来源：`js/core/rules-config.js`（应用版本 `VERSION = "2.6.0"`）、`js/core/wealth-rules-config.js`（理财规则 `WDRULES`）、`js/domain/` 各纯函数模块、`js/ui/app.js` 与 `js/ui/templates/`、`db/schema.js`（`SCHEMA_VERSION = 19`）、`server.js`，并与 `.Agent/knowledge/` 现行知识册逐条复核。
 >
-> 文档更新日期：2026-12-23。本文所有数字均以源码为准；源码改动后应同步修订本文。
+> 文档更新日期：2026-12-25。本文所有数字均以源码为准；源码改动后应同步修订本文。
 >
 > 状态标记：✅ 已实现。本文不保留「进行中 / 规划中」的假状态，现行功能全部已上线。
 
@@ -271,7 +271,16 @@ LifeOS 是一个**纯本地、零注册、双击即用**的个人生活管理系
 
 ### 4.4 任务
 
-**字段**：`title`、`listId`、`status`、`dueDate`、`priority`、`note`、`source`、`sourceId`、`createdAt`、`completedAt`、`sortOrder`、`schedType`、`schedN`、`active`、`endDate`、`schedExtra`、`remindTime`。
+**字段**：`title`、`listId`、`status`、`dueDate`、`priority`、`note`、`source`、`sourceId`、`createdAt`、`completedAt`、`sortOrder`、`schedType`、`schedN`、`active`、`endDate`、`schedExtra`、`remindTime`、`checklist`。
+
+**子任务清单（checklist，方案 A 轻量检查清单）**
+
+- 挂在任务上的步骤勾选项（不是独立任务，不进今日 / 日历 / 统计 / 积分）；存 `tasks.checklist` TEXT 列 JSON 字符串：`{"items":[{"id","text"}],"done":{scope:[id]}}`，空串 = 没有子任务；
+- 上限 `RULES.TASK_CHECKLIST = { MAX_ITEMS: 30, MAX_TEXT: 120 }`；单条文字去首尾空格后 1–120 字；
+- 勾选作用域：单次任务固定 `once`；周期任务按当天日期 `YYYY-MM-DD`，每次出现重新勾，勾选时清掉其它日期残留；
+- 全部勾完自动完成父任务：单次任务 `status → done`、补 `completedAt`、发任务完成积分（已 done / archived 不改状态、不重复发分）；周期任务写 `taskLogs[今天]=true`，与手动完成同一套积分（每次 +1、`weekly` 达标 +5，幂等）；周期任务今天不能完成（archived / ended / paused / skipped / rest）时拦下并提示；取消勾选不回退父任务、不撤分；
+- 界面：抽屉「子任务」区（添加 / 勾选 / 改名 / 删除，周期任务提示「每次出现重新勾」）；列表行、已完成行、周期总览行显示「子任务 X/Y」标签（全勾高亮）；看板卡片显示进度条；今日页任务行显示 `☑ X/Y`；
+- MCP：`life_query`（tasks / task / overview.today_tasks）把 `checklist` 输出成数组 `[{id,text,done}]`；`life_create_task` 接字符串数组（全部未勾选、不自动完成）；`life_update_task` 的 `patch.checklist` 整组替换（元素 = 字符串或 `{id?,text,done?}`，带已有 id 沿用勾选，未出现即删除），全勾自动完成规则同界面，周期今天不能完成时报 `validation_error` 且不写库。
 
 **清单（taskLists）**
 
@@ -646,6 +655,7 @@ LifeOS 是一个**纯本地、零注册、双击即用**的个人生活管理系
 - 读工具 `life_query` 支持 12 类：`overview`、`tasks`、`task`、`task_lists`、`habits`、`habit_logs`、`goals`、`transactions`、`body_metrics`、`workouts`、`points`、`anniversaries`；参数与类型不匹配直接拒绝；
 - 10 个写工具：任务新建 / 更新 / 完成 / 删除、习惯打卡 / 取消、收支新增 / 删除、体重记录、训练记录；写操作沿用「GET 整集合 → 改一条 → POST 整表」语义，`status = done` 补 `completedAt`、取消打卡只删日志等行为与界面一致；
 - 排程、任务口径、积分规则复用 `js/domain/` 同一套纯函数，不在 MCP 内另抄数字；积分按来源 + 引用幂等；
+- 任务子任务清单：`life_query` 的 tasks / task / overview.today_tasks 输出 `checklist` 数组 `[{id,text,done}]`（周期任务 `done` 指今天）；`life_create_task` 收字符串数组 `checklist`（全未勾选）；`life_update_task` 的 `patch.checklist` 整组替换，全勾自动完成父任务（单次改 status=done；周期写 taskLogs 今天并发分，今天不能完成时 `validation_error` 不写库）；
 - `mcp/` 自带 `package.json`（仅此处需要 `npm install`），主应用零依赖；未安装依赖时 `tests/mcp.test.js` 桥接测试自动跳过。
 
 ### 11.2 AI 周评（`tools/weekly-brief.js` 与 `tools/agent-brief.js`）
@@ -778,7 +788,7 @@ LifeOS 是一个**纯本地、零注册、双击即用**的个人生活管理系
 
 | 模块 | 状态 | 说明 |
 |---|---|---|
-| 行动中心（列表 / 看板 / 日历三视图、今日行动混合卡） | ✅ | 含习惯、单次 / 周期任务、任务抽屉、清单、旧 actions 迁移 |
+| 行动中心（列表 / 看板 / 日历三视图、今日行动混合卡） | ✅ | 含习惯、单次 / 周期任务、任务抽屉、清单、子任务清单（checklist）、旧 actions 迁移 |
 | 习惯体系（两态、三态打卡、强度分、月 / 年热力图） | ✅ | 上限 5，归档不占名额 |
 | 本月目标 / 年度目标（四档评分、积分） | ✅ | 上限 3 / 5 |
 | 倒数日（公历 / 农历、提前 5 天提醒） | ✅ | 二级页 `countdown` |
