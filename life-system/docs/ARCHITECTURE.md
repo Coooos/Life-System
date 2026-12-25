@@ -19,7 +19,7 @@
 5. **视觉变量单一来源**。颜色、圆角、阴影、间距等只定义在 `css/tokens.css`，其余样式表只引用变量。
 6. **本机优先、无账号体系**。服务默认只绑 `127.0.0.1`，安全模型是「本机用户即所有者」，不做多用户和鉴权。
 7. **数据双模式**。服务模式用 SQLite 持久化，内存镜像 + localStorage 镜像做缓存与离线兜底；文件模式降级为纯 localStorage。理财子系统是独立的 `wd_*` localStorage 命名空间，不进主库。
-8. **可测试**。`tests/run-all.js` 统一执行 44 个测试项，覆盖模块契约、领域纯函数、存储、服务端、UI 交互、MCP 与 AI 桥接；另有两个浏览器自检页。
+8. **可测试**。`tests/run-all.js` 统一执行 46 个测试项，覆盖模块契约、领域纯函数、存储、服务端、UI 交互、MCP 与 AI 桥接；另有两个浏览器自检页。
 
 ---
 
@@ -44,14 +44,16 @@
 
         │  服务模式：fetch /api/*（JSON）
         ▼
-本机服务  server.js               HTTP 服务：静态资源 + API 路由 + 安全约束
+本机服务  server.js               HTTP 服务：静态资源 + API 路由 + 安全约束；单实例探测、优雅退出
 ├─ db/index.js                    LifeDb：node:sqlite 封装、迁移、软删、备份、审计
 ├─ db/schema.js                   SCHEMA_VERSION=18、COLLECTIONS、建表 DDL、迁移与列升级
-└─ server-sync.js                 Obsidian 月度收支 Markdown 渲染纯函数
+├─ server-sync.js                 Obsidian 月度收支 Markdown 渲染纯函数
+└─ tools/service-log.js           运行日志落盘层（按天轮转、保留天数清理、零依赖）
 
 旁路（可选）
 ├─ mcp/                           stdio MCP Server：经 HTTP 调本机服务，1 读 + 10 写工具
-└─ tools/                         weekly-brief / agent-brief / ai-providers / fetch_wealth_market 等脚本
+└─ tools/                         weekly-brief / agent-brief / ai-providers / fetch_wealth_market 等脚本；
+                                   service-install/run/watchdog/uninstall.ps1（Windows 计划任务自启与看门狗）
 ```
 
 两种运行形态：
@@ -229,7 +231,7 @@ core/modules → core/logger → lib/vue → core/rules-config
 
 ---
 
-## 7. 服务端 API 清单（`server.js`，默认 `127.0.0.1:8848`）
+## 7. 服务端 API 清单（`server.js`，默认 `127.0.0.1:8848`，端口可用 `PORT` 环境变量覆盖）
 
 统一返回 JSON：成功 `{ok:true, ...}`，失败通常为 `{ok:false, msg:'...'}`，并发冲突等场景另带 `code`/`rev` 等字段（如 409 的 `code:'stale'`）。所有非 GET 的 `/api/*` 请求都校验本机 Host 与同源 Origin（见 §9）。
 
@@ -260,12 +262,31 @@ core/modules → core/logger → lib/vue → core/rules-config
 - 服务启动时自动做一次 SQLite 备份，默认保留 7 份。
 - `server-sync.js` 是从 `server.js` 抽出的纯函数层（`updateMd` 等），只负责 Markdown 文本渲染与小节替换，不碰 IO 和 HTTP，可独立单测。
 
+### 7.1 启动、单实例与退出
+
+- **命令行参数**：`node server.js [--no-open]`；`parseArgs(argv) -> {noOpen}`。`--no-open` 不自动打开浏览器（Windows 默认仍 `start` 打开）。
+- **单实例探测**：启动前 `probeHealth(port, timeoutMs=800)` 请求 `GET http://127.0.0.1:<port>/api/health`；仅当 HTTP 200 且 JSON `{ok:true, app:"life-system-server"}` 判为已有实例 → 打印「生活系统已在运行（…），本次启动直接退出。」，退出码 0。连接拒绝 / 超时 / 端口上是别的应用都继续启动。
+- **端口不再顺延**：只监听指定端口；`EADDRINUSE` 打印中文报错（含端口号、提示服务未启动）并退出码 1；其他 listen 错误同样记日志、退出码 1。旧的「8848 被占用自动顺延 8849–8853」已取消。
+- **优雅退出**：SIGINT/SIGTERM 只处理一次 → 关空闲连接 → `server.close()` → `db.close()` → exit 0；3 秒兜底 `closeAllConnections` 强关。`uncaughtException` / `unhandledRejection` 写日志后 exit 1（让看门狗能拉起）。可测导出 `shutdown({server, db, exit, log})`，返回只执行一次的处理器。
+- **运行日志**：`tools/service-log.js`（零依赖）按本地日期写 `<项目根>/logs/server-YYYY-MM-DD.log`，行格式 `[YYYY-MM-DD HH:mm:ss] [info|warn|error] 文本`；`console.log/info/warn/error` 先落盘再照常输出到 stdout/stderr；跨天自动切文件；启动与跨天时按保留天数（默认 14，合法 1–365）清掉更早的 `server-*.log`，不删其它文件；写盘失败不崩服务。只在 `require.main === module` 的启动路径里 `initServiceLog`，被 require 时不挂 console hook。导出 `initServiceLog / createLogger / pruneOldLogs / logFileName / normalizeKeepDays`。
+- **环境变量（测试 / 运维）**：`PORT`（默认 8848）、`LIFE_LOG_DIR`（默认 `<项目根>/logs`）、`LIFE_LOG_KEEP_DAYS`（默认 14，非法回落 14）、`LIFE_DB_PATH`（默认 `<项目根>/db/life-system.db`）。
+- **server.js 导出**：`createServer / listen / readBody / monthFile / reportFile`，本轮新增 `parseArgs / probeHealth / shutdown`，并转导出 `initServiceLog / pruneOldLogs / logFileName`。
+
+### 7.2 Windows 自启与看门狗（`tools/service-*.ps1`，零第三方）
+
+只用系统自带计划任务 + PowerShell，4 个脚本（UTF-8 带 BOM，兼容 PowerShell 5.1 与 7）：
+
+- `service-install.ps1`：参数 `-TaskPrefix`（默认 `LifeSystem`）、`-NodePath`（默认 `Get-Command node` → `%ProgramFiles%\nodejs\node.exe` → `D:\nodejs\node.exe`，找不到退出 1）、`-Root`（默认脚本上一级 = 项目根）、`-Port`（默认 8848）。登记两条当前用户登录触发的计划任务：`<prefix>-Server`（AtLogOn，隐藏 `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File tools\service-run.ps1`，不限时，MultipleInstances IgnoreNew，失败重启 3 次 / 间隔 1 分钟，StartWhenAvailable，电池允许）和 `<prefix>-Watchdog`（AtLogOn + 每 1 分钟重复，隐藏跑 `tools\service-watchdog.ps1`，限时 1 分钟，IgnoreNew）。先反注册旧任务再 `Register-ScheduledTask -Force`，可重复执行；安装不自动启动服务、不杀现有进程。
+- `service-run.ps1`：参数 `-Root -NodePath -Port 8848`；`Set-Location` 到项目根后前台 `& $NodePath server.js --no-open`，退出码原样传出（任务停止时 node 一起结束）。
+- `service-watchdog.ps1`：参数 `-Root -NodePath -Port 8848`；探测 `http://127.0.0.1:<port>/api/health`（超时 3 秒），200 且响应含 `life-system-server` → 安静退出 0 不写日志；不通 → 追加一行到 `<项目根>\logs\watchdog.log`（超过 1MB 滚动为 `watchdog.log.old`），`Start-Process` 隐藏拉起一次 `server.js --no-open`，最多等 5 秒轮询是否恢复（写「已恢复（新 PID …）」或「拉起后仍未恢复」），脚本始终 exit 0；用 `<项目根>\logs\watchdog.lock`（60 秒内视为在跑）防并发；端口被别的程序占着时只试一次不循环。
+- `service-uninstall.ps1`：参数 `-TaskPrefix`（默认 `LifeSystem`）、`[switch]$StopServer`、`-Port`（默认 8848）。反注册两条任务，不存在提示「未安装」，可重复执行、退出 0；默认只卸载不停当前服务；`-StopServer` 才停占用该端口且命令行含 `server.js` 的 node 进程。
+
 ---
 
 ## 8. 静态资源与缓存策略
 
 - `server.js` 直接托管项目根目录的静态文件；路径先规范化再校验，拒绝 `..` 穿越，并用 `lstat` 拒绝符号链接跟随。
-- **敏感内容不对外**：`db/`、`.agent/`、`.git/`、`.shots/` 目录，以及 `.db/.sqlite/.sqlite3/.bak` 扩展名和 dotfile 一律返回 404（数据库文件、备份、agent 文档、git 元数据都不能通过 HTTP 下载）。
+- **敏感内容不对外**：`db/`、`.agent/`、`.git/`、`.shots/`、`logs/` 目录，以及 `.db/.sqlite/.sqlite3/.bak` 扩展名和 dotfile 一律返回 404（数据库文件、备份、运行日志、agent 文档、git 元数据都不能通过 HTTP 下载；`/logs/*.log` 一律 404）。
 - **压缩**：文本类资源（html/css/js/json/svg/md 等）超过 1KB 且客户端支持 gzip 时返回 gzip 内容。
 - **缓存校验**：响应带 `ETag`（基于文件大小与 mtime），命中时返回 304；`Vary: Accept-Encoding`。
 - **缓存时长**：`/lib/` 第三方库返回 `Cache-Control: public, max-age=31536000, immutable`；其余静态资源 `no-cache`（每次带 ETag 校验）。
@@ -311,14 +332,14 @@ AI 不直接改主库，有两条互补通道：
 
 ## 11. 测试体系（`tests/`，`node tests/run-all.js` 统一入口）
 
-`run-all.js` 的 `SUITES` 共 **44 个执行项**：43 个 `*.test.js` 套件 + `verify-split.mjs`（app.js 拆分完整性校验）。`tests/test.html`（engine 自检）和 `tests/wealth-browser.html`（理财引擎自检）是浏览器手工页，不在 run-all 内。
+`run-all.js` 的 `SUITES` 共 **46 个执行项**：45 个 `*.test.js` 套件 + `verify-split.mjs`（app.js 拆分完整性校验）。`tests/test.html`（engine 自检）和 `tests/wealth-browser.html`（理财引擎自检）是浏览器手工页，不在 run-all 内。
 
 | 层次 | 套件 | 测什么 |
 |---|---|---|
 | 契约与模板守门（2） | `deps.test.js`、`template.test.js` | LS 模块注册契约（身份/悬空依赖/成环/重名）；模板加载顺序、本地引用、mixin 加载、标签配对、已删元素不回归、关键区块存在 |
 | 领域纯函数（14） | `engine`、`tasks`、`points`、`report`、`dashboard`、`health`、`holiday`、`anniversary`、`hc2-data-anni-lunar-crossyear`、`hc2-data-holiday-guard`、`hc2-data-points-streak`、`hc2-data-month-guard`、`hc2-data-health-weight`、`hc2-data-wealth-engine` | 日期/周键、排程、积分幂等、月报、仪表盘、健康清洗、节假日、农历跨年、月份边界、理财档位等 |
 | 存储与数据一致性（8） | `store`、`store-save`、`db`、`consistency`、`data-quality`、`migrate-handwritten`、`handwritten-history`、`hc2-data-wealth-store` | 内存镜像与降级、落库重试、建表/迁移/软删/备份、前后端 schema 版本一致、数据质量、手写历史迁移、wd_* 存储 |
-| 服务端与同步（14） | `server-sync`、`server-http`、`hc-backend-store/db/server/tools/sync/wealth/weekly`（7 个）、`hc2-backend-db/server/store/sync/tools`（5 个） | Obsidian Markdown 渲染替换、HTTP 路由/安全/静态/API、后端存储与同步、理财与周报后端 |
+| 服务端与同步（15） | `server-sync`、`server-http`、`service-runtime`、`hc-backend-store/db/server/tools/sync/wealth/weekly`（7 个）、`hc2-backend-db/server/store/sync/tools`（5 个） | Obsidian Markdown 渲染替换、HTTP 路由/安全/静态/API、服务单实例/日志落盘/退出与端口行为（子进程集成）、后端存储与同步、理财与周报后端 |
 | AI 桥接（2） | `weekly-brief`、`agent-brief` | 数据包、提示词、回写格式与幂等 |
 | UI 交互（2） | `hc-ui-edge`、`hc2-ui-interaction` | 主壳边界交互与二轮 UI 交互（vm 沙箱加载脚本断言） |
 | MCP（1） | `mcp.test.js` | 桥接 `mcp/test` 套件与工具契约 |
@@ -341,7 +362,7 @@ AI 不直接改主库，有两条互补通道：
 9. **日期口径统一**：界面日期用本地时区 `YYYY-MM-DD`（`Engine.today()`、理财面板 `wdToday()`），周键/农历/节假日用 UTC 计算避免时区漂移；共享日期原语收敛在 `schedule-engine.js`，`engine.js` 与 `tasks.js` 转发复用。
 10. **纯函数领域层**：`js/domain/` 不碰 DOM/Vue/IO，浏览器、Node 测试、MCP、命令行脚本共用同一套规则与排程；UI 只负责状态与渲染。
 11. **AI 旁路写入**：AI 不直接改库，统一经 MCP 工具（参数校验、幂等、积分规则）或 weekly/agent-brief 脚本（独占 `aiReviews`）；前端不读写 `aiReviews`。
-12. **测试守门**：run-all 44 个执行项覆盖契约、领域、存储、服务端、UI、MCP 与 AI 桥接；改 schema 必须三处齐改并升版本，改加载顺序或模板必须过 `template.test.js`。
+12. **测试守门**：run-all 46 个执行项覆盖契约、领域、存储、服务端、UI、MCP 与 AI 桥接；改 schema 必须三处齐改并升版本，改加载顺序或模板必须过 `template.test.js`。
 
 ---
 

@@ -13,7 +13,7 @@
 - **数据是你的**：服务模式下主数据落在本机 SQLite 文件 `db/life-system.db`，换机器拷文件即可；`file://` 直接打开时降级到浏览器 `localStorage`。
 - **一张闭环**：习惯与任务打卡、周/月评分、积分发放、商城兑换、健康与理财记录，都在同一个页面体系里。
 - **规则集中管理**：所有数字（上限、权重、积分、排程范围）只在 `js/core/rules-config.js`（理财规则在 `js/core/wealth-rules-config.js`），改规则只动这两个文件。
-- **可测试、可扩展**：`node tests/run-all.js` 一键跑 44 个测试套件；业务逻辑放在 `js/domain/` 纯函数层，UI 只负责取值和渲染。
+- **可测试、可扩展**：`node tests/run-all.js` 一键跑 46 个测试套件；业务逻辑放在 `js/domain/` 纯函数层，UI 只负责取值和渲染。
 - **可选 AI 通道**：命令行周评脚本（可换模型）、交互式 Agent 回写脚本、本地 stdio MCP Server，三条通道都不强制使用。
 
 ## 核心功能
@@ -88,16 +88,42 @@
 双击 `启动生活系统.bat`：
 
 1. 先尝试用 Python 刷新理财行情（`tools/fetch_wealth_market.py`，60 秒超时，失败自动跳过）。
-2. 若 8848 端口未监听，后台静默启动 `node server.js`。
+2. 若 8848 端口未监听，后台静默启动 `node server.js --no-open`（浏览器由 bat 自己打开，避免弹两次）；已在运行则不动。
 3. 等待约 2 秒后用默认浏览器打开 `http://127.0.0.1:8848/`。
 
 ### 任意平台手动启动
 
 ```bash
-node server.js
+node server.js [--no-open]
 ```
 
-启动后打开 `http://127.0.0.1:8848/`。服务只监听 `127.0.0.1`；8848 被占用时会自动顺延尝试 8849–8853。Windows 下启动时会自动打开浏览器，其他平台请手动访问。关闭运行 `node server.js` 的窗口即停止服务。
+- `--no-open`：启动后不自动打开浏览器（Windows 默认仍会 `start` 打开浏览器）；其他平台请手动访问 `http://127.0.0.1:8848/`。
+- 服务只监听 `127.0.0.1`。**单实例**：启动前先探测 `/api/health`，若已有生活系统在跑，打印提示后以退出码 0 直接退出；连接拒绝、超时或端口被别的程序占用时才继续启动。
+- **端口被占用不再顺延**：只监听指定端口；`EADDRINUSE` 时打印中文报错（含端口号、提示先关闭占用程序）并以退出码 1 退出。需要换端口时用环境变量 `PORT`（默认 8848），不要指望自动换号。
+- 停止服务：手动跑的方式下，关掉运行 `node server.js` 的窗口或按 Ctrl+C 即可；优雅退出（关空闲连接 → 关库 → 退出），3 秒兜底强关。
+- 可用环境变量：`PORT`（监听端口，默认 8848）、`LIFE_LOG_DIR`（日志目录，默认 `<项目根>/logs`）、`LIFE_LOG_KEEP_DAYS`（日志保留天数，默认 14，合法 1–365）、`LIFE_DB_PATH`（数据库文件路径，默认 `<项目根>/db/life-system.db`）。
+
+### 开机自启与看门狗（Windows，可选）
+
+只用系统自带的计划任务 + PowerShell，不装第三方工具：
+
+- **安装**（当前用户登录时自动起服务，另有每分钟巡检的看门狗，挂了自动拉起）：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\service-install.ps1
+```
+
+  可选参数：`-TaskPrefix`（任务名前缀，默认 `LifeSystem`）、`-NodePath`（node 可执行文件路径）、`-Root`（项目根目录）、`-Port`（默认 8848）。安装可重复执行，先反注册旧任务再登记；**不会自动启动服务、也不杀现有进程**。
+
+- **卸载**：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\service-uninstall.ps1
+```
+
+  默认只反注册计划任务、不停当前服务；加 `-StopServer` 才停占用该端口且命令行含 `server.js` 的 node 进程。卸载可重复执行。
+
+- 看门狗探测 `http://127.0.0.1:<port>/api/health`（超时 3 秒）：通了就安静退出；不通则记一行到 `logs\watchdog.log`（超 1MB 滚动为 `watchdog.log.old`），隐藏窗口拉起一次服务，最多等 5 秒看是否恢复；脚本始终退出码 0，并用 `logs\watchdog.lock` 防止并发重复拉起。
 
 ### 两种运行模式
 
@@ -193,7 +219,7 @@ node server.js
 
 ### 服务端 API 一览
 
-服务端为零依赖 `node:http`，静态资源只接受 GET/HEAD，带 ETag/304、gzip 压缩、`/lib/` 长缓存；`db/`、`.agent/`、`.git/`、`.shots/` 目录及 `.db`、`.bak` 等文件不通过 HTTP 提供，路径穿越与符号链接均被拦截；非 GET 的 `/api` 请求校验本机 Host/Origin，请求体上限约 4MB。
+服务端为零依赖 `node:http`，静态资源只接受 GET/HEAD，带 ETag/304、gzip 压缩、`/lib/` 长缓存；`db/`、`.agent/`、`.git/`、`.shots/`、`logs/` 目录及 `.db`、`.bak` 等文件不通过 HTTP 提供，路径穿越与符号链接均被拦截；非 GET 的 `/api` 请求校验本机 Host/Origin，请求体上限约 4MB。
 
 主要接口：
 
@@ -207,11 +233,11 @@ node server.js
 ## 测试
 
 ```bash
-node tests/run-all.js          # 全部 44 个套件，各自独立进程运行，全过退出码 0
+node tests/run-all.js          # 全部 46 个套件，各自独立进程运行，全过退出码 0
 node tests/engine.test.js      # 只跑单个套件（文件名见 tests/ 目录）
 ```
 
-`tests/run-all.js` 的 `SUITES` 数组是套件清单的唯一来源（当前 44 个，含 `verify-split.mjs` 拆分完整性检查）。
+`tests/run-all.js` 的 `SUITES` 数组是套件清单的唯一来源（当前 46 个，含 `verify-split.mjs` 拆分完整性检查）。
 
 浏览器端另有两个纯断言自检页，直接用浏览器打开即可：
 
@@ -233,9 +259,9 @@ npm test          # node --test，共 68 条；根目录 run-all 的 tests/mcp.t
 ```text
 life-system/
 ├── index.html               主壳单页：按顺序加载 CSS 16 个文件与全部 JS
-├── server.js                本地 HTTP 服务：静态资源 + 数据库 API + Obsidian 同步
+├── server.js                本地 HTTP 服务：静态资源 + 数据库 API + Obsidian 同步；单实例探测、优雅退出、错误退出
 ├── server-sync.js           Obsidian 月度收支文件写入纯函数（可单测）
-├── 启动生活系统.bat          Windows 一键：刷行情 → 起服务 → 开浏览器
+├── 启动生活系统.bat          Windows 一键：刷行情 → 起服务（--no-open）→ 开浏览器
 ├── AGENTS.md                AI agent 工作规则（开工顺序、Git 约定、边界）
 ├── CONTRIBUTING.md          分支模型、PR 与提交约定
 ├── README.md                本文件
@@ -258,9 +284,15 @@ life-system/
 │   ├── backups/             自动与手动备份（gitignore）
 │   └── archive/             备份归档（gitignore）
 ├── docs/                    现行文档：README / ARCHITECTURE / REQUIREMENTS / AI-BRIDGE
-├── tests/                   44 个套件 + test.html / wealth-browser.html + fixtures/
-├── tools/                   周评脚本、AI 适配层、备份恢复诊断、行情抓取、agent-lint / git-guard
+├── tests/                   46 个套件 + test.html / wealth-browser.html + fixtures/
+├── tools/                   周评脚本、AI 适配层、备份恢复诊断、行情抓取、自启/看门狗 ps1、agent-lint / git-guard
+│   ├── service-log.js       运行日志落盘（按天轮转、保留天数清理、零依赖）
+│   ├── service-install.ps1  登记计划任务（服务 + 看门狗），可重复执行
+│   ├── service-run.ps1       前台跑 `node server.js --no-open`，退出码原样传出
+│   ├── service-watchdog.ps1  每分钟巡检，不通则隐藏拉起一次
+│   ├── service-uninstall.ps1 反注册计划任务（可选 -StopServer）
 │   └── prompts/             周评提示词模板
+├── logs/                    运行日志（gitignore，不入库）：server-YYYY-MM-DD.log、watchdog.log
 ├── mcp/                     可选本地 stdio MCP Server（src/ + test/ + package.json + README）
 └── .Agent/                  agent 工作文档：status / knowledge / experience / skills
 ```
@@ -277,6 +309,8 @@ life-system/
 - `ai.config.example.json`：复制为 `tools/ai.config.json` 后填写（该文件已 gitignore，apiKey 不入库）。
 - `fetch_wealth_market.py`：理财行情抓取（纯标准库、多源降级），输出 `js/data/wealth-market.js`；可跳过，改为理财页手动填数。
 - `backup-db.js` / `db-backup.js` / `restore-db.js` / `diagnose-data.js`：数据库备份、完整性检查、恢复与诊断。
+- `service-log.js`：运行日志落盘层（零依赖）：按本地日期写 `logs/server-YYYY-MM-DD.log`，行格式 `[YYYY-MM-DD HH:mm:ss] [info|warn|error] 文本`；`console.log/info/warn/error` 先落盘再照常输出到 stdout/stderr；跨天自动切文件；启动与跨天时按保留天数（默认 14，合法 1–365）清掉更早的 `server-*.log`，不删其它文件；写盘失败不崩服务。只在 `require.main === module` 的启动路径里初始化，被 require 时不挂 console hook。
+- `service-install.ps1` / `service-run.ps1` / `service-watchdog.ps1` / `service-uninstall.ps1`：Windows 开机自启与看门狗（见上文「开机自启与看门狗」）。ps1 存为 UTF-8 带 BOM，兼容 Windows PowerShell 5.1 与 PowerShell 7。
 - `agent-lint.ps1`：只读文档体检（断链、状态表一致性、索引登记、遗留占位符等），`error=0` 才算收工。
 - `git-guard.ps1`：提交前自检（分支、暂存黑名单、提交信息格式等），只读不改文件。
 
@@ -331,9 +365,9 @@ npm install
 ## 安全与部署注意
 
 - **默认只在本机跑**：服务仅绑定 `127.0.0.1`，没有登录鉴权。不要直接把端口暴露到公网；如需远程访问，请自行加反向代理与鉴权，项目本身不提供多用户能力。
-- **静态资源防护**：`db/`、`.agent/`、`.git/`、`.shots/` 目录以及 `.db`、`.sqlite`、`.bak` 等文件不会通过 HTTP 下载；服务端拦截路径穿越、符号链接与敏感文件名，非 GET 的 `/api` 请求校验本机来源。
+- **静态资源防护**：`db/`、`.agent/`、`.git/`、`.shots/`、`logs/` 目录以及 `.db`、`.sqlite`、`.bak` 等文件不会通过 HTTP 下载；服务端拦截路径穿越、符号链接与敏感文件名，非 GET 的 `/api` 请求校验本机来源。
 - **出站请求很少**：除理财行情抓取（`tools/fetch_wealth_market.py`，可关闭并手动填数）和可选的 AI 模型调用（`weekly-brief.js` 默认 `dry-run`，不发请求）外，没有其他联网行为。
-- **仓库内无真实数据**：理财示例持仓、示例交易均为虚构；`db/*.db`、`db/backups/`、`_private/`、`tools/ai.config.json`、`tools/out/`、`mcp/.env` 等都在 `.gitignore` 中。
+- **仓库内无真实数据**：理财示例持仓、示例交易均为虚构；`db/*.db`、`db/backups/`、`logs/`、`_private/`、`tools/ai.config.json`、`tools/out/`、`mcp/.env` 等都在 `.gitignore` 中。
 - **备份习惯**：长期使用建议定期在设置页导出 JSON 备份，并保留 `db/backups/` 自动快照；恢复前服务端会自动留保护备份。
 
 ## 参与

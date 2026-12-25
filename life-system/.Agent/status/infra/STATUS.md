@@ -1,12 +1,13 @@
 # infra · 当前状态
 
 > 跨功能的地基：仓库归属、知识库与文档结构、测试框架、提交流程。
-> 上次更新：2026-12-23
+> 上次更新：2026-12-25
 
 ## 正在做
 
 | 任务 | 优先级 | 状态 | 依赖 | 怎么算做完 |
 |---|---|---|---|---|
+| L-023 服务自启与看门狗（「让服务自己活着」第一块） | P1 | **进行中（代码就位，文档/状态同步中，未合回 `dev`、未推送）** | — | 分支 `feat/service-autostart`，worktree `_private/worktrees/service-autostart/life-system`：① `server.js` 内核——`--no-open` 参数解析、`probeHealth` 单实例探测（800ms 超时，200 且 `{ok:true,app:"life-system-server"}` 才判已有实例，退出码 0）、取消 8848→8853 端口顺延（`EADDRINUSE` 中文报错退出码 1）、`shutdown` 优雅退出（只处理一次 → 关空闲连接 → `server.close()` → `db.close()` → exit 0，3 秒兜底强关；`uncaughtException`/`unhandledRejection` 记日志 exit 1）；② 新文件 `tools/service-log.js` 零依赖日志落盘（按天 `logs/server-YYYY-MM-DD.log`、先落盘再 stdout/stderr、跨天切文件、保留 14 天可配 1–365、写盘失败不崩、require 路径不挂 hook）；③ 静态拦截 `logs/` 目录（`/logs/*.log` 404）；④ 环境变量 `PORT / LIFE_LOG_DIR / LIFE_LOG_KEEP_DAYS / LIFE_DB_PATH`；⑤ 新增 `tests/service-runtime.test.js`（32 条），run-all **46 套件**（原 45 + 1）；`.gitignore` 加 `logs/`；⑥ Windows 自启看门狗 `tools/service-install/run/watchdog/uninstall.ps1`（计划任务 + PowerShell，零第三方，UTF-8 BOM 兼容 5.1/7，可重复执行）。做完标准：文档/状态同步完、`node tests/run-all.js` 46 套件全绿、`pwsh -File tools/agent-lint.ps1` error=0；**改造不在本轮**，8848 上旧进程在合入后才重启为带新代码的进程（2026-12-25） |
 | L-022 文档清理与重写（根 README + docs 四份现行文档） | P1 | **已完成（已合回 `dev`）** | — | 分支 `docs/docs-overhaul`（从 `dev` 出，2 笔提交 `881475f` / `8be36a8`，`--no-ff` 合回 `dev` `3f31288`，已删分支，未 push）：① `git rm` 过时文档 38 个（`docs/archive` 4、`design` 7、`research` 2、`study` 10、`diagrams` 10、`images` 4、`项目逻辑链表.md`），`docs/` 只留 4 份现行文档；② 按源码重写根 `README.md`（7 个一级页 + 3 个二级页、44 套件、26 集合、SCHEMA_VERSION 18、VERSION 2.4.0、真实 API：`/api/sync/obsidian` 不存在，实际是 `GET/POST /api/finance/{YYYY-MM}` 与 `POST /api/report/{YYYY-MM}`、MCP 11 工具、mcp 测试 68 条）；③ 重写 `docs/ARCHITECTURE.md`（13 章）、`docs/REQUIREMENTS.md`（15 章，清掉「三个分页 / 习惯上限 3 / 🚧」等旧内容）、`docs/README.md`（文档索引）；核对 `docs/AI-BRIDGE.md`（weekly-brief / agent-brief 直连 SQLite、不需要 8848；MCP 工具清单、命令与配置优先级）；④ 清理活跃引用：`CONTRIBUTING.md`（`docs/study/00-项目地图.md` → `docs/README.md`、31 → 44 套件）、knowledge 04 / 05 / 06 / 07 共 6 处 `docs/design` 原型路径、`mcp/README.md` 测试数 65 → 68；08 / 09 变更日志与 `experience/` 历史记录不动；⑤ 验证：`pwsh -File tools/agent-lint.ps1` error=0 warn=2（01 / 07 册超 30KB）；`node tests/run-all.js` 43 通过 / 1 失败——`report.test.js` 37 通过 / 1 失败（「skip/moved 不计完成」跨天日期依赖的既有失败，修复在另一条未合并分支 `fix/p3-report-test-date` `ab9b459`，不是本轮引入）（2026-12-23） |
 | L-021 AI 桥接（豆包 Agent 周评闭环 + MCP 并发保护） | P1 | **已完成（已合回 `dev`）** | — | 分支 `feat/ai-bridge`（从 `dev` 出，已 `--no-ff` 合回 `dev`、未推送）：① `tools/agent-brief.js`（`packet` / `submit` / `list` / `show`，把交互式 Agent 写的评语 + 对话纪要按 weekly-brief 同格式回写 `aiReviews` + Obsidian，记录 id `区间\|doubao-agent\|agent`，`source=agent-brief`），`tests/agent-brief.test.js` 38 条进 run-all（22 套件）；② 修 `upsertReviewBlock` 新建 `{起}-AI周评.md` 缺「覆盖周：」导致第二次找不到、会重写覆盖的缺口；③ MCP `client.js`：GET 记住 `rev`、`saveCollection` 自动带 `baseRev`、409 → `conflict` 错误并清缓存（mcp 测试 63→65）；④ 新增 `docs/AI-BRIDGE.md` + 豆包本地 Skill `life-system-bridge`；⑤ `docs/research/2026-12-21-产品成熟度对标与AI桥接方案.md`（商业对标 / 开源 LifeOS / MCP 成熟度评估 / 路线图）。22 套件全绿（2026-12-21） |
 | L-001 冻结未提交改动 | P0 | **已完成** | — | 2026-11-13 拆 4 笔提交（`fbba573` / `2a90965` / `e2b6541` / `45476c6`），`git status` 干净，16/16 绿 |
@@ -31,6 +32,8 @@
 | L-010 docs 文件名中文化 | P2 | **已完成** | — | 顶层 7 + study 4 个英文 md 改中文名；正文引用与 study 坏链接（`./docs/` → `./study/`）同步修好；`ARCHITECTURE.md` / `REQUIREMENTS.md` 保留英文（README/AGENTS/skills 硬引用）；16/16 复跑通过。4 份历史文档（`产品路线图.md` / `迭代执行计划.md` / `理财内联方案.md` / `UI重设计提示词.md`）已于 L-006 分层归位（2026-12-20） |
 
 ## 下一步
+
+**2026-12-25 L-023 服务自启与看门狗（第一块）**：代码在 worktree `_private/worktrees/service-autostart/life-system`（分支 `feat/service-autostart`），服务内核、`tools/service-log.js`、4 个 `service-*.ps1`、`tests/service-runtime.test.js` 已就位；本轮文档同步（README / ARCHITECTURE / REQUIREMENTS / AI-BRIDGE / mcp README / knowledge 07 三册 / CONTRIBUTING / 08 变更日志）进行中。下一步：在该 worktree 跑 `node tests/run-all.js` 确认 46 套件全绿、`pwsh -File tools/agent-lint.ps1` error=0；随后按 Git Flow 走任务分支合回 `dev`，**合入后才重启 8848 上的旧进程**为带新代码的进程。改造（更高层自愈 / 服务编排等）不在本轮。
 
 **2026-12-23 L-022 文档清理与重写已合回 `dev`**（`docs/docs-overhaul` → `3f31288`）：`docs/` 只剩 `README.md` / `ARCHITECTURE.md` / `REQUIREMENTS.md` / `AI-BRIDGE.md`，根 `README.md` 与这三份已按当前源码重写；旧 `study / design / research / archive / diagrams / images` 与 `项目逻辑链表.md` 已删（可在 git 历史里查）。留意：`node tests/run-all.js` 在 2026-12-23 有 1 条既有失败 `report.test.js`（跨天日期依赖），修复提交在未合并分支 `fix/p3-report-test-date`（`ab9b459`，该提交同时带上了本轮那 38 个 docs 删除，与 `dev` 已删内容一致）。`dev` 领先 `origin/dev` 更多了，仍未推送。
 
@@ -66,7 +69,8 @@ MCP Server（L-018）已合回 `dev`，同样在等待推送的那批里。用�
 - **本机原仓库身份是 `KJM <kjm@zixel.cn>`**，2026-12-07 已改为仓库级 `Coooos`；换机器后先 `git config user.email` 核一遍再提交。
 - **`git add -A -- life-system/` 会顺带 `tools/oneoff/` 的临时脚本**：暂存只点名文件；提交前跑 `tools/git-guard.ps1` 把黑名单和消息格式一次过。
 - **本机 `git.exe` 在 `E:\Git\cmd`，profile 里还可能有同名别名**：脚本里一律用 `(Get-Command git -CommandType Application).Source` 取绝对路径再调，别直接 `& git`（会绕成递归、报 call depth overflow）。Windows 上 `where git` 会命中三个路径，必须取第一个。
-- **本机没有 PowerShell 7**：`sh` 里找不到 `pwsh`，hook 退到 `powershell.exe`（5.1）。5.1 按 ANSI/GBK 读脚本，所以 `git-guard.ps1` 必须存成 **UTF-8 带 BOM**，否则中文直接语法报错；用 `Edit`/`Write` 改完要重新补 BOM。
+- **本机没有 PowerShell 7**：`sh` 里找不到 `pwsh`，hook 退到 `powershell.exe`（5.1）。5.1 按 ANSI/GBK 读脚本，所以 `git-guard.ps1` 必须存成 **UTF-8 带 BOM**，否则中文直接语法报错；用 `Edit`/`Write` 改完要重新补 BOM。`tools/service-*.ps1`（安装 / 运行 / 看门狗 / 卸载）同理，必须 UTF-8 带 BOM 兼容 5.1 与 7。
+- **看门狗靠计划任务每分钟触发**：`service-watchdog.ps1` 本身只跑一轮就退出，不是常驻进程；防并发靠 `logs\watchdog.lock`（60 秒内视为在跑），别在脚本外另起循环重复拉起。安装 / 卸载脚本都可重复执行，先反注册旧任务再登记，不会自动启动或杀现有进程。
 - **`aiReviews` 是脚本独占集合，写它必须先读全量**：它不在 `RULES.KEYS` 里，前端不会替你合并；脚本只 `replace` 一条就会把别的区间评语全软删。正确做法：`all().aiReviews` 读回 → 换同 id → 整表 `replace`。
 - **提示词模板里别写裸占位符**：`tools/prompts/weekly-brief.md` 顶部说明块若出现 `RANGE`/`FACTS` 字面量，渲染时会被真数据替换两次（事实段重复出现）。说明块用 `<!-- -->` 包住，渲染时剥掉。
 - **主工作区长期有别人未提交的改动**：改 `db/schema.js` 这类共用文件前先看 `git status`，用独立 worktree 干活（`git worktree add -b <branch> <dir> dev`），干完再 `-C 主仓库 merge` 回来，别在脏工作区里切分支。
@@ -76,6 +80,8 @@ MCP Server（L-018）已合回 `dev`，同样在等待推送的那批里。用�
 
 | 验什么 | 命令 | 结果 |
 |---|---|---|
+| L-023 服务运行时回归 | `node tests/run-all.js` | **46/46 通过，退出码 0**（`service-runtime.test.js` 32 通过：参数解析 / probeHealth / 日志落盘·跨天·轮转·边界 / `/logs/*.log` 404 / 子进程集成——占端口退出码 1 不顺延、空闲端口启动、第二个实例退出码 0 / shutdown 单元；`mcp.test.js` 未装依赖跳过）（2026-12-25，worktree 内） |
+| L-023 文档体检 | `pwsh -File tools/agent-lint.ps1` | `error=0 warn=0`（2026-12-25，worktree 内） |
 | 全量回归 | `node tests/run-all.js` | 16 个套件全通过（2026-11-13，重构前基线） |
 | 本次改动（只动 md） | `node tests/run-all.js` | **16/16 通过，退出码 0**（2026-11-13） |
 | 提交后全量回归 | `node tests/run-all.js` | **16/16 通过**（2026-11-13，提交 `45476c6` 之后） |

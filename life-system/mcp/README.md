@@ -15,7 +15,7 @@
 
 1. Node.js 22.9+（主应用同款）。
 2. 先启动生活系统服务：在 `life-system/` 目录 `node server.js`（或双击 `启动生活系统.bat`）。
-   默认端口 8848；端口被占用时 `server.js` 会自动 +1，这时用 `LIFE_SYSTEM_BASE_URL` 对上即可。
+   默认端口 8848（`PORT` 环境变量可改）；`server.js` 不会自动换端口，端口被占用会报错退出，这时先释放端口或改 `PORT`，再用 `LIFE_SYSTEM_BASE_URL` 对上实际地址。
 
 ## 安装
 
