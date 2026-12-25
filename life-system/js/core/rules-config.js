@@ -44,6 +44,10 @@
       lunarYearly: { min: 1, max: 1, def: 1 } // 「每年农历」：n 不参与，农历月-日存 schedExtra（"M-D"，如 "8-15"）
     },
 
+    /* 任务子项清单（轻量勾选项，不是独立任务）：挂在任务上拆步骤用。
+     * 单次任务勾选状态跟任务走；周期任务的勾选按当天记（每次出现重新勾）。 */
+    TASK_CHECKLIST: { MAX_ITEMS: 30, MAX_TEXT: 120 },
+
     // 习惯强度分（Loop Habit Tracker 口径的指数平滑）
     // 逐日推进：应做日完成 s += (1-s)*w；应做日漏做 s -= s*w；非应做日不变。
     // w = 1/19 时，全勤的每日习惯约 1 个月到 80%、2 个月 96%、3 个月 99%；
@@ -135,9 +139,9 @@
     // 数据库结构版本（导出备份时写进 JSON，导入时据此判断是否需要迁移）。
     // 唯一来源是 db/schema.js 的 SCHEMA_VERSION，这里只是给浏览器端用的镜像，
     // tests/consistency.test.js 会断言两者一致，改 schema 时别忘了同步。
-    SCHEMA_VERSION: 18,
+    SCHEMA_VERSION: 19,
 
-    VERSION: "2.5.0"
+    VERSION: "2.6.0"
   };
 
   global.RULES = RULES;

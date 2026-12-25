@@ -209,6 +209,8 @@
 .ac-tag.prio-low { background: var(--ac-task-soft); border-color: transparent; color: var(--ac-task-ink); }
 .ac-tag.date { background: var(--bg-1); color: var(--muted); }
 .ac-tag.date.overdue { background: var(--rose-soft); border-color: transparent; color: var(--rose); }
+.ac-tag.subtask { background: var(--bg-1); color: var(--muted); }
+.ac-tag.subtask.done { background: var(--ac-green-soft); border-color: transparent; color: var(--ac-green-ink); }
 .ac-row-tools { flex: none; display: flex; align-items: center; gap: 4px; opacity: 0; transition: opacity .15s; }
 .ac-row:hover .ac-row-tools, .ac-row:focus-within .ac-row-tools, .ac-row.done .ac-row-tools { opacity: 1; }
 .ac-tool {
@@ -321,6 +323,10 @@
 .ac-board-view .kb-card-top { display: flex; align-items: flex-start; gap: 7px; }
 .ac-board-view .kb-title { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 600; line-height: 1.5; color: var(--text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .ac-board-view .kb-note { margin: 5px 0 0 14px; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ac-board-view .kb-subtasks { display: flex; align-items: center; gap: 6px; margin: 5px 0 0 14px; }
+.ac-board-view .kb-subtask-label { flex: none; color: var(--muted); font-family: var(--mono); font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ac-board-view .kb-subtask-bar { flex: 1; min-width: 0; height: 3px; border-radius: 999px; background: var(--line-soft); overflow: hidden; }
+.ac-board-view .kb-subtask-bar i { display: block; height: 100%; border-radius: inherit; background: var(--ac-green-ink); transition: width .2s ease; }
 .ac-board-view .kb-meta { margin: 8px 0 0 14px; gap: 5px 6px; }
 .ac-board-view .kb-chip {
   display: inline-flex; align-items: center; gap: 4px; min-height: 20px; padding: 1px 7px;
@@ -529,6 +535,26 @@
 .ac-tag.task-remind, .kb-chip.task-remind { min-height: 20px; }
 .ac-drawer-remind-hint { display: block; margin-top: 2px; color: var(--muted); font-size: 11.5px; font-weight: 500; line-height: 1.5; }
 .ac-drawer.task-detail label .ac-detail-list input[type="time"] { flex: 1; min-width: 0; }
+
+/* 任务子项清单（P3）：抽屉里的勾选项 + 今日页进度小条 */
+.ac-subtask-box { margin: 12px 0; }
+.ac-subtask-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.ac-subtask-head b { color: var(--text); font-family: var(--mono); font-weight: 600; }
+.ac-subtask-hint { color: var(--faint); font-size: 11px; font-weight: 500; }
+.ac-subtask-list { display: grid; gap: 4px; margin-bottom: 6px; }
+.ac-subtask-row { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border: 1px solid var(--line-soft); border-radius: var(--radius-sm); background: var(--bg-1); }
+.ac-subtask-check { flex: none; width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--card); color: #fff; cursor: pointer; }
+.ac-subtask-check.on { background: var(--ac-green-ink); border-color: var(--ac-green-ink); }
+.ac-subtask-check .ui-icon { width: 11px; height: 11px; }
+.ac-drawer.task-detail .ac-subtask-text { flex: 1; min-width: 0; width: auto; padding: 2px 4px; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; font-size: 13px; }
+.ac-drawer.task-detail .ac-subtask-text:hover { border-color: var(--line-soft); }
+.ac-subtask-row.done .ac-subtask-text { color: var(--muted); text-decoration: line-through; }
+.ac-subtask-del { flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--faint); font-size: 11px; cursor: pointer; }
+.ac-subtask-del:hover { background: var(--rose-soft); color: var(--rose); }
+.ac-subtask-add { display: flex; align-items: center; gap: 6px; }
+.ac-drawer.task-detail .ac-subtask-input { flex: 1; min-width: 0; width: auto; padding: 7px 9px; font-size: 12.5px; }
+.ac-subtask-add .btn { flex: none; height: 32px; padding: 0 10px; font-size: 12px; }
+.action-main .task-subtask-chip { align-self: flex-start; display: inline-flex; align-items: center; min-height: 18px; padding: 1px 6px; border-radius: var(--radius-sm); background: var(--bg-1); color: var(--muted); font-family: var(--mono); font-size: 10.5px; font-weight: 600; white-space: nowrap; }
 
 /* ============================================================
    9. 今日页（覆盖 03-dashboard 残留的 v6 大圆角 / 暖阴影）

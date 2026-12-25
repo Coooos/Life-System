@@ -200,6 +200,14 @@ ok(Store.previewImport({ habits: [], tasks: [baseTask({ schedType: "none", remin
 ok(hasTaskErr(baseTask({ schedType: "none", remindTime: "25:00" }), "remindTime"), "remindTime 25:00 报错");
 ok(hasTaskErr(baseTask({ schedType: "none", remindTime: "9:30" }), "remindTime"), "remindTime 9:30 非两位报错");
 ok(Store.previewImport({ habits: [], tasks: [baseTask({ schedType: "weeklyOn", schedN: 3 })] }).ok, "旧备份周期任务无 schedExtra/remindTime 兼容");
+/* 子任务清单 checklist：合法 JSON 对象字符串通过，非法 JSON / 畸形结构 / 未知 id 拒绝，缺省兼容 */
+const ckGood = JSON.stringify({ items: [{ id: "c1", text: "第一步" }, { id: "c2", text: "第二步" }], done: { once: ["c1"] } });
+ok(Store.previewImport({ habits: [], tasks: [baseTask({ checklist: ckGood })] }).ok, "合法 checklist 字符串通过");
+ok(Store.previewImport({ habits: [], tasks: [baseTask({ checklist: "" })] }).ok, "空串 checklist 通过");
+ok(Store.previewImport({ habits: [], tasks: [baseTask({})] }).ok, "缺省 checklist 兼容");
+ok(hasTaskErr(baseTask({ checklist: "{坏 json" }), "checklist 非法"), "checklist 非法 JSON 报错");
+ok(hasTaskErr(baseTask({ checklist: JSON.stringify({ items: [{ id: "c1", text: "" }] }) }), "checklist 非法"), "checklist 缺文字报错");
+ok(hasTaskErr(baseTask({ checklist: JSON.stringify({ items: [{ id: "c1", text: "一" }], done: { once: ["不存在"] } }) }), "checklist 非法"), "checklist done 引用未知 id 报错");
 
 /* ---- 16. P2-E 三层校验一致（domain.tasks ↔ store.validateDump）：同一非法载荷两层都拒、合法都过 ---- */
 const crossInvalid = [
@@ -211,7 +219,8 @@ const crossInvalid = [
   { id: "c6", title: "x", status: "todo", schedType: "lunarYearly", schedExtra: "13-1" },
   { id: "c7", title: "x", status: "todo", schedType: "none", remindTime: "25:00" },
   { id: "c8", title: "x", schedType: "weekly", schedN: 1, status: "done" },
-  { id: "c9", title: "x", status: "todo", schedType: "none", endDate: "2026-12-31" }
+  { id: "c9", title: "x", status: "todo", schedType: "none", endDate: "2026-12-31" },
+  { id: "c10", title: "x", status: "todo", schedType: "none", checklist: "{坏" }
 ];
 crossInvalid.forEach((t) => {
   const domainErrs = Tasks.taskFieldErrors(t);
@@ -224,7 +233,8 @@ const crossValid = [
   { id: "v2", title: "x", status: "todo", schedType: "monthlyWeekday", schedN: 5, schedExtra: "3", dueDate: "2026-12-01" },
   { id: "v3", title: "x", status: "todo", schedType: "lunarYearly", schedExtra: "8-15", dueDate: "2026-09-25" },
   { id: "v4", title: "x", status: "todo", schedType: "none", remindTime: "09:30" },
-  { id: "v5", title: "x", status: "todo", schedType: "weekly", schedN: 2, active: true }
+  { id: "v5", title: "x", status: "todo", schedType: "weekly", schedN: 2, active: true },
+  { id: "v6", title: "x", status: "todo", schedType: "none", checklist: ckGood }
 ];
 crossValid.forEach((t) => {
   ok(Tasks.taskFieldErrors(t).length === 0, "domain 层放行合法任务 " + t.id);

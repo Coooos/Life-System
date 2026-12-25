@@ -115,6 +115,7 @@ T.actionCenter = `
                   <b>{{ a.title }}</b>
                   <div class="ac-row-meta">
                     <span class="ac-tag list">{{ taskListName(a) }}</span>
+                    <span v-if="taskChecklistSummary(a).total" class="ac-tag subtask" :class="{done: taskChecklistSummary(a).allDone}"><ui-icon name="list-todo" />子任务 {{ taskChecklistSummary(a).done }}/{{ taskChecklistSummary(a).total }}</span>
                     <template v-if="isRecurringTask(a)">
                       <span class="ac-tag recur">周期 · {{ taskSchedLabel(a) }}</span>
                       <span class="ac-tag date" :class="{overdue: taskRecurState(a).overdue}">{{ taskRecurStateText(a) }}</span>
@@ -163,6 +164,7 @@ T.actionCenter = `
                   <div class="ac-row-meta">
                     <span class="ac-tag list">{{ taskListName(t) }}</span>
                     <span class="ac-tag recur">周期 · {{ taskSchedLabel(t) }}</span>
+                    <span v-if="taskChecklistSummary(t).total" class="ac-tag subtask" :class="{done: taskChecklistSummary(t).allDone}"><ui-icon name="list-todo" />子任务 {{ taskChecklistSummary(t).done }}/{{ taskChecklistSummary(t).total }}</span>
                     <span class="ac-meta-plain">{{ taskRecurStateText(t) }}</span>
                     <span v-if="t.note" class="ac-row-note">{{ t.note }}</span>
                   </div>
@@ -199,7 +201,7 @@ T.actionCenter = `
                     <button class="ac-check on" :aria-label="'恢复：' + a.title" @click.stop="undoAction(a)"><ui-icon name="check" /></button>
                     <div class="ac-row-main">
                       <b>{{ a.title }}</b>
-                      <div class="ac-row-meta"><span class="ac-tag list">{{ taskListName(a) }}</span><span v-if="isRecurringTask(a)" class="ac-tag recur">周期 · {{ taskSchedLabel(a) }}</span><span class="ac-meta-plain">已完成</span></div>
+                      <div class="ac-row-meta"><span class="ac-tag list">{{ taskListName(a) }}</span><span v-if="isRecurringTask(a)" class="ac-tag recur">周期 · {{ taskSchedLabel(a) }}</span><span v-if="taskChecklistSummary(a).total" class="ac-tag subtask" :class="{done: taskChecklistSummary(a).allDone}"><ui-icon name="list-todo" />子任务 {{ taskChecklistSummary(a).done }}/{{ taskChecklistSummary(a).total }}</span><span class="ac-meta-plain">已完成</span></div>
                     </div>
                     <div class="ac-row-tools">
                       <button class="ac-tool" title="撤销完成，回到待办" @click.stop="undoAction(a)">恢复</button>
@@ -500,6 +502,10 @@ T.actionCenter = `
                   </details>
                 </div>
                 <p v-if="task.note" class="kb-note">{{ task.note }}</p>
+                <div v-if="taskChecklistSummary(task).total" class="kb-subtasks" :title="'子任务 ' + taskChecklistSummary(task).done + '/' + taskChecklistSummary(task).total">
+                  <span class="kb-subtask-label">子任务 {{ taskChecklistSummary(task).done }}/{{ taskChecklistSummary(task).total }}</span>
+                  <span class="kb-subtask-bar"><i :style="{width: taskChecklistPct(task) + '%'}"></i></span>
+                </div>
                 <div class="kb-meta">
                   <template v-if="isRecurringTask(task)">
                     <span class="kb-chip recur">周期 · {{ taskSchedLabel(task) }}</span>
@@ -636,6 +642,24 @@ T.actionCenter = `
           </span><small class="ac-drawer-remind-hint">当天到点提醒（需保持页面打开）</small></label>
           <label>优先级<select v-model="selectedTask.priority" @change="saveTasks"><option value="none">无</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option></select></label>
           <label>备注<textarea v-model="selectedTask.note" :placeholder="isRecurringTask(selectedTask) ? '固定地点 / 时间 / 注意事项（每个周期沿用）' : ''" rows="5" @change="saveTasks"></textarea></label>
+          <!-- P3 子任务：轻量勾选项（不是独立任务）；勾完最后一项自动完成父任务；周期任务每次出现重新勾 -->
+          <div class="ac-subtask-box">
+            <div class="ac-subtask-head">
+              <span>子任务 <b v-if="taskChecklistSummary(selectedTask).total">{{ taskChecklistSummary(selectedTask).done }}/{{ taskChecklistSummary(selectedTask).total }}</b></span>
+              <span v-if="isRecurringTask(selectedTask)" class="ac-subtask-hint">每次出现重新勾</span>
+            </div>
+            <div v-if="taskChecklistItems(selectedTask).length" class="ac-subtask-list">
+              <div v-for="it in taskChecklistItems(selectedTask)" :key="it.id" class="ac-subtask-row" :class="{done: it.done}">
+                <button type="button" class="ac-subtask-check" :class="{on: it.done}" :aria-label="(it.done ? '取消勾选子任务：' : '勾选子任务：') + it.text" :aria-pressed="it.done" @click="toggleSubtask(selectedTask, it.id)"><ui-icon v-if="it.done" name="check" /></button>
+                <input class="ac-subtask-text" :value="it.text" :aria-label="'子任务：' + it.text" @change="renameSubtask(selectedTask, it.id, $event)" @keydown.enter.prevent="$event.target.blur()">
+                <button type="button" class="ac-subtask-del" :aria-label="'删除子任务：' + it.text" title="删除子任务" @click="removeSubtask(selectedTask, it.id)">✕</button>
+              </div>
+            </div>
+            <div class="ac-subtask-add">
+              <input class="ac-subtask-input" v-model="subtaskDraft" placeholder="添加子任务，回车保存" aria-label="添加子任务" @keydown.enter.prevent="addSubtask(selectedTask)">
+              <button type="button" class="btn btn-sm" :disabled="!subtaskDraft || !subtaskDraft.trim()" @click="addSubtask(selectedTask)">添加</button>
+            </div>
+          </div>
           <!-- P1① 单次例外与错过留痕：仅周期任务；未来排程可跳过 / 改期，已设例外可取消，固定日排程展示近 30 天错过 -->
           <div v-if="isRecurringTask(selectedTask)" class="ac-recur-ex">
             <div class="ac-recur-ex-sec">

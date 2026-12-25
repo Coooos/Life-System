@@ -17,7 +17,7 @@ function fresh() { return new LifeDb(":memory:").open(); }
 {
   const db = fresh();
   ok(db.version === SCHEMA_VERSION, "schema 版本写入成功", db.version);
-  ok(SCHEMA_VERSION === 18, "SCHEMA_VERSION 常量为 18", SCHEMA_VERSION);
+  ok(SCHEMA_VERSION === 19, "SCHEMA_VERSION 常量为 19", SCHEMA_VERSION);
   const names = db.db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => r.name);
   ok(names.includes("habits") && names.includes("habit_logs") && names.includes("redemptions"), "实体表已建", names);
   ok(names.includes("actions"), "actions 表已建", names);
@@ -444,6 +444,53 @@ function fresh() { return new LifeDb(":memory:").open(); }
   ok(db2.migrated.length === 0, "两列已存在时不再重复 ALTER（幂等）", db2.migrated);
   const back2 = db2.read("tasks").find((t) => t.id === "v17-task");
   ok(back2.schedExtra === "1,3,5" && back2.remindTime === "09:30", "二次打开新字段数据不丢", back2);
+  db2.close();
+  fs.unlinkSync(f);
+}
+
+/* ---- schema v19：tasks 新增 checklist（任务子项清单 JSON 文本） ----
+ * 按上一版（v18，有 sched_extra / remind_time、无 checklist）的 tasks 旧结构造库，open 后必须自动 ALTER 补列、
+ * 旧行读出空串默认值、新字段可写入往返、再次 open 不重复 ALTER。 */
+{
+  const os = require("node:os");
+  const path = require("node:path");
+  const fs = require("node:fs");
+  const { DatabaseSync } = require("node:sqlite");
+  const f = path.join(os.tmpdir(), "life-system-v19-" + Date.now() + ".db");
+
+  const old = new DatabaseSync(f);
+  old.exec(`CREATE TABLE tasks (
+    id TEXT PRIMARY KEY, title TEXT NOT NULL, list_id TEXT NOT NULL DEFAULT 'default',
+    status TEXT NOT NULL DEFAULT 'todo', due_date TEXT NOT NULL DEFAULT '', priority TEXT NOT NULL DEFAULT 'none',
+    note TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'manual', source_id TEXT NOT NULL DEFAULT '',
+    created_at_user TEXT NOT NULL DEFAULT '', completed_at TEXT NOT NULL DEFAULT '', sort_order INTEGER NOT NULL DEFAULT 0,
+    schedule_type TEXT NOT NULL DEFAULT 'none', schedule_n INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1,
+    end_date TEXT NOT NULL DEFAULT '', sched_extra TEXT NOT NULL DEFAULT '', remind_time TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    deleted_at TEXT
+  )`);
+  old.exec("INSERT INTO tasks(id,title,status,schedule_type,schedule_n) VALUES('v18-task','旧任务','todo','none',0)");
+  old.close();
+
+  const db = new LifeDb(f).open();
+  ok(db.migrated.indexOf("tasks.checklist") >= 0, "旧库自动补上 tasks.checklist 列", db.migrated);
+  const oldRow = db.read("tasks").find((t) => t.id === "v18-task");
+  ok(oldRow && oldRow.checklist === "", "旧行 checklist 读回空串默认值", oldRow);
+
+  const raw = JSON.stringify({ items: [{ id: "c1", text: "子项" }], done: { once: ["c1"] } });
+  db.replace("tasks", [{
+    id: "v18-task", title: "旧任务", listId: "default", status: "todo", dueDate: "",
+    schedType: "none", schedN: 0, active: true, endDate: "", schedExtra: "", remindTime: "", checklist: raw
+  }]);
+  const back = db.read("tasks").find((t) => t.id === "v18-task");
+  ok(back.checklist === raw, "checklist 写入往返保真", back.checklist);
+  db.close();
+
+  const db2 = new LifeDb(f).open();
+  ok(db2.migrated.length === 0, "checklist 列已存在时不再重复 ALTER（幂等）", db2.migrated);
+  const back2 = db2.read("tasks").find((t) => t.id === "v18-task");
+  ok(back2.checklist === raw, "二次打开 checklist 数据不丢", back2.checklist);
   db2.close();
   fs.unlinkSync(f);
 }

@@ -61,6 +61,8 @@
         selectedTaskId: "",
         taskDraftTitle: "",
         taskCreateDate: "",
+        /* 任务抽屉里子任务（checklist）的输入草稿；切换 / 关闭抽屉时清空 */
+        subtaskDraft: "",
         /* 看板（taskMode='board'）：列内快捷添加、拖拽态、已完成列是否展开 */
         boardAdding: "",
         boardDraftTitle: "",
@@ -475,6 +477,7 @@
       /* 任务详情抽屉由 selectedTask 派生：打开时锁背景滚动 + 焦点进抽屉，关闭时恢复滚动 + 归还焦点，
          避免抽屉打开时背景跟随滚动、焦点留在 BODY；切页清选中态后 selectedTask 变 null 也会走恢复分支。 */
       selectedTask(open, oldOpen) {
+        this.subtaskDraft = "";
         if (open) {
           if (this._drawerPrevOverflow === undefined) {
             this._drawerPrevOverflow = {
@@ -562,6 +565,70 @@
         if (!t) return false;
         if (Tasks.isRecurring(t)) return E.isDoneVal((this.taskLogs[t.id] || {})[date]);
         return t.status === "done";
+      },
+      /* ---- P3 任务子项清单（checklist）：轻量勾选项，不单独进今日/日历/统计/积分 ---- */
+      taskChecklistItems(t) { return Tasks.checklistItems(t, E.today()); },
+      taskChecklistSummary(t) { return Tasks.checklistSummary(t, E.today()); },
+      taskChecklistPct(t) {
+        const s = Tasks.checklistSummary(t, E.today());
+        return s.total ? Math.round((s.done / s.total) * 100) : 0;
+      },
+      addSubtask(task) {
+        if (!task) return;
+        const text = String(this.subtaskDraft || "").trim();
+        if (!text) { this.flashErr("子任务内容不能为空"); return; }
+        const res = Tasks.checklistAdd(task, text, S.uid());
+        if (!res.ok) { this.flashErr(res.error || "添加子任务失败"); return; }
+        task.checklist = res.raw;
+        this.saveTasks();
+        this.subtaskDraft = "";
+      },
+      renameSubtask(task, id, event) {
+        if (!task || !event || !event.target) return;
+        const input = event.target;
+        const res = Tasks.checklistRename(task, id, input.value);
+        if (!res.ok) {
+          this.flashErr(res.error || "保存子任务失败");
+          const item = Tasks.checklistItems(task, E.today()).find((it) => it.id === id);
+          input.value = item ? item.text : "";
+          return;
+        }
+        if (res.raw === task.checklist) return;
+        task.checklist = res.raw;
+        this.saveTasks();
+      },
+      removeSubtask(task, id) {
+        if (!task) return;
+        const res = Tasks.checklistRemove(task, id);
+        if (!res.ok) { this.flashErr(res.error || "删除子任务失败"); return; }
+        task.checklist = res.raw;
+        this.saveTasks();
+      },
+      /* 勾 / 取消勾子任务：周期任务先过「今天能不能完成」闸门；勾上最后一项 → 自动完成父任务（走既有完成口径发分）。
+       * 取消勾选不回退父任务（只奖不罚）；已完成的父任务再改子项不重复发分、不改 completedAt。 */
+      toggleSubtask(task, id) {
+        if (!task) return;
+        const today = E.today();
+        const rec = Tasks.isRecurring(task);
+        if (rec) {
+          const block = Tasks.recurringCompleteBlock(task, (this.taskLogs || {})[task.id] || {}, today);
+          if (block) {
+            if (block.code === "archived") this.flashErr("已归档的周期任务不能勾选子任务，请先恢复：" + task.title);
+            else if (block.code === "paused") this.flashErr("已暂停的周期任务不能勾选子任务，请先启用：" + task.title);
+            else if (block.code === "ended") this.flashErr("已结束重复的周期任务不能勾选子任务：" + task.title);
+            else if (block.code === "skipped") this.flashErr("这一次已跳过/改期，不能勾选子任务；先在抽屉里取消例外：" + task.title);
+            else this.flash("今天无需做：" + task.title + (block.next ? "（下次 " + (block.next.slice(0, 4) === today.slice(0, 4) ? block.next.slice(5) : block.next) + "）" : ""));
+            return;
+          }
+        }
+        const res = Tasks.checklistToggle(task, id, today);
+        if (!res.ok) { this.flashErr(res.error || "操作子任务失败"); return; }
+        task.checklist = res.raw;
+        this.saveTasks();
+        if (res.checked && res.allDone) {
+          const alreadyDone = rec ? Tasks.isDoneVal((this.taskLogs[task.id] || {})[today]) : task.status === "done";
+          if (!alreadyDone && task.status !== "archived") this.completeAction(task);
+        }
       },
       /* ---- P1① 结束重复 / 单次例外 / 错过留痕：UI 只转发纯函数结果与守卫，规则全在 js/domain/tasks.js ---- */
       taskEndLabel(t) { return Tasks.endDateLabel(t, E.today()); },
@@ -1043,7 +1110,7 @@
             endDate = end;
           }
         }
-        const task = { id: S.uid(), title, listId: options.listId || "default", status: sc.type !== "none" ? "todo" : (options.status || "todo"), dueDate, endDate, priority: options.priority || "none", note: options.note || "", source: options.source || "manual", sourceId: options.sourceId || "", createdAt: E.today(), completedAt: "", sortOrder: this.tasks.length, schedType: sc.type, schedN: sc.n, schedExtra: sc.extra, remindTime: options.remindTime || "", active: true };
+        const task = { id: S.uid(), title, listId: options.listId || "default", status: sc.type !== "none" ? "todo" : (options.status || "todo"), dueDate, endDate, priority: options.priority || "none", note: options.note || "", source: options.source || "manual", sourceId: options.sourceId || "", createdAt: E.today(), completedAt: "", sortOrder: this.tasks.length, schedType: sc.type, schedN: sc.n, schedExtra: sc.extra, remindTime: options.remindTime || "", active: true, checklist: "" };
         this.tasks.push(task); this.saveTasks(); return task;
       },
       addTask() {
