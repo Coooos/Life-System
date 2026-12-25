@@ -1,8 +1,15 @@
 # tasks · 当前状态
 
-> 上次更新：2026-12-21
+> 上次更新：2026-12-25
 
 ## 正在做
+- 任务：P3「大任务子任务清单 checklist（方案 A 轻量检查清单）」（分支 `feat/task-subtasks`，worktree `_private/worktrees/task-subtasks`，`bcc25b3` feat + `bb7f86a` docs → `--no-ff` 合入 `dev` `9e6ad82`，分支/worktree 收尾清理）——
+  ① **方案与口径（用户选项卡选定）**：方案 A 轻量检查清单（不是独立任务）+ 全部勾完自动完成父任务 + 单次任务 / 周期任务 / MCP 全支持；`tasks.checklist` TEXT JSON `{"items":[{"id","text"}],"done":{scope:[id]}}`，空串 = 没有子任务；作用域单次固定 `once`、周期当天 `YYYY-MM-DD`（每次出现重新勾，toggle 清其它日期残留）；上限 `RULES.TASK_CHECKLIST { MAX_ITEMS: 30, MAX_TEXT: 120 }`、`RULES.VERSION 2.6.0`、`SCHEMA_VERSION 18→19`（`db/schema.js` DDL + `COLLECTIONS.tasks.cols` + `COLUMN_UPGRADES.tasks` 三处齐改）；
+  ② **domain（`js/domain/tasks.js`）**：`checklistLimits / checklistScope / normalizeChecklist / checklistRaw / checklistItems / checklistSummary / checklistAdd / checklistToggle / checklistRename / checklistRemove / checklistReplace / checklistFieldError`；`taskFieldErrors` 末尾校验 `checklist`（`invalid_checklist`）；
+  ③ **UI**：抽屉 `.ac-subtask-box` 子任务区（勾选 / 改名 / 删除 / 回车添加，周期提示「每次出现重新勾」）、列表行 / 已完成行 / 周期总览行 `.ac-tag.subtask`「子任务 X/Y」（全勾 `.done`）、看板卡 `.kb-subtasks` 进度条、今日页 `.task-subtask-chip`「☑ X/Y」；`app.js` 新增 `taskChecklistItems / Summary / Pct / addSubtask / renameSubtask / removeSubtask / toggleSubtask`（全勾调用 `completeAction`，取消勾不回退、只奖不罚）；
+  ④ **MCP**：`life_query`（tasks / task / overview.today_tasks）与 `life_create_task` / `life_update_task` / `life_complete_task` 返回 `checklist` 数组 `[{id,text,done}]`；`life_create_task` 收字符串数组（全未勾选）；`life_update_task` `patch.checklist` 整组替换（已有 id 沿用勾选、未出现即删除），全勾自动完成父任务（单次 status=done 发分；周期按新排程桶判 `recurringCompleteBlock` 后写 taskLogs 并发分；周期今天不能完成 → `validation_error` 不写库）；
+  ⑤ **测试**：tasks §16 / db v18→v19 迁移 / store checklist 导入 / template UI 断言 / mcp tools P3 6 用例（mcp 73 条，tools 59）；`node tests/run-all.js` 合并后 **46 套件全绿**（含 service-runtime；template 443 / db 138 / store 143 / mcp 73）；副本库 8849 Playwright 验收 **42/42**（`.shots/subtasks/verify.cjs` + 8 张截图 + `verify-result.json`，0 console error：添加 / 改名 / 删除 / 勾选、单次全勾自动 done +1 且重复不重发、取消勾不回退、看板进度条、今日页 chip、周期全勾写 taskLogs +1、周期总览 2/2 高亮、刷新后持久化）；
+  ⑥ **主库升级**：备份 `db/backups/life-system-before-schema19-20261225-212250.db`（+ 重启前 `...-before-schema19-restart-*.db`）；停旧 8848 PID 170844 → 看门狗 6s 拉起新 PID 25740（`D:\nodejs\node.exe server.js --no-open`），`/api/db/stats` version=19、`tasks` alive 22 全部带 `checklist` 字段（无验收脏数据 `qa-sub-*`）、`tools/diagnose-data.js` integrity ok errors 0 warnings 0；文档已补 docs/knowledge 01/07/08/mcp README ｜ 状态：已合入 dev `9e6ad82` + 收尾完成，待用户实机验收 ｜ 依赖：无
 - 任务：P2 收尾四路 + 全量回归（`fix/p2-engine-unify` 163cdf2 → 合并 7738734；`fix/p2-reminder` bba0e0a → 合并 552e623；`fix/p2-overview` 1754c3c → 合并 9be6d1d；`fix/p2-test-gap` c54331a → 合并 5650a00；当前 `dev = 5650a00`，均 `--no-ff`，未 push，worktree/分支已清理）——
   ① **P2-D 排程引擎统一**：新增 `js/domain/schedule-engine.js`（`LS.register("domain.schedule", ["core.rules"])`，UMD 挂 `window.ScheduleEngine`，`index.html` 与 `tests/test.html` 在 rules-config 后、engine 前加载）；纯日期原语 + `normalizeBaseSchedule/baseScheduleLabel/isBaseDue/defaultIsDone`；`engine.js` 与 `tasks.js` 委托共享 core，保留各自 limits / 非法日期 / 未知类型等对外差异（engine everyN 2–30 默认 2、weekly 默认 3；tasks everyN 2–365 默认 2、weekly 默认 1；tasks `weekdayOf` 周一 1…周日 7）；`tests/engine.test.js` 163→215；
   ② **P2-B 任务提醒**：domain 新增 `remindTimeOf(t)` / `dueReminders(tasks, taskLogs, today, nowHHMM)`（只看今天这一次：单次未完成未归档且 `dueDate===today`；周期启用中未结束且 `recurState(today).state==="due"`；按 remindTime→title 升序；不改入参）；`app.js` 新增 `taskRemindLabel / setTaskRemindTime / clearTaskRemindTime / nowHHMM / checkReminders / startRemindTimer`（30s 轮询、`id@today@remindTime` 会话内去重、flash + 仅 granted 时 Notification、权限仅用户手势内请求、mounted 启动 beforeUnmount 清理）；两处添加表单 time 输入透传 `actionDraft.remindTime`、行内 / 看板 `⏰`、抽屉提醒行 + 清除；浏览器验收 21/21（8865/9465）；
@@ -29,8 +36,8 @@
 - 任务：行动中心统一工作台（三视图 + 日历节假日/倒数日 + 看板习惯彩色卡片 + 顶部改版 v5：左区三卡并排「本周训练 / 月评分 / 习惯打卡率」+ 204 宽小月历（点格子选日期，底部 `.mc-foot` 细条 ‹ / 今天·回到今天 / › 逐日切换），右列 = 倒数日卡 + 236 宽三格「列表/看板/日历」切换卡；习惯打卡率照仪表盘 `dk-habit` 口径（`dash.habits.rate` + 5px 细进度条 + 打卡 a/b 格 · n 个习惯），跟随锚点月；v4 加的「目标完成率」卡按用户要求已去掉（仪表盘那张 KPI 保留）；1516 时三卡各 243×187、顶栏 187 高，≤1180 折 2 列 + 打卡率通栏，921–1024 收紧内边距防折字；列表视图任务与习惯合并成一张「今日行动」卡，2026-12-19 改版为统一纸卡皮肤（`--ac-raise` 浮起白卡，不再用底色 / 左边色条区分任务与习惯，卡头 `.ac-dot` 彩色图例已删），习惯行名称前前置 30px `.ac-habit-ico` sprout 图标块，目标折叠区只留列表视图、排在它下方，看板不显示目标）｜ 状态：已通过 21 套件全量测试（template 139）与实机验收（verify-v5 28 项、verify-v6 25 项全过——顶部三卡、行统一白卡同底色同边框、习惯行图标块 30×30、悬停描边浮影、亮暗可读、1100/640 无溢出）｜ 依赖：无
 
 ## 下一步
-- 等用户实机验收：`dev = 5650a00` 已合入 P1①–⑦ 与全部 P2（A 四种排程 + schema v18、B 任务提醒、C 周期任务总览页 `recurring`、D 排程引擎统一 `schedule-engine.js`、E 缺测试补全 + 整轮回归）。主库已升 schema v18，8848 为 PID 20768（`/api/health` ok、20 条有效任务）。
-- 收尾已完成（2026-12-21）：全部已合并分支/worktree 已清理（`p1-cascade-rev / p1-ui-history-calendar / p1-validation-unify / p2-schedule-types / p2-engine-unify / p2-reminder / p2-overview / p2-test-gap`），`git worktree list` 只剩主工作区，分支只剩 `dev` / `main`；清理前先 `[System.IO.Directory]::Delete("<wt>\life-system\mcp\node_modules", $false)` 解 junction 再 `git worktree remove --force` + `git branch -d`，主目录 `life-system\mcp\node_modules` 保持 93 条目 / `zod` 在。未 push 远端。
+- 等用户实机验收：`dev = 9e6ad82`（含 P3 子任务清单 `feat/task-subtasks`，`schema v19`，`VERSION 2.6.0`；8848 新 PID 25740；`tasks` alive 22）。可在任意任务抽屉「子任务」区添加 / 勾选 / 改名 / 删除；全勾自动完成父任务并 +1 积分；周期任务每次出现重新勾。
+- 收尾已完成（2026-12-25）：`feat/task-subtasks` worktree/分支已清理（删除前先解 `life-system\mcp\node_modules` junction 再 `git worktree remove --force` + `git branch -d`，主目录 `life-system\mcp\node_modules` 保持原样）；未 push 远端。
 - 合并后基线：`node tests/run-all.js` 21 套件全绿（template 330 / db 133 / store 133 / engine 215 / weekly-brief 114 / points 116 / dashboard 58 / report 33 / health 88 / server-http 36 / store-save 17 / server-sync 24 / consistency 10 / mcp 桥接 63（tools 51）；anniversary 单独 61/0，不在 run-all）；dev 副本库整轮集成浏览器冒烟 8868/9468 22/22 全过、0 console error。
 - 若要扩展：清单重命名与归档入口 / 2028 年节假日（等国务院公布后补 `SCHEDULES`）/ 任务卡片标签，都先问用户，不要自己加。
 
@@ -42,9 +49,9 @@
 | 日历保留 1/2/4 周 / 周日开头多日视图 | 统一成周一为首列的 42 格月历，不再做多日范围切换 |
 | 看板四列 + 「等待」状态 | 用户明确要「精简成三列」，不做 waiting |
 | 收集箱单独成列 | 收集箱并入待办列，卡片带「收集箱」徽标 |
-| 卡片子任务进度（checklist）/ 标签 / 评论 / 附件 | 用户明确一期不要；要加先走 SOP-8 给 `tasks` 加字段 |
 
 ## 坑
+- 子任务清单（2026-12-25 P3）：`tasks.checklist` 存 JSON 字符串，读一律走 `Tasks.checklistItems(t, today)` 拿 `[{id,text,done}]`，别自己 `JSON.parse`；周期任务 `done` 是当天日期作用域、跨天自动归零；「全勾自动完成」只在 `checked && allDone`（UI）与 `checklistRes.allDone`（MCP）时触发，取消勾不回退、不重复发分；MCP 周期自动完成先判 `recurringCompleteBlock`，不通过抛 `validation_error` 且不写库；`withChecklist` 已用于 `life_query` / `life_create_task` / `life_update_task` / `life_complete_task` 返回对象。
 - 行动中心看板固定「全部未归档任务」口径：`boardCols = Tasks.boardColumns(tasks, "all", today)`，依赖 `js/domain/tasks.js` 的 `boardSource` 里 `view === "all"` 分支；`inbox` 并入待办列，别再改回按 `taskView` 过滤。
 - 三视图共用 `selectedTaskId` 打开同一个 `.ac-drawer.task-detail`；`setTaskMode` 切视图会清空选中。抽屉 CSS 必须保留 `left:auto`，否则会被旧 `.task-detail` 的媒体规则拉回静态流。
 - 旧 `.task-workspace` / `.kb-mode` 样式仍留在 `css/style.css`（模板已不引用，`template.test.js` 断言无 `task-workspace`）；新行动中心样式全部 `.ac-*` 前缀追加在文件末尾，暗色用 `[data-theme="dark"]` 覆盖 `--ac-*`。
