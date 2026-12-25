@@ -35,6 +35,7 @@ const SUITES = [
   "migrate-handwritten.test.js",
   "handwritten-history.test.js",
   "server-http.test.js",
+  "service-runtime.test.js",
   "weekly-brief.test.js",
   "agent-brief.test.js",
   "hc-backend-store.test.js",
