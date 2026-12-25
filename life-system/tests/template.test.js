@@ -343,10 +343,10 @@ ok(acTpl.includes("hl-sched-label") && acTpl.includes("taskSchedLabel(a)") && ac
 ok(appSrc.includes("cur.extra !== sc.extra") && appSrc.includes("t.schedExtra = sc.extra"), "setTaskSchedule 变化比较含 extra 并持久化");
 
 /* ---- 15. P2-B 任务提醒（remindTime + 到点提醒）：抽屉 / 表单 / 行内 / 轮询 / CSS ---- */
-/* 抽屉提醒行：time 输入走 setTaskRemindTime，清除走 clearTaskRemindTime，含保持页面打开提示 */
+/* 抽屉提醒行：time 输入走 setTaskRemindTime，清除走 clearTaskRemindTime，提示由本机服务弹 Windows 通知 */
 ok(acTpl.includes('aria-label="提醒时间"') && acTpl.includes("setTaskRemindTime(selectedTask, $event)"), "行动中心抽屉提醒时间 input 绑定 setTaskRemindTime");
 ok(acTpl.includes("clearTaskRemindTime(selectedTask)"), "抽屉有清除提醒按钮 clearTaskRemindTime");
-ok(acTpl.includes("当天到点提醒（需保持页面打开）"), "抽屉提醒行含「需保持页面打开」提示");
+ok(acTpl.includes("当天到点提醒（由本机服务弹 Windows 通知）"), "抽屉提醒行含「由本机服务弹 Windows 通知」提示");
 /* 两个新建表单都有可选提醒时间，绑定 actionDraft.remindTime */
 ok(todayTpl.includes('v-model="actionDraft.remindTime"') && acTpl.includes('v-model="actionDraft.remindTime"'), "今日页与行动中心添加表单都绑定 actionDraft.remindTime");
 ok(todayTpl.includes('type="time"') && acTpl.includes('type="time"'), "两个添加表单都有 time 输入");
@@ -364,8 +364,12 @@ ok(appSrc.includes("actionDraft: { title: \"\", dueDate: \"\", status: \"next\",
 ok(appSrc.includes('r.id + "@" + today + "@" + r.remindTime'), "checkReminders 用 id@today@remindTime 会话内去重");
 ok(appSrc.includes("this.startRemindTimer()") && appSrc.includes("clearInterval(this._remindTimer)"), "mounted 启动提醒轮询、beforeUnmount 清理定时器");
 ok(appSrc.includes("setInterval(() => { try { this.checkReminders(); } catch (e) { /* 轮询异常不炸定时器 */ } }, 30000)"), "提醒轮询间隔 30s 且异常不炸定时器");
-ok(appSrc.includes("window.Notification.permission === \"default\"") && appSrc.includes("window.Notification.requestPermission()"), "仅在用户设置提醒手势里请求通知权限（不在 on load 自动请求）");
-ok(appSrc.includes('new window.Notification("⏰ " + r.title'), "命中且 granted 时构造桌面通知（try/catch 包裹）");
+/* 前端不再用浏览器通知：桌面系统通知统一由服务端定时任务弹；app.js 只保留页面内 flash 与会话内去重 */
+ok(!appSrc.includes("new window.Notification") && !appSrc.includes("requestPermission"), "任务提醒不再用浏览器 Notification（系统通知统一由服务端弹）");
+ok(appSrc.includes("到点由本机服务弹 Windows 通知"), "setTaskRemindTime 成功提示含「到点由本机服务弹 Windows 通知」");
+const anniSrc = fs.readFileSync(path.join(ROOT, "js/ui/app-anniversary.mixin.js"), "utf8");
+ok(!anniSrc.includes("new window.Notification") && !anniSrc.includes("enableNotif") && !anniSrc.includes("notifPerm") && !anniSrc.includes("notifMap") && !anniSrc.includes("notifOn"), "纪念日 mixin 已清掉浏览器通知字段与方法");
+ok(TPL.countdown.includes("本机服务提醒") && !TPL.countdown.includes("enableNotif") && !TPL.countdown.includes("notifOn"), "countdown 头部为静态本机服务提示，无开启/已开启按钮");
 /* CSS：行内胶囊 + 抽屉提示样式存在且复用 token */
 const actionCss = fs.readFileSync(path.join(ROOT, "css/06-action-center.css"), "utf8");
 ok(actionCss.includes(".task-remind") && actionCss.includes(".ac-drawer-remind-hint"), "06-action-center.css 含 .task-remind 与抽屉提示样式");
