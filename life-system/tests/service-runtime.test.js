@@ -194,7 +194,8 @@ async function main() {
   const envA = Object.assign({}, process.env, {
     PORT: String(portA),
     LIFE_LOG_DIR: childLogDir,
-    LIFE_DB_PATH: childDbPath
+    LIFE_DB_PATH: childDbPath,
+    LIFE_JOBS: "off"
   });
   let childA = spawn(process.execPath, ["server.js", "--no-open"], { cwd: ROOT, env: envA, windowsHide: true });
   let outA = "", errA = "";
@@ -220,7 +221,8 @@ async function main() {
   const envB = Object.assign({}, process.env, {
     PORT: String(portB),
     LIFE_LOG_DIR: childLogDir,
-    LIFE_DB_PATH: childDbPath
+    LIFE_DB_PATH: childDbPath,
+    LIFE_JOBS: "off"
   });
   const child1 = spawn(process.execPath, ["server.js", "--no-open"], { cwd: ROOT, env: envB, windowsHide: true });
   const up = await waitUntil(() => probeHealth(portB, 500), 15000);
