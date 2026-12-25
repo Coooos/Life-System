@@ -32,7 +32,7 @@ node tools/agent-brief.js submit --week 2026-W51 --file <评语> --dialogue <纪
 **服务依赖要分清**：
 
 - `weekly-brief.js` / `agent-brief.js` 直接用 Node 内置 `node:sqlite` 打开 `db/life-system.db`，**出数据包和 submit 回写都不需要先起 8848 服务**。
-- `mcp/` 与网页操作走本机 HTTP API（默认 `http://127.0.0.1:8848`），需要先 `node server.js`；端口被占用时服务自动顺延，用 `LIFE_SYSTEM_BASE_URL` 对齐。
+- `mcp/` 与网页操作走本机 HTTP API（默认 `http://127.0.0.1:8848`），需要先 `node server.js`；端口由 `PORT` 环境变量决定（默认 8848），服务不会自动换端口，用 `LIFE_SYSTEM_BASE_URL` 对齐实际地址。
 - 两个 CLI 脚本读全库拼事实，但**只写 `aiReviews` 这一个集合**；MCP 与网页的写操作走 HTTP API，规则与积分复用 `js/domain/` 同一套纯函数。
 
 ## 2. 两条链路
