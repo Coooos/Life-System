@@ -54,10 +54,13 @@ if (-not $Root) {
 $Root = (Resolve-Path -LiteralPath $Root).Path
 
 # node.exe 自动解析
+# 若是在 AI Agent 的沙箱 shell 里执行，PATH 里排在前面的可能是随会话临时的沙箱 node
+# （路径含 sandbox_runtime，会话结束就没了），计划任务指向它会失效，所以先跳过这类候选。
 if (-not $NodePath) {
-    $cmd = Get-Command node -CommandType Application -ErrorAction SilentlyContinue |
-        Select-Object -First 1
-    if ($cmd) { $NodePath = $cmd.Source }
+    $candidates = @(Get-Command node -CommandType Application -ErrorAction SilentlyContinue)
+    $stable = $candidates | Where-Object { $_.Source -notmatch 'sandbox_runtime' } | Select-Object -First 1
+    if ($stable) { $NodePath = $stable.Source }
+    elseif ($candidates.Count -gt 0) { $NodePath = $candidates[0].Source }
 
     if (-not $NodePath) {
         $fallbacks = @(
