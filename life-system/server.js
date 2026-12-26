@@ -61,6 +61,7 @@ const MIME = {
   ".css": "text/css; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
   ".md": "text/markdown; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
@@ -72,7 +73,7 @@ const MIME = {
 };
 
 /* 可压缩的文本类型；图片等二进制本来就没有压缩空间，直接原样发 */
-const COMPRESSIBLE = new Set([".html", ".css", ".js", ".json", ".md", ".svg"]);
+const COMPRESSIBLE = new Set([".html", ".css", ".js", ".json", ".webmanifest", ".md", ".svg"]);
 const MIN_GZIP_BYTES = 1024;
 /* 第三方库内容不随版本变（文件名带版本号），可以长缓存；业务文件一律 no-cache + ETag */
 const LONG_CACHE = /^\/lib\//;
@@ -296,6 +297,16 @@ async function handleApi(req, res, urlPath, deps) {
   if (urlPath === "/api/health") {
     if (req.method !== "GET") return sendJson(res, 405, { ok: false, msg: "method not allowed" });
     return sendJson(res, 200, { ok: true, app: "life-system-server" });
+  }
+
+  // POST /api/shutdown：只给本机程序（托盘「重启服务」/ 卸载脚本）请求服务优雅退出用。
+  // 走和 SIGINT/SIGTERM 同一条关闭链：停调度器 → 关服务 → wal_checkpoint(TRUNCATE) 关库，
+  // 避免 Windows 下直接杀进程留下 -wal/-shm。来源校验已由 createServer 的统一 Origin/Host 闸门完成。
+  if (urlPath === "/api/shutdown") {
+    if (req.method !== "POST") return sendJson(res, 405, { ok: false, msg: "method not allowed" });
+    sendJson(res, 200, { ok: true, msg: "正在关闭服务" });
+    setImmediate(() => { try { if (typeof deps.shutdown === "function") deps.shutdown(); } catch (e) { /* 关闭失败由关闭链自身兜底 */ } });
+    return;
   }
 
   /* ---------- 数据库 ---------- */
@@ -583,7 +594,8 @@ function createServer(options = {}) {
   const root = options.root || ROOT;
   const db = options.db || DB;
   const dbKeys = options.dbKeys || DB_KEYS;
-  const deps = { root, db, dbKeys };
+  /* shutdown 由 listen() 挂到 server.requestShutdown 上；测试里单独用 createServer 时为空操作 */
+  const deps = { root, db, dbKeys, shutdown: () => { if (typeof server.requestShutdown === "function") server.requestShutdown(); } };
   const server = http.createServer((req, res) => {
     try {
       const url = new URL(req.url, "http://x");
@@ -706,6 +718,8 @@ function listen(port, options = {}) {
     server, db: DB, exit: process.exit, log: console,
     beforeExit: () => { if (scheduler) scheduler.stop(); }
   });
+  /* 供 POST /api/shutdown 调用（本机托盘 / 卸载脚本），与 Ctrl+C 走同一条优雅关闭链 */
+  server.requestShutdown = onExit;
   process.on("SIGINT", onExit);
   process.on("SIGTERM", onExit);
   process.on("uncaughtException", (e) => {

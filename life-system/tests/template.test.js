@@ -503,5 +503,86 @@ const grpSeg = shopSrc.slice(gStart, gEnd > gStart ? gEnd : undefined);
 const missingInGroups = ruleNames.filter((n) => !grpSeg.includes('"' + n + '"'));
 ok(ruleNames.length === 20 && missingInGroups.length === 0, "rwRuleGroups 按 name 覆盖 pointRules 全部 20 条（一条都不丢）", { total: ruleNames.length, missing: missingInGroups });
 ok(shopSrc.includes("rwRulesBrief") && shopSrc.includes("p.checkin") && shopSrc.includes("p.taskDone") && shopSrc.includes("p.taskWeek") && shopSrc.includes("p.streak[100]") && shopSrc.includes("p.monthScore[9]") && shopSrc.includes("p.healthCheckupOnTime"), "rwRulesBrief 分值全部取 RULES.POINTS（不写死数字）");
+
+/* ---- 18. PWA：manifest 字段 / 颜色对齐 tokens.css / 图标 IHDR 像素 / 零缓存 pass-through SW ---- */
+/* 颜色期望值直接从 tokens.css 读，避免把 hex 写死在测试里（亮 :root / 暗 [data-theme="dark"]） */
+const pwaRootBlock = (tokensCss.match(/^:root\s*\{([\s\S]*?)\n\}/m) || [])[1] || "";
+const pwaToken = (block, name) => {
+  const m = block.match(new RegExp("^\\s*" + name + "\\s*:\\s*([^;]+);", "m"));
+  return m ? m[1].trim().toLowerCase() : "";
+};
+const pwaLightBg = pwaToken(pwaRootBlock, "--bg-0");
+const pwaLightAccent = pwaToken(pwaRootBlock, "--accent");
+const pwaDarkAccent = pwaToken(darkBlock, "--accent");
+
+const manifestPath = path.join(ROOT, "manifest.webmanifest");
+ok(fs.existsSync(manifestPath), "manifest.webmanifest 存在于项目根");
+let manifest = null;
+try {
+  manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  ok(true, "manifest.webmanifest 是合法 JSON");
+} catch (e) {
+  ok(false, "manifest.webmanifest 是合法 JSON", e && e.message);
+}
+if (manifest) {
+  ok(typeof manifest.name === "string" && manifest.name.includes("生活系统"), "manifest.name 为「生活系统」", manifest.name);
+  ok(typeof manifest.short_name === "string" && manifest.short_name.length > 0, "manifest.short_name 非空", manifest.short_name);
+  ok(manifest.display === "standalone", "manifest.display = standalone", manifest.display);
+  ok(manifest.start_url === "/", "manifest.start_url = /", manifest.start_url);
+  ok(manifest.scope === "/", "manifest.scope = /", manifest.scope);
+  ok(manifest.id === "/", "manifest.id = /", manifest.id);
+  ok(manifest.lang === "zh-CN", "manifest.lang = zh-CN", manifest.lang);
+  ok(/^#[0-9a-f]{6}$/i.test(manifest.background_color || ""), "manifest.background_color 为 6 位 hex", manifest.background_color);
+  ok(/^#[0-9a-f]{6}$/i.test(manifest.theme_color || ""), "manifest.theme_color 为 6 位 hex", manifest.theme_color);
+  ok((manifest.background_color || "").toLowerCase() === pwaLightBg, "manifest.background_color 对齐 tokens.css 亮色 --bg-0", { manifest: manifest.background_color, token: pwaLightBg });
+  ok((manifest.theme_color || "").toLowerCase() === pwaLightAccent, "manifest.theme_color 对齐 tokens.css 亮色 --accent（manifest 单 theme_color 取亮色默认）", { manifest: manifest.theme_color, token: pwaLightAccent });
+
+  /* 图标：声明、落盘、读 PNG IHDR 宽高字节验证真实像素，不依赖外部库 */
+  const pngSize = (file) => {
+    const b = fs.readFileSync(file);
+    if (b.length < 24 || b.readUInt32BE(0) !== 0x89504e47 || b.toString("ascii", 12, 16) !== "IHDR") return null;
+    return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) };
+  };
+  [["192x192", "assets/icon-192.png"], ["512x512", "assets/icon-512.png"]].forEach(([size, src]) => {
+    const icon = (manifest.icons || []).find((i) => i.src === src && i.sizes === size);
+    ok(!!icon, "manifest.icons 声明 " + size + " → " + src);
+    if (icon) {
+      ok(icon.type === "image/png", "图标 type=image/png：" + src, icon.type);
+      ok(icon.purpose === "any", "图标 purpose=any：" + src, icon.purpose);
+    }
+    const abs = path.join(ROOT, src);
+    ok(fs.existsSync(abs), "manifest 图标文件真实存在：" + src);
+    if (fs.existsSync(abs)) {
+      const dim = pngSize(abs);
+      const [w, h] = size.split("x").map(Number);
+      ok(!!dim && dim.width === w && dim.height === h, "PNG 实际像素为 " + size + "（IHDR 宽高字节校验）", dim);
+    }
+  });
+}
+
+/* index.html：manifest 链接 + theme-color（亮/暗 media 分别对齐 tokens）+ apple-touch-icon */
+ok(/<link[^>]*rel="manifest"[^>]*href="manifest\.webmanifest"[^>]*>|<link[^>]*href="manifest\.webmanifest"[^>]*rel="manifest"[^>]*>/.test(indexHtml), "index.html 含 <link rel=\"manifest\" href=\"manifest.webmanifest\">");
+const themeMetas = [...indexHtml.matchAll(/<meta[^>]*name="theme-color"[^>]*>/g)].map((m) => m[0]);
+ok(themeMetas.length >= 1, "index.html 含 name=\"theme-color\" 的 meta", themeMetas.length);
+const metaAttr = (tag, name) => (tag.match(new RegExp(name + '="([^"]*)"')) || [])[1] || "";
+const lightThemeMeta = themeMetas.find((t) => /prefers-color-scheme:\s*light/.test(metaAttr(t, "media")));
+const darkThemeMeta = themeMetas.find((t) => /prefers-color-scheme:\s*dark/.test(metaAttr(t, "media")));
+ok(!!lightThemeMeta && metaAttr(lightThemeMeta, "content").toLowerCase() === pwaLightAccent, "亮色 theme-color meta 对齐 tokens.css 亮色 --accent", lightThemeMeta);
+ok(!!darkThemeMeta && metaAttr(darkThemeMeta, "content").toLowerCase() === pwaDarkAccent, "暗色 theme-color meta 对齐 tokens.css 暗色 --accent", darkThemeMeta);
+ok(indexHtml.includes('rel="apple-touch-icon"') && indexHtml.includes('href="assets/icon-192.png"'), "index.html 含 apple-touch-icon（复用 192 图标）");
+ok(/MutationObserver/.test(indexHtml) && /data-theme/.test(indexHtml), "theme-color 内联脚本跟随 html[data-theme] 手动换肤（media meta 作初始兜底）");
+
+/* sw.js：零缓存 pass-through；index.html 内联注册且有协议/特性守卫与静默 catch */
+const swPath = path.join(ROOT, "sw.js");
+ok(fs.existsSync(swPath), "sw.js 存在（零缓存 pass-through Service Worker）");
+if (fs.existsSync(swPath)) {
+  const swSrc = fs.readFileSync(swPath, "utf8");
+  ok(!/caches\.open/.test(swSrc) && !/respondWith/.test(swSrc), "sw.js 零缓存：不含 caches.open / respondWith（请求走浏览器默认网络路径）");
+  ok(/skipWaiting\s*\(/.test(swSrc) && /clients\.claim\s*\(/.test(swSrc), "sw.js install 调 skipWaiting、activate 调 clients.claim");
+}
+ok(/serviceWorker\.register\(\s*["']sw\.js["']/.test(indexHtml), "index.html 内联注册 sw.js（navigator.serviceWorker.register）");
+ok(/location\.protocol/.test(indexHtml) && /["']serviceWorker["']\s+in\s+navigator/.test(indexHtml), "SW 注册有 http/https 协议与 serviceWorker 特性守卫");
+ok(/register\(\s*["']sw\.js["']\s*\)[\s\S]{0,120}\.catch\(/.test(indexHtml), "SW 注册失败静默 catch，不影响应用");
+
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);
