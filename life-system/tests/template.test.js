@@ -584,5 +584,35 @@ ok(/serviceWorker\.register\(\s*["']sw\.js["']/.test(indexHtml), "index.html 内
 ok(/location\.protocol/.test(indexHtml) && /["']serviceWorker["']\s+in\s+navigator/.test(indexHtml), "SW 注册有 http/https 协议与 serviceWorker 特性守卫");
 ok(/register\(\s*["']sw\.js["']\s*\)[\s\S]{0,120}\.catch\(/.test(indexHtml), "SW 注册失败静默 catch，不影响应用");
 
+/* ---- 10b. 方案 B「图标轨道 · 宽幅」+ 习惯子任务（2026-12-26）：防止回归 ---- */
+const planBCssPath = path.join(ROOT, "css/15-plan-b.css");
+ok(fs.existsSync(planBCssPath), "css/15-plan-b.css 存在（方案 B 壳层与行动中心样式层）");
+if (fs.existsSync(planBCssPath)) {
+  const planB = fs.readFileSync(planBCssPath, "utf8");
+  const noCmt = planB.replace(/\/\*[\s\S]*?\*\//g, "");
+  ok(!/^\s*(\:root|\[data-theme="dark"\])\s*\{/m.test(noCmt), "15-plan-b.css 不写 :root / [data-theme] token 块（token 只在 tokens.css）");
+  ok(!/#[0-9a-fA-F]{3,8}\b/.test(noCmt), "15-plan-b.css 不写死 hex 颜色（只用 tokens 变量 / color-mix）");
+  const bOpen = (noCmt.match(/\{/g) || []).length, bClose = (noCmt.match(/\}/g) || []).length;
+  ok(bOpen === bClose, "15-plan-b.css 花括号配对", bOpen + "/" + bClose);
+  const smallFs = [...noCmt.matchAll(/font-size\s*:\s*([\d.]+)px/g)].map((m) => parseFloat(m[1])).filter((n) => n < 13);
+  ok(smallFs.length === 0, "15-plan-b.css 所有 px 字号声明 ≥ 13px", smallFs);
+  ok(/@media\s*\(min-width:\s*921px\)\s*\{[\s\S]{0,400}\.sidebar\s*\{[\s\S]{0,160}width:\s*88px/.test(noCmt), "桌面（≥921px）侧栏为 88px 图标轨道");
+  ok(/\.layout\.page-action-center\s*\{[\s\S]{0,300}100vh[\s\S]{0,160}overflow:\s*hidden/.test(noCmt), "行动中心页锁 100vh + overflow:hidden（一屏固定）");
+  ok(/\.action-list\s*\{[\s\S]{0,200}overflow-y:\s*auto/.test(noCmt), "今日行动列表保留内部滚动兜底（数据多时）");
+  ok(/\.ac-cal-grid\s*\{[\s\S]{0,260}repeat\(6,\s*minmax\(0,\s*1fr\)\)/.test(noCmt), "日历网格 6 行等分高度");
+  ok(/\.ac-hsub-check\b/.test(noCmt) && /\.ac-hsub-input\b/.test(noCmt) && /\.kb-subtasks\b/.test(fs.readFileSync(path.join(ROOT, "css/06-action-center.css"), "utf8")), "习惯子任务勾选、内联输入（15 层）与看板进度（复用 06 的 .kb-subtasks）样式就位");
+  ok(/\.action-center-page\s+\.type-badge\s*\{[\s\S]{0,120}font-size:\s*13px/.test(noCmt), "行动中心「习惯/任务」类型徽标字号 ≥ 13px");
+}
+const link15 = indexHtml.indexOf('href="css/15-plan-b.css"'), link14 = indexHtml.indexOf('href="css/14-settings-ops.css"'), linkWea = indexHtml.indexOf('href="css/wealth.css"');
+ok(link15 > link14 && link15 < linkWea, "index.html 在 14-settings-ops 之后、wealth.css 之前挂 15-plan-b.css", [link14, link15, linkWea]);
+ok(headTpl.includes(`:class="{'page-action-center': page==='action-center'}"`), "head.js 根节点按 page 挂 page-action-center 类");
+ok(headTpl.includes('class="sb-backup-text"') && headTpl.includes(':title="it.name"'), "head.js 轨道：导航项带 title、备份按钮文字可隐藏");
+ok(acTpl.includes('class="ac-habit-main"') && acTpl.includes('class="ac-habit-sub"'), "行动中心习惯行：主行 .ac-habit-main + 子任务区 .ac-habit-sub");
+ok(acTpl.includes('v-model="habitSubtaskDraft"') && acTpl.includes('@keydown.enter.prevent="addHabitSubtask(h)"') && acTpl.includes('@click="toggleHabitSubtask(h, it.id)"'), "习惯子任务：内联输入（回车保存）+ 勾选走 toggleHabitSubtask");
+ok(acTpl.includes('removeHabitSubtask(h, it.id)') && acTpl.includes('renameHabitSubtask(h, it.id, $event)'), "习惯子任务：改名 / 删除绑定齐全");
+ok(acTpl.includes('class="kb-subtasks kb-habit-subtasks"') && acTpl.includes('habitChecklistPct(h)'), "看板习惯卡显示子任务进度条");
+ok(iGoalStack > acTpl.indexOf('class="ac-deck-col-right"') && iGoalStack < iBoardView, "年度目标（.ac-goal-stack）已移入右栏且仍在列表视图内（看板之前）");
+ok(acTpl.includes('data-habit-id="h.id"') && (acTpl.match(/data-habit-id="h\.id"/g) || []).length === 2, "列表习惯行 + 看板习惯卡各带 data-habit-id");
+
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);
