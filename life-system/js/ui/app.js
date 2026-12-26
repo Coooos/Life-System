@@ -63,6 +63,9 @@
         taskCreateDate: "",
         /* 任务抽屉里子任务（checklist）的输入草稿；切换 / 关闭抽屉时清空 */
         subtaskDraft: "",
+        /* 习惯子任务（方案 B）：内联添加框草稿 + 当前展开的习惯 id（同一时间只开一个） */
+        habitSubtaskDraft: "",
+        habitSubtaskFor: "",
         /* 看板（taskMode='board'）：列内快捷添加、拖拽态、已完成列是否展开 */
         boardAdding: "",
         boardDraftTitle: "",
@@ -630,6 +633,63 @@
           if (!alreadyDone && task.status !== "archived") this.completeAction(task);
         }
       },
+      /* ---- 习惯子任务清单（方案 B）：按天勾选的轻量项，不进统计 / 积分，全勾也不自动打卡习惯 ---- */
+      habitChecklistItems(h) { return Tasks.habitChecklistItems(h, E.today()); },
+      habitChecklistSummary(h) { return Tasks.habitChecklistSummary(h, E.today()); },
+      habitChecklistPct(h) {
+        const s = Tasks.habitChecklistSummary(h, E.today());
+        return s.total ? Math.round((s.done / s.total) * 100) : 0;
+      },
+      /* 展开 / 收起某习惯的内联添加框：再点同一个习惯 = 收起并清草稿 */
+      openHabitSubtask(h) {
+        if (!h) return;
+        if (this.habitSubtaskFor === h.id) { this.cancelHabitSubtask(); return; }
+        this.habitSubtaskFor = h.id;
+        this.habitSubtaskDraft = "";
+      },
+      cancelHabitSubtask() {
+        this.habitSubtaskFor = "";
+        this.habitSubtaskDraft = "";
+      },
+      addHabitSubtask(h) {
+        if (!h) return;
+        const text = String(this.habitSubtaskDraft || "").trim();
+        if (!text) { this.flashErr("子任务内容不能为空"); return; }
+        const res = Tasks.habitChecklistAdd(h, text, S.uid(), E.today());
+        if (!res.ok) { this.flashErr(res.error || "添加子任务失败"); return; }
+        h.checklist = res.raw;
+        this.saveHabits();
+        /* 输入框保持打开，方便连续添加下一条 */
+        this.habitSubtaskDraft = "";
+      },
+      toggleHabitSubtask(h, id) {
+        if (!h) return;
+        const res = Tasks.habitChecklistToggle(h, id, E.today());
+        if (!res.ok) { this.flashErr(res.error || "操作子任务失败"); return; }
+        h.checklist = res.raw;
+        this.saveHabits();
+      },
+      renameHabitSubtask(h, id, event) {
+        if (!h || !event || !event.target) return;
+        const input = event.target;
+        const res = Tasks.habitChecklistRename(h, id, input.value);
+        if (!res.ok) {
+          this.flashErr(res.error || "保存子任务失败");
+          const item = Tasks.habitChecklistItems(h, E.today()).find((it) => it.id === id);
+          input.value = item ? item.text : "";
+          return;
+        }
+        if (res.raw === h.checklist) return;
+        h.checklist = res.raw;
+        this.saveHabits();
+      },
+      removeHabitSubtask(h, id) {
+        if (!h) return;
+        const res = Tasks.habitChecklistRemove(h, id);
+        if (!res.ok) { this.flashErr(res.error || "删除子任务失败"); return; }
+        h.checklist = res.raw;
+        this.saveHabits();
+      },
       /* ---- P1① 结束重复 / 单次例外 / 错过留痕：UI 只转发纯函数结果与守卫，规则全在 js/domain/tasks.js ---- */
       taskEndLabel(t) { return Tasks.endDateLabel(t, E.today()); },
       taskUpcoming(t, n) { return Tasks.upcomingOccurrences(t, (this.taskLogs || {})[t && t.id] || {}, E.today(), n || 4); },
@@ -1055,6 +1115,7 @@
         this.taskMode = mode;
         this.boardAdding = ""; this.boardDraftTitle = "";
         this.boardDragId = ""; this.boardOverCol = "";
+        this.cancelHabitSubtask();
         if (mode === "calendar" && !this.taskCreateDate) this.taskCreateDate = E.today();
       },
       openActionForm() {

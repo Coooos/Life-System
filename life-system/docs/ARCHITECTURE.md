@@ -46,7 +46,7 @@
         ▼
 本机服务  server.js               HTTP 服务：静态资源 + API 路由 + 安全约束；单实例探测、优雅退出、后台定时调度
 ├─ db/index.js                    LifeDb：node:sqlite 封装、迁移、软删、备份、审计
-├─ db/schema.js                   SCHEMA_VERSION=19、COLLECTIONS、建表 DDL、迁移与列升级
+├─ db/schema.js                   SCHEMA_VERSION=20、COLLECTIONS、建表 DDL、迁移与列升级
 ├─ server-sync.js                 Obsidian 月度收支 Markdown 渲染纯函数
 ├─ tools/service-log.js           运行日志落盘层（按天轮转、保留天数清理、零依赖）
 ├─ tools/service-jobs.js          后台调度器：每日快照 / 行情抓取 / 提醒判定与去重落盘
@@ -71,13 +71,13 @@
 
 ### 3.1 加载顺序（以 `index.html` 实际引用为准）
 
-**CSS（16 个，顺序固定）**：
+**CSS（17 个，顺序固定）**：
 
 ```
 tokens → 01-base → 02-layout → 03-dashboard → 04-icons → 05-health
 → 06-action-center → 07-skin → 08-ac-deck → 09-review-rubric
 → 10-health-report → 11-wealth-desk → 12-data-bento → 13-rewards-showcase
-→ 14-settings-ops → wealth
+→ 14-settings-ops → 15-plan-b → wealth
 ```
 
 **JS（顺序固定，顺序即依赖顺序）**：
@@ -224,8 +224,8 @@ core/modules → core/logger → lib/vue → core/rules-config
 
 ### 6.1 版本、迁移与软删
 
-- **`SCHEMA_VERSION = 19`**（`db/schema.js`）；`RULES.SCHEMA_VERSION` 必须与之相等，由 `tests/consistency.test.js` 守门。
-- 启动时 `ensureSchema()`：先 `CREATE TABLE IF NOT EXISTS` 建表，再按版本顺序执行 `MIGRATIONS`（v1→v19），随后用 `COLUMN_UPGRADES` 给老表幂等补列（`ALTER TABLE ADD COLUMN`），最后写 `schema_meta`。
+- **`SCHEMA_VERSION = 20`**（`db/schema.js`；19→20 为 `habits.checklist` 习惯子任务列）；`RULES.SCHEMA_VERSION` 必须与之相等，由 `tests/consistency.test.js` 守门。
+- 启动时 `ensureSchema()`：先 `CREATE TABLE IF NOT EXISTS` 建表，再按版本顺序执行 `MIGRATIONS`（v1→v20），随后用 `COLUMN_UPGRADES` 给老表幂等补列（`ALTER TABLE ADD COLUMN`），最后写 `schema_meta`。
 - **加字段三处齐改**：建表 DDL、`COLLECTIONS.cols`、`COLUMN_UPGRADES`，并升 `SCHEMA_VERSION`（仓库 SOP-8）。
 - **软删生命周期**：业务表都有 `deleted_at`（`NULL` 表示存活）。删除走 `softDelete`（写 `deleted_at` + 审计），可 `restore` 恢复；`purge` 物理清除并处理级联，需显式调用。
 - **审计与元数据**：`audit_log` 记录写、删、恢复、导入、备份等操作；`record_metadata` 记录集合级元数据（如导入来源）。

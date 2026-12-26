@@ -6,7 +6,7 @@
   "use strict";
   const T = window.TPL;
   T.head = `
-<div class="layout">
+<div class="layout" :class="{'page-action-center': page==='action-center'}">
   <aside class="sidebar" :class="{open: navOpen}">
     <div class="sb-brand">
       <div class="sb-mark">L</div>
@@ -20,6 +20,7 @@
       <button v-for="it in g.items" :key="it.key"
                 :class="['sb-item', {active: page===it.key}]"
                 :aria-current="page===it.key ? 'page' : undefined"
+                :title="it.name"
                 @click="goPage(it.key)">
           <span class="sb-ico"><ui-icon :name="it.icon" /></span>
           <span class="sb-text">{{ it.name }}</span>
@@ -31,9 +32,9 @@
       <span class="sb-theme-name">{{ settings.theme === 'dark' ? '午夜终端' : '日间终端' }}</span>
       <span class="sb-theme-tag">切换</span>
     </button>
-    <button class="sb-backup" @click="doExport"><ui-icon name="download" />导出本地备份</button>
+    <button class="sb-backup" @click="doExport" title="导出本地备份" aria-label="导出本地备份"><ui-icon name="download" /><span class="sb-backup-text">导出本地备份</span></button>
     <div class="sb-status">
-      <div class="save-state" :class="'save-' + saveState.state" role="status" aria-live="polite">
+      <div class="save-state" :class="'save-' + saveState.state" role="status" aria-live="polite" :title="storageHint">
         <span v-if="saveState.state === 'saving'">保存中…</span>
         <span v-else-if="saveState.state === 'failed'">保存失败</span>
         <span v-else-if="saveState.state === 'local'">仅保存在当前浏览器</span>
