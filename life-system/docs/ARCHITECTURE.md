@@ -201,6 +201,23 @@ core/modules → core/logger → lib/vue → core/rules-config
 - 页面重新可见（`visibilitychange`）时调用 `syncRevs` 全量比对版本，防止广播丢失造成的漏同步。
 - 服务端写操作在 `db/index.js` 的事务中完成，软删、恢复、级联删除与审计写入同事务提交。
 
+### 5.4 SQLite 运行参数、备份与恢复加固（2026-12-26，L-026）
+
+`db/index.js` 的 `LifeDb.open()` 顺序固定：
+
+1. `PRAGMA busy_timeout = 5000`（必须最前：普通读写撞锁等 5 秒，而不是立刻 `SQLITE_BUSY`）；
+2. `PRAGMA journal_mode = WAL`：delete→WAL 的模式切换要拿独占锁，撞写锁时 **busy_timeout 不生效**，因此做 25 次 ×200ms 显式重试；最终仍失败则 `warn` 并沿用旧 journal 模式，不阻塞启动（下次 open 再试）；
+3. WAL 生效时 `PRAGMA synchronous = NORMAL`（delete 模式不动，保留默认 FULL）；
+4. `PRAGMA foreign_keys = ON`，再建表 / 迁移；迁移失败关闭坏连接并抛出。
+
+`close()` 幂等：先 `PRAGMA wal_checkpoint(TRUNCATE)` 再关库，正常退出不残留 `-wal/-shm` sidecar。`backupTo()` 仍走 node:sqlite 在线 backup API（WAL 下是一致快照），并补目标目录创建。
+
+`tools/db-backup.js`：
+
+- `integrity(dbPath)` 用**可写连接** + `busy_timeout` 跑 `integrity_check` 并顺带 checkpoint（只读打开 WAL 会遗留 sidecar）；可写连接打不开（只读介质 / 权限）才退回 `file:<uri>?immutable=1` 只读 URI；`backupDatabase()` 连接同样带 busy_timeout。
+- `restoreDatabase(backupPath, targetPath)`：覆盖前先用「开连接 → `wal_checkpoint(TRUNCATE)` → 关 → 拷主文件」生成一致的 `.before-restore-<时间戳>` guard（checkpoint 撞 busy 时中止，不动目标库）；覆盖前 `removeSidecars` 删旧 `-wal/-shm`（删不掉中止）→ 拷源备份 → `integrity` 校验 → 再清 sidecar；任何失败用 guard 回滚并清 sidecar（回滚本身失败会把两个错误一起抛出）。
+- 导出新增 `removeSidecars(dbPath)`、`checkpointWal(db)`。
+
 ---
 
 ## 6. 集合与 Schema 演进
@@ -242,6 +259,7 @@ core/modules → core/logger → lib/vue → core/rules-config
 | 类别 | 方法与路径 | 说明 |
 |---|---|---|
 | 健康检查 | `GET /api/health` | 服务存活、schema 版本、数据库状态 |
+| 优雅关闭 | `POST /api/shutdown` | 仅本机：Host 必须本机、有跨域 Origin 一律 403；返回 `{ok:true,msg:"正在关闭服务"}` 后异步走与 SIGINT/SIGTERM 同一条 `shutdown()` 链（停调度器 → 关 HTTP → `db.close()` checkpoint → exit 0）；供托盘「重启服务」与卸载脚本 `-StopServer` 调用。单独 `createServer` 测试时 `requestShutdown` 为空操作 |
 | 库读写 | `GET /api/db/all` | 一次性拉取全部集合（前端启动用） |
 |  | `GET /api/db/revs` | 批量获取各集合当前 `rev` |
 |  | `GET /api/db/{collection}` | 读单个集合（含软删过滤参数） |
@@ -271,19 +289,26 @@ core/modules → core/logger → lib/vue → core/rules-config
 - **命令行参数**：`node server.js [--no-open]`；`parseArgs(argv) -> {noOpen}`。`--no-open` 不自动打开浏览器（Windows 默认仍 `start` 打开）。
 - **单实例探测**：启动前 `probeHealth(port, timeoutMs=800)` 请求 `GET http://127.0.0.1:<port>/api/health`；仅当 HTTP 200 且 JSON `{ok:true, app:"life-system-server"}` 判为已有实例 → 打印「生活系统已在运行（…），本次启动直接退出。」，退出码 0。连接拒绝 / 超时 / 端口上是别的应用都继续启动。
 - **端口不再顺延**：只监听指定端口；`EADDRINUSE` 打印中文报错（含端口号、提示服务未启动）并退出码 1；其他 listen 错误同样记日志、退出码 1。旧的「8848 被占用自动顺延 8849–8853」已取消。
-- **优雅退出**：SIGINT/SIGTERM 只处理一次 → 关空闲连接 → `server.close()` → `db.close()` → exit 0；3 秒兜底 `closeAllConnections` 强关。`uncaughtException` / `unhandledRejection` 写日志后 exit 1（让看门狗能拉起）。可测导出 `shutdown({server, db, exit, log})`，返回只执行一次的处理器。
+- **优雅退出**：SIGINT/SIGTERM 只处理一次 → 跑可选 `beforeExit`（停调度器）→ 关空闲连接 → `server.close()` → `db.close()`（先 `wal_checkpoint(TRUNCATE)`）→ exit 0；3 秒兜底 `closeAllConnections` 强关。`uncaughtException` / `unhandledRejection` 写日志后 exit 1（让看门狗能拉起）。可测导出 `shutdown({server, db, exit, log, beforeExit})`，返回只执行一次的处理器；`server.requestShutdown` 由 `listen()` 挂到 onExit，`POST /api/shutdown` 复用同一条链。
 - **运行日志**：`tools/service-log.js`（零依赖）按本地日期写 `<项目根>/logs/server-YYYY-MM-DD.log`，行格式 `[YYYY-MM-DD HH:mm:ss] [info|warn|error] 文本`；`console.log/info/warn/error` 先落盘再照常输出到 stdout/stderr；跨天自动切文件；启动与跨天时按保留天数（默认 14，合法 1–365）清掉更早的 `server-*.log`，不删其它文件；写盘失败不崩服务。只在 `require.main === module` 的启动路径里 `initServiceLog`，被 require 时不挂 console hook。导出 `initServiceLog / createLogger / pruneOldLogs / logFileName / normalizeKeepDays`。
 - **环境变量（测试 / 运维）**：`PORT`（默认 8848）、`LIFE_LOG_DIR`（默认 `<项目根>/logs`）、`LIFE_LOG_KEEP_DAYS`（默认 14，非法回落 14）、`LIFE_DB_PATH`（默认 `<项目根>/db/life-system.db`）；后台任务相关：`LIFE_JOBS`（`off` 关闭后台定时任务，测试用）、`LIFE_STATE_FILE`（状态文件路径，默认 `<DB 目录>/service-state.json`）、`LIFE_TICK_MS`（心跳间隔毫秒，默认 30000）、`LIFE_WEALTH_FETCH_AT`（行情抓取时间 `HH:MM`，默认 `09:05`）、`LIFE_WEALTH_TIMEOUT_MS`（行情抓取超时毫秒，默认 60000）、`LIFE_PYTHON`（解释器，默认 win `python` / 其他 `python3`）、`LIFE_WEALTH_SCRIPT`（行情脚本路径，默认 `tools/fetch_wealth_market.py`）、`LIFE_NO_TOAST=1`（不发系统通知，dry 用）。
 - **server.js 导出**：`createServer / listen / readBody / monthFile / reportFile`，本轮新增 `parseArgs / probeHealth / shutdown`，并转导出 `initServiceLog / pruneOldLogs / logFileName`；后台任务相关新增导出 `STATE_FILE / ensureDailyBackup / listDatabaseBackups / localDate / hasTodaySnapshot`。`shutdown({server, db, exit, log, beforeExit})` 的 `beforeExit` 是可选回调，关服务前先跑一次（用于停调度器），重复调用不重复执行。
 
-### 7.2 Windows 自启与看门狗（`tools/service-*.ps1`，零第三方）
+### 7.2 Windows 自启、看门狗、托盘与桌面入口（`tools/service-*.ps1` / `*.vbs`，零第三方）
 
-只用系统自带计划任务 + PowerShell，4 个脚本（UTF-8 带 BOM，兼容 PowerShell 5.1 与 7）：
+只用系统自带计划任务 + PowerShell + WinForms，脚本 UTF-8 带 BOM，兼容 PowerShell 5.1 与 7。所有计划任务动作统一经 `tools/service-hidden.vbs` 隐藏包装：`wscript.exe //B //Nologo service-hidden.vbs "<exe>" [args...]` → `WScript.Shell.Run(cmd, 0, True)` 隐藏创建并等待、退出码透传；按空格 / `&` / 括号 / `^%!` 自动加引号。
 
-- `service-install.ps1`：参数 `-TaskPrefix`（默认 `LifeSystem`）、`-NodePath`（默认取 PATH 里的 `node`，跳过 agent 沙箱 `sandbox_runtime` 候选；再回落 `%ProgramFiles%\nodejs\node.exe`、`D:\nodejs\node.exe`，找不到退出 1）、`-Root`（默认脚本上一级 = 项目根）、`-Port`（默认 8848）。登记两条当前用户登录触发的计划任务：`<prefix>-Server`（AtLogOn，隐藏 `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File tools\service-run.ps1`，不限时，MultipleInstances IgnoreNew，失败重启 3 次 / 间隔 1 分钟，StartWhenAvailable，电池允许）和 `<prefix>-Watchdog`（AtLogOn + 每 1 分钟重复，隐藏跑 `tools\service-watchdog.ps1`，限时 1 分钟，IgnoreNew）。先反注册旧任务再 `Register-ScheduledTask -Force`，可重复执行；安装不自动启动服务、不杀现有进程。
-- `service-run.ps1`：参数 `-Root -NodePath -Port 8848`；`Set-Location` 到项目根后前台 `& $NodePath server.js --no-open`，退出码原样传出（任务停止时 node 一起结束）。
-- `service-watchdog.ps1`：参数 `-Root -NodePath -Port 8848`；探测 `http://127.0.0.1:<port>/api/health`（超时 3 秒），200 且响应含 `life-system-server` → 安静退出 0 不写日志；不通 → 追加一行到 `<项目根>\logs\watchdog.log`（超过 1MB 滚动为 `watchdog.log.old`），`Start-Process` 隐藏拉起一次 `server.js --no-open`，最多等 5 秒轮询是否恢复（写「已恢复（新 PID …）」或「拉起后仍未恢复」），脚本始终 exit 0；用 `<项目根>\logs\watchdog.lock`（60 秒内视为在跑）防并发；端口被别的程序占着时只试一次不循环。
-- `service-uninstall.ps1`：参数 `-TaskPrefix`（默认 `LifeSystem`）、`[switch]$StopServer`、`-Port`（默认 8848）。反注册两条任务，不存在提示「未安装」，可重复执行、退出 0；默认只卸载不停当前服务；`-StopServer` 才停占用该端口且命令行含 `server.js` 的 node 进程。
+- `service-install.ps1`：参数 `-TaskPrefix`（默认 `LifeSystem`）、`-NodePath`（默认取 PATH 里的 `node`，跳过 agent 沙箱 `sandbox_runtime` 候选；再回落 `%ProgramFiles%\nodejs\node.exe`、`D:\nodejs\node.exe`，找不到退出 1）、`-Root`（默认脚本上一级 = 项目根）、`-Port`（默认 8848）、`-SkipTray`（默认装托盘，加此开关跳过）。登记三条当前用户任务：
+  - `<prefix>-Server`：AtLogOn 经 VBS 隐藏跑 `service-run.ps1`（前台 `& $NodePath server.js --no-open`，退出码原样传出），不限时、MultipleInstances IgnoreNew，失败重启 3 次 / 间隔 1 分钟，StartWhenAvailable，电池允许；
+  - `<prefix>-Watchdog`：AtLogOn + 每 1 分钟重复，经 VBS 隐藏跑 `service-watchdog.ps1`，限时 1 分钟；
+  - `<prefix>-Tray`：登录触发的常驻托盘 `service-tray.ps1`（Interactive、Hidden、ExecutionTimeLimit 0、IgnoreNew、电池不中断）。
+  先反注册旧任务再 `Register-ScheduledTask -Force`，可重复执行；安装不自动启动服务、不杀现有进程。
+- `service-watchdog.ps1`：参数 `-TaskPrefix`（默认 `LifeSystem`，安装脚本透传）、`-Root -NodePath -Port`；探测 `http://127.0.0.1:<port>/api/health`（超时 3 秒，响应含 `life-system-server` 才算本服务），不通时**优先 `Start-ScheduledTask <prefix>-Server`**（与托盘重启同路径，靠任务 IgnoreNew 去重，避免两边抢起双 node），任务不存在 / 失败才回退 `Start-Process node -WindowStyle Hidden`（`-FilePath` + 数组 `-ArgumentList`，避开 PS5.1 卡 30 秒的坑，跳过 sandbox_runtime node）；恢复日志带 PID 与拉起方式（scheduled-task / direct-node）。`logs\watchdog.log` 超 1MB 滚动 `watchdog.log.old`，`logs\watchdog.lock`（60 秒内视为在跑）防并发，脚本始终 exit 0；端口被别的程序占着时只试一次不循环。
+- `service-tray.ps1`：WinForms `NotifyIcon`（`assets\life-system.ico`，提示「生活系统」，双击=打开应用）。菜单：打开应用 / 立即备份（`POST /api/db/backup {"keep":5}`，15s 超时）/ 重启服务（先 `POST /api/shutdown` 优雅停止，仅确认本服务；轮询 5s，失败回退强杀 → 等端口释放 → `Start-ScheduledTask <prefix>-Server`，无任务则隐藏直启 → 10s 等 health）/ 查看日志 / 退出托盘；气泡提示 + `logs/tray.log`；互斥锁 `Local\LifeSystemTrayMutex-$Port`；`-Action backup|restart|open` 无界面单次模式；异常只写日志不弹窗。
+- `service-uninstall.ps1`：参数 `-TaskPrefix`、`-Root`（默认脚本上级）、`-Port`、`[switch]$StopServer`、`[switch]$KeepTray`。反注册 Server / Watchdog / Tray 三条（`-KeepTray` 保留托盘）；停托盘只杀命令行同时匹配 `service-tray.ps1` + 本 Root + 本 TaskPrefix 的进程（不误杀别的前缀 / 别的工作区）；`-StopServer` 先 `POST /api/shutdown` 优雅停止（仅对 health 含 `life-system-server` 且命令行含 `server.js` 的 node，轮询最多约 5s；失败 / 旧版 404/405 / 非本服务才回退 `Stop-Process -Force`）。幂等、未安装退出 0。
+- `open-app.ps1`：应用窗口入口。探活 `/api/health`（响应含 `life-system-server`）→ 不通优先 `Start-ScheduledTask <prefix>-Server`，否则隐藏直启 node（同上避开 PS5.1 坑）→ 最多轮询 15s / 0.4s；优先 Edge 再 Chrome，以 `--app=http://127.0.0.1:<port>/` 开独立窗口，都没有回退默认浏览器；`-DryRun` 只打印；互斥锁 `Local\LifeSystemOpenAppMutex-$Port`；日志 `logs/app-launcher.log`；错误只写日志。
+- `install-app-shortcut.ps1`：幂等重建桌面快捷方式（默认 `[Environment]::GetFolderPath('Desktop')\生活系统.lnk`，本机解析为 `D:\桌面\生活系统.lnk`；参数 `-Root -ShortcutPath -Port -TaskPrefix -NodePath -Remove`）。目标 `C:\Windows\System32\wscript.exe`，参数走 `service-hidden.vbs` → `open-app.ps1`（双击不闪黑窗），图标 `<root>\assets\life-system.ico,0`，工作目录 = Root；`-Remove` 幂等删除（默认桌面路径解析在 Remove 分支之前，修复「不传路径删不掉」）。仓库不存 `.lnk`。
+- `启动生活系统.bat` 保留作手动入口（等 8848 就绪后开默认浏览器）；新桌面快捷方式不再经过它。
 
 ### 7.3 后台定时任务与通知（`tools/service-jobs.js` 等）
 
@@ -308,7 +333,8 @@ core/modules → core/logger → lib/vue → core/rules-config
 
 - `server.js` 直接托管项目根目录的静态文件；路径先规范化再校验，拒绝 `..` 穿越，并用 `lstat` 拒绝符号链接跟随。
 - **敏感内容不对外**：`db/`、`.agent/`、`.git/`、`.shots/`、`logs/` 目录，以及 `.db/.sqlite/.sqlite3/.bak` 扩展名和 dotfile 一律返回 404（数据库文件、备份、运行日志、agent 文档、git 元数据都不能通过 HTTP 下载；`/logs/*.log` 一律 404）。
-- **压缩**：文本类资源（html/css/js/json/svg/md 等）超过 1KB 且客户端支持 gzip 时返回 gzip 内容。
+- **压缩**：文本类资源（html/css/js/json/svg/md/webmanifest 等）超过 1KB 且客户端支持 gzip 时返回 gzip 内容。
+- **PWA 资源**：`manifest.webmanifest` 以 `application/manifest+json; charset=utf-8` 返回（在 `COMPRESSIBLE` 内，走同一套 ETag / no-cache）；`sw.js` 是**零缓存 pass-through** service worker——`install` 时 `skipWaiting()`、`activate` 时 `clients.claim()`，`fetch` 监听空实现，不调用 `respondWith`、不写 Cache Storage，因此不改变现有 no-cache / ETag / gzip 策略；`index.html` 仅在 http/https 且支持时注册（失败静默）。图标 `assets/icon-192.png`、`assets/icon-512.png` 由 `assets/favicon.png` 派生，`assets/life-system.ico` 为 16/24/32/48/64/128/256 多尺寸（快捷方式与托盘共用）。`theme-color` 两条（亮色 `#4C7A39` / 暗色 `#A9CF8E`）由 `html[data-theme]` 的 MutationObserver 跟随切换。
 - **缓存校验**：响应带 `ETag`（基于文件大小与 mtime），命中时返回 304；`Vary: Accept-Encoding`。
 - **缓存时长**：`/lib/` 第三方库返回 `Cache-Control: public, max-age=31536000, immutable`；其余静态资源 `no-cache`（每次带 ETag 校验）。
 - 静态路径只接受 GET/HEAD，其他方法返回 405；`index.html` 中所有本地 `src/href` 都由 `tests/template.test.js` 校验真实存在，避免 404 引用。
@@ -353,7 +379,7 @@ AI 不直接改主库，有两条互补通道：
 
 ## 11. 测试体系（`tests/`，`node tests/run-all.js` 统一入口）
 
-`run-all.js` 的 `SUITES` 共 **47 个执行项**：46 个 `*.test.js` 套件 + `verify-split.mjs`（app.js 拆分完整性校验）。`tests/test.html`（engine 自检）和 `tests/wealth-browser.html`（理财引擎自检）是浏览器手工页，不在 run-all 内。
+`run-all.js` 的 `SUITES` 共 **48 个执行项**：47 个 `*.test.js` 套件 + `verify-split.mjs`（app.js 拆分完整性校验）。`tests/test.html`（engine 自检）和 `tests/wealth-browser.html`（理财引擎自检）是浏览器手工页，不在 run-all 内。
 
 | 层次 | 套件 | 测什么 |
 |---|---|---|
@@ -361,7 +387,7 @@ AI 不直接改主库，有两条互补通道：
 | 领域纯函数（14） | `engine`、`tasks`、`points`、`report`、`dashboard`、`health`、`holiday`、`anniversary`、`hc2-data-anni-lunar-crossyear`、`hc2-data-holiday-guard`、`hc2-data-points-streak`、`hc2-data-month-guard`、`hc2-data-health-weight`、`hc2-data-wealth-engine` | 日期/周键、排程、积分幂等、月报、仪表盘、健康清洗、节假日、农历跨年、月份边界、理财档位等 |
 | 存储与数据一致性（8） | `store`、`store-save`、`db`、`consistency`、`data-quality`、`migrate-handwritten`、`handwritten-history`、`hc2-data-wealth-store` | 内存镜像与降级、落库重试、建表/迁移/软删/备份、前后端 schema 版本一致、数据质量、手写历史迁移、wd_* 存储 |
 | 服务端与同步（16） | `server-sync`、`server-http`、`service-runtime`、`service-jobs`、`hc-backend-store/db/server/tools/sync/wealth/weekly`（7 个）、`hc2-backend-db/server/store/sync/tools`（5 个） | Obsidian Markdown 渲染替换、HTTP 路由/安全/静态/API、服务单实例/日志落盘/退出与端口行为（子进程集成）、后台调度器（快照 / 行情抓取 / 提醒去重 / 重启不重弹 / 跨天 / 并发）、后端存储与同步、理财与周报后端 |
-| AI 桥接（2） | `weekly-brief`、`agent-brief` | 数据包、提示词、回写格式与幂等 |
+| 简报与 AI 桥接（3） | `weekly-brief`、`agent-brief`、`daily-brief` | 数据包、提示词、回写格式与幂等；每日早 / 晚 / 周报确定性文本、顺延与存档 |
 | UI 交互（2） | `hc-ui-edge`、`hc2-ui-interaction` | 主壳边界交互与二轮 UI 交互（vm 沙箱加载脚本断言） |
 | MCP（1） | `mcp.test.js` | 桥接 `mcp/test` 套件与工具契约 |
 | 拆分完整性（1） | `verify-split.mjs` | 校验 app.js 拆成 mixin/模板后引用与加载完整 |
@@ -383,7 +409,9 @@ AI 不直接改主库，有两条互补通道：
 9. **日期口径统一**：界面日期用本地时区 `YYYY-MM-DD`（`Engine.today()`、理财面板 `wdToday()`），周键/农历/节假日用 UTC 计算避免时区漂移；共享日期原语收敛在 `schedule-engine.js`，`engine.js` 与 `tasks.js` 转发复用。
 10. **纯函数领域层**：`js/domain/` 不碰 DOM/Vue/IO，浏览器、Node 测试、MCP、命令行脚本共用同一套规则与排程；UI 只负责状态与渲染。
 11. **AI 旁路写入**：AI 不直接改库，统一经 MCP 工具（参数校验、幂等、积分规则）或 weekly/agent-brief 脚本（独占 `aiReviews`）；前端不读写 `aiReviews`。
-12. **测试守门**：run-all 47 个执行项覆盖契约、领域、存储、服务端、UI、MCP 与 AI 桥接；改 schema 必须三处齐改并升版本，改加载顺序或模板必须过 `template.test.js`。
+12. **测试守门**：run-all 48 个执行项覆盖契约、领域、存储、服务端、UI、MCP、AI 桥接与每日简报；改 schema 必须三处齐改并升版本，改加载顺序或模板必须过 `template.test.js`。
+13. **WAL 与恢复安全（2026-12-26）**：SQLite 开 WAL + busy_timeout 5s + `synchronous=NORMAL`，关闭前 `wal_checkpoint(TRUNCATE)` 清 sidecar；整库恢复前先做 checkpoint 一致 guard，覆盖前清 `-wal/-shm`，任何失败用 guard 回滚。`POST /api/shutdown` 只接受本机同源请求，与信号退出共用一条关闭链，托盘 / 卸载脚本不直接强杀。
+14. **桌面化但不引框架（2026-12-26）**：PWA 只加 manifest + 零缓存 `sw.js`（不做离线缓存策略）；Windows 桌面入口走 `--app` 独立窗口 + `.lnk` + VBS 隐藏包装，托盘用 WinForms 原生 `NotifyIcon`，不引入 Electron / Tauri。
 
 ---
 

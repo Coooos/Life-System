@@ -6,14 +6,14 @@
 
 主应用**不需要 `npm install`**：Vue 3 以单文件形式放在 `lib/`，服务端只用 Node 内置模块（`node:http`、`node:sqlite`）。唯一需要安装依赖的是可选的 `mcp/` 目录。
 
-当前版本：`VERSION = 2.4.0`，数据库结构版本 `SCHEMA_VERSION = 18`。
+当前版本：`VERSION = 2.6.0`，数据库结构版本 `SCHEMA_VERSION = 19`。
 
 ## 它是什么
 
 - **数据是你的**：服务模式下主数据落在本机 SQLite 文件 `db/life-system.db`，换机器拷文件即可；`file://` 直接打开时降级到浏览器 `localStorage`。
 - **一张闭环**：习惯与任务打卡、周/月评分、积分发放、商城兑换、健康与理财记录，都在同一个页面体系里。
 - **规则集中管理**：所有数字（上限、权重、积分、排程范围）只在 `js/core/rules-config.js`（理财规则在 `js/core/wealth-rules-config.js`），改规则只动这两个文件。
-- **可测试、可扩展**：`node tests/run-all.js` 一键跑 47 个测试套件；业务逻辑放在 `js/domain/` 纯函数层，UI 只负责取值和渲染。
+- **可测试、可扩展**：`node tests/run-all.js` 一键跑 48 个测试套件；业务逻辑放在 `js/domain/` 纯函数层，UI 只负责取值和渲染。
 - **可选 AI 通道**：命令行周评脚本（可换模型）、交互式 Agent 回写脚本、本地 stdio MCP Server，三条通道都不强制使用。
 
 ## 核心功能
@@ -92,6 +92,18 @@
 
 行情抓取、每日快照、到点提醒都交给常驻服务在后台跑，启动脚本不再先同步跑行情、也不等行情返回。
 
+### 桌面应用窗口与快捷方式（推荐日常入口）
+
+不想每次开浏览器标签页，可以把它当桌面应用用：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\install-app-shortcut.ps1
+```
+
+- 桌面生成「生活系统.lnk」（默认 `D:\桌面\生活系统.lnk`，可用 `-ShortcutPath` 改位置）：双击经 `tools/service-hidden.vbs` 隐藏黑窗调 `tools/open-app.ps1`，自动探活 `/api/health`——服务没起就优先 `Start-ScheduledTask LifeSystem-Server`（没有计划任务才隐藏直启 node，同样避开 PowerShell 5.1 的 `Start-Process` 卡 30 秒坑），最多等 15 秒，然后用 Edge / Chrome 的 `--app=http://127.0.0.1:8848/` 打开**独立应用窗口**（无地址栏，图标用 `assets/life-system.ico`）；都没有才回退默认浏览器。`-Remove` 幂等删除快捷方式（`-Root` 可指定项目根）。
+- 服务本身是 PWA：`manifest.webmanifest` + `sw.js`（**零缓存 pass-through**，不接管响应、不写 Cache Storage，不改变现有 no-cache / ETag 策略）+ 192/512 图标，浏览器地址栏可「安装应用」，安装后同样是独立窗口；`index.html` 会按亮 / 暗主题切换 `theme-color`。
+- 仓库不存 `.lnk`，换机器或换目录后重跑一次安装脚本即可。
+
 ### 任意平台手动启动
 
 ```bash
@@ -105,17 +117,22 @@ node server.js [--no-open]
 - **后台定时任务**：服务启动后自动开一个心跳调度器（默认每 30 秒 tick 一次），负责每日快照、理财行情后台抓取、任务与纪念日到点通知；状态记在 `db/service-state.json`（已弹过的当天不再弹）。用 `LIFE_JOBS=off` 可整体关掉后台任务（测试用）。
 - 可用环境变量：`PORT`（监听端口，默认 8848）、`LIFE_LOG_DIR`（日志目录，默认 `<项目根>/logs`）、`LIFE_LOG_KEEP_DAYS`（日志保留天数，默认 14，合法 1–365）、`LIFE_DB_PATH`（数据库文件路径，默认 `<项目根>/db/life-system.db`）、`LIFE_STATE_FILE`（后台任务状态文件，默认 `<DB 目录>/service-state.json`）、`LIFE_JOBS`（`off` 关后台定时任务）、`LIFE_TICK_MS`（心跳间隔毫秒，默认 30000）、`LIFE_WEALTH_FETCH_AT`（行情抓取时间，默认 `09:05`）、`LIFE_WEALTH_TIMEOUT_MS`（行情抓取超时毫秒，默认 60000）、`LIFE_PYTHON`（行情脚本解释器，默认 `python` / 非 Windows `python3`）、`LIFE_WEALTH_SCRIPT`（行情脚本路径，默认 `tools/fetch_wealth_market.py`）、`LIFE_NO_TOAST=1`（不发系统通知，dry 用）。
 
-### 开机自启与看门狗（Windows，可选）
+### 开机自启、看门狗与托盘（Windows，可选）
 
-只用系统自带的计划任务 + PowerShell，不装第三方工具：
+只用系统自带的计划任务 + PowerShell + WinForms，不装第三方工具。所有计划任务动作都经 `tools/service-hidden.vbs`（`wscript.exe //B //Nologo`）隐藏创建进程，登录时不闪黑窗：
 
-- **安装**（当前用户登录时自动起服务，另有每分钟巡检的看门狗，挂了自动拉起）：
+- **安装**（当前用户登录时自动起服务、另有每分钟巡检的看门狗和常驻托盘；挂了自动拉起）：
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\service-install.ps1
 ```
 
-  可选参数：`-TaskPrefix`（任务名前缀，默认 `LifeSystem`）、`-NodePath`（node 可执行文件路径）、`-Root`（项目根目录）、`-Port`（默认 8848）。安装可重复执行，先反注册旧任务再登记；**不会自动启动服务、也不杀现有进程**。
+  可选参数：`-TaskPrefix`（任务名前缀，默认 `LifeSystem`）、`-NodePath`（node 可执行文件路径）、`-Root`（项目根目录）、`-Port`（默认 8848）、`-SkipTray`（只装 Server / Watchdog，不装托盘）。安装可重复执行，先反注册旧任务再登记；**不会自动启动服务、也不杀现有进程**。登记三条任务：
+  - `<prefix>-Server`：AtLogOn 隐藏跑 `service-run.ps1`（`node server.js --no-open`），失败重启 3 次 / 间隔 1 分钟，IgnoreNew；
+  - `<prefix>-Watchdog`：AtLogOn + 每 1 分钟跑 `service-watchdog.ps1`，限时 1 分钟；
+  - `<prefix>-Tray`：登录触发的常驻托盘 `service-tray.ps1`（Interactive、Hidden、不限时、IgnoreNew）。
+
+- **托盘菜单**（`tools/service-tray.ps1`，右下角「生活系统」图标，双击打开应用窗口）：打开应用 / 立即备份（`POST /api/db/backup {"keep":5}`）/ 重启服务（先 `POST /api/shutdown` 优雅停止，轮询 5 秒，失败回退强杀，再经 Server 任务拉起）/ 查看日志 / 退出托盘；操作写 `logs/tray.log`，另有 `-Action backup|restart|open` 无界面单次模式。托盘与看门狗都按端口加互斥锁，不会起多个实例。
 
 - **卸载**：
 
@@ -123,9 +140,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\service-install.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\service-uninstall.ps1
 ```
 
-  默认只反注册计划任务、不停当前服务；加 `-StopServer` 才停占用该端口且命令行含 `server.js` 的 node 进程。卸载可重复执行。
+  默认反注册三条计划任务、不停当前服务；`-StopServer` 先调 `POST /api/shutdown` 优雅停服务（仅对本机本服务：health 含 `life-system-server` 且命令行含 `server.js` 的 node，轮询约 5 秒；旧版 404/405 或非本服务才回退 `Stop-Process -Force`），`-KeepTray` 保留托盘任务；`-Root` 用于区分别的工作区 / 前缀。卸载可重复执行。
 
-- 看门狗探测 `http://127.0.0.1:<port>/api/health`（超时 3 秒）：通了就安静退出；不通则记一行到 `logs\watchdog.log`（超 1MB 滚动为 `watchdog.log.old`），隐藏窗口拉起一次服务，最多等 5 秒看是否恢复；脚本始终退出码 0，并用 `logs\watchdog.lock` 防止并发重复拉起。
+- 看门狗探测 `http://127.0.0.1:<port>/api/health`（超时 3 秒）：通了就安静退出；不通时**优先 `Start-ScheduledTask <prefix>-Server`**（和托盘重启同一条拉起路径，靠任务 IgnoreNew 去重，避免两边抢起双 node），任务不存在或失败才回退隐藏直启 node；恢复日志带 PID 与拉起方式（scheduled-task / direct-node）。其余日志规则不变（`logs\watchdog.log` 超 1MB 滚动、`logs\watchdog.lock` 防并发）。
 
 ### 两种运行模式
 
@@ -195,7 +212,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\service-uninstall.ps1
 
 ### 两种存储模式
 
-- **服务模式**：SQLite 数据库 `db/life-system.db`，`SCHEMA_VERSION = 18`，`db/schema.js` 的 `COLLECTIONS` 登记了 26 个集合（习惯、打卡、目标、任务、复盘、收支、积分、商城、健康、纪念日、AI 评语、设置等）。每张实体表都有 `created_at / updated_at / deleted_at`：写入即 upsert，删除是软删并按外键级联（习惯 → 打卡、任务 → 任务记录、商品 → 兑换记录），`purge` 才做物理删除。
+- **服务模式**：SQLite 数据库 `db/life-system.db`（WAL 模式），`SCHEMA_VERSION = 19`，`db/schema.js` 的 `COLLECTIONS` 登记了 26 个集合（习惯、打卡、目标、任务、复盘、收支、积分、商城、健康、纪念日、AI 评语、设置等）。每张实体表都有 `created_at / updated_at / deleted_at`：写入即 upsert，删除是软删并按外键级联（习惯 → 打卡、任务 → 任务记录、商品 → 兑换记录），`purge` 才做物理删除。
 - **`file://` 模式**：浏览器 `localStorage`，主数据键前缀 `ls_`，理财数据键前缀 `wd_`。
 
 ### 写入、并发与跨标签同步
@@ -209,7 +226,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\service-uninstall.ps1
 - **设置页导出 / 导入**：把全部集合导出为 JSON 文件（含结构版本号），导入时按版本判断是否需要迁移。
 - **服务端自动快照**：常驻服务的后台调度器每天补一份快照——当天还没有 `.bak-` 快照就存一份到 `db/backups/`，默认保留 7 份；跨天后下一次心跳（≤30 秒）就补出新一天的快照，失败只记日志、不崩服务。
 - **手动备份**：`POST /api/db/backup`（`keep` 取 1–20，默认 5）；CLI 可用 `node tools/backup-db.js [dbPath] [keep]`。
-- **恢复**：设置页从备份列表恢复，或 `POST /api/db/restore-file`；恢复前自动关闭连接、校验备份完整性，并给当前库留一份 `.before-restore-` 保护备份。CLI 为 `node tools/restore-db.js 备份文件 目标数据库`。
+- **数据库运行模式（WAL）**：`db/index.js` 打开库时先设 `busy_timeout=5000`，再切 `journal_mode=WAL`（delete→WAL 撞写锁时 busy_timeout 不生效，做了 25×200ms 显式重试；失败沿用旧模式并 warn，不阻塞启动），WAL 生效时 `synchronous=NORMAL`，外键开启；`close()` 幂等，先 `wal_checkpoint(TRUNCATE)` 再关库，不残留 `-wal/-shm` sidecar。备份用 node:sqlite 在线 backup API，WAL 下也是一致快照。
+- **恢复**：设置页从备份列表恢复，或 `POST /api/db/restore-file`；恢复前先用「开连接 → checkpoint → 关 → 拷主文件」生成一份一致的 `.before-restore-` 保护备份（checkpoint 撞锁中止则不动目标库），覆盖前删掉旧 `-wal/-shm`（删不掉中止），拷入后跑完整性检查并再清 sidecar；任何失败都用保护备份回滚并清理 sidecar。CLI 为 `node tools/restore-db.js 备份文件 目标数据库`。
+- **优雅关闭接口**：`POST /api/shutdown` 只接受本机 POST（Host 必须本机、跨域 Origin 403），返回 `{ok:true,msg:"正在关闭服务"}` 后异步走与 Ctrl+C 同一条关闭链：停后台调度器 → 关 HTTP 服务 → `db.close()` checkpoint → 退出；托盘「重启服务」和卸载脚本 `-StopServer` 都走它，失败才回退强杀。
 - **诊断**：`GET /api/db/diagnose`、`GET /api/db/stats` 查看集合健康与软删条数；`node tools/diagnose-data.js` 可在命令行排查。
 - **旧数据迁移**：`POST /api/db/import` 可把 localStorage 导出的旧 dump 灌入 SQLite（默认只填空集合，`onlyIfEmpty=false` 可覆盖）；前端也有从旧版 `lifeSystem_v1` 键迁移的逻辑。
 
@@ -226,6 +245,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\service-uninstall.ps1
 主要接口：
 
 - `GET /api/health`
+- `POST /api/shutdown`（仅本机：优雅停止服务，供托盘 / 卸载脚本调用）
 - `GET /api/db/all`、`GET /api/db/revs`、`GET /api/db/stats`、`GET /api/db/diagnose`、`GET /api/db/metadata`、`GET /api/db/backups`
 - `POST /api/db/backup`、`POST /api/db/import`、`POST /api/db/purge`、`POST /api/db/soft-delete`、`POST /api/db/restore`、`POST /api/db/restore-file`
 - `GET/POST /api/db/{集合名}`：GET 读单集合，POST 整表替换（带 `baseRev` 时做并发校验，冲突返回 409）
@@ -235,11 +255,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\service-uninstall.ps1
 ## 测试
 
 ```bash
-node tests/run-all.js          # 全部 47 个套件，各自独立进程运行，全过退出码 0
+node tests/run-all.js          # 全部 48 个套件，各自独立进程运行，全过退出码 0
 node tests/engine.test.js      # 只跑单个套件（文件名见 tests/ 目录）
 ```
 
-`tests/run-all.js` 的 `SUITES` 数组是套件清单的唯一来源（当前 47 个，含 `verify-split.mjs` 拆分完整性检查）。
+`tests/run-all.js` 的 `SUITES` 数组是套件清单的唯一来源（当前 48 个，含 `verify-split.mjs` 拆分完整性检查）。
 
 浏览器端另有两个纯断言自检页，直接用浏览器打开即可：
 
@@ -260,15 +280,17 @@ npm test          # node --test，共 68 条；根目录 run-all 的 tests/mcp.t
 
 ```text
 life-system/
-├── index.html               主壳单页：按顺序加载 CSS 16 个文件与全部 JS
-├── server.js                本地 HTTP 服务：静态资源 + 数据库 API + Obsidian 同步；单实例探测、优雅退出、错误退出
+├── index.html               主壳单页：按顺序加载 CSS 16 个文件与全部 JS；挂 PWA manifest / theme-color / sw.js 注册
+├── manifest.webmanifest     PWA 清单（standalone、名称、192/512 图标、亮暗主题色）
+├── sw.js                    零缓存 service worker（pass-through，不接管响应、不写 Cache Storage）
+├── server.js                本地 HTTP 服务：静态资源 + 数据库 API + Obsidian 同步 + /api/shutdown；单实例探测、优雅退出、错误退出
 ├── server-sync.js           Obsidian 月度收支文件写入纯函数（可单测）
 ├── 启动生活系统.bat          Windows 一键：等 8848 就绪 → 开浏览器（行情 / 快照 / 提醒由常驻服务后台跑）
 ├── AGENTS.md                AI agent 工作规则（开工顺序、Git 约定、边界）
 ├── CONTRIBUTING.md          分支模型、PR 与提交约定
 ├── README.md                本文件
 ├── LICENSE                  MIT
-├── assets/                  favicon 与图标
+├── assets/                  favicon、PWA 图标 icon-192/512.png 与多尺寸 life-system.ico（快捷方式 / 托盘共用）
 ├── css/                     tokens.css + 01-base … 14-settings-ops + wealth.css（共 16 个）
 ├── lib/                     vue.global.prod.js（仓库内单文件构建，非 npm 包）
 ├── js/
@@ -287,16 +309,20 @@ life-system/
 │   ├── backups/             自动与手动备份（gitignore）
 │   └── archive/             备份归档（gitignore）
 ├── docs/                    现行文档：README / ARCHITECTURE / REQUIREMENTS / AI-BRIDGE
-├── tests/                   47 个套件 + test.html / wealth-browser.html + fixtures/
-├── tools/                   周评脚本、AI 适配层、备份恢复诊断、行情抓取、提醒引擎与通知、后台定时任务、自启/看门狗 ps1、agent-lint / git-guard
+├── tests/                   48 个套件 + test.html / wealth-browser.html + fixtures/
+├── tools/                   周评脚本、AI 适配层、备份恢复诊断、行情抓取、提醒引擎与通知、后台定时任务、自启/看门狗/托盘/应用入口 ps1 与 vbs、agent-lint / git-guard
 │   ├── service-jobs.js      后台定时调度器：每日快照 / 行情抓取 / 提醒判定与落盘
 │   ├── reminder-engine.js   提醒计划纯函数（到点 / 提前窗口 / 去重键，零 IO）
 │   ├── toast.js             Windows 系统通知发送与脚本构建（可 dry）
 │   ├── service-log.js       运行日志落盘（按天轮转、保留天数清理、零依赖）
-│   ├── service-install.ps1  登记计划任务（服务 + 看门狗），可重复执行
+│   ├── service-hidden.vbs  通用隐形包装：wscript 调任意 exe，隐藏窗口并透传退出码
+│   ├── service-install.ps1  登记计划任务（Server + Watchdog + Tray，-SkipTray 可跳过托盘），可重复执行
 │   ├── service-run.ps1       前台跑 `node server.js --no-open`，退出码原样传出
-│   ├── service-watchdog.ps1  每分钟巡检，不通则隐藏拉起一次
-│   ├── service-uninstall.ps1 反注册计划任务（可选 -StopServer）
+│   ├── service-watchdog.ps1  每分钟巡检，不通优先经 Server 计划任务拉起，回退隐藏直启
+│   ├── service-tray.ps1     托盘程序：打开应用 / 立即备份 / 重启服务 / 查看日志 / 退出（-Action 单次模式）
+│   ├── open-app.ps1         探活 + 拉起服务，Edge/Chrome --app 独立窗口打开（-DryRun）
+│   ├── install-app-shortcut.ps1 幂等重建桌面「生活系统.lnk」（-Remove 删除）
+│   ├── service-uninstall.ps1 反注册三条任务（-StopServer 优雅停服、-KeepTray 留托盘、-Root 区分工作区）
 │   └── prompts/             周评提示词模板
 ├── logs/                    运行日志（gitignore，不入库）：server-YYYY-MM-DD.log、watchdog.log
 ├── mcp/                     可选本地 stdio MCP Server（src/ + test/ + package.json + README）
@@ -316,9 +342,9 @@ life-system/
 - `ai.config.example.json`：复制为 `tools/ai.config.json` 后填写（该文件已 gitignore，apiKey 不入库）。
 - `fetch_wealth_market.py`：理财行情抓取（纯标准库、多源降级），输出 `js/data/wealth-market.js`；由常驻服务在后台调用（启动后当天没跑会先跑一次，之后每天 09:05 后跑一次，超时 60 秒），失败只记日志、当天不再重试；也可跳过抓取，改为理财页手动填数。
 - `service-jobs.js`：后台定时调度器（零依赖）：心跳调度、每日快照、行情抓取子进程、提醒判定与去重落盘；`reminder-engine.js` 是提醒计划纯函数（到点条目、提前窗口、去重键），`toast.js` 负责用系统自带 PowerShell 调 WinRT 弹 Windows 通知（`LIFE_NO_TOAST=1` 可 dry）。
-- `backup-db.js` / `db-backup.js` / `restore-db.js` / `diagnose-data.js`：数据库备份、完整性检查、恢复与诊断。
+- `backup-db.js` / `db-backup.js` / `restore-db.js` / `diagnose-data.js`：数据库备份、完整性检查、恢复与诊断；`db-backup.js` 提供 WAL checkpoint、sidecar 清理与恢复前一致性 guard（`removeSidecars / checkpointWal` 可复用）。
 - `service-log.js`：运行日志落盘层（零依赖）：按本地日期写 `logs/server-YYYY-MM-DD.log`，行格式 `[YYYY-MM-DD HH:mm:ss] [info|warn|error] 文本`；`console.log/info/warn/error` 先落盘再照常输出到 stdout/stderr；跨天自动切文件；启动与跨天时按保留天数（默认 14，合法 1–365）清掉更早的 `server-*.log`，不删其它文件；写盘失败不崩服务。只在 `require.main === module` 的启动路径里初始化，被 require 时不挂 console hook。
-- `service-install.ps1` / `service-run.ps1` / `service-watchdog.ps1` / `service-uninstall.ps1`：Windows 开机自启与看门狗（见上文「开机自启与看门狗」）。ps1 存为 UTF-8 带 BOM，兼容 Windows PowerShell 5.1 与 PowerShell 7。
+- `service-install.ps1` / `service-run.ps1` / `service-watchdog.ps1` / `service-uninstall.ps1` / `service-tray.ps1` / `service-hidden.vbs` / `open-app.ps1` / `install-app-shortcut.ps1`：Windows 开机自启、看门狗、托盘、应用窗口入口与桌面快捷方式（见上文「开机自启、看门狗与托盘」「桌面应用窗口与快捷方式」）。ps1 存为 UTF-8 带 BOM，兼容 Windows PowerShell 5.1 与 PowerShell 7。
 - `agent-lint.ps1`：只读文档体检（断链、状态表一致性、索引登记、遗留占位符等），`error=0` 才算收工。
 - `git-guard.ps1`：提交前自检（分支、暂存黑名单、提交信息格式等），只读不改文件。
 

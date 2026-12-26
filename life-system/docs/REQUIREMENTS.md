@@ -30,7 +30,7 @@ LifeOS 是一个**纯本地、零注册、双击即用**的个人生活管理系
 
 | 模式 | 启动方式 | 存储 | 能力边界 |
 |---|---|---|---|
-| 服务模式（推荐） | `node server.js [--no-open]`，或双击 `启动生活系统.bat`；默认地址 `http://127.0.0.1:8848/`（`PORT` 环境变量可改端口）；单实例启动——已有实例在跑则直接退出；端口被占用**不顺延**，报错退出码 1；只绑定 `127.0.0.1` | SQLite：`db/life-system.db`（`node:sqlite`，Node.js 22+，零 npm 依赖）；浏览器侧另有 `ls_*` 镜像 | 完整能力：SQLite 持久化、备份恢复、导入导出、Obsidian 同步、月度报告写盘、理财行情后台抓取、任务与纪念日到点 Windows 通知；可选计划任务开机自启 + 看门狗自愈（`tools/service-*.ps1`） |
+| 服务模式（推荐） | `node server.js [--no-open]`，或双击 `启动生活系统.bat`；也可用桌面「生活系统」快捷方式以应用窗口打开（`tools/install-app-shortcut.ps1` 重建）；默认地址 `http://127.0.0.1:8848/`（`PORT` 环境变量可改端口）；单实例启动——已有实例在跑则直接退出；端口被占用**不顺延**，报错退出码 1；只绑定 `127.0.0.1` | SQLite：`db/life-system.db`（WAL 模式，`node:sqlite`，Node.js 22+，零 npm 依赖）；浏览器侧另有 `ls_*` 镜像 | 完整能力：SQLite 持久化、备份恢复（恢复前一致性 guard）、导入导出、Obsidian 同步、月度报告写盘、理财行情后台抓取、任务与纪念日到点 Windows 通知；可选计划任务开机自启 + 看门狗自愈 + 托盘（`tools/service-install.ps1`，`-SkipTray` 可跳过托盘）；PWA 可安装为独立窗口应用（零缓存 service worker） |
 | 降级模式 | 直接双击 `index.html` 以 `file://` 打开 | 浏览器 `localStorage`（生活财务 `ls_*`、理财 `wd_*`） | 功能基本可用，但数据与服务模式不是同一份；长期使用应走服务模式 |
 
 两种模式共用同一套前端代码与 `js/domain/` 纯函数规则；`file://` 下服务端能力（备份、诊断、同步、报告）不可用，设置页会显示降级提示。
@@ -212,7 +212,9 @@ LifeOS 是一个**纯本地、零注册、双击即用**的个人生活管理系
 - 前端保存采用 400ms 防抖合并写，`beforeunload` / `visibilitychange` 与每 10 秒兜底 flush；`keepalive` 请求有字节阈值（约 60KB），超限改普通请求，避免大集合写失败；服务端写入失败时保留待写队列并自动重试；
 - 备份策略：
   - 服务模式由常驻服务的后台调度器每天自动补一份快照（当天还没有 `.bak-` 快照才存），保留最近 7 份（`ensureDailyBackup`）；跨天后下一次心跳（≤30 秒）补出新一天快照，失败只记日志、隔 1 小时再试；
-  - 设置页可手动「备份 SQLite」，备份时间线列出 `.bak-` 快照与恢复前保护备份（`.before-restore-`），支持完整性检查与一键恢复（恢复前自动再保护一份，成功后页面 reload）；
+  - 设置页可手动「备份 SQLite」，备份时间线列出 `.bak-` 快照与恢复前保护备份（`.before-restore-`），支持完整性检查与一键恢复（恢复前先 checkpoint 生成一致 guard、清理旧 `-wal/-shm` sidecar，恢复后校验并再清 sidecar；任何失败用 guard 回滚；成功后页面 reload）；
+  - 数据库运行在 WAL 模式（`busy_timeout=5000`、WAL 生效时 `synchronous=NORMAL`，切 WAL 撞锁有显式重试，失败沿用旧模式不阻塞启动）；正常关闭先 `wal_checkpoint(TRUNCATE)` 再关库，不残留 sidecar；在线备份 API 保证 WAL 下快照一致；
+  - 优雅关闭：`POST /api/shutdown` 仅接受本机同源 POST，与信号退出同一条关闭链（停调度器 → 关 HTTP → checkpoint 关库），供托盘重启与卸载脚本使用；
   - JSON 导出 / 导入为跨机器长期备份：导出带 `schemaVersion`；导入先经 `validateDump` 校验（id、必填字段、枚举、日期字符串、日志值域等），不合格整包拒绝、不写一半；导入为逐集合整表替换，备份中缺失的集合保持原样；`POST /api/db/import` 的 `onlyIfEmpty` 模式只填充空的存活集合；
   - 物理清理：「清理 30 天前已删记录」调用 `purge`，默认保留 30 天（显式传 0 合法，非法值返回 400），先删子表再删父表，操作前需确认；
 - 旧网页版数据（`localStorage` key `lifeSystem_v1`）可在设置页一键迁移到当前结构；
@@ -641,7 +643,7 @@ LifeOS 是一个**纯本地、零注册、双击即用**的个人生活管理系
 - 集合统计：常用集合存活 / 删除行数两列展示，其余集合汇总；
 - 运行数据诊断：输出错误与提醒明细（空名称、孤儿打卡 / 任务日志、非法月份、流水非正金额、健康日期异常、体重同日重复、兑换孤儿、SQLite 完整性等）；
 - 操作：运行诊断、备份 SQLite、清理 30 天前已删记录（先确认，`purge` 天数缺省 30、显式 0 合法、非法值返回 400）；
-- 备份时间线：列出 `.bak-` 快照与 `.before-restore-` 保护备份、大小、完整性状态；完整性异常的备份禁用恢复；恢复前自动保护当前库，恢复成功后页面 reload；
+- 备份时间线：列出 `.bak-` 快照与 `.before-restore-` 保护备份、大小、完整性状态；完整性异常的备份禁用恢复；恢复前先 checkpoint 生成一致性 guard、清理 WAL sidecar，恢复后完整性校验并再清 sidecar，失败自动回滚 guard；恢复成功后页面 reload；
 - 降级态：`file://` 或服务未启动时显示提示与启动方式，数据仅存当前浏览器。
 
 ---
@@ -671,6 +673,14 @@ LifeOS 是一个**纯本地、零注册、双击即用**的个人生活管理系
 
 - 月度报告：复盘 / 数据分析页「完整报表」生成 Markdown，可经 `POST /api/report/{YYYY-MM}` 写入 Obsidian 月度记录目录；
 - 行情抓取：`tools/fetch_wealth_market.py` 纯标准库实现，落盘 `js/data/wealth-market.js`（已 gitignore）；由常驻服务后台调用——启动后当天没跑会先跑一次，之后每天 09:05 后跑一次，超时 60 秒，同一天成功或失败都不重复跑；失败时在理财设置页手填降级。
+
+### 11.4 Windows 桌面入口、托盘与 PWA（可选组件，2026-12-26）
+
+- **桌面快捷方式**：`tools/install-app-shortcut.ps1` 幂等在桌面生成「生活系统.lnk」（默认 `D:\桌面\生活系统.lnk`，`-ShortcutPath` 可改，`-Remove` 删除）；双击经 `service-hidden.vbs` 隐藏黑窗调 `open-app.ps1`：探活 `/api/health`，不通优先启动 `LifeSystem-Server` 计划任务（无任务才隐藏直启 node），随后用 Edge / Chrome 的 `--app` 模式开独立应用窗口（无地址栏、自定义图标），无 Edge/Chrome 才回退默认浏览器；`-DryRun` 只打印。
+- **托盘**：`service-tray.ps1` 常驻右下角（`assets/life-system.ico`），双击打开应用；菜单含打开应用、立即备份（`POST /api/db/backup`）、重启服务（`POST /api/shutdown` 优雅停止后经 Server 任务拉起，失败回退强杀）、查看日志、退出托盘；按端口加互斥锁，`-Action backup|restart|open` 支持无界面单次调用。
+- **计划任务**：`service-install.ps1` 登记 Server / Watchdog / Tray 三条登录任务（`-SkipTray` 不装托盘），动作统一经 `service-hidden.vbs` 隐藏执行；看门狗发现服务不通时优先 `Start-ScheduledTask <prefix>-Server`（IgnoreNew 去重），回退隐藏直启；`service-uninstall.ps1` 反注册三条（`-StopServer` 先调 `/api/shutdown` 优雅停服、`-KeepTray` 保留托盘、`-Root` 区分工作区）。
+- **PWA**：`manifest.webmanifest` 提供 standalone 清单与 192/512 图标，`sw.js` 为零缓存 pass-through（不接管响应、不写 Cache Storage），`index.html` 注册并按亮 / 暗主题切换 `theme-color`；浏览器「安装应用」后同样以独立窗口运行。
+- 以上均为 Windows 可选增强，不影响 `node server.js` 手动启动与 `file://` 降级模式；`启动生活系统.bat` 保留作手动入口。
 
 ---
 
@@ -722,7 +732,7 @@ LifeOS 是一个**纯本地、零注册、双击即用**的个人生活管理系
 
 ### 13.2 数据持久化与备份
 
-- 服务模式以 `db/life-system.db` 为准（26 个集合，含 `settings`），对象建模为表 + 外键，删除走软删并级联，可恢复、可物理清理；
+- 服务模式以 `db/life-system.db` 为准（26 个集合，含 `settings`），WAL 模式 + `busy_timeout=5000`，对象建模为表 + 外键，删除走软删并级联，可恢复、可物理清理；正常关闭 checkpoint 并清理 sidecar；
 - `file://` 模式降级到 localStorage（`ls_*` 生活财务、`wd_*` 理财），两种模式数据不互通；
 - 后台调度器每天自动补一份快照保留 7 份；设置页支持手动备份、恢复前保护备份、完整性检查与 JSON 导入导出；
 - 导入必须先校验后写入，失败整包回滚，不写一半；
@@ -745,7 +755,7 @@ LifeOS 是一个**纯本地、零注册、双击即用**的个人生活管理系
 
 ### 13.5 可测试性
 
-- 一键测试：`node tests/run-all.js`（领域纯函数、存储、SQLite 生命周期、HTTP 接口、模板、模块拆分一致性、MCP 桥接等套件；`mcp` 未安装依赖时跳过）；
+- 一键测试：`node tests/run-all.js`（48 个套件：领域纯函数、存储与 WAL/恢复、SQLite 生命周期、HTTP 接口与 `/api/shutdown`、模板与 PWA 资源断言、模块拆分一致性、MCP 桥接、每日简报等；`mcp` 未安装依赖时跳过）；
 - 浏览器端另有 `tests/test.html`（主壳）与 `tests/wealth-browser.html`（理财规则与引擎）；
 - 规则数字一致性由测试守护：`rules-config.js` 的 `SCHEMA_VERSION` 与 `db/schema.js` 一致，规则表与源码常量一致；
 - 改规则数字只改 `js/core/rules-config.js`（理财改 `wealth-rules-config.js`），改表结构需建表 DDL + `COLLECTIONS.cols` + `COLUMN_UPGRADES` 三处齐改并升 `SCHEMA_VERSION`。
@@ -810,4 +820,6 @@ LifeOS 是一个**纯本地、零注册、双击即用**的个人生活管理系
 | MCP Server（12 读 + 10 写工具） | ✅ | 可选组件，需 `mcp/npm install` |
 | AI 周评（weekly-brief / agent-brief） | ✅ | 可选命令行，模型可换 |
 | 月度报告生成与写盘 | ✅ | Markdown，可经服务端写入 Obsidian |
-| 测试体系（`node tests/run-all.js` + 浏览器测试页） | ✅ | 全绿为收工标准 |
+| 测试体系（`node tests/run-all.js` + 浏览器测试页） | ✅ | 48 套件全绿为收工标准 |
+| Windows 桌面化（应用窗口快捷方式、托盘、三计划任务静默启动、PWA） | ✅ | 可选增强，`service-install.ps1` / `install-app-shortcut.ps1` 幂等安装；实机验收见 STATUS |
+| SQLite WAL 与恢复加固（busy_timeout、checkpoint、恢复 guard / sidecar 清理、`/api/shutdown`） | ✅ | 2026-12-26 L-026 合入 |
