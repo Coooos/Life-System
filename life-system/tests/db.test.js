@@ -681,5 +681,253 @@ function fresh() { return new LifeDb(":memory:").open(); }
   db.close();
 }
 
-console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
-process.exit(fail ? 1 : 0);
+/* ---- 20. WAL 改造：pragma / 关闭清理 / 并发等锁 / 在线备份 / 恢复 guard ----
+ * 这些用例必须用临时文件库：:memory: 不支持 WAL（journal_mode 恒为 memory）。
+ * 并发写用 worker_threads 起第二个连接——node:sqlite 是同步 API，
+ * 同一线程里第二个写会阻塞事件循环，没法和第一个连接的「持锁等待」交叠。 */
+(async () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const path = require("node:path");
+  const { Worker } = require("node:worker_threads");
+  const { DatabaseSync: RawDb } = require("node:sqlite");
+  const { integrity: backupIntegrity, restoreDatabase } = require("../tools/db-backup.js");
+
+  const tmpDbPath = (prefix) => path.join(
+    os.tmpdir(),
+    "life-wal-" + prefix + "-" + process.pid + "-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7) + ".db"
+  );
+  const rmQuiet = (p) => { try { fs.rmSync(p, { force: true }); } catch (_) { /* 忽略 */ } };
+  const sidecars = (p) => ["-wal", "-shm"].filter((s) => fs.existsSync(p + s));
+
+  /* 起一个持有写事务的 worker：BEGIN IMMEDIATE 后发 locked，holdMs 后 COMMIT。
+   * 返回 { locked, done } 两个 Promise，便于主流程精确卡点。 */
+  function startWriteHolder(file, holdMs) {
+    let resolveLocked, resolveDone;
+    const locked = new Promise((r) => { resolveLocked = r; });
+    const done = new Promise((r) => { resolveDone = r; });
+    const worker = new Worker(`
+      const { parentPort } = require("node:worker_threads");
+      const { DatabaseSync } = require("node:sqlite");
+      const db = new DatabaseSync(${JSON.stringify(file)});
+      db.exec("PRAGMA busy_timeout=5000");
+      db.exec("BEGIN IMMEDIATE");
+      db.prepare("INSERT INTO wal_probe(v) VALUES('holder')").run();
+      parentPort.postMessage("locked");
+      setTimeout(() => {
+        try { db.exec("COMMIT"); } catch (e) {}
+        try { db.close(); } catch (e) {}
+        parentPort.postMessage("done");
+      }, ${holdMs});
+    `, { eval: true });
+    worker.on("message", (m) => {
+      if (m === "locked") resolveLocked();
+      else if (m === "done") { try { worker.terminate(); } catch (_) {} resolveDone(); }
+    });
+    worker.on("error", () => { resolveLocked(); resolveDone(); });
+    return { locked, done };
+  }
+
+  /* 20a. 文件库打开即 WAL，busy_timeout/synchronous 生效；close 幂等且清 sidecar */
+  {
+    const f = tmpDbPath("pragma");
+    const db = new LifeDb(f).open();
+    ok(db.db.prepare("PRAGMA journal_mode").get().journal_mode === "wal", "文件库 open 后 journal_mode=wal");
+    ok(db.db.prepare("PRAGMA busy_timeout").get().timeout === 5000, "busy_timeout=5000ms 生效");
+    ok(db.db.prepare("PRAGMA synchronous").get().synchronous === 1, "synchronous=NORMAL(1) 生效",
+      db.db.prepare("PRAGMA synchronous").get().synchronous);
+    db.close();
+    ok(db.db === null, "close 后内部连接置空");
+    let secondCloseOk = false;
+    try { db.close(); secondCloseOk = true; } catch (e) { secondCloseOk = false; }
+    ok(secondCloseOk, "close() 幂等，重复调用不抛错");
+    ok(sidecars(f).length === 0, "正常 close 后目录里没有 -wal/-shm 残留", sidecars(f));
+    rmQuiet(f);
+  }
+
+  /* 20b. 一个连接持写锁时，另一个连接写入会等待锁释放，而不是立刻 SQLITE_BUSY */
+  {
+    const f = tmpDbPath("wait");
+    const setup = new RawDb(f);
+    setup.exec("PRAGMA journal_mode=WAL");
+    setup.exec("CREATE TABLE wal_probe(id INTEGER PRIMARY KEY, v TEXT)");
+    setup.close();
+
+    const waiter = new LifeDb(f).open();   // 先开好，避免 open 的建表语句参与等锁计时
+    const holder = startWriteHolder(f, 700);
+    await holder.locked;
+    const t0 = Date.now();
+    waiter.db.prepare("INSERT INTO wal_probe(v) VALUES('waiter')").run();
+    const waited = Date.now() - t0;
+    ok(waited >= 500, "写锁被占时等待约 700ms 后成功，没有立刻 SQLITE_BUSY", waited);
+    waiter.close();
+    await holder.done;
+
+    const chk = new RawDb(f);
+    const n = chk.prepare("SELECT COUNT(*) AS n FROM wal_probe").get().n;
+    chk.close();
+    ok(n === 2, "锁释放后等待方写入成功，两条记录都在", n);
+    rmQuiet(f);
+  }
+
+  /* 20c. busy_timeout 到期后才报错（证明等待时长受超时控制，而非瞬间失败） */
+  {
+    const f = tmpDbPath("timeout");
+    const setup = new RawDb(f);
+    setup.exec("PRAGMA journal_mode=WAL");
+    setup.exec("CREATE TABLE wal_probe(id INTEGER PRIMARY KEY, v TEXT)");
+    setup.close();
+
+    const holder = startWriteHolder(f, 1200);
+    await holder.locked;
+    const waiter = new RawDb(f);
+    waiter.exec("PRAGMA busy_timeout=200");
+    const t0 = Date.now();
+    let err = null;
+    try { waiter.prepare("INSERT INTO wal_probe(v) VALUES('x')").run(); }
+    catch (e) { err = e; }
+    const ms = Date.now() - t0;
+    ok(!!err && (err.errcode === 5 || /locked|busy/i.test(err.message || "")),
+      "等锁超时后报 database is locked（SQLITE_BUSY, errcode=5）", err && (err.errcode + " " + err.message));
+    ok(ms >= 150 && ms < 1000, "约 200ms 超时后才失败，不是立刻返回", ms);
+    waiter.close();
+    await holder.done;
+    rmQuiet(f);
+  }
+
+  /* 20c2. 老库（delete 模式）首次切 WAL 撞上别的连接写事务：
+   * PRAGMA journal_mode=WAL 不触发 busy_timeout、会立刻 BUSY，open() 必须自己重试到锁释放。 */
+  {
+    const f = tmpDbPath("switch");
+    const setup = new RawDb(f);
+    setup.exec("CREATE TABLE wal_probe(id INTEGER PRIMARY KEY, v TEXT)");
+    setup.close();
+
+    const holder = startWriteHolder(f, 600);
+    await holder.locked;
+    const t0 = Date.now();
+    const db = new LifeDb(f).open();
+    const ms = Date.now() - t0;
+    ok(db.db.prepare("PRAGMA journal_mode").get().journal_mode === "wal",
+      "delete→WAL 切换撞锁时 open() 重试，锁释放后成功切到 wal");
+    ok(ms >= 400 && ms < 5000, "open() 确实等待了持锁事务提交（约 600ms），而不是立刻失败", ms);
+    db.close();
+    await holder.done;
+    rmQuiet(f);
+  }
+
+  /* 20d. backupTo 在线备份：WAL 最新数据完整、integrity ok、检查后不留 sidecar */
+  {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "life-wal-bak-"));
+    const f = path.join(dir, "life-system.db");
+    const db = new LifeDb(f).open();
+    db.replace("habits", [{ id: "hb1", name: "WAL备份习惯", group: "健康", active: true }]);
+    const bak = path.join(dir, "backups", "life-system.db.bak-test");
+    await db.backupTo(bak);
+    ok(fs.existsSync(bak), "backupTo 生成备份文件");
+
+    const bdb = new RawDb(bak);
+    bdb.exec("PRAGMA busy_timeout=5000");
+    ok(bdb.prepare("PRAGMA integrity_check").get().integrity_check === "ok", "WAL 在线备份 integrity_check=ok");
+    const n = bdb.prepare("SELECT COUNT(*) AS n FROM habits WHERE name=?").get("WAL备份习惯").n;
+    ok(n === 1, "备份包含仍在 -wal 里的最新已提交数据", n);
+    bdb.close();
+    ok(!fs.existsSync(bak + "-wal") && !fs.existsSync(bak + "-shm"), "备份文件检查关闭后无 -wal/-shm");
+    ok(backupIntegrity(bak) === "ok", "tools/db-backup.integrity 对 WAL 备份文件返回 ok");
+    rmQuiet(dir);
+  }
+
+  /* 20e. restoreDatabase：目标残留垃圾 -wal/-shm 时干净恢复，guard 是完整旧数据 */
+  {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "life-wal-restore-"));
+    const target = path.join(dir, "life-system.db");
+    const source = path.join(dir, "source.db");
+
+    let d = new LifeDb(target).open();
+    d.replace("settings", { marker: "v1" });
+    d.close();
+    d = new LifeDb(source).open();
+    d.replace("settings", { marker: "v2" });
+    d.close();
+
+    /* 人为造脏：崩溃/异常退出可能留下的 sidecar（内容无效也应被忽略并清掉） */
+    fs.writeFileSync(target + "-wal", Buffer.from("this is not a real wal".repeat(20)));
+    fs.writeFileSync(target + "-shm", Buffer.from("garbage-shm".repeat(20)));
+
+    const res = restoreDatabase(source, target);
+    ok(/\.before-restore-/.test(res.guard), "恢复前生成 .before-restore- 保护备份", res.guard);
+
+    const after = new LifeDb(target).open();
+    ok(after.read("settings").marker === "v2", "残留脏 sidecar 下恢复成功，数据为备份版本 v2", after.read("settings"));
+    after.close();
+    ok(sidecars(target).length === 0, "恢复成功后目标库无 -wal/-shm 残留", sidecars(target));
+
+    const guard = new LifeDb(res.guard).open();
+    ok(guard.read("settings").marker === "v1", "guard 完整保留恢复前数据 v1（checkpoint 后拷贝，不是裸拷主文件）",
+      guard.read("settings"));
+    guard.close();
+    ok(sidecars(res.guard).length === 0, "guard 检查关闭后无 -wal/-shm");
+    rmQuiet(dir);
+  }
+
+  /* 20f. 恢复后完整性校验失败：用 guard 回滚，目标回到 v1，sidecar 清理干净 */
+  {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "life-wal-rollback-"));
+    const target = path.join(dir, "life-system.db");
+    const source = path.join(dir, "source.db");
+    let d = new LifeDb(target).open();
+    d.replace("settings", { marker: "v1" });
+    d.close();
+    d = new LifeDb(source).open();
+    d.replace("settings", { marker: "v2" });
+    d.close();
+
+    const realIntegrity = backupIntegrity;
+    let threw = null;
+    try {
+      restoreDatabase(source, target, {
+        integrity: (p) => (path.resolve(p) === path.resolve(target) ? "not ok" : realIntegrity(p))
+      });
+    } catch (e) { threw = e; }
+    ok(!!threw && /完整性/.test(threw.message), "恢复后校验失败时抛出错误", threw && threw.message);
+
+    const back = new LifeDb(target).open();
+    ok(back.read("settings").marker === "v1", "校验失败后自动用 guard 回滚，目标恢复为 v1", back.read("settings"));
+    back.close();
+    ok(sidecars(target).length === 0, "回滚后目标库无 -wal/-shm");
+    rmQuiet(dir);
+  }
+
+  /* 20g. 覆盖拷贝中途失败（模拟磁盘满）：guard 回滚，目标不留在半截文件状态 */
+  {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "life-wal-copyfail-"));
+    const target = path.join(dir, "life-system.db");
+    const source = path.join(dir, "source.db");
+    let d = new LifeDb(target).open();
+    d.replace("settings", { marker: "v1" });
+    d.close();
+    d = new LifeDb(source).open();
+    d.replace("settings", { marker: "v2" });
+    d.close();
+
+    let threw = null;
+    const fakeCopy = (src, dst) => {
+      if (path.resolve(src) === path.resolve(source) && path.resolve(dst) === path.resolve(target)) {
+        fs.writeFileSync(target, "partial-bytes");
+        throw new Error("simulated disk full");
+      }
+      return fs.copyFileSync(src, dst);
+    };
+    try { restoreDatabase(source, target, { copyFileSync: fakeCopy }); }
+    catch (e) { threw = e; }
+    ok(!!threw && /disk full/.test(threw.message), "覆盖拷贝失败时原始错误向上抛出", threw && threw.message);
+
+    const back = new LifeDb(target).open();
+    ok(back.read("settings").marker === "v1", "拷贝失败后 guard 回滚，目标仍是恢复前 v1", back.read("settings"));
+    back.close();
+    rmQuiet(dir);
+  }
+
+  console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(e && e.stack || e); process.exit(1); });

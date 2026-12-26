@@ -37,6 +37,7 @@ async function main() {
   fs.writeFileSync(ledger, "## 收入合计\n\n手写内容\n", "utf8");
   const dbPath = path.join(dir, "fixture.db");
   const db = new LifeDb(dbPath).open();
+  ok(db.db.prepare("PRAGMA journal_mode").get().journal_mode === "wal", "HTTP 集成测试库运行在 WAL 模式");
   const server = createServer({ root: dir, db, dbKeys: ALL_KEYS });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const base = "http://127.0.0.1:" + server.address().port;
@@ -45,6 +46,10 @@ async function main() {
     ok(r.status === 200 && r.body.ok, "健康检查正常");
     const staticResponse = await fetch(base + "/");
     ok(staticResponse.status === 200 && staticResponse.headers.get("content-type").startsWith("text/html"), "静态根目录使用注入的文件根路径");
+    fs.writeFileSync(path.join(dir, "manifest.webmanifest"), JSON.stringify({ name: "生活系统" }), "utf8");
+    const manifestResponse = await fetch(base + "/manifest.webmanifest");
+    ok(manifestResponse.status === 200 && (manifestResponse.headers.get("content-type") || "").startsWith("application/manifest+json"), "PWA manifest 以 application/manifest+json 返回", manifestResponse.headers.get("content-type"));
+    ok(manifestResponse.headers.get("cache-control") === "no-cache" && !!manifestResponse.headers.get("etag"), "manifest 沿用 no-cache + ETag");
     r = await request(base, "/api/health", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     ok(r.status === 405, "健康检查拒绝非 GET 方法");
     r = await request(base, "/api/db/habits", { method: "POST", headers: { "Content-Type": "application/json", Origin: base }, body: JSON.stringify({ value: [{ id: "h1", name: "跑步" }] }) });
@@ -132,9 +137,25 @@ async function main() {
     ok(r.status === 404, "不存在的备份返回 404");
     r = await request(base, "/api/db/backups");
     ok(r.body.backups.some((b) => /before-restore-/.test(b.name)), "恢复前的当前库留有保护备份");
+
+    /* ---- 本机优雅关闭接口：只接受 POST + 本机来源，触发注入的 shutdown 回调 ---- */
+    let shutdownCalls = 0;
+    server.requestShutdown = () => { shutdownCalls++; };
+    r = await request(base, "/api/shutdown");
+    ok(r.status === 405 && shutdownCalls === 0, "shutdown 只接受 POST");
+    r = await request(base, "/api/shutdown", { method: "POST", headers: { "Content-Type": "application/json", Origin: "https://evil.example" }, body: "{}" });
+    ok(r.status === 403 && shutdownCalls === 0, "外部来源不能关闭服务");
+    r = await spoofHostRequest(port, "/api/shutdown", "evil.example", "{}");
+    ok(r.status === 403 && shutdownCalls === 0, "非本机 Host 不能关闭服务");
+    r = await request(base, "/api/shutdown", { method: "POST", headers: { "Content-Type": "application/json", Origin: base }, body: "{}" });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    ok(r.status === 200 && r.body.ok && shutdownCalls === 1, "本机 POST /api/shutdown 触发优雅关闭回调", { status: r.status, shutdownCalls });
+    delete server.requestShutdown;
   } finally {
     await new Promise((resolve) => server.close(resolve));
     db.close();
+    /* 优雅关闭走 wal_checkpoint(TRUNCATE)，临时库目录不应残留 -wal/-shm */
+    ok(!fs.existsSync(dbPath + "-wal") && !fs.existsSync(dbPath + "-shm"), "服务关闭并 checkpoint 后无 -wal/-shm 残留");
     fs.rmSync(dir, { recursive: true, force: true });
   }
   console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");

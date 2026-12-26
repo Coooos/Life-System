@@ -98,6 +98,8 @@ function fresh() { return new LifeDb(":memory:").open(); }
   const db = new LifeDb(source).open();
   db.replace("habits", [{ id: "h1", name: "备份测试", group: "健康", active: true }]);
   db.close();
+  /* 这里能裸拷主文件：LifeDb.close() 已做 wal_checkpoint(TRUNCATE) 并删除 -wal/-shm，
+   * 主文件本身是完整一致副本；连接打开期间不能这样拷（会漏 WAL 里的最新写入）。 */
   fs.copyFileSync(source, target);
   const made = await backupDatabase(source, { keep: 2 });
   assert.equal(made.integrity, "ok");
