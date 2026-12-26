@@ -10,7 +10,7 @@
     - 重启服务：只杀监听 <Port> 且命令行含 server.js 的 node 进程，再启动
       <TaskPrefix>-Server 计划任务（任务不存在则隐藏直启 node），轮询 /api/health 恢复；
     - 退出托盘：移除图标、释放资源、退出消息循环，不留幽灵图标；
-    - 单实例：同名 Local Mutex，重复启动直接退出；
+    - 单实例：按端口区分的 Local Mutex，重复启动直接退出（不同端口互不影响）；
     - 所有异常只写日志，不弹错误窗。
 
     无界面单次动作模式（供自动化测试 / 命令行调用，复用同一套函数，不创建托盘图标）：
@@ -445,8 +445,8 @@ $notifyIcon = $null
 $contextMenu = $null
 
 try {
-    # 单实例保护：已有托盘在跑就安静退出。
-    $mutex = New-Object System.Threading.Mutex($false, 'Local\LifeSystemTrayMutex')
+    # 单实例保护：已有托盘在跑就安静退出。锁名带端口，不同端口实例互不干扰。
+    $mutex = New-Object System.Threading.Mutex($false, ('Local\LifeSystemTrayMutex-{0}' -f $Port))
     $mutexOwned = $mutex.WaitOne(0)
     if (-not $mutexOwned) {
         Write-TrayLog '已有托盘实例在运行，本次退出。'

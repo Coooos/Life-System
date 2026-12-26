@@ -160,7 +160,10 @@ $serverAction = New-ScheduledTaskAction -Execute $wscriptPath `
     -Argument (New-HiddenTaskArgument -ScriptPath $runScript -ScriptArguments $runExtra)
 
 $watchScript = Join-Path $toolsDir 'service-watchdog.ps1'
-$watchExtra = '-Root "{0}" -NodePath "{1}" -Port {2}' -f $Root, $NodePath, $Port
+# TaskPrefix 透传给看门狗：health 不通时优先 Start-ScheduledTask <prefix>-Server，
+# 和托盘重启走同一条拉起路径，避免竞态起两个 node。
+$watchExtra = '-Root "{0}" -NodePath "{1}" -Port {2} -TaskPrefix "{3}"' -f `
+    $Root, $NodePath, $Port, $TaskPrefix
 $watchAction = New-ScheduledTaskAction -Execute $wscriptPath `
     -Argument (New-HiddenTaskArgument -ScriptPath $watchScript -ScriptArguments $watchExtra)
 

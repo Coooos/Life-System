@@ -60,21 +60,8 @@ if (-not $Root) {
 }
 $Root = (Resolve-Path -LiteralPath $Root).Path
 
-# ---------- 删除模式 ----------
-
-if ($Remove) {
-    if ($ShortcutPath -and (Test-Path -LiteralPath $ShortcutPath)) {
-        Remove-Item -LiteralPath $ShortcutPath -Force
-        Write-Host "已删除快捷方式：$ShortcutPath"
-    }
-    else {
-        $target = if ($ShortcutPath) { $ShortcutPath } else { '(默认桌面快捷方式)' }
-        Write-Host "快捷方式不存在，无需删除：$target"
-    }
-    exit 0
-}
-
 # ---------- 默认桌面路径（兼容 OneDrive / 自定义桌面重定向） ----------
+# 注意：必须在 -Remove 分支之前解析，否则不传 -ShortcutPath 时删除模式找不到默认快捷方式。
 
 if (-not $ShortcutPath) {
     $desktop = [Environment]::GetFolderPath('Desktop')
@@ -82,6 +69,19 @@ if (-not $ShortcutPath) {
         $desktop = Join-Path $env:USERPROFILE 'Desktop'
     }
     $ShortcutPath = Join-Path $desktop '生活系统.lnk'
+}
+
+# ---------- 删除模式 ----------
+
+if ($Remove) {
+    if (Test-Path -LiteralPath $ShortcutPath) {
+        Remove-Item -LiteralPath $ShortcutPath -Force
+        Write-Host "已删除快捷方式：$ShortcutPath"
+    }
+    else {
+        Write-Host "快捷方式不存在，无需删除：$ShortcutPath"
+    }
+    exit 0
 }
 
 # ---------- 前置文件校验 ----------

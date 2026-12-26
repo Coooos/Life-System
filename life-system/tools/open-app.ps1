@@ -288,7 +288,8 @@ try {
     }
 
     # 单实例：重复双击快捷方式时，后一个直接退出，避免叠一串窗口。
-    $mutex = New-Object System.Threading.Mutex($false, 'Local\LifeSystemOpenAppMutex')
+    # 锁名带端口，不同端口的实例互不干扰。
+    $mutex = New-Object System.Threading.Mutex($false, ('Local\LifeSystemOpenAppMutex-{0}' -f $Port))
     $mutexOwned = $mutex.WaitOne(0)
     if (-not $mutexOwned) {
         Write-AppLog '已有一次打开动作在执行，本次退出。'

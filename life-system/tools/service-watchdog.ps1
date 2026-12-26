@@ -6,7 +6,9 @@
     由计划任务 `<prefix>-Watchdog` 每分钟调用一次：
     - 探测 `http://127.0.0.1:<Port>/api/health`：
       返回 200 且响应内容含 `life-system-server` → 健康，安静退出 0，不写日志；
-    - 探测不通（或被别的程序占用、响应不是本服务）→ 记一行日志，后台拉起一次服务；
+    - 探测不通（或被别的程序占用、响应不是本服务）→ 记一行日志，优先通过
+      `<TaskPrefix>-Server` 计划任务拉起（和托盘「重启服务」同一条路径，避免竞态起两个 node）；
+      任务不存在或启动失败时，才回退隐藏直启 node；
     - 拉起后最多等 5 秒轮询恢复情况，恢复写「已恢复（新 PID ...）」，否则写「拉起后仍未恢复」；
     - 脚本自身始终退出 0，避免任务历史里刷错误记录。
 
@@ -25,8 +27,11 @@
 .PARAMETER Port
     服务端口，默认 8848。
 
+.PARAMETER TaskPrefix
+    计划任务前缀，默认 LifeSystem。拉起时优先启动 `<TaskPrefix>-Server` 任务。
+
 .EXAMPLE
-    pwsh -File tools/service-watchdog.ps1 -Root "D:\...\life-system" -NodePath "D:\nodejs\node.exe" -Port 8848
+    pwsh -File tools/service-watchdog.ps1 -Root "D:\...\life-system" -NodePath "D:\nodejs\node.exe" -Port 8848 -TaskPrefix LifeSystem
 
 .NOTES
     兼容 Windows PowerShell 5.1 与 PowerShell 7。日志：`<Root>\logs\watchdog.log`，
@@ -40,7 +45,9 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$NodePath,
 
-    [int]$Port = 8848
+    [int]$Port = 8848,
+
+    [string]$TaskPrefix = 'LifeSystem'
 )
 
 $ErrorActionPreference = 'Continue'
@@ -118,14 +125,39 @@ try {
 
     Write-WatchdogLog -LogFile $logFile -Message ("/api/health 不通（{0}），尝试拉起服务" -f $health.Reason)
 
-    # 后台隐藏拉起一次；端口被别的程序占用时 server.js 会自行退出，不在此处循环重试
-    # 把探测端口透传给子进程（与 service-run.ps1 一致），自定义端口时拉起的实例才绑同一个端口
-    $env:PORT = "$Port"
-    $proc = Start-Process -FilePath $NodePath `
-        -ArgumentList @('server.js', '--no-open') `
-        -WorkingDirectory $Root `
-        -WindowStyle Hidden `
-        -PassThru
+    # 优先走 <TaskPrefix>-Server 计划任务：和托盘「重启服务」是同一条拉起路径。
+    # 托盘优雅停服后的几百毫秒~几秒窗口里若恰逢巡检，两边都 Start-ScheduledTask，
+    # Server 任务的 MultipleInstances=IgnoreNew 会挡掉重复实例，避免各起一个 node 抢端口。
+    $serverTaskName = "{0}-Server" -f $TaskPrefix
+    $serverTask = Get-ScheduledTask -TaskName $serverTaskName -ErrorAction SilentlyContinue
+    $launchMode = $null
+    $launchPid = $null
+
+    if ($serverTask) {
+        try {
+            Start-ScheduledTask -TaskName $serverTaskName -ErrorAction Stop
+            $launchMode = "scheduled-task:$serverTaskName"
+            Write-WatchdogLog -LogFile $logFile -Message ("已通过计划任务 {0} 拉起服务。" -f $serverTaskName)
+        }
+        catch {
+            Write-WatchdogLog -LogFile $logFile -Message ("计划任务 {0} 启动失败（{1}），回退隐藏直启 node。" -f `
+                $serverTaskName, $_.Exception.Message)
+            $serverTask = $null
+        }
+    }
+
+    if (-not $launchMode) {
+        # 任务不存在 / 启动失败时的兜底：后台隐藏直启一次。
+        # 把探测端口透传给子进程（与 service-run.ps1 一致），自定义端口时拉起的实例才绑同一个端口。
+        $env:PORT = "$Port"
+        $proc = Start-Process -FilePath $NodePath `
+            -ArgumentList @('server.js', '--no-open') `
+            -WorkingDirectory $Root `
+            -WindowStyle Hidden `
+            -PassThru
+        $launchMode = 'direct-node'
+        $launchPid = $proc.Id
+    }
 
     # 最多等 5 秒，每秒探一次，看是否恢复
     $recovered = $false
@@ -139,10 +171,19 @@ try {
     }
 
     if ($recovered) {
-        Write-WatchdogLog -LogFile $logFile -Message ("已恢复（新 PID {0}）" -f $proc.Id)
+        # 计划任务拉起时没有直接的进程对象，从监听端口反查实际 PID。
+        $listenerPid = $null
+        try {
+            $listener = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue |
+                Select-Object -First 1
+            if ($listener) { $listenerPid = $listener.OwningProcess }
+        }
+        catch { }
+        $pidText = if ($listenerPid) { $listenerPid } elseif ($launchPid) { $launchPid } else { '未知' }
+        Write-WatchdogLog -LogFile $logFile -Message ("已恢复（新 PID {0}，拉起方式 {1}）" -f $pidText, $launchMode)
     }
     else {
-        Write-WatchdogLog -LogFile $logFile -Message '拉起后仍未恢复'
+        Write-WatchdogLog -LogFile $logFile -Message ("拉起后仍未恢复（拉起方式 {0}）" -f $launchMode)
     }
 
     exit 0

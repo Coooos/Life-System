@@ -8,12 +8,17 @@
     - 默认只卸载任务、不停当前正在运行的服务进程；卸载后当前服务继续运行，
       但下次开机 / 登录不再自启；
     - 默认同时结束命令行含 `service-tray.ps1` 的托盘进程（含其 wscript 包装进程），
-      加 `-KeepTray` 可保留托盘；
+      但只结束 `-Root` 与本脚本一致、且 `-TaskPrefix` 一致的实例；别的 worktree / 前缀
+      的托盘只提示、不误杀。加 `-KeepTray` 可保留托盘；
     - 加 `-StopServer` 时，才尝试停止占用 `-Port` 端口、且命令行里含 `server.js` 的
       node 进程；停止前先查 Win32_Process 命令行确认，避免误杀别的 node。
 
 .PARAMETER TaskPrefix
     任务名前缀，默认 `LifeSystem`。
+
+.PARAMETER Root
+    本实例项目根目录，默认是本脚本所在目录的上一级。用于和托盘进程命令行里的
+    `-Root` 比对，避免误杀别的 worktree 的托盘。
 
 .PARAMETER StopServer
     加上此开关才停止服务进程；默认不停。
@@ -27,6 +32,7 @@
 .EXAMPLE
     pwsh -File tools/service-uninstall.ps1
     pwsh -File tools/service-uninstall.ps1 -TaskPrefix LifeSystemTest -StopServer
+    pwsh -File tools/service-uninstall.ps1 -TaskPrefix LifeSystemQa -Root "D:\worktrees\qa\life-system" -StopServer -Port 8877
 
 .NOTES
     兼容 Windows PowerShell 5.1 与 PowerShell 7。
@@ -34,6 +40,8 @@
 [CmdletBinding()]
 param(
     [string]$TaskPrefix = 'LifeSystem',
+
+    [string]$Root,
 
     [switch]$StopServer,
 
@@ -43,6 +51,56 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
+
+# ---------- 路径 / 命令行匹配工具 ----------
+
+# 规范化路径用于比较：转绝对路径、去掉结尾反斜杠、忽略大小写。
+function ConvertTo-NormalizedPath {
+    param([string]$Path)
+    if ([string]::IsNullOrWhiteSpace($Path)) { return '' }
+    try {
+        $full = [System.IO.Path]::GetFullPath($Path)
+    }
+    catch {
+        $full = $Path
+    }
+    return $full.TrimEnd('\').ToLowerInvariant()
+}
+
+# 从进程命令行提取某个参数的值，支持 "-Key value" 与 "-Key `"value`"" 两种写法。
+function Get-CommandLineArgument {
+    param(
+        [string]$CommandLine,
+        [string]$Key
+    )
+    if ([string]::IsNullOrEmpty($CommandLine)) { return $null }
+
+    $quoted = [regex]::Match(
+        $CommandLine,
+        ('(?i)(?:^|\s)' + [regex]::Escape($Key) + '\s+"([^"]*)"')
+    )
+    if ($quoted.Success) { return $quoted.Groups[1].Value }
+
+    $bare = [regex]::Match(
+        $CommandLine,
+        ('(?i)(?:^|\s)' + [regex]::Escape($Key) + '\s+(\S+)')
+    )
+    if ($bare.Success) { return $bare.Groups[1].Value }
+
+    return $null
+}
+
+if (-not $Root) {
+    $Root = Split-Path -Parent $PSScriptRoot
+}
+try {
+    $Root = (Resolve-Path -LiteralPath $Root -ErrorAction Stop).Path
+}
+catch {
+    # 目录不存在时仍按字面路径比较，不阻断卸载。
+}
+$rootNorm = ConvertTo-NormalizedPath $Root
+$prefixNorm = $TaskPrefix.Trim().ToLowerInvariant()
 
 $serverTask = "{0}-Server" -f $TaskPrefix
 $watchTask = "{0}-Watchdog" -f $TaskPrefix
@@ -61,15 +119,40 @@ foreach ($name in @($serverTask, $watchTask, $trayTask)) {
     }
 }
 
-# ---------- 可选：停止托盘进程 ----------
+# ---------- 可选：停止托盘进程（只停本 Root + 本前缀的实例） ----------
 
 # 托盘由 wscript + service-hidden.vbs 包一层 powershell 启动，
 # 所以 powershell / pwsh / wscript 三类进程都要按命令行匹配，避免留下残留。
+# 但只按 service-tray.ps1 匹配会误杀别的 worktree / 前缀的托盘，
+# 必须再核对命令行里的 -Root（规范化路径）和 -TaskPrefix，任一不符就跳过。
 if (-not $KeepTray) {
-    $trayProcesses = Get-CimInstance Win32_Process `
+    $trayCandidates = @(Get-CimInstance Win32_Process `
         -Filter "Name='powershell.exe' OR Name='pwsh.exe' OR Name='wscript.exe'" `
         -ErrorAction SilentlyContinue |
-        Where-Object { $_.CommandLine -match 'service-tray\.ps1' }
+        Where-Object { $_.CommandLine -match 'service-tray\.ps1' })
+
+    $trayProcesses = @()
+    $skippedTrays = @()
+
+    foreach ($p in $trayCandidates) {
+        $cmdLine = $p.CommandLine
+        $pRoot = ConvertTo-NormalizedPath (Get-CommandLineArgument -CommandLine $cmdLine -Key '-Root')
+        $pPrefix = (Get-CommandLineArgument -CommandLine $cmdLine -Key '-TaskPrefix')
+        if ($pPrefix) { $pPrefix = $pPrefix.Trim().ToLowerInvariant() }
+
+        $rootMatch = ($pRoot -and $pRoot -eq $rootNorm)
+        $prefixMatch = ($pPrefix -and $pPrefix -eq $prefixNorm)
+
+        if ($rootMatch -and $prefixMatch) {
+            $trayProcesses += $p
+        }
+        else {
+            $skippedTrays += $p
+            Write-Host ("跳过非本实例托盘进程：PID {0}（{1}；命令行 Root='{2}' TaskPrefix='{3}'，" -f `
+                $p.ProcessId, $p.Name, $(if ($pRoot) { $pRoot } else { '<缺失>' }), $(if ($pPrefix) { $pPrefix } else { '<缺失>' }))
+            Write-Host ("  本脚本期望 Root='{0}' TaskPrefix='{1}'），不结束该进程。" -f $rootNorm, $prefixNorm)
+        }
+    }
 
     if ($trayProcesses) {
         foreach ($p in $trayProcesses) {
@@ -82,7 +165,7 @@ if (-not $KeepTray) {
             }
         }
     }
-    else {
+    elseif (-not $skippedTrays) {
         Write-Host "没有正在运行的托盘进程。"
     }
 }
