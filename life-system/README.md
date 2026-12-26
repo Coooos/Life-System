@@ -309,6 +309,7 @@ life-system/
 
 `tools/` 下的脚本均为零第三方包（行情脚本用 Python 标准库）：
 
+- `daily-brief.js`：每日早报 / 晚报 / 周报（确定性文本，不调模型）。`morning` 出今日安排（`--rollover` 把逾期未做的单次任务顺延到今天并写回 tasks）；`evening` 出今日总结 + 明日安排；`week` 出本周回顾（完成 / 习惯打卡率 / 收支 / 训练 / 错过）；`list` 与 `show --date` 回查存档。默认把正文存档到 `db/briefs/YYYY-MM-DD.json` 与 `week-YYYY-Www.json`（已 gitignore）；默认 stdout 只有正文（给定时任务原样转发），`--no-save` 预演，`--json` 出结构化结果。直连 SQLite，不需要 8848 服务。
 - `weekly-brief.js`：命令行 AI 周评闭环（读库 → 拼事实包 → 套提示词 → 调模型 → 回写数据库与 Obsidian）。默认 provider 为 `dry-run`，只校验配置不发请求；常用参数：`--week 2026-W51`、`--since/--until`、`--no-llm`、`--provider ollama --model ...`。
 - `agent-brief.js`：交互式 Agent 回写桥接，子命令 `packet`（出数据包与提示词）、`submit`（把写好的评语与对话纪要回写）、`list`、`show`。
 - `ai-providers.js`：模型适配层，支持 `dry-run` / `ollama` / `openai`（任意 OpenAI 兼容接口）；配置优先级为命令行参数 > 环境变量 > `tools/ai.config.json`，都没有时兜底 `dry-run`。

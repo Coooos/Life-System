@@ -39,6 +39,7 @@ const SUITES = [
   "service-jobs.test.js",
   "weekly-brief.test.js",
   "agent-brief.test.js",
+  "daily-brief.test.js",
   "hc-backend-store.test.js",
   "hc-backend-db.test.js",
   "hc-backend-server.test.js",

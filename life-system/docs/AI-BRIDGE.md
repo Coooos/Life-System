@@ -1,7 +1,7 @@
 # AI 桥接：周评闭环与 MCP 桥接
 
 > 适用对象：想用豆包 Agent（或任意没有模型 API key 的交互式 AI）做周度复盘对话、并把结果写回生活系统的人；也适用于想让 Claude Desktop / Cursor 等 MCP 客户端直接读写生活系统的人。
-> 相关文件：`tools/weekly-brief.js`、`tools/agent-brief.js`、`tools/ai-providers.js`、`tools/prompts/weekly-brief.md`、`mcp/`。
+> 相关文件：`tools/daily-brief.js`、`tools/weekly-brief.js`、`tools/agent-brief.js`、`tools/ai-providers.js`、`tools/prompts/weekly-brief.md`、`mcp/`。
 
 ## 1. 这层桥是什么
 
@@ -12,6 +12,8 @@
 | `tools/weekly-brief.js` | 命令行 / 定时脚本 | 读库 → 拼事实包 → 套提示词 → 调模型 API → 回写 `aiReviews` + Obsidian | 自动/半自动；需要模型（dry-run / Ollama / OpenAI 兼容），`--no-llm` 时只出包 |
 | `tools/agent-brief.js` | 豆包 Agent 等交互式 AI | 出数据包 → Agent 写评语并和用户对话 → `submit` 回写 | 不调模型；默认 `provider=doubao-agent`、`model=agent` |
 | `mcp/`（stdio MCP Server） | Claude Desktop / Cursor / Codex 等能拉起本地进程的客户端 | 1 个只读 `life_query` + 10 个写工具，走本机 HTTP API | 不直接碰数据库文件；没有「周评回写」工具 |
+
+> 另有 `tools/daily-brief.js`：每日早报 / 晚报 / 周报的确定性文本（不调模型），见 §2.3 与 §3.3。
 
 豆包 Agent 的桥接路线是 **Skill（怎么做）+ CLI 脚本（代跑）+ 文件/数据库（落盘）**：
 
@@ -74,6 +76,23 @@ node tools/agent-brief.js submit --week 2026-W51 --file <评语> --dialogue <纪
    看到「aiReviews 已写入」与「回写 md」两行才算完成；回写后库内 `review` = 评语 + `### 与 AI 的对话纪要` 合并文本，Obsidian 块同步更新。
 6. **落地（可选）**：下周动作由用户在网页里挑着建任务；有 MCP 客户端时可让 AI 直接 `life_create_task`。
 
+### 2.3 daily-brief：每日早报 / 晚报 / 周报（确定性，不调模型）
+
+`tools/daily-brief.js` 把「早上排今天 → 白天打卡 → 晚上收尾 → 周末回顾」压成几段确定性文本，**不调模型**：同样的库、同样的日期永远出同一段话，方便定时任务原样转发，也方便存档回查。
+
+| 子命令 | 何时用 | 内容 | 字数 |
+|---|---|---|---|
+| `morning [--rollover]` | 每天早上（豆包定时任务 8:45） | 日期 + 星期 / 逾期没做完（`--rollover` 时先顺延）/ 今日任务（带提醒时间与高·中优先级）/ 今日习惯（已打卡标 ✅）/ 3 天内倒数日 / 本月已花与预算 | ≤200 |
+| `evening` | 每天晚上（22:30） | 今日完成（单次 + 周期）/ 习惯打卡 x/y（没打卡点名）/ 今天记的账·体重·训练 / 今天没做完 / 明天任务 / 明天习惯 / 倒数日 / 收尾一句 | ≤250 |
+| `week [--week YYYY-Www \| --last]` | 每周日晚（自动周复盘） | 本周完成 / 习惯打卡率 / 收支与最大分类 / 训练 / 周期任务错过 / 没做完的任务 | ≤400 |
+| `list` / `show --date` | 随时回查 | 看有哪些存档；看某天早报 + 晚报 | — |
+
+- **逾期顺延（`--rollover`，只给 morning）**：只动「单次、status=todo/doing、dueDate < 当天」的任务，把 `dueDate` 改成当天（走 `LifeDb.replace("tasks", …)`）；不碰周期任务的排程锚点（它的 `dueDate` 是锚点），不碰归档 / 已完成。顺延幂等（第二次没有可顺延的）。
+- **存档**：默认 `<db 同目录>/briefs/`（即 `db/briefs/`，已 gitignore）：`YYYY-MM-DD.json` 存当天 `morning` / `evening` 的 `text` + `facts`，`week-YYYY-Www.json` 存周报。同一文件重跑会合并覆盖对应时段，不丢另一段。
+- **输出**：默认 stdout 只有消息正文（定时任务直接原样发）；`--json` 才输出 `{ text, facts, … }`；`--no-save` 只预演（不写存档、不顺延）。
+- **数据来源**：直连 SQLite（`LifeDb.all()`），**不依赖 8848 服务**；口径复用 `Engine.financeStats / dueHabitsOn`、`Tasks.todayTasks / taskCompletionSummary / recurState`、`Anniversary.upcoming`。
+- 文本拼装 `compose()` 卡字数：超长时从条数最多的清单里逐条裁并补「等N项」，兜底才截断。核心是纯函数 `buildMorning / buildEvening / buildWeek`；`tests/daily-brief.test.js` 覆盖 80 条断言（含空库、超长裁剪、顺延幂等、CLI 端到端）。
+
 ## 3. 命令速查
 
 ### 3.1 weekly-brief.js
@@ -119,6 +138,19 @@ node tools/agent-brief.js show --since 2026-12-01 --until 2026-12-14 --provider 
 
 - 记录 id = `区间|provider|模型`：同一组合重跑是**覆盖**；换 `--model` 并存，便于对比。
 - `submit` 先校验评语/纪要文件（非空）与 md 目录，再写库；校验失败不会留下半截记录。
+
+### 3.3 daily-brief.js（morning / evening / week / list / show）
+
+```powershell
+node tools/daily-brief.js morning --rollover        # 早报：先顺延逾期单次任务，再出今日安排
+node tools/daily-brief.js evening                     # 晚报
+node tools/daily-brief.js week                        # 本周周报（默认当前 ISO 周）
+node tools/daily-brief.js week --last                 # 上周周报
+node tools/daily-brief.js show --date 2026-12-26      # 回查某天早报 + 晚报
+node tools/daily-brief.js list --limit 7              # 最近 7 天有哪些存档
+node tools/daily-brief.js morning --no-save           # 预演（不写存档、不顺延）
+# 公共开关：--db <文件>  --briefs-dir <目录>  --date <YYYY-MM-DD>  --json
+```
 
 ## 4. 配置与模型 provider
 
@@ -196,6 +228,7 @@ node tools/agent-brief.js show --since 2026-12-01 --until 2026-12-14 --provider 
 ## 7. 注意事项与边界
 
 - 脚本会读整个库拼数据包，但**只写 `aiReviews` 集合**与 `tools/out/`、配置好的 Obsidian 目录；不直接改其他集合（日常写操作走网页或 MCP）。
+- `daily-brief.js` 是个例外：它**只写** `tasks` 集合（仅 `morning --rollover` 把逾期单次任务的 `dueDate` 改成当天）与 `db/briefs/` 存档，不碰 `aiReviews`、不调模型；存档文件含个人数据，已 gitignore，不入库。
 - 事实只来自 `packet.json`；`missing` 里的项照实说「缺」，不许编数字。
 - 不手工编辑 `db/life-system.db`，也不手写 `aiReviews` 记录或 `ai-review` 标记块；回写只走脚本。
 - 涉及收入、体重、健康等敏感数字时，只讲与本周结论相关的最小必要信息。

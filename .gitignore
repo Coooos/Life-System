@@ -24,6 +24,8 @@ life-system/db/*.db
 life-system/db/*.bak*
 life-system/db/archive/
 life-system/db/backups/
+# 每日早报 / 晚报 / 周报存档（含个人数据，禁止提交）
+life-system/db/briefs/
 
 # 私人备份区：真实持仓快照、一次性迁移脚本原件、个人数据导出（绝不入库）
 _private/
