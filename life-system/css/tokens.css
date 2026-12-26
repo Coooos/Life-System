@@ -149,9 +149,9 @@
   --fs-hero: clamp(42px, 4.6vw, 60px);   /* 月评分 / 总积分 */
   --fs-num: 34px;                        /* 统计卡数值 */
   --fs-num3: 24px;                       /* 三级数字 */
-  --fs-title: 15px;                      /* 卡片标题 */
-  --fs-body: 14px;                       /* 正文 */
-  --fs-note: 12.5px;                     /* 辅助 */
+  --fs-title: 16px;                      /* 卡片标题（2026-12-26 方案 B 宽幅放大 15→16） */
+  --fs-body: 15px;                       /* 正文（14→15） */
+  --fs-note: 13px;                       /* 辅助（12.5→13） */
   --fs-mono-num: tabular-nums;
 
   /* ---- 阴影 / 焦点环 ---- */
