@@ -23,7 +23,10 @@
 ├── skills/                   怎么干（流程变化时更新）
 │   ├── skills.md             SOP 总纲（SOP-1…SOP-11）
 │   ├── git-flow/SKILL.md     简版 Git Flow：分支、合并、发版、hotfix
-│   └── git-diff-knowledge-update/  按 diff 更新知识库（含脚本）
+│   ├── git-diff-knowledge-update/  按 diff 更新知识库（含脚本）
+│   ├── grill/SKILL.md        需求说不清时先追问（结论落 REQUIREMENTS.md）
+│   ├── tdd/SKILL.md          测试先行：先写失败断言，再写最少实现
+│   └── diagnosing-bugs/SKILL.md  硬 bug：造变红的回路 → 最小化 → 假设 → 埋点 → 回归
 └── experience/               哪里翻过车（按需查，用户要求时写）
     └── experience.md         现象 / 根因 / 修复 / 防再犯 / 涉及文件
 ```
@@ -77,3 +80,4 @@
 ## 五、变更记录
 
 - 2026-12-07：建立本总览；新增 `skills/git-flow/`（简版 Git Flow）；`AGENTS.md` 增加 §7；SOP-6/7 对齐仓库现状，新增 SOP-11；`07-地基.md` 补 §1.3 仓库与分支。
+- 2026-12-26：借鉴 mattpocock/skills 新增 `skills/grill/`、`skills/tdd/`、`skills/diagnosing-bugs/` 三个动作册；`skills.md` 的 SOP-1 第 1/6 步、SOP-2 第 2 步挂上指针；顺手把 `experience` 写法对齐 `AGENTS.md` §4（只在用户明确要求时写）。

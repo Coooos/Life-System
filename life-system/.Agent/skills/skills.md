@@ -2,7 +2,7 @@
 
 > 本文件定义本项目所有**可重复任务的标准流程**，agent 与人都按此执行，保证一致性和可回溯。
 > 每个 SOP 含：触发条件 → 步骤 → 验收标准 → 相关文档。
-> 本文件与可执行 Skill 同在 `.Agent/skills/` 目录：本文件是流程总纲，`git-flow/`（简版 Git Flow）、`git-diff-knowledge-update/` 这类子目录是具体实现（含 `SKILL.md`，后者带脚本）。
+> 本文件与可执行 Skill 同在 `.Agent/skills/` 目录：本文件是流程总纲，`git-flow/`（简版 Git Flow）、`git-diff-knowledge-update/`（按 diff 更新知识库，带脚本）、`grill/`、`tdd/`、`diagnosing-bugs/` 这类子目录是具体实现（含 `SKILL.md`）。
 
 ---
 
@@ -10,12 +10,12 @@
 
 **触发**：任何新功能（新卡片、新分页、新规则、新 API）。
 
-1. **需求落文档**：先在 `REQUIREMENTS.md` 对应小节写功能与规则（✅/🚧/📋 标记），锁定「要什么」。
+1. **需求落文档**：先在 `REQUIREMENTS.md` 对应小节写功能与规则（✅/🚧/📋 标记），锁定「要什么」。**需求说不清或方案有分叉 → 先走 `.Agent/skills/grill/SKILL.md`**（一轮 2–3 问、每条带推荐答案；问完把结论写进 `REQUIREMENTS.md`，不另开文档）。
 2. **规则进唯一来源**：涉及数字/阈值/分类 → 主壳改 `js/core/rules-config.js`（RULES），理财改 `js/core/wealth-rules-config.js`（WDRULES），并标注出处。
 3. **计算进 engine**：业务计算写成纯函数加入 `js/domain/engine.js`（或 `js/domain/wealth-engine.js`），不碰 DOM/localStorage。
 4. **存储进 store / db**：新数据模型要**同时**做三件事——① `js/data/store.js` 的 `defaults` + `RULES.KEYS` 注册；② `db/schema.js` 的 `TABLES` 建表 + `COLLECTIONS` 集合映射（有父子关系再写 `CASCADES`）；③ 需要迁移走 `migrateFromV1` / `importDump` 模式（保留源数据）。
 5. **交互进 app**：`js/ui/app.js` 加 data/computed/methods，模板在 `js/ui/templates/`。
-6. **写测试**：纯函数 → `tests/*.test.js` 加断言；浏览器行为 → `tests/test.html` / `tests/wealth-browser.html` 手工用例。
+6. **写测试**：纯函数 → 按 `.Agent/skills/tdd/SKILL.md` 先写一条会失败的断言（`node tests/<suite>.test.js` 看红），再写最少代码让它绿；浏览器行为 → `tests/test.html` / `tests/wealth-browser.html` 手工用例。
 7. **更新文档**：README（功能表）/ ARCHITECTURE（模块与数据流）同步；用 `git-diff-knowledge-update` 更新 `.Agent/knowledge/` 下对应那一册（脚本会告诉你改哪册）。
 8. **提交**：见 SOP-6。
 
@@ -29,13 +29,14 @@
 
 1. **复现**：记录复现步骤与输入数据（谁、什么操作、什么现象）。
 2. **定位**：先判断层级——数据错（store/engine）还是展示错（app/模板）还是写盘错（server）。
+   - **硬骨头（复现不清 / 看一眼修不动 / 性能回退）→ 转 `.Agent/skills/diagnosing-bugs/SKILL.md`**：先造稳定变红的回路，再最小化、提假设、埋点、修、补回归断言。
 3. **最小修复**：只改问题所在层，不顺手重构。
 4. **补断言**：把该 bug 固化为测试（`tests/*.test.js` 或 `tests/test.html` 用例），防止回归。
 5. **全量回归**：`node tests/run-all.js` 全绿 + 相关分页手测。
-6. **记经验**：在 `.Agent/experience/experience.md` 追加一条（含根因与防再犯）。
+6. **记经验**：根因先记进 `STATUS.md` 的「坑」；用户明确要求时，才在 `.Agent/experience/experience.md` 追加一条（含根因与防再犯，见 `AGENTS.md` §4）。
 7. **提交**：见 SOP-6。
 
-**验收**：bug 场景不再复现；有回归断言；experience.md 有记录。
+**验收**：bug 场景不再复现；有回归断言；根因已记（`STATUS.md`「坑」，或用户要求时的 `experience.md`）。
 
 ---
 
@@ -62,7 +63,7 @@
 3. **结构合并**：settings 类用「默认 + 覆盖」合并，缺失字段自动补默认。
 4. **打标记**：迁移后写 `migratedFromV1/migratedAt` 等元信息，便于追溯。
 5. **测试**：构造旧结构样例验证迁移结果。
-6. **记经验**：迁移中的坑写入 experience.md。
+6. **记经验**：先记进 `STATUS.md`「坑」；用户明确要求时再写 `experience.md`（`AGENTS.md` §4）。
 
 **验收**：旧数据可完整迁移；源数据未被破坏；迁移可重复执行且幂等。
 
@@ -103,7 +104,7 @@
 6. **布尔 / 枚举字段**：值域里可能出现 `true`、字符串或枚举的一律存 TEXT 或布尔列（登记到 `bools`），**绝不做 `Number()` 强转**——强转会让读回值变成 1/0，而判定用的是严格相等（见 experience 的「打卡值语义丢失」）。改到这类字段时，断言必须用严格相等 + `typeof` 往返检查。
 7. **补断言**：`tests/db.test.js` 至少覆盖——建表、外键拦截、级联软删、复活、整表替换触发级联、purge 与「近期不被误清」、集合 round-trip；**加字段时额外加一段「用旧结构造库 → 新代码 open → 断言 `migrated` → 断言能写入且往返保真 → 再 open 一次断言不重复 ALTER」**。内存库测不出迁移问题，这段是唯一防线。
 8. **验写入**：任何 `UPDATE ... SET a=?, b=?` 都要数一遍占位符个数，并用返回的 `changes` 断言，不要只看「没报错」。
-9. **记经验**：新坑进 `.Agent/experience/experience.md`。
+9. **记经验**：新坑先记进 `STATUS.md`「坑」；用户明确要求时再进 `.Agent/experience/experience.md`（`AGENTS.md` §4）。
 
 **验收**：`node tests/db.test.js` 全绿（含迁移段落）且 `node tests/run-all.js` 全绿；设置页「运维终端 · 数据与数据库」区能正确显示各集合存活/软删条数。
 
@@ -233,15 +234,18 @@
 | `REQUIREMENTS.md` | 需求与规则（要什么） | 功能变化时 |
 | `docs/ARCHITECTURE.md` | 分层与数据流（怎么做） | 结构变化时 |
 | `.Agent/knowledge/00-索引.md` + 7 册 | 按页面：一页一册（行动中心/数据分析/复盘/理财/奖励/设置）+ 地基册 | 每次代码变化（skill 列 diff + agent 手动改写） |
-| `.Agent/experience/experience.md` | 失败经验与防再犯 | 每次踩坑，当场记 |
+| `.Agent/experience/experience.md` | 失败经验与防再犯 | 用户明确要求时写（见 `AGENTS.md` §4） |
 | `.Agent/skills/skills.md` | 本文件（SOP 流程） | 流程变化时 |
 | `.Agent/skills/git-flow/SKILL.md` | 简版 Git Flow：分支、合并、发版、hotfix | Git 流程变化时 |
-| `.Agent/skills/` | 可执行 skill（`git-flow`、`git-diff-knowledge-update`） | 需要时 |
+| `.Agent/skills/grill/SKILL.md` | 需求说不清时先追问（一轮 2–3 问、带推荐答案；结论落 `REQUIREMENTS.md`） | 流程变化时 |
+| `.Agent/skills/tdd/SKILL.md` | 测试先行：先定接缝，先写失败断言再写最少实现 | 流程变化时 |
+| `.Agent/skills/diagnosing-bugs/SKILL.md` | 硬 bug：造会变红的回路 → 最小化 → 假设 → 埋点 → 回归 | 流程变化时 |
+| `.Agent/skills/` | 可执行 skill（`git-flow`、`git-diff-knowledge-update`、`grill`、`tdd`、`diagnosing-bugs`） | 需要时 |
 | `.Agent/status/` | 各 track 的当前状态（在办 / 下一步 / 已排除 / 坑） | 每次会话收工 |
 
 ### 附：踩坑后要同步的四个地方
 1. `tests/` 里补断言（能固化的坑必须固化）；
-2. `.Agent/experience/experience.md` 追加一条（根因 + 防再犯）；
+2. `.Agent/status/<track>/STATUS.md` 的「坑」记一条（根因 + 防再犯）；用户明确要求时再写 `.Agent/experience/experience.md`；
 3. 若改变了架构事实 → `.Agent/knowledge/` 对应那一册；
 4. 若改变了流程/路径 → `.Agent/skills/skills.md`；
 5. 若状态归属变了（某个活从 A track 挪到 B）→ `.Agent/status/README.md` 的 track 表。
