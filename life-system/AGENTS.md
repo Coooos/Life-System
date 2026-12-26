@@ -17,6 +17,9 @@
    - `.Agent/skills/skills.md` —— SOP 总纲（新增功能、修 bug、改规则数字、数据迁移、测试发布、提交规范、改数据库结构、商城奖励增删、分支发版）。
    - `.Agent/skills/git-flow/SKILL.md` —— 简版 Git Flow：开分支、合并、发版、hotfix。
    - `.Agent/skills/git-diff-knowledge-update/SKILL.md` —— 按 git diff 更新知识库。
+   - `.Agent/skills/grill/SKILL.md` —— 需求说不清时先追问（一轮 2–3 问，结论落 `REQUIREMENTS.md`）。
+   - `.Agent/skills/tdd/SKILL.md` —— 测试先行：先写一条会失败的断言，再写最少实现。
+   - `.Agent/skills/diagnosing-bugs/SKILL.md` —— 硬 bug 排查：先造能变红的回路，再最小化、提假设、修。
 5. **开新功能 / 修 bug / 改结构**：先按 `.Agent/skills/skills.md` 的 SOP 写清"做什么、怎么算做完"再动手——新增功能 SOP-1、修 bug SOP-2、改规则数字 SOP-3、改数据库结构 SOP-8。
 6. **收工**（不许省）：改 `status/<track>/STATUS.md`，再同步 `status/README.md` "在办"表的状态与最近更新两列。**没干活的 track 不要新建文件**，空状态比没有更糟。收工前跑 `pwsh -File tools/agent-lint.ps1`，`error=0` 才算收工：断链、在办表与 `STATUS.md` 日期不一致、索引漏登记、遗留临时文件都会在这里暴露。
 
