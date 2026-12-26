@@ -515,6 +515,35 @@
     return "";
   }
 
+  /* ---------- 习惯子任务清单（habit checklist，方案 B）----------
+   * 与任务 checklist 同形：habit.checklist 存一个 TEXT，JSON 为 {items:[{id,text}], done:{日期:[id]}}。
+   * 轻量勾选项，不是独立任务：不进今日 / 日历 / 统计 / 积分，勾选也不自动打卡习惯（由用户自己点习惯打卡）。
+   * 作用域固定「按天」：习惯每天都要做，勾选状态按当天日期记，跨天自动复位。
+   * 实现上把 habit 适配成 schedType=daily 的周期任务，直接复用上面的 checklist* 纯函数
+   * （add/rename/remove 走 normalize→raw，会保留其它日期桶；toggle 只动当天并清掉其它日期残留，与周期任务一致）。 */
+  function habitChecklistModel(h) {
+    return { schedType: "daily", checklist: h && h.checklist };
+  }
+  function habitChecklistItems(h, today) {
+    return checklistItems(habitChecklistModel(h), today);
+  }
+  function habitChecklistSummary(h, today) {
+    return checklistSummary(habitChecklistModel(h), today);
+  }
+  /* today 仅为与 toggle 的调用签名对齐而保留：新增子项不涉及勾选作用域 */
+  function habitChecklistAdd(h, text, id, today) {
+    return checklistAdd(habitChecklistModel(h), text, id);
+  }
+  function habitChecklistToggle(h, id, today) {
+    return checklistToggle(habitChecklistModel(h), id, today);
+  }
+  function habitChecklistRename(h, id, text) {
+    return checklistRename(habitChecklistModel(h), id, text);
+  }
+  function habitChecklistRemove(h, id) {
+    return checklistRemove(habitChecklistModel(h), id);
+  }
+
   /* 整条任务对象的字段校验（store.validateDump 导入与 MCP 最终对象兜底共用）。
    * 返回 [{ field, code, message }]，空数组 = 合法；纯函数、不改入参、不依赖 today。
    * 覆盖：status（单次 inbox/todo/doing/done/archived；周期仅 todo/archived）、schedType 枚举、
@@ -1329,6 +1358,7 @@
     scheduleParamBlock, scheduleLimit, scheduleDefaultN, scheduleExtraBlock, scheduleDefaultExtra, taskFieldErrors,
     checklistScope, normalizeChecklist, checklistRaw, checklistItems, checklistSummary, checklistAdd, checklistToggle,
     checklistRename, checklistRemove, checklistReplace, checklistFieldError,
+    habitChecklistItems, habitChecklistSummary, habitChecklistAdd, habitChecklistToggle, habitChecklistRename, habitChecklistRemove,
     remindTimeOf, dueReminders,
     recurringCompleteBlock,
 isDoneVal, endDateOf, isRecurringEnded, endDateLabel,

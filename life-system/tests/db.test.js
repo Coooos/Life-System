@@ -17,7 +17,7 @@ function fresh() { return new LifeDb(":memory:").open(); }
 {
   const db = fresh();
   ok(db.version === SCHEMA_VERSION, "schema 版本写入成功", db.version);
-  ok(SCHEMA_VERSION === 19, "SCHEMA_VERSION 常量为 19", SCHEMA_VERSION);
+  ok(SCHEMA_VERSION === 20, "SCHEMA_VERSION 常量为 20", SCHEMA_VERSION);
   const names = db.db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => r.name);
   ok(names.includes("habits") && names.includes("habit_logs") && names.includes("redemptions"), "实体表已建", names);
   ok(names.includes("actions"), "actions 表已建", names);
@@ -491,6 +491,68 @@ function fresh() { return new LifeDb(":memory:").open(); }
   ok(db2.migrated.length === 0, "checklist 列已存在时不再重复 ALTER（幂等）", db2.migrated);
   const back2 = db2.read("tasks").find((t) => t.id === "v18-task");
   ok(back2.checklist === raw, "二次打开 checklist 数据不丢", back2.checklist);
+  db2.close();
+  fs.unlinkSync(f);
+}
+
+/* ---- schema v20：habits 新增 checklist（习惯子任务清单 JSON 文本，方案 B） ----
+ * 按上一版（v19：habits 无 checklist、tasks 已有 checklist）的旧结构造库，open 后必须自动 ALTER 补列、
+ * 旧习惯行读出空串默认值、新字段可写入往返、再次 open 不重复 ALTER。 */
+{
+  const os = require("node:os");
+  const path = require("node:path");
+  const fs = require("node:fs");
+  const { DatabaseSync } = require("node:sqlite");
+  const f = path.join(os.tmpdir(), "life-system-v20-" + Date.now() + ".db");
+
+  const old = new DatabaseSync(f);
+  old.exec(`CREATE TABLE habits (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    group_name TEXT NOT NULL DEFAULT '健康',
+    active INTEGER NOT NULL DEFAULT 1,
+    archived INTEGER NOT NULL DEFAULT 0,
+    valid_from TEXT,
+    valid_to TEXT,
+    schedule_type TEXT NOT NULL DEFAULT 'daily',
+    schedule_n INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    deleted_at TEXT
+  )`);
+  old.exec(`CREATE TABLE tasks (
+    id TEXT PRIMARY KEY, title TEXT NOT NULL, list_id TEXT NOT NULL DEFAULT 'default',
+    status TEXT NOT NULL DEFAULT 'todo', due_date TEXT NOT NULL DEFAULT '', priority TEXT NOT NULL DEFAULT 'none',
+    note TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'manual', source_id TEXT NOT NULL DEFAULT '',
+    created_at_user TEXT NOT NULL DEFAULT '', completed_at TEXT NOT NULL DEFAULT '', sort_order INTEGER NOT NULL DEFAULT 0,
+    schedule_type TEXT NOT NULL DEFAULT 'none', schedule_n INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1,
+    end_date TEXT NOT NULL DEFAULT '', sched_extra TEXT NOT NULL DEFAULT '', remind_time TEXT NOT NULL DEFAULT '',
+    checklist TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    deleted_at TEXT
+  )`);
+  old.exec("INSERT INTO habits(id,name,group_name,active,archived,schedule_type,schedule_n) VALUES('v19-habit','旧习惯','健康',1,0,'daily',1)");
+  old.close();
+
+  const db = new LifeDb(f).open();
+  ok(db.migrated.indexOf("habits.checklist") >= 0, "旧库自动补上 habits.checklist 列", db.migrated);
+  const oldRow = db.read("habits").find((h) => h.id === "v19-habit");
+  ok(oldRow && oldRow.checklist === "", "旧习惯行 checklist 读回空串默认值", oldRow);
+
+  const raw = JSON.stringify({ items: [{ id: "hc1", text: "喝一杯水" }], done: { "2026-12-26": ["hc1"] } });
+  db.replace("habits", [{
+    id: "v19-habit", name: "旧习惯", group: "健康", active: true, archived: false,
+    schedType: "daily", schedN: 1, checklist: raw
+  }]);
+  const back = db.read("habits").find((h) => h.id === "v19-habit");
+  ok(back.checklist === raw, "习惯 checklist 写入往返保真", back.checklist);
+  db.close();
+
+  const db2 = new LifeDb(f).open();
+  ok(db2.migrated.length === 0, "habits.checklist 列已存在时不再重复 ALTER（幂等）", db2.migrated);
+  const back2 = db2.read("habits").find((h) => h.id === "v19-habit");
+  ok(back2.checklist === raw, "二次打开习惯 checklist 数据不丢", back2.checklist);
   db2.close();
   fs.unlinkSync(f);
 }

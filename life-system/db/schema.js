@@ -9,7 +9,7 @@
  */
 "use strict";
 
-const SCHEMA_VERSION = 19;
+const SCHEMA_VERSION = 20;
 
 /* 生命周期字段：所有实体表共用的列定义片段 */
 const LIFECYCLE = `
@@ -31,6 +31,7 @@ const TABLES = [
     valid_to TEXT,
     schedule_type TEXT NOT NULL DEFAULT 'daily',
     schedule_n INTEGER NOT NULL DEFAULT 1,
+    checklist TEXT NOT NULL DEFAULT '',
     ${LIFECYCLE}
   )`,
   /* 一条打卡 = 某个习惯在某天的值。同一习惯同一天唯一。
@@ -390,7 +391,7 @@ const TABLES = [
 const COLLECTIONS = {
   habits: {
     table: "habits", kind: "rows",
-    cols: ["id", "name", "group", "active", "archived", "validFrom", "validTo", "schedType", "schedN"],
+    cols: ["id", "name", "group", "active", "archived", "validFrom", "validTo", "schedType", "schedN", "checklist"],
     colMap: { group: "group_name", validFrom: "valid_from", validTo: "valid_to", schedType: "schedule_type", schedN: "schedule_n" },
     bools: ["active", "archived"], nums: ["schedN"]
   },
@@ -532,7 +533,9 @@ const COLUMN_UPGRADES = {
     { col: "valid_from", ddl: "valid_from TEXT" },
     { col: "valid_to", ddl: "valid_to TEXT" },
     { col: "schedule_type", ddl: "schedule_type TEXT NOT NULL DEFAULT 'daily'" },
-    { col: "schedule_n", ddl: "schedule_n INTEGER NOT NULL DEFAULT 1" }
+    { col: "schedule_n", ddl: "schedule_n INTEGER NOT NULL DEFAULT 1" },
+    /* 习惯子任务清单（方案 B）：JSON 字符串，空串 = 没有子任务；勾选按天记，老库打开时自动补列 */
+    { col: "checklist", ddl: "checklist TEXT NOT NULL DEFAULT ''" }
   ],
   goals: [
     { col: "rating", ddl: "rating TEXT NOT NULL DEFAULT ''" },
