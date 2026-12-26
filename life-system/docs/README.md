@@ -34,7 +34,7 @@
 ## 文档维护规则
 
 1. **源码是最终事实标准**：文档与代码不一致时以源码为准，并顺手把过时文档改对，不留「曾经正确、现在已错」的描述。
-2. **改代码要同步文档**：改动实质影响架构分层或页面加载顺序、API 路由或页面 / tab 取值、模块与函数清单、数据模型 / 集合 / 表结构 / 软删生命周期、规则数字（权重 / 阈值 / 分类）、启动与构建方式时，必须同步 `ARCHITECTURE.md`、`REQUIREMENTS.md` 与 `.Agent/knowledge/` 对应分册；标准流程见 `.Agent/skills/git-diff-knowledge-update/SKILL.md`。
+2. **改代码要同步文档**：改动实质影响架构分层或页面加载顺序、API 路由或页面 / tab 取值、模块与函数清单、数据模型 / 集合 / 表结构 / 软删生命周期、规则数字（权重 / 阈值 / 分类）、启动与构建方式时，必须同步 `ARCHITECTURE.md`、`REQUIREMENTS.md` 与 `.Agent/knowledge/` 对应分册；知识册在任务分支**合回 `dev` 前**（发版前 `main...dev`）统一更新并改「最后核对」日期，标准流程见 SOP-7 / `.Agent/skills/git-diff-knowledge-update/SKILL.md`；纯样式 / 文案 / 文档改动在合并说明写「知识库：无影响」。
 3. **docs/ 只放现行文档**：一次性方案、调研记录、历史快照不放进 docs；要留痕就进 git 历史或 `.Agent/knowledge/` 变更日志。
 
 ## 已清理的旧文档

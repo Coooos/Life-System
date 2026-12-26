@@ -53,7 +53,12 @@ git commit -m "feat(wealth): 评分台账增加档位列"
 # 3) 合并前跑全量测试
 cd life-system && node tests/run-all.js && cd ..
 
-# 4) 回 dev 合并（保留分支边界），删分支，推送
+# 4) 合并前知识库体检（SOP-7）：最终 diff 有结构变化才做；纯样式/文案/文档跳过，写「知识库：无影响」
+cd life-system && node .Agent/skills/git-diff-knowledge-update/sync-knowledge.mjs --range=dev...HEAD --apply && cd ..
+#    按输出改对应知识册 → 更新该册「最后核对」→ docs 提交到任务分支 → 复查闸门
+pwsh -NoProfile -File life-system/tools/agent-lint.ps1
+
+# 5) 回 dev 合并（保留分支边界），删分支，推送
 git switch dev
 git merge --no-ff feat/wealth-score
 git branch -d feat/wealth-score
@@ -71,7 +76,7 @@ git push origin dev
 git switch dev && git pull --ff-only origin dev
 cd life-system && node tests/run-all.js && cd ..
 
-# 2) 版本号 bump + 文档/知识库同步（SOP-5 / SOP-7），提交进 dev
+# 2) 版本号 bump + 文档同步；在 dev 上跑知识库体检（SOP-7，范围 main...dev），提交进 dev
 git add -A -- life-system/
 git commit -m "chore(release): v1.2.0"
 git push origin dev
@@ -92,7 +97,7 @@ git merge --no-ff main
 git push origin dev
 ```
 
-**发版判定**：`node tests/run-all.js` 全绿 + 版本号已 bump + 知识册与代码一致 + `main` 的 tag 指向合并提交。
+**发版判定**：`node tests/run-all.js` 全绿 + `pwsh -NoProfile -File tools/agent-lint.ps1` 通过 + 版本号已 bump + 知识册与代码一致（`main...dev` 已体检）+ `main` 的 tag 指向合并提交。
 
 ## 四、hotfix：稳定版紧急修复
 
@@ -140,6 +145,7 @@ git branch -d hotfix/login-500
 - [ ] `main` 的每个 `vX.Y.Z` tag 都能在 `dev` 找到对应提交（已回灌）
 - [ ] `main` 上没有直接提交（`git log --first-parent main` 只有合并与 release 提交）
 - [ ] 全量测试全绿，版本号与 tag 一致
+- [ ] 任务分支合并前已做知识库体检（SOP-7）：结构变化已改册并更新「最后核对」，或在合并说明写明「知识库：无影响」；`agent-lint` 通过
 
 ## 七、常见问题
 

@@ -10,20 +10,20 @@
 0. **每次会话第一件事**：读 `.Agent/status/README.md`（"在办"表里有哪些 track），再读本次任务所属 track 的 `status/<track>/STATUS.md`。然后**用一句话复述**「track / 任务 / 做到哪 / 下一步」再动手；复述不对就停，先修状态文件。**跨 track 的活一律归 `infra`**（改 schema、改 server、改文档、动提交）。
 1. **接手仓库之前**：先读根目录 `README.md`（怎么跑、有哪些功能），再读 `docs/ARCHITECTURE.md`（分几层、数据怎么流）。
 2. **编码、诊断、审查、架构讨论之前**：先加载 `.Agent/knowledge/` 下相关的内容：
-   - `.Agent/knowledge/00-索引.md` —— 先读这张索引（按问题找册），再只打开需要的那一册：01 行动中心 / 02 数据分析 / 03 复盘 / 04 理财 / 05 奖励 / 06 设置与数据 / 07 地基（跨页面的规则·存储·server·样式）/ 08–09 变更日志。
+   - `.Agent/knowledge/00-索引.md` —— 先读这张索引（按问题找册），再只打开需要的那一册：01 行动中心 / 02 数据分析 / 03 复盘 / 04 理财 / 05 奖励 / 06 设置与数据 / 07 地基（跨页面的规则·存储·server·样式）/ 10 健康 / 08–09 变更日志。
 3. **历史经验相关时**（以前调试过同类问题、启动或构建失败过、有既定的设计决策或流程）：动手前**按主题**检索 `.Agent/experience/`：
    - `.Agent/experience/experience.md` —— 踩坑经验库，每条含「现象 / 根因 / 修复 / 防再犯 / 涉及文件」。
 4. **找标准流程**：按任务类型挑 `.Agent/skills/` 下匹配的 skill，**读它的 `SKILL.md` 并完整照做**：
    - `.Agent/skills/skills.md` —— SOP 总纲（新增功能、修 bug、改规则数字、数据迁移、测试发布、提交规范、改数据库结构、商城奖励增删、分支发版）。
    - `.Agent/skills/git-flow/SKILL.md` —— 简版 Git Flow：开分支、合并、发版、hotfix。
-   - `.Agent/skills/git-diff-knowledge-update/SKILL.md` —— 按 git diff 更新知识库。
+   - `.Agent/skills/git-diff-knowledge-update/SKILL.md` —— 合并前按 git diff 更新知识库（SOP-7）。
    - `.Agent/skills/grill/SKILL.md` —— 需求说不清时先追问（一轮 2–3 问，结论落 `REQUIREMENTS.md`）。
    - `.Agent/skills/tdd/SKILL.md` —— 测试先行：先写一条会失败的断言，再写最少实现。
    - `.Agent/skills/diagnosing-bugs/SKILL.md` —— 硬 bug 排查：先造能变红的回路，再最小化、提假设、修。
 5. **开新功能 / 修 bug / 改结构**：先按 `.Agent/skills/skills.md` 的 SOP 写清"做什么、怎么算做完"再动手——新增功能 SOP-1、修 bug SOP-2、改规则数字 SOP-3、改数据库结构 SOP-8。
-6. **收工**（不许省）：改 `status/<track>/STATUS.md`，再同步 `status/README.md` "在办"表的状态与最近更新两列。**没干活的 track 不要新建文件**，空状态比没有更糟。收工前跑 `pwsh -File tools/agent-lint.ps1`，`error=0` 才算收工：断链、在办表与 `STATUS.md` 日期不一致、索引漏登记、遗留临时文件都会在这里暴露。
+6. **收工**（不许省）：改 `status/<track>/STATUS.md`，再同步 `status/README.md` "在办"表的状态与最近更新两列。**没干活的 track 不要新建文件**，空状态比没有更糟。收工前跑 `pwsh -File tools/agent-lint.ps1`，`error=0 warn=0` 才算收工：断链、在办表与 `STATUS.md` 日期不一致、索引漏登记或重复、知识册缺「最后核对」、status/日志超体量、遗留临时文件都会在这里暴露。
 
-> 读完这几样之后，只加载**本次任务真正需要**的那一节，不要整册通读（最大的一册 21KB，整读等于自造一辆上下文卡车）。
+> 读完这几样之后，只加载**本次任务真正需要**的那一节，不要整册通读（单册可能上千行，整读等于自造一辆上下文卡车）。
 
 ---
 
@@ -40,7 +40,7 @@
 
 ## 3. 什么时候必须更新 Knowledge
 
-源码改动**实质影响**以下任一项后，先跑 `git-diff-knowledge-update`，按它给出的范围 / 摘要 / 校对清单处理，再改写 `.Agent/knowledge/` 下对应的那一册（定位见 `00-索引.md`）：
+**时机：任务分支合回 `dev` 之前（发版前 `main...dev`）统一更新，开发途中不边写边改。** 源码改动**实质影响**以下任一项时，在任务分支上跑 `git-diff-knowledge-update`（SOP-7，范围 `dev...HEAD`），按它给出的范围 / 摘要 / 校对清单处理，再改写 `.Agent/knowledge/` 下对应的那一册（定位见 `00-索引.md`），并把该册首段 `> 最后核对：YYYY-MM-DD` 改成今天：
 
 - 架构分区与分层、页面脚本加载顺序
 - API 路由、页面或标签页取值（主壳 `page`、wealth `tab`）
@@ -49,7 +49,7 @@
 - 规则块数字（权重 / 阈值 / 分类）
 - 启动与构建方式、平台支持
 
-脚本只负责列 diff 和追加变更日志，**正文的实质改动必须自己动手改**。
+脚本只负责列 diff 和追加**一行摘要**变更日志，**正文的实质改动必须自己动手改**。知识册改动提交到任务分支后再 `--no-ff` 合并；纯样式 / 文案 / 文档改动不触发，在合并说明写「知识库：无影响」。每册有体量上限，status 与变更日志也有上限（`agent-lint` 会卡）。
 
 ---
 

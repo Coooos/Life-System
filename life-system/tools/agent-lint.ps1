@@ -5,10 +5,10 @@
 .DESCRIPTION
     对 AGENTS.md 与 .Agent 做结构一致性检查，把「文档写了什么」和「磁盘上实际有什么」对上：
     - 断链：AGENTS.md / README.md / .Agent 下 markdown 的相对链接能否解析
-    - status：在办表里的 track 是否都有 STATUS.md，STATUS.md 是否有「上次更新」「下一步」，是否有孤儿 track 目录
-    - knowledge：00-索引.md 存在；未被索引引用的册给出提示
+    - status：在办表里的 track 是否都有 STATUS.md，STATUS.md 是否有「上次更新」「下一步」、是否有孤儿 track 目录、体量是否超预算
+    - knowledge：00-索引.md 存在、册清单无重复行；每册有「最后核对」；单册 ≤MaxKnowledgeKB；变更日志 ≤MaxChangelogKB 且单行 ≤MaxChangelogLineChars
     - skills：每个 skills/<name>/ 下是否有 SKILL.md
-    - 遗留占位符 {{...}}、.Agent 下的临时日志、AGENTS.md 与单册体量预算
+    - 遗留占位符 {{...}}、.Agent 下的临时日志、AGENTS.md 行数预算与 .Agent/status 体量预算
 
     退出码：0 无 error；1 有 error（-Strict 时警告也算）；2 参数或路径错误。
 
@@ -21,6 +21,9 @@ param(
     [string]$RepoRoot,
     [int]$MaxAgentsLines = 120,
     [int]$MaxKnowledgeKB = 30,
+    [int]$MaxStatusKB = 28,
+    [int]$MaxChangelogKB = 40,
+    [int]$MaxChangelogLineChars = 600,
     [switch]$Strict
 )
 
@@ -113,6 +116,15 @@ if (-not (Test-Path -LiteralPath $statusReadme)) {
     foreach ($d in $dirs) {
         if ($tracks -notcontains $d.Name) { Add-Warn "status/$($d.Name)/ 目录未出现在在办表（孤儿 track 或表未更新）" }
     }
+    # 每次开场都要读 status/：只允许放“当前快照”，体量超了就是又写成日记了
+    $statusFiles = @($statusReadme)
+    if (Test-Path -LiteralPath (Join-Path $agentDir 'status')) {
+        $statusFiles += @(Get-ChildItem -LiteralPath (Join-Path $agentDir 'status') -Recurse -Filter 'STATUS.md' -File -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+    }
+    foreach ($sf in $statusFiles) {
+        $kb = [math]::Round((Get-Item -LiteralPath $sf).Length / 1KB, 1)
+        if ($kb -gt $MaxStatusKB) { Add-Warn "status 文件 $(Rel $sf) 体量 $kb KB，超过 $MaxStatusKB KB（只留当前快照，历史去 git log）" }
+    }
 }
 
 # ---------- 3. knowledge ----------
@@ -128,11 +140,34 @@ if (-not (Test-Path -LiteralPath $kdir)) {
             if ($f.Name -eq '00-索引.md') { continue }
             if ($idxText -notmatch [regex]::Escape($f.Name)) { Add-Warn "knowledge/$($f.Name) 未被 00-索引.md 引用" }
         }
+        # 「二、册清单」表里同一册只允许出现一行（重复行说明索引没维护干净）
+        $inBookList = $false
+        $seenBooks = @{}
+        foreach ($line in ($idxText -split "`r?`n")) {
+            if ($line -match '^##\s+') { $inBookList = ($line -match '^##\s+二、册清单') ; continue }
+            if (-not $inBookList) { continue }
+            $bm = [regex]::Match($line, '^\|\s*\[[^\]]+\]\(([^)]+\.md)\)\s*\|')
+            if ($bm.Success) {
+                $book = $bm.Groups[1].Value
+                if ($seenBooks.ContainsKey($book)) { Add-Warn "knowledge/00-索引.md 册清单里 $book 重复出现（同一册只留一行）" }
+                $seenBooks[$book] = $true
+            }
+        }
     }
     foreach ($f in (Get-ChildItem -LiteralPath $kdir -Filter '*.md' -File)) {
-        if ($f.Name -match '^(08|09)-') { continue }   # 变更日志是 append-only，不设体量预算
         $kb = [math]::Round($f.Length / 1KB, 1)
+        if ($f.Name -match '^(08|09)-') {
+            # 变更日志：单月册预算 + 必须一行摘要，防止再贴几千字长文
+            if ($kb -gt $MaxChangelogKB) { Add-Warn "knowledge/$($f.Name) 体量 $kb KB，超过变更日志 $MaxChangelogKB KB 预算（再按月拆周或压摘要）" }
+            $overlong = @(Get-Content -LiteralPath $f.FullName -Encoding UTF8 | Where-Object { $_.Length -gt $MaxChangelogLineChars }).Count
+            if ($overlong -gt 0) { Add-Warn "knowledge/$($f.Name) 有 $overlong 条超过 $MaxChangelogLineChars 字符（只留一行摘要，细节去 commit 日志）" }
+            continue
+        }
         if ($kb -gt $MaxKnowledgeKB) { Add-Warn "knowledge/$($f.Name) 体量 $kb KB，超过 $MaxKnowledgeKB KB 预算" }
+        if ($f.Name -ne '00-索引.md') {
+            $raw = Get-Content -LiteralPath $f.FullName -Raw -Encoding UTF8
+            if ($raw -notmatch '最后核对[：:]\s*\d{4}-\d{2}-\d{2}') { Add-Warn "knowledge/$($f.Name) 缺「> 最后核对：YYYY-MM-DD」" }
+        }
     }
 }
 
