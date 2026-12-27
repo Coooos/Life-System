@@ -59,7 +59,7 @@
 }
 .review-page .rv-head-actions {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: var(--sp-2);
   flex: 0 0 auto;
 }
@@ -101,14 +101,19 @@
   display: grid;
   grid-template-columns: 5fr 7fr;
   gap: var(--sp-4);
-  align-items: start;
+  align-items: stretch;
 }
+/* margin:0 必须写：03-dashboard 的 `.review-page .card + .card{margin-top:14px}` 会漏进网格，
+   .card 自带 margin-bottom:20px，不清掉就会两卡顶边差 14px、卡间空隙 50px（2026-12-26 审查） */
 .review-page .rv-grid > .card {
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   padding: 18px 20px;
   min-width: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
 }
 .review-page .rv-trend-card { grid-column: 1 / -1; }
 
@@ -202,7 +207,7 @@
 .review-page .rv-side-empty { color: var(--faint); font-weight: 500; }
 
 /* 五维圆点行 */
-.review-page .rv-dims { display: flex; flex-direction: column; gap: 11px; padding-top: 14px; }
+.review-page .rv-dims { display: flex; flex-direction: column; gap: 11px; padding-top: 14px; margin-bottom: 14px; }
 .review-page .rv-dim {
   display: grid;
   grid-template-columns: 64px minmax(0, 1fr) auto;
@@ -233,7 +238,7 @@
 }
 .review-page .rv-dim-val small { font-size: 10.5px; font-weight: 500; color: var(--muted); margin-left: 1px; }
 .review-page .rv-weight-note {
-  margin: 14px 0 0;
+  margin: auto 0 0;
   padding-top: 10px;
   border-top: 1px dashed var(--line-soft);
   font-size: 11.5px;
@@ -270,9 +275,10 @@
   border-color: var(--line-hover);
   box-shadow: var(--focus-ring);
 }
+.review-page .rv-j-ta-fun { margin-bottom: 14px; }  /* 与底部 footer 的最小间距（footer 用 margin-top:auto 沉底） */
 .review-page .rv-count-over { color: var(--rose); }
 .review-page .rv-j-footer {
-  margin-top: 14px;
+  margin-top: auto;
   padding-top: 12px;
   border-top: 1px solid var(--line-soft);
   display: flex;
@@ -336,16 +342,23 @@
   justify-content: flex-end;
   gap: 6px;
 }
+/* 数值标签改为绝对定位贴在柱顶（bottom 由模板内联按柱高给），不再固定在柱图区顶部（2026-12-26 审查） */
 .review-page .rv-bar-vv {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
   height: 16px;
   line-height: 16px;
+  white-space: nowrap;
   font-family: var(--mono);
   font-size: 11.5px;
   font-weight: 600;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+  pointer-events: none;
 }
 .review-page .rv-bar-track {
+  position: relative;
   height: 104px;
   width: 100%;
   display: flex;
@@ -380,8 +393,48 @@
 .review-page .rv-bar-col.on .rv-bar-ll { color: var(--text); font-weight: 700; }
 
 /* ==================== 折线趋势卡（复用全局 trend-* 类，仅补间距） ==================== */
-.review-page .rv-line-card { margin-top: 14px; }
+.review-page .rv-line-card { margin-top: 16px; }
 .review-page .rv-line-card .trend-cols { margin-top: 2px; }
+.review-page .rv-line-card .chart-scroll { min-width: 0; }
+
+/* ==================== 对照修复（2026-12-26 逐页 UI 审查） ==================== */
+/* 1) 财务卡标题：h3 / 提示 / 月份切换 三个子元素被 space-between 均分，切换器跑到中间；
+ *    模板已把提示挪到切换器前面，这里让提示吃掉多余空白、切换器贴右（与「本月总结」切换器右缘对齐） */
+.review-page .finance-card .card-title .muted.small { margin-right: auto; }
+.review-page .finance-card .card-title .month-switch { margin-left: 0; flex: none; }
+
+/* 2) 大笔收支明细：分类列 .grow 不伸展（旧 .grow 只在 .list-item 下生效），金额/删除按钮跟着文字乱跑 */
+.review-page .tx-row .grow { flex: 1 1 auto; min-width: 0; }
+.review-page .tx-row .tx-date { flex: 0 0 84px; }
+.review-page .tx-row .badge { flex: none; }
+.review-page .tx-amt { flex: 0 0 auto; min-width: 92px; text-align: right; white-space: nowrap; }
+.review-page .tx-row > .btn { flex: 0 0 auto; }
+
+/* 3) 「记一笔」/ 总账 / 预算行控件统一 34px 高（原先下拉 36、输入 34、按钮 32.19、预算 btn-sm 27 四档） */
+.review-page .form-row input,
+.review-page .form-row select,
+.review-page .form-row .btn,
+.review-page .ledger-form input,
+.review-page .ledger-form .btn { height: 34px; box-sizing: border-box; }
+.review-page .form-row .btn,
+.review-page .ledger-form .btn { padding-top: 0; padding-bottom: 0; }
+.review-page .ledger-form { align-items: flex-end; }
+/* 预算行（input 34 + btn-sm）与记一笔行同高；.btn-sm 在这里被上面规则覆盖为 34px */
+.review-page .fin-sec .form-row { align-items: center; }
+
+/* 4) 手动覆盖展开：1366 宽时 footer 会被挤成两行（按钮组独占第二行、左侧大片空），
+ *    1400 以下主动纵向排；用 class 不用 :has（旧内核兼容） */
+@media (max-width: 1400px) {
+  .review-page .rv-j-footer.is-override { flex-direction: column; align-items: stretch; gap: 10px; }
+  .review-page .rv-j-footer.is-override .rv-j-actions { margin-left: 0; justify-content: flex-end; }
+}
+
+/* 5) ≤640 明细行换行布局：分类不再被压成竖排、金额不断行 */
+@media (max-width: 640px) {
+  .review-page .tx-row { flex-wrap: wrap; row-gap: 6px; }
+  .review-page .tx-row .grow { flex: 1 1 100%; order: 5; padding-left: 94px; min-width: 0; }
+  .review-page .tx-row .tx-amt { margin-left: auto; }
+}
 
 /* ==================== 响应式 ==================== */
 @media (max-width: 1100px) {

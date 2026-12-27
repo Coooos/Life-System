@@ -4,7 +4,43 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>生活系统 life-system</title>
-<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="icon" type="image/png" href="assets/favicon.png?v=2">
+<!-- PWA：manifest；颜色对齐 css/tokens.css —— 亮色 --bg-0 #F1F3EE / --accent #4C7A39，暗色 --accent #A9CF8E（manifest 只支持单个 theme_color，取亮色默认值） -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#4C7A39">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#A9CF8E">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+<script>
+/* 应用内手动换肤（<html data-theme>，见 js/ui/app.js applyTheme）后，同步已安装 PWA 标题栏颜色；
+ * 应用尚未初始化 data-theme 时不接管，保留上面两条 media meta 跟随系统深浅色。 */
+(function () {
+  var LIGHT = "#4C7A39", DARK = "#A9CF8E";
+  function syncThemeColor() {
+    var theme = document.documentElement.getAttribute("data-theme");
+    if (theme !== "light" && theme !== "dark") return;
+    var color = theme === "dark" ? DARK : LIGHT;
+    var metas = document.querySelectorAll('meta[name="theme-color"]');
+    for (var i = 0; i < metas.length; i++) {
+      metas[i].setAttribute("content", color);
+      metas[i].setAttribute("media", "all");
+    }
+  }
+  syncThemeColor();
+  if (typeof MutationObserver !== "undefined") {
+    new MutationObserver(syncThemeColor).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  }
+})();
+</script>
+<script>
+/* PWA：注册零缓存 pass-through SW（sw.js）。仅 http/https 安全上下文且浏览器支持时注册；失败静默，不影响应用 */
+(function () {
+  if (location.protocol !== "http:" && location.protocol !== "https:") return;
+  if (!("serviceWorker" in navigator)) return;
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("sw.js").catch(function () {});
+  });
+})();
+</script>
 <link rel="stylesheet" href="css/tokens.css">
 <!-- 主壳样式按分节保序切块：01 通用组件 → 02 侧栏布局 → 03 仪表盘 → 04 图标 → 05 健康 → 06 行动中心 → 07 换肤覆盖；顺序即层叠顺序 -->
 <link rel="stylesheet" href="css/01-base.css">
@@ -23,6 +59,8 @@
 <!-- 2026-12-22 奖励 / 设置排版（B 货架橱窗 + C 运维终端）排版层；同样必须排在 07 之后、wealth.css 之前 -->
 <link rel="stylesheet" href="css/13-rewards-showcase.css">
 <link rel="stylesheet" href="css/14-settings-ops.css">
+<!-- 2026-12-26 方案 B「图标轨道 · 宽幅」壳层 + 行动中心一屏固定；必须在 14 之后、wealth.css 之前 -->
+<link rel="stylesheet" href="css/15-plan-b.css">
 <link rel="stylesheet" href="css/wealth.css">
 </head>
 <body>

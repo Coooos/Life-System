@@ -12,7 +12,7 @@
           <span class="today-kicker">{{ todayStr }}</span>
           <h1>今天，先完成最重要的一步</h1>
           <p v-if="todayActionCount">还有 <b>{{ todayActionCount }}</b> 项待完成 · 已完成 {{ todayDoneCount }} 个习惯</p>
-          <p v-else>今天的行动已经完成，可以安心记录一点值得记住的事。</p>
+          <p v-else>今天的行动已经完成，可以去复盘看看这一周过得怎么样。</p>
         </div>
         <div class="today-command-action">
           <button v-if="nextTodayAction && nextTodayAction.type==='habit'" class="btn btn-primary today-primary-action" @click="toggleTodayHabit(nextTodayAction.id)">
@@ -21,7 +21,7 @@
           <button v-else-if="nextTodayAction && nextTodayAction.type==='action'" class="btn btn-primary today-primary-action" @click="completeAction(findAction(nextTodayAction.id))">
             {{ nextTodayAction.label }}
           </button>
-          <button v-else class="btn btn-primary" @click="focusFun">记录一件趣事</button>
+          <button v-else class="btn btn-primary" @click="goPage('review')">写本周复盘</button>
           <button class="today-more" @click="goPage('dashboard')">查看本月状态 →</button>
         </div>
       </div>
@@ -115,7 +115,7 @@
               <select :value="(actionDraft.schedExtra || '').split('-')[1] || '1'" aria-label="农历日" style="width:80px" @change="onActionLunarPart('d', +$event.target.value)"><option v-for="d in 30" :key="d" :value="d">{{ lunarDayName(d) }}</option></select>
             </span>
             <input v-if="actionDraft.schedType !== 'none'" v-model="actionDraft.schedEnd" type="date" aria-label="结束重复（可选）" title="结束重复：不填 = 永不结束；到此日为止（含当天）">
-            <input v-model="actionDraft.remindTime" type="time" aria-label="提醒时间（可选）" title="提醒时间：当天到点提醒，需保持页面打开">
+            <input v-model="actionDraft.remindTime" type="time" aria-label="提醒时间（可选）" title="提醒时间：当天到点由本机服务弹 Windows 通知">
             <button class="btn btn-primary btn-sm" @click="addAction">保存</button>
             <button class="btn btn-sm btn-ghost" @click="actionFormOpen=false">取消</button>
           </div>
@@ -128,6 +128,7 @@
                 <span v-if="taskRemindLabel(a)" class="task-remind">⏰ {{ taskRemindLabel(a) }}</span>
                 <span v-if="isRecurringTask(a)">周期 · {{ taskSchedLabel(a) }} · {{ taskRecurStateText(a) }}<template v-if="taskEndLabel(a)"> · {{ taskEndLabel(a) }}</template><template v-if="a.note"> · {{ a.note }}</template></span>
                 <span v-else>{{ actionSourceLabel(a) }}<template v-if="a.dueDate"> · <i :class="{overdue:a.dueDate < todayStr}">{{ a.dueDate < todayStr ? '已过期 ' : '截止 ' }}{{ a.dueDate }}</i></template></span>
+                <span v-if="taskChecklistSummary(a).total" class="task-subtask-chip">☑ {{ taskChecklistSummary(a).done }}/{{ taskChecklistSummary(a).total }}</span>
               </div>
               <div class="action-tools">
                 <template v-if="!isRecurringTask(a)">
@@ -257,35 +258,7 @@
         </div>
       </div>
 
-      <div class="card">
-        <div class="card-title">
-          <h3><span class="t-ico t-sky"><ui-icon name="heart" /></span>生活趣事</h3>
-          <div class="form-row" style="margin:0;gap:6px">
-            <input class="fun-input" v-model="ff.content" placeholder="记一件今天值得记住的事…" style="width:260px;max-width:40vw" @keyup.enter="addFun">
-            <input v-model="ff.tags" placeholder="标签" style="width:100px">
-            <button class="btn btn-primary btn-sm" @click="addFun">记下</button>
-          </div>
-        </div>
-        <div v-if="!funList.length" class="empty-state">
-          <span class="es-emoji es-rose"><ui-icon name="heart" /></span>
-          <span class="es-title">还没有趣事</span>
-          <span class="es-text">遇到开心、值得回味的小事，随手记下来</span>
-        </div>
-        <!-- 时间线：左侧竖线 + 圆点，日期用胶囊，读起来像一条轨迹而不是表格 -->
-        <div v-if="funList.length" class="tl">
-          <div v-for="e in funList" :key="e.id" class="tl-node">
-            <span class="tl-dot"></span>
-            <div class="tl-body">
-              <div class="tl-head">
-                <span class="tl-date-pill">{{ e.date }}</span>
-                <button class="tl-del" title="删除" @click="removeFun(e.id)">✕</button>
-              </div>
-              <div class="tl-text">{{ e.content }}<template v-for="t in (e.tags || '').split(',')" :key="t"><span v-if="t.trim()" class="tag">{{ t.trim() }}</span></template></div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
+      </section>
 `;
   if (typeof LS !== "undefined" && LS.register) LS.register("ui.templates.today", ["ui.templates"], T.today);
 })();

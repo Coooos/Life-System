@@ -17,7 +17,7 @@ function fresh() { return new LifeDb(":memory:").open(); }
 {
   const db = fresh();
   ok(db.version === SCHEMA_VERSION, "schema 版本写入成功", db.version);
-  ok(SCHEMA_VERSION === 18, "SCHEMA_VERSION 常量为 18", SCHEMA_VERSION);
+  ok(SCHEMA_VERSION === 21, "SCHEMA_VERSION 常量为 21", SCHEMA_VERSION);
   const names = db.db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => r.name);
   ok(names.includes("habits") && names.includes("habit_logs") && names.includes("redemptions"), "实体表已建", names);
   ok(names.includes("actions"), "actions 表已建", names);
@@ -448,6 +448,163 @@ function fresh() { return new LifeDb(":memory:").open(); }
   fs.unlinkSync(f);
 }
 
+/* ---- schema v19：tasks 新增 checklist（任务子项清单 JSON 文本） ----
+ * 按上一版（v18，有 sched_extra / remind_time、无 checklist）的 tasks 旧结构造库，open 后必须自动 ALTER 补列、
+ * 旧行读出空串默认值、新字段可写入往返、再次 open 不重复 ALTER。 */
+{
+  const os = require("node:os");
+  const path = require("node:path");
+  const fs = require("node:fs");
+  const { DatabaseSync } = require("node:sqlite");
+  const f = path.join(os.tmpdir(), "life-system-v19-" + Date.now() + ".db");
+
+  const old = new DatabaseSync(f);
+  old.exec(`CREATE TABLE tasks (
+    id TEXT PRIMARY KEY, title TEXT NOT NULL, list_id TEXT NOT NULL DEFAULT 'default',
+    status TEXT NOT NULL DEFAULT 'todo', due_date TEXT NOT NULL DEFAULT '', priority TEXT NOT NULL DEFAULT 'none',
+    note TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'manual', source_id TEXT NOT NULL DEFAULT '',
+    created_at_user TEXT NOT NULL DEFAULT '', completed_at TEXT NOT NULL DEFAULT '', sort_order INTEGER NOT NULL DEFAULT 0,
+    schedule_type TEXT NOT NULL DEFAULT 'none', schedule_n INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1,
+    end_date TEXT NOT NULL DEFAULT '', sched_extra TEXT NOT NULL DEFAULT '', remind_time TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    deleted_at TEXT
+  )`);
+  old.exec("INSERT INTO tasks(id,title,status,schedule_type,schedule_n) VALUES('v18-task','旧任务','todo','none',0)");
+  old.close();
+
+  const db = new LifeDb(f).open();
+  ok(db.migrated.indexOf("tasks.checklist") >= 0, "旧库自动补上 tasks.checklist 列", db.migrated);
+  const oldRow = db.read("tasks").find((t) => t.id === "v18-task");
+  ok(oldRow && oldRow.checklist === "", "旧行 checklist 读回空串默认值", oldRow);
+
+  const raw = JSON.stringify({ items: [{ id: "c1", text: "子项" }], done: { once: ["c1"] } });
+  db.replace("tasks", [{
+    id: "v18-task", title: "旧任务", listId: "default", status: "todo", dueDate: "",
+    schedType: "none", schedN: 0, active: true, endDate: "", schedExtra: "", remindTime: "", checklist: raw
+  }]);
+  const back = db.read("tasks").find((t) => t.id === "v18-task");
+  ok(back.checklist === raw, "checklist 写入往返保真", back.checklist);
+  db.close();
+
+  const db2 = new LifeDb(f).open();
+  ok(db2.migrated.length === 0, "checklist 列已存在时不再重复 ALTER（幂等）", db2.migrated);
+  const back2 = db2.read("tasks").find((t) => t.id === "v18-task");
+  ok(back2.checklist === raw, "二次打开 checklist 数据不丢", back2.checklist);
+  db2.close();
+  fs.unlinkSync(f);
+}
+
+/* ---- schema v20：habits 新增 checklist（习惯子任务清单 JSON 文本，方案 B） ----
+ * 按上一版（v19：habits 无 checklist、tasks 已有 checklist）的旧结构造库，open 后必须自动 ALTER 补列、
+ * 旧习惯行读出空串默认值、新字段可写入往返、再次 open 不重复 ALTER。 */
+{
+  const os = require("node:os");
+  const path = require("node:path");
+  const fs = require("node:fs");
+  const { DatabaseSync } = require("node:sqlite");
+  const f = path.join(os.tmpdir(), "life-system-v20-" + Date.now() + ".db");
+
+  const old = new DatabaseSync(f);
+  old.exec(`CREATE TABLE habits (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    group_name TEXT NOT NULL DEFAULT '健康',
+    active INTEGER NOT NULL DEFAULT 1,
+    archived INTEGER NOT NULL DEFAULT 0,
+    valid_from TEXT,
+    valid_to TEXT,
+    schedule_type TEXT NOT NULL DEFAULT 'daily',
+    schedule_n INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    deleted_at TEXT
+  )`);
+  old.exec(`CREATE TABLE tasks (
+    id TEXT PRIMARY KEY, title TEXT NOT NULL, list_id TEXT NOT NULL DEFAULT 'default',
+    status TEXT NOT NULL DEFAULT 'todo', due_date TEXT NOT NULL DEFAULT '', priority TEXT NOT NULL DEFAULT 'none',
+    note TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'manual', source_id TEXT NOT NULL DEFAULT '',
+    created_at_user TEXT NOT NULL DEFAULT '', completed_at TEXT NOT NULL DEFAULT '', sort_order INTEGER NOT NULL DEFAULT 0,
+    schedule_type TEXT NOT NULL DEFAULT 'none', schedule_n INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1,
+    end_date TEXT NOT NULL DEFAULT '', sched_extra TEXT NOT NULL DEFAULT '', remind_time TEXT NOT NULL DEFAULT '',
+    checklist TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    deleted_at TEXT
+  )`);
+  old.exec("INSERT INTO habits(id,name,group_name,active,archived,schedule_type,schedule_n) VALUES('v19-habit','旧习惯','健康',1,0,'daily',1)");
+  old.close();
+
+  const db = new LifeDb(f).open();
+  ok(db.migrated.indexOf("habits.checklist") >= 0, "旧库自动补上 habits.checklist 列", db.migrated);
+  const oldRow = db.read("habits").find((h) => h.id === "v19-habit");
+  ok(oldRow && oldRow.checklist === "", "旧习惯行 checklist 读回空串默认值", oldRow);
+
+  const raw = JSON.stringify({ items: [{ id: "hc1", text: "喝一杯水" }], done: { "2026-12-26": ["hc1"] } });
+  db.replace("habits", [{
+    id: "v19-habit", name: "旧习惯", group: "健康", active: true, archived: false,
+    schedType: "daily", schedN: 1, checklist: raw
+  }]);
+  const back = db.read("habits").find((h) => h.id === "v19-habit");
+  ok(back.checklist === raw, "习惯 checklist 写入往返保真", back.checklist);
+  db.close();
+
+  const db2 = new LifeDb(f).open();
+  ok(db2.migrated.length === 0, "habits.checklist 列已存在时不再重复 ALTER（幂等）", db2.migrated);
+  const back2 = db2.read("habits").find((h) => h.id === "v19-habit");
+  ok(back2.checklist === raw, "二次打开习惯 checklist 数据不丢", back2.checklist);
+  db2.close();
+  fs.unlinkSync(f);
+}
+
+/* ---- schema v21：week_summaries 新增 fun（周复盘第 4 项「趣事」；旧生活趣事卡已删） ----
+ * 按上一版（v20：week_summaries 无 fun 列）的旧结构造库，open 后必须自动 ALTER 补列、
+ * 旧周复盘行读出空串默认值、新字段可写入往返、再次 open 不重复 ALTER。 */
+{
+  const os = require("node:os");
+  const path = require("node:path");
+  const fs = require("node:fs");
+  const { DatabaseSync } = require("node:sqlite");
+  const f = path.join(os.tmpdir(), "life-system-v21-" + Date.now() + ".db");
+
+  const old = new DatabaseSync(f);
+  old.exec(`CREATE TABLE week_summaries (
+    id TEXT PRIMARY KEY,
+    week_key TEXT NOT NULL UNIQUE,
+    highlights TEXT NOT NULL DEFAULT '',
+    shortcomings TEXT NOT NULL DEFAULT '',
+    next_plan TEXT NOT NULL DEFAULT '',
+    score REAL,
+    override INTEGER NOT NULL DEFAULT 0,
+    total REAL NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    deleted_at TEXT
+  )`);
+  old.exec("INSERT INTO week_summaries(week_key,highlights) VALUES('2026-W50','旧亮点')");
+  old.close();
+
+  const db = new LifeDb(f).open();
+  ok(db.migrated.indexOf("week_summaries.fun") >= 0, "旧库自动补上 week_summaries.fun 列", db.migrated);
+  const oldRow = (db.read("weekSummaries") || {})["2026-W50"];
+  ok(oldRow && oldRow.fun === "" && oldRow.highlights === "旧亮点", "旧周复盘行 fun 读回空串默认值、旧字段不丢", oldRow);
+
+  const funText = "09-28 和 Lulu 吃了火锅\n09-30 看了一场烟花";
+  db.replace("weekSummaries", {
+    "2026-W50": { highlights: "旧亮点", shortcomings: "", nextPlan: "", fun: funText, override: false, total: 0 }
+  });
+  const back = db.read("weekSummaries")["2026-W50"];
+  ok(back.fun === funText, "周复盘 fun 写入往返保真（含多行）", back.fun);
+  db.close();
+
+  const db2 = new LifeDb(f).open();
+  ok(db2.migrated.length === 0, "week_summaries.fun 列已存在时不再重复 ALTER（幂等）", db2.migrated);
+  const back2 = db2.read("weekSummaries")["2026-W50"];
+  ok(back2.fun === funText && back2.highlights === "旧亮点", "二次打开周复盘 fun 数据不丢", back2);
+  db2.close();
+  fs.unlinkSync(f);
+}
+
 /* ---- habits.archived 在正常库里的类型往返 ---- */
 {
   const db = fresh();
@@ -634,5 +791,253 @@ function fresh() { return new LifeDb(":memory:").open(); }
   db.close();
 }
 
-console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
-process.exit(fail ? 1 : 0);
+/* ---- 20. WAL 改造：pragma / 关闭清理 / 并发等锁 / 在线备份 / 恢复 guard ----
+ * 这些用例必须用临时文件库：:memory: 不支持 WAL（journal_mode 恒为 memory）。
+ * 并发写用 worker_threads 起第二个连接——node:sqlite 是同步 API，
+ * 同一线程里第二个写会阻塞事件循环，没法和第一个连接的「持锁等待」交叠。 */
+(async () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const path = require("node:path");
+  const { Worker } = require("node:worker_threads");
+  const { DatabaseSync: RawDb } = require("node:sqlite");
+  const { integrity: backupIntegrity, restoreDatabase } = require("../tools/db-backup.js");
+
+  const tmpDbPath = (prefix) => path.join(
+    os.tmpdir(),
+    "life-wal-" + prefix + "-" + process.pid + "-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7) + ".db"
+  );
+  const rmQuiet = (p) => { try { fs.rmSync(p, { force: true }); } catch (_) { /* 忽略 */ } };
+  const sidecars = (p) => ["-wal", "-shm"].filter((s) => fs.existsSync(p + s));
+
+  /* 起一个持有写事务的 worker：BEGIN IMMEDIATE 后发 locked，holdMs 后 COMMIT。
+   * 返回 { locked, done } 两个 Promise，便于主流程精确卡点。 */
+  function startWriteHolder(file, holdMs) {
+    let resolveLocked, resolveDone;
+    const locked = new Promise((r) => { resolveLocked = r; });
+    const done = new Promise((r) => { resolveDone = r; });
+    const worker = new Worker(`
+      const { parentPort } = require("node:worker_threads");
+      const { DatabaseSync } = require("node:sqlite");
+      const db = new DatabaseSync(${JSON.stringify(file)});
+      db.exec("PRAGMA busy_timeout=5000");
+      db.exec("BEGIN IMMEDIATE");
+      db.prepare("INSERT INTO wal_probe(v) VALUES('holder')").run();
+      parentPort.postMessage("locked");
+      setTimeout(() => {
+        try { db.exec("COMMIT"); } catch (e) {}
+        try { db.close(); } catch (e) {}
+        parentPort.postMessage("done");
+      }, ${holdMs});
+    `, { eval: true });
+    worker.on("message", (m) => {
+      if (m === "locked") resolveLocked();
+      else if (m === "done") { try { worker.terminate(); } catch (_) {} resolveDone(); }
+    });
+    worker.on("error", () => { resolveLocked(); resolveDone(); });
+    return { locked, done };
+  }
+
+  /* 20a. 文件库打开即 WAL，busy_timeout/synchronous 生效；close 幂等且清 sidecar */
+  {
+    const f = tmpDbPath("pragma");
+    const db = new LifeDb(f).open();
+    ok(db.db.prepare("PRAGMA journal_mode").get().journal_mode === "wal", "文件库 open 后 journal_mode=wal");
+    ok(db.db.prepare("PRAGMA busy_timeout").get().timeout === 5000, "busy_timeout=5000ms 生效");
+    ok(db.db.prepare("PRAGMA synchronous").get().synchronous === 1, "synchronous=NORMAL(1) 生效",
+      db.db.prepare("PRAGMA synchronous").get().synchronous);
+    db.close();
+    ok(db.db === null, "close 后内部连接置空");
+    let secondCloseOk = false;
+    try { db.close(); secondCloseOk = true; } catch (e) { secondCloseOk = false; }
+    ok(secondCloseOk, "close() 幂等，重复调用不抛错");
+    ok(sidecars(f).length === 0, "正常 close 后目录里没有 -wal/-shm 残留", sidecars(f));
+    rmQuiet(f);
+  }
+
+  /* 20b. 一个连接持写锁时，另一个连接写入会等待锁释放，而不是立刻 SQLITE_BUSY */
+  {
+    const f = tmpDbPath("wait");
+    const setup = new RawDb(f);
+    setup.exec("PRAGMA journal_mode=WAL");
+    setup.exec("CREATE TABLE wal_probe(id INTEGER PRIMARY KEY, v TEXT)");
+    setup.close();
+
+    const waiter = new LifeDb(f).open();   // 先开好，避免 open 的建表语句参与等锁计时
+    const holder = startWriteHolder(f, 700);
+    await holder.locked;
+    const t0 = Date.now();
+    waiter.db.prepare("INSERT INTO wal_probe(v) VALUES('waiter')").run();
+    const waited = Date.now() - t0;
+    ok(waited >= 500, "写锁被占时等待约 700ms 后成功，没有立刻 SQLITE_BUSY", waited);
+    waiter.close();
+    await holder.done;
+
+    const chk = new RawDb(f);
+    const n = chk.prepare("SELECT COUNT(*) AS n FROM wal_probe").get().n;
+    chk.close();
+    ok(n === 2, "锁释放后等待方写入成功，两条记录都在", n);
+    rmQuiet(f);
+  }
+
+  /* 20c. busy_timeout 到期后才报错（证明等待时长受超时控制，而非瞬间失败） */
+  {
+    const f = tmpDbPath("timeout");
+    const setup = new RawDb(f);
+    setup.exec("PRAGMA journal_mode=WAL");
+    setup.exec("CREATE TABLE wal_probe(id INTEGER PRIMARY KEY, v TEXT)");
+    setup.close();
+
+    const holder = startWriteHolder(f, 1200);
+    await holder.locked;
+    const waiter = new RawDb(f);
+    waiter.exec("PRAGMA busy_timeout=200");
+    const t0 = Date.now();
+    let err = null;
+    try { waiter.prepare("INSERT INTO wal_probe(v) VALUES('x')").run(); }
+    catch (e) { err = e; }
+    const ms = Date.now() - t0;
+    ok(!!err && (err.errcode === 5 || /locked|busy/i.test(err.message || "")),
+      "等锁超时后报 database is locked（SQLITE_BUSY, errcode=5）", err && (err.errcode + " " + err.message));
+    ok(ms >= 150 && ms < 1000, "约 200ms 超时后才失败，不是立刻返回", ms);
+    waiter.close();
+    await holder.done;
+    rmQuiet(f);
+  }
+
+  /* 20c2. 老库（delete 模式）首次切 WAL 撞上别的连接写事务：
+   * PRAGMA journal_mode=WAL 不触发 busy_timeout、会立刻 BUSY，open() 必须自己重试到锁释放。 */
+  {
+    const f = tmpDbPath("switch");
+    const setup = new RawDb(f);
+    setup.exec("CREATE TABLE wal_probe(id INTEGER PRIMARY KEY, v TEXT)");
+    setup.close();
+
+    const holder = startWriteHolder(f, 600);
+    await holder.locked;
+    const t0 = Date.now();
+    const db = new LifeDb(f).open();
+    const ms = Date.now() - t0;
+    ok(db.db.prepare("PRAGMA journal_mode").get().journal_mode === "wal",
+      "delete→WAL 切换撞锁时 open() 重试，锁释放后成功切到 wal");
+    ok(ms >= 400 && ms < 5000, "open() 确实等待了持锁事务提交（约 600ms），而不是立刻失败", ms);
+    db.close();
+    await holder.done;
+    rmQuiet(f);
+  }
+
+  /* 20d. backupTo 在线备份：WAL 最新数据完整、integrity ok、检查后不留 sidecar */
+  {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "life-wal-bak-"));
+    const f = path.join(dir, "life-system.db");
+    const db = new LifeDb(f).open();
+    db.replace("habits", [{ id: "hb1", name: "WAL备份习惯", group: "健康", active: true }]);
+    const bak = path.join(dir, "backups", "life-system.db.bak-test");
+    await db.backupTo(bak);
+    ok(fs.existsSync(bak), "backupTo 生成备份文件");
+
+    const bdb = new RawDb(bak);
+    bdb.exec("PRAGMA busy_timeout=5000");
+    ok(bdb.prepare("PRAGMA integrity_check").get().integrity_check === "ok", "WAL 在线备份 integrity_check=ok");
+    const n = bdb.prepare("SELECT COUNT(*) AS n FROM habits WHERE name=?").get("WAL备份习惯").n;
+    ok(n === 1, "备份包含仍在 -wal 里的最新已提交数据", n);
+    bdb.close();
+    ok(!fs.existsSync(bak + "-wal") && !fs.existsSync(bak + "-shm"), "备份文件检查关闭后无 -wal/-shm");
+    ok(backupIntegrity(bak) === "ok", "tools/db-backup.integrity 对 WAL 备份文件返回 ok");
+    rmQuiet(dir);
+  }
+
+  /* 20e. restoreDatabase：目标残留垃圾 -wal/-shm 时干净恢复，guard 是完整旧数据 */
+  {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "life-wal-restore-"));
+    const target = path.join(dir, "life-system.db");
+    const source = path.join(dir, "source.db");
+
+    let d = new LifeDb(target).open();
+    d.replace("settings", { marker: "v1" });
+    d.close();
+    d = new LifeDb(source).open();
+    d.replace("settings", { marker: "v2" });
+    d.close();
+
+    /* 人为造脏：崩溃/异常退出可能留下的 sidecar（内容无效也应被忽略并清掉） */
+    fs.writeFileSync(target + "-wal", Buffer.from("this is not a real wal".repeat(20)));
+    fs.writeFileSync(target + "-shm", Buffer.from("garbage-shm".repeat(20)));
+
+    const res = restoreDatabase(source, target);
+    ok(/\.before-restore-/.test(res.guard), "恢复前生成 .before-restore- 保护备份", res.guard);
+
+    const after = new LifeDb(target).open();
+    ok(after.read("settings").marker === "v2", "残留脏 sidecar 下恢复成功，数据为备份版本 v2", after.read("settings"));
+    after.close();
+    ok(sidecars(target).length === 0, "恢复成功后目标库无 -wal/-shm 残留", sidecars(target));
+
+    const guard = new LifeDb(res.guard).open();
+    ok(guard.read("settings").marker === "v1", "guard 完整保留恢复前数据 v1（checkpoint 后拷贝，不是裸拷主文件）",
+      guard.read("settings"));
+    guard.close();
+    ok(sidecars(res.guard).length === 0, "guard 检查关闭后无 -wal/-shm");
+    rmQuiet(dir);
+  }
+
+  /* 20f. 恢复后完整性校验失败：用 guard 回滚，目标回到 v1，sidecar 清理干净 */
+  {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "life-wal-rollback-"));
+    const target = path.join(dir, "life-system.db");
+    const source = path.join(dir, "source.db");
+    let d = new LifeDb(target).open();
+    d.replace("settings", { marker: "v1" });
+    d.close();
+    d = new LifeDb(source).open();
+    d.replace("settings", { marker: "v2" });
+    d.close();
+
+    const realIntegrity = backupIntegrity;
+    let threw = null;
+    try {
+      restoreDatabase(source, target, {
+        integrity: (p) => (path.resolve(p) === path.resolve(target) ? "not ok" : realIntegrity(p))
+      });
+    } catch (e) { threw = e; }
+    ok(!!threw && /完整性/.test(threw.message), "恢复后校验失败时抛出错误", threw && threw.message);
+
+    const back = new LifeDb(target).open();
+    ok(back.read("settings").marker === "v1", "校验失败后自动用 guard 回滚，目标恢复为 v1", back.read("settings"));
+    back.close();
+    ok(sidecars(target).length === 0, "回滚后目标库无 -wal/-shm");
+    rmQuiet(dir);
+  }
+
+  /* 20g. 覆盖拷贝中途失败（模拟磁盘满）：guard 回滚，目标不留在半截文件状态 */
+  {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "life-wal-copyfail-"));
+    const target = path.join(dir, "life-system.db");
+    const source = path.join(dir, "source.db");
+    let d = new LifeDb(target).open();
+    d.replace("settings", { marker: "v1" });
+    d.close();
+    d = new LifeDb(source).open();
+    d.replace("settings", { marker: "v2" });
+    d.close();
+
+    let threw = null;
+    const fakeCopy = (src, dst) => {
+      if (path.resolve(src) === path.resolve(source) && path.resolve(dst) === path.resolve(target)) {
+        fs.writeFileSync(target, "partial-bytes");
+        throw new Error("simulated disk full");
+      }
+      return fs.copyFileSync(src, dst);
+    };
+    try { restoreDatabase(source, target, { copyFileSync: fakeCopy }); }
+    catch (e) { threw = e; }
+    ok(!!threw && /disk full/.test(threw.message), "覆盖拷贝失败时原始错误向上抛出", threw && threw.message);
+
+    const back = new LifeDb(target).open();
+    ok(back.read("settings").marker === "v1", "拷贝失败后 guard 回滚，目标仍是恢复前 v1", back.read("settings"));
+    back.close();
+    rmQuiet(dir);
+  }
+
+  console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(e && e.stack || e); process.exit(1); });

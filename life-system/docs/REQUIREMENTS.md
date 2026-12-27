@@ -2,9 +2,9 @@
 
 > 本文只写「要什么功能、规则是什么」，不写实现细节。架构与模块划分见 [ARCHITECTURE.md](./ARCHITECTURE.md)，使用说明见 [../README.md](../README.md)，AI 客户端桥接见 [AI-BRIDGE.md](./AI-BRIDGE.md)。
 >
-> 事实来源：`js/core/rules-config.js`（应用版本 `VERSION = "2.4.0"`）、`js/core/wealth-rules-config.js`（理财规则 `WDRULES`）、`js/domain/` 各纯函数模块、`js/ui/app.js` 与 `js/ui/templates/`、`db/schema.js`（`SCHEMA_VERSION = 18`）、`server.js`，并与 `.Agent/knowledge/` 现行知识册逐条复核。
+> 事实来源：`js/core/rules-config.js`（应用版本 `VERSION = "2.7.0"`）、`js/core/wealth-rules-config.js`（理财规则 `WDRULES`）、`js/domain/` 各纯函数模块、`js/ui/app.js` 与 `js/ui/templates/`、`db/schema.js`（`SCHEMA_VERSION = 20`）、`server.js`，并与 `.Agent/knowledge/` 现行知识册逐条复核。
 >
-> 文档更新日期：2026-12-23。本文所有数字均以源码为准；源码改动后应同步修订本文。
+> 文档更新日期：2026-12-26。本文所有数字均以源码为准；源码改动后应同步修订本文。
 >
 > 状态标记：✅ 已实现。本文不保留「进行中 / 规划中」的假状态，现行功能全部已上线。
 
@@ -30,7 +30,7 @@ LifeOS 是一个**纯本地、零注册、双击即用**的个人生活管理系
 
 | 模式 | 启动方式 | 存储 | 能力边界 |
 |---|---|---|---|
-| 服务模式（推荐） | `node server.js`，或双击 `启动生活系统.bat`；默认地址 `http://127.0.0.1:8848/`，端口被占用时自动顺延（最多 +5），只绑定 `127.0.0.1` | SQLite：`db/life-system.db`（`node:sqlite`，Node.js 22+，零 npm 依赖）；浏览器侧另有 `ls_*` 镜像 | 完整能力：SQLite 持久化、备份恢复、导入导出、Obsidian 同步、月度报告写盘、理财行情抓取 |
+| 服务模式（推荐） | `node server.js [--no-open]`，或双击 `启动生活系统.bat`；也可用桌面「生活系统」快捷方式以应用窗口打开（`tools/install-app-shortcut.ps1` 重建）；默认地址 `http://127.0.0.1:8848/`（`PORT` 环境变量可改端口）；单实例启动——已有实例在跑则直接退出；端口被占用**不顺延**，报错退出码 1；只绑定 `127.0.0.1` | SQLite：`db/life-system.db`（WAL 模式，`node:sqlite`，Node.js 22+，零 npm 依赖）；浏览器侧另有 `ls_*` 镜像 | 完整能力：SQLite 持久化、备份恢复（恢复前一致性 guard）、导入导出、Obsidian 同步、月度报告写盘、理财行情后台抓取、任务与纪念日到点 Windows 通知；可选计划任务开机自启 + 看门狗自愈 + 托盘（`tools/service-install.ps1`，`-SkipTray` 可跳过托盘）；PWA 可安装为独立窗口应用（零缓存 service worker） |
 | 降级模式 | 直接双击 `index.html` 以 `file://` 打开 | 浏览器 `localStorage`（生活财务 `ls_*`、理财 `wd_*`） | 功能基本可用，但数据与服务模式不是同一份；长期使用应走服务模式 |
 
 两种模式共用同一套前端代码与 `js/domain/` 纯函数规则；`file://` 下服务端能力（备份、诊断、同步、报告）不可用，设置页会显示降级提示。
@@ -58,6 +58,8 @@ LifeOS 是一个**纯本地、零注册、双击即用**的个人生活管理系
 | 7 | `mine` | 设置 | `settings` | 外观、评分权重、分类、Obsidian、数据库运维、备份导入导出 |
 
 旧入口 `page = "tasks"` 已并入行动中心：`goPage("tasks")` 会重定向到 `action-center`，不再有独立任务工作台页面。
+
+侧栏形态（2026-12-26 方案 B「图标轨道 · 宽幅」）：桌面（≥921px）为 88px 宽图标轨道——22px 图标 + 13.5px 文字上下排、选中项绿底 + 左侧 2px 绿条、底部主题切换 / 导出备份为两个 38px 方形图标钮、保存状态收成圆点 / 短胶囊；主区宽幅铺满（无 1440/1320 上限）；≤920px 保持原 232px 抽屉。
 
 ### 2.2 二级页面（3 个，从行动中心进入）
 
@@ -107,7 +109,7 @@ LifeOS 是一个**纯本地、零注册、双击即用**的个人生活管理系
 |---|---|---|
 | 同时进行中的习惯 `MAX_HABITS` | **5** | 仅「进行中」（`active = true` 且未归档）占名额；已归档不占 |
 | 每月目标 `MAX_GOALS` | **3** | 当月 `goals` 记录数；第 4 个拦截 |
-| 年度目标 `MAX_YEAR_GOALS` | **5** | 每个自然年最多 5 条 |
+| 年度目标 `MAX_YEAR_GOALS` | **10** | 每个自然年最多 10 条（按所选年份未归档目标计，已归档不占名额） |
 | 商城奖励 `MAX_SHOP_ITEMS` | **15** | 默认 10 件 + 用户自定义最多 5 件；下架不占名额 |
 
 ### 3.2 评分与权重总口径
@@ -211,8 +213,10 @@ LifeOS 是一个**纯本地、零注册、双击即用**的个人生活管理系
 - 服务模式主数据为 `db/life-system.db`（26 个集合，含 `settings`），浏览器 `localStorage` 保留 `ls_*` 镜像用于离线与降级；理财 `wd_*` 独立命名空间，不进 SQLite；
 - 前端保存采用 400ms 防抖合并写，`beforeunload` / `visibilitychange` 与每 10 秒兜底 flush；`keepalive` 请求有字节阈值（约 60KB），超限改普通请求，避免大集合写失败；服务端写入失败时保留待写队列并自动重试；
 - 备份策略：
-  - 服务模式每天首次启动自动快照，保留最近 7 份（`ensureDailyBackup`）；
-  - 设置页可手动「备份 SQLite」，备份时间线列出 `.bak-` 快照与恢复前保护备份（`.before-restore-`），支持完整性检查与一键恢复（恢复前自动再保护一份，成功后页面 reload）；
+  - 服务模式由常驻服务的后台调度器每天自动补一份快照（当天还没有 `.bak-` 快照才存），保留最近 7 份（`ensureDailyBackup`）；跨天后下一次心跳（≤30 秒）补出新一天快照，失败只记日志、隔 1 小时再试；
+  - 设置页可手动「备份 SQLite」，备份时间线列出 `.bak-` 快照与恢复前保护备份（`.before-restore-`），支持完整性检查与一键恢复（恢复前先 checkpoint 生成一致 guard、清理旧 `-wal/-shm` sidecar，恢复后校验并再清 sidecar；任何失败用 guard 回滚；成功后页面 reload）；
+  - 数据库运行在 WAL 模式（`busy_timeout=5000`、WAL 生效时 `synchronous=NORMAL`，切 WAL 撞锁有显式重试，失败沿用旧模式不阻塞启动）；正常关闭先 `wal_checkpoint(TRUNCATE)` 再关库，不残留 sidecar；在线备份 API 保证 WAL 下快照一致；
+  - 优雅关闭：`POST /api/shutdown` 仅接受本机同源 POST，与信号退出同一条关闭链（停调度器 → 关 HTTP → checkpoint 关库），供托盘重启与卸载脚本使用；
   - JSON 导出 / 导入为跨机器长期备份：导出带 `schemaVersion`；导入先经 `validateDump` 校验（id、必填字段、枚举、日期字符串、日志值域等），不合格整包拒绝、不写一半；导入为逐集合整表替换，备份中缺失的集合保持原样；`POST /api/db/import` 的 `onlyIfEmpty` 模式只填充空的存活集合；
   - 物理清理：「清理 30 天前已删记录」调用 `purge`，默认保留 30 天（显式传 0 合法，非法值返回 400），先删子表再删父表，操作前需确认；
 - 旧网页版数据（`localStorage` key `lifeSystem_v1`）可在设置页一键迁移到当前结构；
@@ -235,9 +239,9 @@ LifeOS 是一个**纯本地、零注册、双击即用**的个人生活管理系
 - 页头：日期与周次、今日完成摘要（今日完成 X/Y、本周 A/B、连续打卡 N 天）、右侧三视图切换（列表 / 看板 / 日历）与「添加任务」「添加习惯」按钮；
 - 列表视图：
   - 左侧主栏「今日行动」卡：习惯组在前、任务组在后，卡头显示「今日任务 N · 今日习惯 M」，提供「全部任务看板」「周期总览」「添加任务」「添加习惯」；卡底为今日进度条与完成全部待办的积分提示；今日已完成项折叠展示、可展开恢复；无数据时显示空态引导；
-  - 右侧栏三张卡：本周节奏、本月目标、倒数日；
-  - 主区下方堆叠年度目标（默认折叠，点击展开）；
-- 看板 / 日历视图不显示目标卡；页头摘要在三视图下保持一致。
+  - 右侧栏自上而下：本周节奏、本月目标、倒数日、年度目标（`.ac-goal-stack`，默认折叠，点击展开；2026-12-26 方案 B 起从主区下方移入右栏）；
+- 看板 / 日历视图不显示目标卡；页头摘要在三视图下保持一致；
+- 一屏固定（2026-12-26 方案 B，仅桌面并仅行动中心页）：页头 + 当前视图锁在 100vh 内、不出现整页滚动；列表数据多时「今日行动」列表与右栏内部滚动兜底，看板列内滚动，日历 6 行等分（溢出 chip 按格裁切）；其它页面仍整页滚动。
 
 ### 4.2 今日行动卡（任务与习惯混合）
 
@@ -248,7 +252,13 @@ LifeOS 是一个**纯本地、零注册、双击即用**的个人生活管理系
 
 ### 4.3 习惯
 
-**字段**：`name`、`group`（默认分组：健康 / 学习 / 理财 / 关系）、`active`、`archived`、`validFrom` / `validTo`（存在期）、`schedType`、`schedN`。
+**字段**：`name`、`group`（默认分组：健康 / 学习 / 理财 / 关系）、`active`、`archived`、`validFrom` / `validTo`（存在期）、`schedType`、`schedN`、`checklist`。
+
+**习惯子任务（checklist，2026-12-26 方案 B 起）**
+
+- 挂在习惯上的轻量勾选项（不是独立任务，不进今日任务 / 日历 / 统计 / 积分）；存 `habits.checklist` TEXT 列 JSON，形状与任务 checklist 一致 `{"items":[{"id","text"}],"done":{"YYYY-MM-DD":[id]}}`，空串 = 没有；上限复用 `RULES.TASK_CHECKLIST`（30 条 × 120 字）；
+- 勾选作用域按天（习惯每天要做，勾选按当天记，跨天自动复位；同周期任务）；
+- 界面：行动中心列表习惯行内联「＋ 添加子任务」→ 输入框回车保存 / Esc 收起，子项可勾选 / 改名 / 删除，行尾显示 `X/Y` 进度；看板习惯卡显示子任务进度条；勾选子任务**不自动打卡习惯、不发积分**（全勾也一样）。
 
 **打卡三态**
 
@@ -271,7 +281,16 @@ LifeOS 是一个**纯本地、零注册、双击即用**的个人生活管理系
 
 ### 4.4 任务
 
-**字段**：`title`、`listId`、`status`、`dueDate`、`priority`、`note`、`source`、`sourceId`、`createdAt`、`completedAt`、`sortOrder`、`schedType`、`schedN`、`active`、`endDate`、`schedExtra`、`remindTime`。
+**字段**：`title`、`listId`、`status`、`dueDate`、`priority`、`note`、`source`、`sourceId`、`createdAt`、`completedAt`、`sortOrder`、`schedType`、`schedN`、`active`、`endDate`、`schedExtra`、`remindTime`、`checklist`。
+
+**子任务清单（checklist，方案 A 轻量检查清单）**
+
+- 挂在任务上的步骤勾选项（不是独立任务，不进今日 / 日历 / 统计 / 积分）；存 `tasks.checklist` TEXT 列 JSON 字符串：`{"items":[{"id","text"}],"done":{scope:[id]}}`，空串 = 没有子任务；
+- 上限 `RULES.TASK_CHECKLIST = { MAX_ITEMS: 30, MAX_TEXT: 120 }`；单条文字去首尾空格后 1–120 字；
+- 勾选作用域：单次任务固定 `once`；周期任务按当天日期 `YYYY-MM-DD`，每次出现重新勾，勾选时清掉其它日期残留；
+- 全部勾完自动完成父任务：单次任务 `status → done`、补 `completedAt`、发任务完成积分（已 done / archived 不改状态、不重复发分）；周期任务写 `taskLogs[今天]=true`，与手动完成同一套积分（每次 +1、`weekly` 达标 +5，幂等）；周期任务今天不能完成（archived / ended / paused / skipped / rest）时拦下并提示；取消勾选不回退父任务、不撤分；
+- 界面：抽屉「子任务」区（添加 / 勾选 / 改名 / 删除，周期任务提示「每次出现重新勾」）；列表行、已完成行、周期总览行显示「子任务 X/Y」标签（全勾高亮）；看板卡片显示进度条；今日页任务行显示 `☑ X/Y`；
+- MCP：`life_query`（tasks / task / overview.today_tasks）把 `checklist` 输出成数组 `[{id,text,done}]`；`life_create_task` 接字符串数组（全部未勾选、不自动完成）；`life_update_task` 的 `patch.checklist` 整组替换（元素 = 字符串或 `{id?,text,done?}`，带已有 id 沿用勾选，未出现即删除），全勾自动完成规则同界面，周期今天不能完成时报 `validation_error` 且不写库。
 
 **清单（taskLists）**
 
@@ -290,7 +309,7 @@ LifeOS 是一个**纯本地、零注册、双击即用**的个人生活管理系
 - 单次例外：本次跳过、改期到未来排程，可取消；固定日排程近 30 天错过以 `missed` 派生留痕（不写库）；
 - 抽屉按当前派生状态显示操作：可完成 / 今日无需 / 已暂停 / 已归档 / 已结束 / 本次已跳过；
 - 完成历史展示最近 12 次与总次数；
-- 提醒：`remindTime` 为 `HH:mm`，页面打开时每 30 秒轮询，同一会话内去重；浏览器通知需用户手势授权；纯本地提醒，页面关闭时不推送。
+- 提醒：`remindTime` 为 `HH:mm`；到点判定与 Windows 系统通知由本机常驻服务的后台定时任务统一完成（心跳每 30 秒一次，当天已弹过的不再弹，睡眠错过时段当天之后补弹一次、昨天及更早不补）；页面打开时仍每 30 秒轮询，做页面内 flash 提示与会话内去重，不再申请浏览器通知权限；服务没在跑时没有系统通知，页面内提示仅页面开着时有效。
 
 **看板视图**
 
@@ -315,18 +334,20 @@ LifeOS 是一个**纯本地、零注册、双击即用**的个人生活管理系
 - 完成一个目标发 30 积分（`goal`，按目标 ID 幂等）；未完成不发分，档次不影响积分；
 - 支持添加、编辑、删除、归档。
 
-**年度目标（`yearGoals`，上限 5）**
+**年度目标（`yearGoals`，每年上限 10）**
 
-- 列表视图主区下方堆叠，默认折叠；无勾选圈，使用四档评分（勾选完成默认良好）；
+- 列表视图右栏底部堆叠，默认折叠；无勾选圈，使用四档评分（勾选完成默认良好）；
 - 完成一个发 100 积分（`yearGoal`）；
-- 排序：未评分 → 不合格 → 合格 → 良好 → 优秀，同档按 `ratedAt` 倒序；支持归档 / 恢复。
+- 排序：未评分 → 不合格 → 合格 → 良好 → 优秀，同档按 `ratedAt` 倒序；支持归档 / 恢复、行内修改内容（✎ → 文本弹层）；
+- 卡标题固定「年度目标」（不再带当前年份）；年份切换条默认今年，可切到「今年 ~ 今年+5」提前编辑下一年目标，非今年时摘要带所选年份并提供「回到今年」；所选年份 `ygYM` 独立于年度热力图 `yYM`；
+- 名额按所选年份的未归档目标数算（每年最多 10 条），已归档不占名额。
 
 ### 4.6 倒数日（countdown 二级页）
 
 - 字段：名称（称呼）、类型（`birthday` 生日 / `anniversary` 纪念日 / `once` 特别的日子）、公历或农历、年份（`once` 必填，生日 / 纪念日可选）、月、日、闰月标记、备注；
 - 农历换算范围 1900–2100（`lunar.js`，零依赖历表），支持闰月；腊月三十遇小月回退到廿九；跨年候选日自动取最近一次；
 - 列表展示：类型标签、农历标记、日期原文、下次发生日、满岁 / 周年文案、备注；未发生的按距今天数排序，今天高亮，已过的标「已过」；
-- 提醒口径：统一提前 5 天 + 当天提醒（`REMIND.leadDays = 5`），打开页面时检查；桌面通知需授权；已提醒记录存 `ls_anniNotified` 去重，不入库；
+- 提醒口径：统一提前 5 天 + 当天提醒（`REMIND.leadDays = 5`）；到点由本机服务弹 Windows 通知，去重记录持久化在服务端状态文件 `db/service-state.json`（不入库、不写 settings 集合）；页面只展示「近期提醒」卡片，不再申请浏览器通知权限、不存 `ls_anniNotified`；
 - 倒数日同时出现在行动中心右栏（最近一个 hero + 未发生前 3 条）与任务日历格内。
 
 ### 4.7 周期任务总览（recurring 二级页）
@@ -632,7 +653,7 @@ LifeOS 是一个**纯本地、零注册、双击即用**的个人生活管理系
 - 集合统计：常用集合存活 / 删除行数两列展示，其余集合汇总；
 - 运行数据诊断：输出错误与提醒明细（空名称、孤儿打卡 / 任务日志、非法月份、流水非正金额、健康日期异常、体重同日重复、兑换孤儿、SQLite 完整性等）；
 - 操作：运行诊断、备份 SQLite、清理 30 天前已删记录（先确认，`purge` 天数缺省 30、显式 0 合法、非法值返回 400）；
-- 备份时间线：列出 `.bak-` 快照与 `.before-restore-` 保护备份、大小、完整性状态；完整性异常的备份禁用恢复；恢复前自动保护当前库，恢复成功后页面 reload；
+- 备份时间线：列出 `.bak-` 快照与 `.before-restore-` 保护备份、大小、完整性状态；完整性异常的备份禁用恢复；恢复前先 checkpoint 生成一致性 guard、清理 WAL sidecar，恢复后完整性校验并再清 sidecar，失败自动回滚 guard；恢复成功后页面 reload；
 - 降级态：`file://` 或服务未启动时显示提示与启动方式，数据仅存当前浏览器。
 
 ---
@@ -646,6 +667,7 @@ LifeOS 是一个**纯本地、零注册、双击即用**的个人生活管理系
 - 读工具 `life_query` 支持 12 类：`overview`、`tasks`、`task`、`task_lists`、`habits`、`habit_logs`、`goals`、`transactions`、`body_metrics`、`workouts`、`points`、`anniversaries`；参数与类型不匹配直接拒绝；
 - 10 个写工具：任务新建 / 更新 / 完成 / 删除、习惯打卡 / 取消、收支新增 / 删除、体重记录、训练记录；写操作沿用「GET 整集合 → 改一条 → POST 整表」语义，`status = done` 补 `completedAt`、取消打卡只删日志等行为与界面一致；
 - 排程、任务口径、积分规则复用 `js/domain/` 同一套纯函数，不在 MCP 内另抄数字；积分按来源 + 引用幂等；
+- 任务子任务清单：`life_query` 的 tasks / task / overview.today_tasks 输出 `checklist` 数组 `[{id,text,done}]`（周期任务 `done` 指今天）；`life_create_task` 收字符串数组 `checklist`（全未勾选）；`life_update_task` 的 `patch.checklist` 整组替换，全勾自动完成父任务（单次改 status=done；周期写 taskLogs 今天并发分，今天不能完成时 `validation_error` 不写库）；
 - `mcp/` 自带 `package.json`（仅此处需要 `npm install`），主应用零依赖；未安装依赖时 `tests/mcp.test.js` 桥接测试自动跳过。
 
 ### 11.2 AI 周评（`tools/weekly-brief.js` 与 `tools/agent-brief.js`）
@@ -660,7 +682,15 @@ LifeOS 是一个**纯本地、零注册、双击即用**的个人生活管理系
 ### 11.3 月度报告与行情抓取
 
 - 月度报告：复盘 / 数据分析页「完整报表」生成 Markdown，可经 `POST /api/report/{YYYY-MM}` 写入 Obsidian 月度记录目录；
-- 行情抓取：`tools/fetch_wealth_market.py` 纯标准库实现，落盘 `js/data/wealth-market.js`（已 gitignore），启动批处理可自动执行一次；失败时在理财设置页手填降级。
+- 行情抓取：`tools/fetch_wealth_market.py` 纯标准库实现，落盘 `js/data/wealth-market.js`（已 gitignore）；由常驻服务后台调用——启动后当天没跑会先跑一次，之后每天 09:05 后跑一次，超时 60 秒，同一天成功或失败都不重复跑；失败时在理财设置页手填降级。
+
+### 11.4 Windows 桌面入口、托盘与 PWA（可选组件，2026-12-26）
+
+- **桌面快捷方式**：`tools/install-app-shortcut.ps1` 幂等在桌面生成「生活系统.lnk」（默认 `D:\桌面\生活系统.lnk`，`-ShortcutPath` 可改，`-Remove` 删除）；双击经 `service-hidden.vbs` 隐藏黑窗调 `open-app.ps1`：探活 `/api/health`，不通优先启动 `LifeSystem-Server` 计划任务（无任务才隐藏直启 node），随后用 Edge / Chrome 的 `--app` 模式开独立应用窗口（无地址栏、自定义图标），无 Edge/Chrome 才回退默认浏览器；`-DryRun` 只打印。
+- **托盘**：`service-tray.ps1` 常驻右下角（`assets/life-system.ico`），双击打开应用；菜单含打开应用、立即备份（`POST /api/db/backup`）、重启服务（`POST /api/shutdown` 优雅停止后经 Server 任务拉起，失败回退强杀）、查看日志、退出托盘；按端口加互斥锁，`-Action backup|restart|open` 支持无界面单次调用。
+- **计划任务**：`service-install.ps1` 登记 Server / Watchdog / Tray 三条登录任务（`-SkipTray` 不装托盘），动作统一经 `service-hidden.vbs` 隐藏执行；看门狗发现服务不通时优先 `Start-ScheduledTask <prefix>-Server`（IgnoreNew 去重），回退隐藏直启；`service-uninstall.ps1` 反注册三条（`-StopServer` 先调 `/api/shutdown` 优雅停服、`-KeepTray` 保留托盘、`-Root` 区分工作区）。
+- **PWA**：`manifest.webmanifest` 提供 standalone 清单与 192/512 图标，`sw.js` 为零缓存 pass-through（不接管响应、不写 Cache Storage），`index.html` 注册并按亮 / 暗主题切换 `theme-color`；浏览器「安装应用」后同样以独立窗口运行。
+- 以上均为 Windows 可选增强，不影响 `node server.js` 手动启动与 `file://` 降级模式；`启动生活系统.bat` 保留作手动入口。
 
 ---
 
@@ -705,16 +735,16 @@ LifeOS 是一个**纯本地、零注册、双击即用**的个人生活管理系
 
 ### 13.1 运行环境与零构建
 
-- 服务模式需要 Node.js 22+（内置 `node:sqlite`），主应用不安装任何第三方 npm 包；`node server.js` 或 `启动生活系统.bat` 启动，默认 `http://127.0.0.1:8848/`，端口占用自动顺延（最多 +5）；
+- 服务模式需要 Node.js 22+（内置 `node:sqlite`），主应用不安装任何第三方 npm 包；`node server.js` 或 `启动生活系统.bat` 启动，默认 `http://127.0.0.1:8848/`（`PORT` 可改端口）；单实例探测，端口占用不顺延、报错退出码 1；
 - 前端为 Vue 3 本地单文件构建 + 原生 JS 模块（`js/core`、`js/domain`、`js/data`、`js/ui`），无打包步骤，改完刷新即生效；
 - `mcp/` 为可选组件，自带 `package.json`，主应用不依赖它；
 - 仅面向电脑端浏览器，不做移动端适配。
 
 ### 13.2 数据持久化与备份
 
-- 服务模式以 `db/life-system.db` 为准（26 个集合，含 `settings`），对象建模为表 + 外键，删除走软删并级联，可恢复、可物理清理；
+- 服务模式以 `db/life-system.db` 为准（26 个集合，含 `settings`），WAL 模式 + `busy_timeout=5000`，对象建模为表 + 外键，删除走软删并级联，可恢复、可物理清理；正常关闭 checkpoint 并清理 sidecar；
 - `file://` 模式降级到 localStorage（`ls_*` 生活财务、`wd_*` 理财），两种模式数据不互通；
-- 每日首次启动自动快照保留 7 份；设置页支持手动备份、恢复前保护备份、完整性检查与 JSON 导入导出；
+- 后台调度器每天自动补一份快照保留 7 份；设置页支持手动备份、恢复前保护备份、完整性检查与 JSON 导入导出；
 - 导入必须先校验后写入，失败整包回滚，不写一半；
 - 服务端静态托管对敏感文件（`db/`、`_private/`、`tools/` 等）返回 404，拒绝符号链接与路径穿越，静态资源支持 ETag / gzip。
 
@@ -735,7 +765,7 @@ LifeOS 是一个**纯本地、零注册、双击即用**的个人生活管理系
 
 ### 13.5 可测试性
 
-- 一键测试：`node tests/run-all.js`（领域纯函数、存储、SQLite 生命周期、HTTP 接口、模板、模块拆分一致性、MCP 桥接等套件；`mcp` 未安装依赖时跳过）；
+- 一键测试：`node tests/run-all.js`（48 个套件：领域纯函数、存储与 WAL/恢复、SQLite 生命周期、HTTP 接口与 `/api/shutdown`、模板与 PWA 资源断言、模块拆分一致性、MCP 桥接、每日简报等；`mcp` 未安装依赖时跳过）；
 - 浏览器端另有 `tests/test.html`（主壳）与 `tests/wealth-browser.html`（理财规则与引擎）；
 - 规则数字一致性由测试守护：`rules-config.js` 的 `SCHEMA_VERSION` 与 `db/schema.js` 一致，规则表与源码常量一致；
 - 改规则数字只改 `js/core/rules-config.js`（理财改 `wealth-rules-config.js`），改表结构需建表 DDL + `COLLECTIONS.cols` + `COLUMN_UPGRADES` 三处齐改并升 `SCHEMA_VERSION`。
@@ -778,9 +808,9 @@ LifeOS 是一个**纯本地、零注册、双击即用**的个人生活管理系
 
 | 模块 | 状态 | 说明 |
 |---|---|---|
-| 行动中心（列表 / 看板 / 日历三视图、今日行动混合卡） | ✅ | 含习惯、单次 / 周期任务、任务抽屉、清单、旧 actions 迁移 |
+| 行动中心（列表 / 看板 / 日历三视图、今日行动混合卡） | ✅ | 含习惯、单次 / 周期任务、任务抽屉、清单、子任务清单（checklist）、旧 actions 迁移 |
 | 习惯体系（两态、三态打卡、强度分、月 / 年热力图） | ✅ | 上限 5，归档不占名额 |
-| 本月目标 / 年度目标（四档评分、积分） | ✅ | 上限 3 / 5 |
+| 本月目标 / 年度目标（四档评分、积分） | ✅ | 上限 3 / 10（年度目标可按年份切换提前编辑下一年） |
 | 倒数日（公历 / 农历、提前 5 天提醒） | ✅ | 二级页 `countdown` |
 | 周期任务总览（四分组、汇总卡） | ✅ | 二级页 `recurring` |
 | 今日页（任务全量 + 习惯归档折叠） | ✅ | 二级页 `today` |
@@ -800,4 +830,6 @@ LifeOS 是一个**纯本地、零注册、双击即用**的个人生活管理系
 | MCP Server（12 读 + 10 写工具） | ✅ | 可选组件，需 `mcp/npm install` |
 | AI 周评（weekly-brief / agent-brief） | ✅ | 可选命令行，模型可换 |
 | 月度报告生成与写盘 | ✅ | Markdown，可经服务端写入 Obsidian |
-| 测试体系（`node tests/run-all.js` + 浏览器测试页） | ✅ | 全绿为收工标准 |
+| 测试体系（`node tests/run-all.js` + 浏览器测试页） | ✅ | 48 套件全绿为收工标准 |
+| Windows 桌面化（应用窗口快捷方式、托盘、三计划任务静默启动、PWA） | ✅ | 可选增强，`service-install.ps1` / `install-app-shortcut.ps1` 幂等安装；实机验收见 STATUS |
+| SQLite WAL 与恢复加固（busy_timeout、checkpoint、恢复 guard / sidecar 清理、`/api/shutdown`） | ✅ | 2026-12-26 L-026 合入 |

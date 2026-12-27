@@ -11,12 +11,18 @@ db/*.db-wal
 db/*.db-shm
 db/*.bak-*
 db/backups/
+# 后台任务运行状态（本机生成，含已弹通知记录）
+db/service-state.json
+db/service-state.json.tmp
 
 # 备份与临时产物
 .备份/
 *.bak.tmp
 *.log
 *.log.err
+
+# 运行日志（按天轮转，只留本机）
+logs/
 
 # 依赖与临时截图
 node_modules/

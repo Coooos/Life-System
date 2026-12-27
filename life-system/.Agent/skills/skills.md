@@ -2,7 +2,7 @@
 
 > 本文件定义本项目所有**可重复任务的标准流程**，agent 与人都按此执行，保证一致性和可回溯。
 > 每个 SOP 含：触发条件 → 步骤 → 验收标准 → 相关文档。
-> 本文件与可执行 Skill 同在 `.Agent/skills/` 目录：本文件是流程总纲，`git-flow/`（简版 Git Flow）、`git-diff-knowledge-update/` 这类子目录是具体实现（含 `SKILL.md`，后者带脚本）。
+> 本文件与可执行 Skill 同在 `.Agent/skills/` 目录：本文件是流程总纲，`git-flow/`（简版 Git Flow）、`git-diff-knowledge-update/`（按 diff 更新知识库，带脚本）、`grill/`、`tdd/`、`diagnosing-bugs/` 这类子目录是具体实现（含 `SKILL.md`）。
 
 ---
 
@@ -10,13 +10,13 @@
 
 **触发**：任何新功能（新卡片、新分页、新规则、新 API）。
 
-1. **需求落文档**：先在 `REQUIREMENTS.md` 对应小节写功能与规则（✅/🚧/📋 标记），锁定「要什么」。
+1. **需求落文档**：先在 `REQUIREMENTS.md` 对应小节写功能与规则（✅/🚧/📋 标记），锁定「要什么」。**需求说不清或方案有分叉 → 先走 `.Agent/skills/grill/SKILL.md`**（一轮 2–3 问、每条带推荐答案；问完把结论写进 `REQUIREMENTS.md`，不另开文档）。
 2. **规则进唯一来源**：涉及数字/阈值/分类 → 主壳改 `js/core/rules-config.js`（RULES），理财改 `js/core/wealth-rules-config.js`（WDRULES），并标注出处。
 3. **计算进 engine**：业务计算写成纯函数加入 `js/domain/engine.js`（或 `js/domain/wealth-engine.js`），不碰 DOM/localStorage。
 4. **存储进 store / db**：新数据模型要**同时**做三件事——① `js/data/store.js` 的 `defaults` + `RULES.KEYS` 注册；② `db/schema.js` 的 `TABLES` 建表 + `COLLECTIONS` 集合映射（有父子关系再写 `CASCADES`）；③ 需要迁移走 `migrateFromV1` / `importDump` 模式（保留源数据）。
 5. **交互进 app**：`js/ui/app.js` 加 data/computed/methods，模板在 `js/ui/templates/`。
-6. **写测试**：纯函数 → `tests/*.test.js` 加断言；浏览器行为 → `tests/test.html` / `tests/wealth-browser.html` 手工用例。
-7. **更新文档**：README（功能表）/ ARCHITECTURE（模块与数据流）同步；用 `git-diff-knowledge-update` 更新 `.Agent/knowledge/` 下对应那一册（脚本会告诉你改哪册）。
+6. **写测试**：纯函数 → 按 `.Agent/skills/tdd/SKILL.md` 先写一条会失败的断言（`node tests/<suite>.test.js` 看红），再写最少代码让它绿；浏览器行为 → `tests/test.html` / `tests/wealth-browser.html` 手工用例。
+7. **更新文档**：README（功能表）/ ARCHITECTURE（模块与数据流）同步；`.Agent/knowledge/` 那册先记着，**合并回 `dev` 前**按 SOP-7 统一更新（开发途中不边写边改）。
 8. **提交**：见 SOP-6。
 
 **验收**：`node tests/run-all.js` 全绿；三个分页各自打开手测；文档已同步；无未声明的行为变化。
@@ -29,13 +29,14 @@
 
 1. **复现**：记录复现步骤与输入数据（谁、什么操作、什么现象）。
 2. **定位**：先判断层级——数据错（store/engine）还是展示错（app/模板）还是写盘错（server）。
+   - **硬骨头（复现不清 / 看一眼修不动 / 性能回退）→ 转 `.Agent/skills/diagnosing-bugs/SKILL.md`**：先造稳定变红的回路，再最小化、提假设、埋点、修、补回归断言。
 3. **最小修复**：只改问题所在层，不顺手重构。
 4. **补断言**：把该 bug 固化为测试（`tests/*.test.js` 或 `tests/test.html` 用例），防止回归。
 5. **全量回归**：`node tests/run-all.js` 全绿 + 相关分页手测。
-6. **记经验**：在 `.Agent/experience/experience.md` 追加一条（含根因与防再犯）。
+6. **记经验**：根因先记进 `STATUS.md` 的「坑」；用户明确要求时，才在 `.Agent/experience/experience.md` 追加一条（含根因与防再犯，见 `AGENTS.md` §4）。
 7. **提交**：见 SOP-6。
 
-**验收**：bug 场景不再复现；有回归断言；experience.md 有记录。
+**验收**：bug 场景不再复现；有回归断言；根因已记（`STATUS.md`「坑」，或用户要求时的 `experience.md`）。
 
 ---
 
@@ -62,7 +63,7 @@
 3. **结构合并**：settings 类用「默认 + 覆盖」合并，缺失字段自动补默认。
 4. **打标记**：迁移后写 `migratedFromV1/migratedAt` 等元信息，便于追溯。
 5. **测试**：构造旧结构样例验证迁移结果。
-6. **记经验**：迁移中的坑写入 experience.md。
+6. **记经验**：先记进 `STATUS.md`「坑」；用户明确要求时再写 `experience.md`（`AGENTS.md` §4）。
 
 **验收**：旧数据可完整迁移；源数据未被破坏；迁移可重复执行且幂等。
 
@@ -73,12 +74,12 @@
 **触发**：任何影响计算/存储/同步的改动，或版本号变更。
 
 1. **一键全量**：`node tests/run-all.js`（逐个 spawn 独立进程，末行汇总）。
-   套件清单以 `tests/run-all.js` 的 `SUITES` 为准（2026-12-22 体检后共 31 个；以 `SUITES` 实读为准，别从旧文档抄数字）。
+   套件清单以 `tests/run-all.js` 的 `SUITES` 为准（数量实读 `SUITES`，文档里不写死，别从旧文档抄数字）。
    **断言数不写死在这里**——用例会涨，写死必然过时；看每个套件末行摘要即可。新增测试文件必须同步加进 `SUITES`，否则「全绿」是假的（dashboard 套件曾漏在外面很久）。
 2. **浏览器**：开 `http://127.0.0.1:8848/tests/test.html` 与 `/tests/wealth-browser.html` 手测。
 3. **回归清单**：打卡三态、月评分、年度热力图、记账+预算、Obsidian 同步（备份生成）、理财档位/评分、**数据库模式（设置页「运维终端 · 数据与数据库」显示数据库条数）、刷新后数据仍在**。
 4. **版本**：`rules-config.js` 的 `VERSION` 按语义化 bump（修复=patch，功能=minor）。
-5. **文档**：README/REQUIREMENTS 功能表勾选状态同步；知识册与变更日志追加。
+5. **文档**：README/REQUIREMENTS 功能表勾选状态同步；`.Agent/knowledge/` 按 SOP-7 在合并前/发版前更新（发版时范围 `main...dev`）。
 6. **提交**：见 SOP-6。
 
 **验收**：所有测试通过；版本号已 bump；文档与代码一致。
@@ -103,7 +104,7 @@
 6. **布尔 / 枚举字段**：值域里可能出现 `true`、字符串或枚举的一律存 TEXT 或布尔列（登记到 `bools`），**绝不做 `Number()` 强转**——强转会让读回值变成 1/0，而判定用的是严格相等（见 experience 的「打卡值语义丢失」）。改到这类字段时，断言必须用严格相等 + `typeof` 往返检查。
 7. **补断言**：`tests/db.test.js` 至少覆盖——建表、外键拦截、级联软删、复活、整表替换触发级联、purge 与「近期不被误清」、集合 round-trip；**加字段时额外加一段「用旧结构造库 → 新代码 open → 断言 `migrated` → 断言能写入且往返保真 → 再 open 一次断言不重复 ALTER」**。内存库测不出迁移问题，这段是唯一防线。
 8. **验写入**：任何 `UPDATE ... SET a=?, b=?` 都要数一遍占位符个数，并用返回的 `changes` 断言，不要只看「没报错」。
-9. **记经验**：新坑进 `.Agent/experience/experience.md`。
+9. **记经验**：新坑先记进 `STATUS.md`「坑」；用户明确要求时再进 `.Agent/experience/experience.md`（`AGENTS.md` §4）。
 
 **验收**：`node tests/db.test.js` 全绿（含迁移段落）且 `node tests/run-all.js` 全绿；设置页「运维终端 · 数据与数据库」区能正确显示各集合存活/软删条数。
 
@@ -142,26 +143,31 @@
 - **分层提交**：接口、模块、构建、测试可以分成几条提交，每条自洽可回滚；别为了「一任务一提交」把 review 不了的巨型改动硬塞成一条。
 - **暂存只点名文件**：`git add <file>`，不写 `git add .` / `git add -A`。
 - **提交前跑闸门**：`pwsh -File tools/git-guard.ps1 -Message "<消息>"`，`error=0` 才 commit（分支、暂存黑名单、消息格式一次过）。
-- 结构变化后跑一次 `git-diff-knowledge-update`（见 SOP-7）。
+- 知识库不在这里改：结构变化攒到**任务分支合回 `dev` 前**统一跑 `git-diff-knowledge-update`（见 SOP-7）。
 
 ---
 
-## SOP-7 用 git-diff-knowledge-update 更新知识库
+## SOP-7 合并前更新知识库（git-diff-knowledge-update）
 
-**触发**：每次提交涉及代码结构变化（新增/改名/删除函数、模块、API、路由、存储键、规则块）后；或用户说「根据 git diff 更新 knowledge」。
+**触发**（2026-12-26 起固定在「合并时」，不在开发途中零散改）：
+- 任务分支**合回 `dev` 之前**，最终 diff 里含结构变化（新增/改名/删除函数、模块、API、路由、存储键、规则块）；
+- `dev` → `main` **发版前**（范围按 `main...dev` 算）；
+- 或用户说「根据 git diff 更新 knowledge」。
+- **跳过**：纯样式 / 文案 / 文档 / 状态改动，或只影响分支内部过程不改任何事实——在合并说明里写一句「知识库：无影响」即可。纯 docs/status 直落 `dev` 的小改免做。
 
 > **注意**：仓库归属**已定**（2026-12-03）——唯一工作仓库是上一级 `Tools/.git`（远端 `Coooos/Life-System`），应用在 `life-system/` 子目录，提交路径要带 `life-system/` 前缀。`life-system/.git` 已移到仓库外 `Tools/_private/life-system.git.bak`，不要再启用。分支与发版见 SOP-11。
 
-1. **确保已提交**：先 `git add` + `git commit`（或至少工作区有明确 diff 范围，可直接用 `HEAD` 比对未提交改动）。
+1. **时机与范围**：在任务分支上先跑全量测试，然后在**同一分支**上跑知识库体检；范围 `dev...HEAD`（发版在 `dev` 上跑 `main...dev`）。不要在合并进 `dev` 之后再补，也不要在开发途中边写边改。
 2. **生成变更摘要**：
-   - 手动：`node .Agent/skills/git-diff-knowledge-update/sync-knowledge.mjs --range=HEAD`
+   - 手动：`node .Agent/skills/git-diff-knowledge-update/sync-knowledge.mjs --range=dev...HEAD`
    - 或直接调用该 skill，按 SKILL.md 指引执行。
    - 输出开头会被一串 `LF will be replaced by CRLF` 警告刷屏，**往下拉看正文**。
-3. **审查建议**：核对输出的「受影响章节」，确认无遗漏（尤其 §1.3 API、§1.4 目录、§2 模块函数清单、§3 数据模型与生命周期、§4 wealth 规则块、§5 server、§6.1 UI）。
-4. **应用更新**：`--apply` 自动追加变更日志；**主体章节的实质改动必须由 agent 手动更新**——脚本只会列变更文件，不会替你改写内容。改完要回头检查有没有把「曾经正确、现在已错」的描述留着（例如数据模型从 localStorage 迁到 SQLite 后，旧的口径描述就是错误信息，必须改掉而不只是追加）。
-5. **提交文档**：知识册改动与代码同一提交或紧随其后提交。
+3. **审查建议**：核对输出的「受影响章节」，确认无遗漏（尤其 §1.3 API、§1.4 目录、§2 模块函数清单、§3 数据模型与生命周期、§4 wealth 规则块、§5 server、§6.1 UI）；脚本报「无结构变化」则跳到第 6 步。
+4. **应用更新**：`--apply` 自动追加一行摘要式变更日志；**主体章节的实质改动必须由 agent 手动更新**——脚本只会列变更文件，不会替你改写内容。改到哪一册，顺手把该册第一段的 `> 最后核对：YYYY-MM-DD` 改成今天；并回头检查有没有把「曾经正确、现在已错」的描述留着（例如数据模型从 localStorage 迁到 SQLite 后，旧的口径描述就是错误信息，必须改掉而不只是追加）。
+5. **提交文档**：知识册改动作为 `docs(...)` 提交到**任务分支**（合并前），并跑 `pwsh -NoProfile -File tools/agent-lint.ps1`，要 `error=0 warn=0`。
+6. **再合并**：按 SOP-11 用 `--no-ff` 合回 `dev`；合并消息写明「知识库已同步」或「知识库：无影响」。
 
-**验收**：知识册与最新代码一致；无过时/错误描述残留；变更日志有时间、范围、摘要、受影响章节。
+**验收**：知识册与最新代码一致；每册有最新「最后核对」；无过时/错误描述残留；变更日志只留一行摘要（单条 ≤600 字符）；`agent-lint` 无告警。
 
 ---
 
@@ -186,7 +192,7 @@
 
 1. 改 `status/<track>/STATUS.md`：任务状态、下一步、新踩的坑；试过不行的写进"已排除"。
 2. 同步 `.Agent/status/README.md` 的"在办"表：`状态` 与 `最近更新` 两列。
-3. 结构变了 → 跑 `git-diff-knowledge-update`，按 SOP-7 改对应知识册；流程变了 → 直接改本文件。
+3. 结构变了 → **先不写知识册**，只在 STATUS 记一句「合并前按 SOP-7 更新」；流程变了 → 直接改本文件。
 4. 提交前 `git diff` 自审，按 SOP-6 写消息。
 
 ### 四种变体
@@ -214,7 +220,7 @@
 
 1. **选分支**：功能 `feat/*`、普通修复 `fix/*` 从 `dev` 出；只有稳定版紧急问题才开 `hotfix/*`，从 `main` 出。
 2. **出分支前**先 `git switch dev && git pull --ff-only`；分支名全小写、短横线、英文，一个任务一条。
-3. **分支上**按 SOP-6 小步提交；合并前 `node tests/run-all.js` 全绿。
+3. **分支上**按 SOP-6 小步提交；合并前 `node tests/run-all.js` 全绿 + 按 SOP-7 做完知识库体检（改册、提交 docs、`agent-lint` 全过）。
 4. **回合并**：feat / fix / refactor 这类任务分支 → `dev`；hotfix → `main` 打 patch tag 后**必须回灌 `dev`**。合并用 `--no-ff`，合完删分支。
 5. **发版**：不设 `release/*`，`dev` → `main` 一次 PR（测试全绿 + 版本号 bump），在 `main` 打 `vX.Y.Z` annotated tag，再把 `main` 回灌 `dev`。
 6. **禁区**：`main` 上直接提交；对 `main` / `dev` force push；合并后留任务分支。
@@ -232,16 +238,19 @@
 | `README.md` | 使用说明、功能表、快速开始 | 每次功能/文档变化 |
 | `REQUIREMENTS.md` | 需求与规则（要什么） | 功能变化时 |
 | `docs/ARCHITECTURE.md` | 分层与数据流（怎么做） | 结构变化时 |
-| `.Agent/knowledge/00-索引.md` + 7 册 | 按页面：一页一册（行动中心/数据分析/复盘/理财/奖励/设置）+ 地基册 | 每次代码变化（skill 列 diff + agent 手动改写） |
-| `.Agent/experience/experience.md` | 失败经验与防再犯 | 每次踩坑，当场记 |
+| `.Agent/knowledge/00-索引.md` + 各册 | 按页面：一页一册（行动中心/数据分析/复盘/理财/奖励/设置/健康）+ 地基分册 | **合并前**（SOP-7；skill 列 diff + agent 手动改写） |
+| `.Agent/experience/experience.md` | 失败经验与防再犯 | 用户明确要求时写（见 `AGENTS.md` §4） |
 | `.Agent/skills/skills.md` | 本文件（SOP 流程） | 流程变化时 |
 | `.Agent/skills/git-flow/SKILL.md` | 简版 Git Flow：分支、合并、发版、hotfix | Git 流程变化时 |
-| `.Agent/skills/` | 可执行 skill（`git-flow`、`git-diff-knowledge-update`） | 需要时 |
+| `.Agent/skills/grill/SKILL.md` | 需求说不清时先追问（一轮 2–3 问、带推荐答案；结论落 `REQUIREMENTS.md`） | 流程变化时 |
+| `.Agent/skills/tdd/SKILL.md` | 测试先行：先定接缝，先写失败断言再写最少实现 | 流程变化时 |
+| `.Agent/skills/diagnosing-bugs/SKILL.md` | 硬 bug：造会变红的回路 → 最小化 → 假设 → 埋点 → 回归 | 流程变化时 |
+| `.Agent/skills/` | 可执行 skill（`git-flow`、`git-diff-knowledge-update`、`grill`、`tdd`、`diagnosing-bugs`） | 需要时 |
 | `.Agent/status/` | 各 track 的当前状态（在办 / 下一步 / 已排除 / 坑） | 每次会话收工 |
 
 ### 附：踩坑后要同步的四个地方
 1. `tests/` 里补断言（能固化的坑必须固化）；
-2. `.Agent/experience/experience.md` 追加一条（根因 + 防再犯）；
+2. `.Agent/status/<track>/STATUS.md` 的「坑」记一条（根因 + 防再犯）；用户明确要求时再写 `.Agent/experience/experience.md`；
 3. 若改变了架构事实 → `.Agent/knowledge/` 对应那一册；
 4. 若改变了流程/路径 → `.Agent/skills/skills.md`；
 5. 若状态归属变了（某个活从 A track 挪到 B）→ `.Agent/status/README.md` 的 track 表。

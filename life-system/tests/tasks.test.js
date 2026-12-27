@@ -1098,4 +1098,220 @@ probeDates.forEach((d) => {
 });
 assert.strictEqual(Tasks.shiftDateDays("bad", 1), SE.shiftDateDays("bad", 1), "非法日期两侧都返回空串");
 
+/* ---- 16. 任务子项清单 checklist（方案 A：挂在大任务上的轻量勾选项） ---- */
+{
+  const goodRaw = JSON.stringify({ items: [{ id: "c1", text: "一" }], done: { once: ["c1"] } });
+  /* 16.1 读取宽容：空串 / 坏 JSON / 畸形结构都当空清单，不抛错 */
+  assert.deepEqual(Tasks.normalizeChecklist(""), { items: [], done: {} });
+  assert.deepEqual(Tasks.normalizeChecklist("{坏 json"), { items: [], done: {} });
+  assert.deepEqual(Tasks.normalizeChecklist(JSON.stringify({ items: [{ id: "a", text: " " }, { text: "无id" }, "x", { id: "a", text: "1" }, { id: "a", text: "重复" }], done: { once: ["a", "不存在", 5] } })),
+    { items: [{ id: "a", text: "1" }], done: { once: ["a"] } }, "坏项丢掉、done 里未知 id 丢掉");
+  assert.equal(Tasks.checklistRaw({ items: [], done: {} }), "", "空清单统一存空串");
+
+  /* 16.2 单次任务：追加 → 勾选 → 全勾 → 取消勾 */
+  let t = { id: "t1", title: "大任务", status: "todo" };
+  assert.deepEqual(Tasks.checklistSummary(t, "2026-12-25"), { total: 0, done: 0, allDone: false });
+  let r = Tasks.checklistAdd(t, "   ", "c1");
+  assert.equal(r.ok, false);
+  r = Tasks.checklistAdd(t, "写方案", "c1");
+  assert.equal(r.ok, true);
+  t = { id: "t1", title: "大任务", status: "todo", checklist: r.raw };
+  r = Tasks.checklistAdd(t, "做实现", "c1");
+  assert.equal(r.ok, false, "id 重复拒绝");
+  r = Tasks.checklistAdd(t, "x".repeat(121), "c2");
+  assert.equal(r.ok, false, "超长拒绝");
+  r = Tasks.checklistAdd(t, "做实现", "c2");
+  assert.equal(r.ok, true);
+  t.checklist = r.raw;
+  assert.deepEqual(Tasks.checklistItems(t, "2026-12-25"), [{ id: "c1", text: "写方案", done: false }, { id: "c2", text: "做实现", done: false }]);
+  let tg = Tasks.checklistToggle(t, "c1", "2026-12-25");
+  assert.equal(tg.ok && tg.checked && !tg.allDone, true);
+  t.checklist = tg.raw;
+  assert.deepEqual(Tasks.checklistSummary(t, "2099-01-01"), { total: 2, done: 1, allDone: false }, "单次任务作用域固定 once，与日期无关");
+  tg = Tasks.checklistToggle(t, "c2", "2026-12-25");
+  assert.equal(tg.ok && tg.checked && tg.allDone, true, "全勾 allDone=true");
+  t.checklist = tg.raw;
+  assert.deepEqual(Tasks.checklistSummary(t, "2026-12-25"), { total: 2, done: 2, allDone: true });
+  tg = Tasks.checklistToggle(t, "c2", "2026-12-25");
+  assert.equal(tg.ok && !tg.checked && !tg.allDone, true, "取消勾 allDone=false");
+  assert.equal(Tasks.checklistToggle(t, "不存在", "2026-12-25").ok, false);
+
+  /* 16.3 改名 / 删除 */
+  let rn = Tasks.checklistRename(t, "c1", "写清方案");
+  assert.equal(rn.ok, true);
+  assert.equal(Tasks.checklistItems({ checklist: rn.raw }, "2026-12-25")[0].text, "写清方案");
+  assert.equal(Tasks.checklistRename(t, "c1", "").ok, false);
+  assert.equal(Tasks.checklistRename(t, "不存在", "x").ok, false);
+  t.checklist = tg.raw; /* c1 已勾、c2 已勾 → 取消后只 c1 勾 */
+  let rm = Tasks.checklistRemove(t, "c1");
+  assert.equal(rm.ok, true);
+  assert.deepEqual(Tasks.checklistItems({ checklist: rm.raw }, "2026-12-25").map((x) => [x.id, x.done]), [["c2", false]], "删掉已勾项后剩余项勾选状态不串");
+  rm = Tasks.checklistRemove({ checklist: rm.raw }, "c2");
+  assert.equal(rm.raw, "", "删光后回空串");
+
+  /* 16.4 周期任务：按天记，每次出现重新勾；toggle 清掉别的日期残留 */
+  const rec = (raw) => ({ id: "r1", title: "周期大任务", schedType: "daily", schedN: 1, status: "todo", checklist: raw });
+  let ra = Tasks.checklistAdd(rec(""), "步骤A", "s1");
+  let rb = Tasks.checklistAdd({ checklist: ra.raw }, "步骤B", "s2");
+  let rRaw = rb.raw;
+  let d1 = Tasks.checklistToggle(rec(rRaw), "s1", "2026-12-25");
+  let d2 = Tasks.checklistToggle(rec(d1.raw), "s2", "2026-12-25");
+  assert.equal(d2.allDone, true, "周期任务当天全勾 allDone=true");
+  assert.deepEqual(Tasks.checklistSummary(rec(d2.raw), "2026-12-26"), { total: 2, done: 0, allDone: false }, "次日重新从 0 开始");
+  assert.equal(JSON.parse(d2.raw).done["2026-12-25"].length, 2);
+  const nextDay = Tasks.checklistToggle(rec(d2.raw), "s1", "2026-12-26");
+  const dj = JSON.parse(nextDay.raw).done;
+  assert.deepEqual(Object.keys(dj), ["2026-12-26"], "切到新一天勾选时清掉旧日期残留");
+  assert.equal(nextDay.allDone, false);
+  assert.equal(Tasks.checklistToggle(rec(rRaw), "s1", "bad-date").ok, false, "日期非法拒绝");
+
+  /* 16.5 整组替换（MCP 用）：字符串新建、旧 id 保勾选、done 显式覆盖、未出现即删除、全勾判断 */
+  let seq = 0;
+  const mk = () => "new" + (++seq);
+  let rp = Tasks.checklistReplace(rec(""), ["第一步", { text: "第二步" }], "2026-12-25", mk);
+  assert.equal(rp.ok, true);
+  assert.deepEqual(rp.items, [{ id: "new1", text: "第一步", done: false }, { id: "new2", text: "第二步", done: false }]);
+  assert.equal(rp.allDone, false);
+  assert.equal(rp.wasAllDone, false);
+  rp = Tasks.checklistReplace(rec(rp.raw), [{ id: "new1", text: "第一步(改)", done: true }, "第三步"], "2026-12-25", mk);
+  assert.deepEqual(rp.items, [{ id: "new1", text: "第一步(改)", done: true }, { id: "new3", text: "第三步", done: false }]);
+  assert.equal(rp.allDone, false, "新增未勾项后不是全勾");
+  rp = Tasks.checklistReplace(rec(rp.raw), [{ id: "new1", text: "第一步(改)" }, { id: "new3", text: "第三步", done: true }], "2026-12-25", mk);
+  assert.deepEqual(rp.items.map((x) => x.done), [true, true], "旧的勾选不带 done 也沿用");
+  assert.equal(rp.allDone, true);
+  assert.equal(rp.wasAllDone, false);
+  rp = Tasks.checklistReplace(rec(rp.raw), [{ id: "new1", text: "第一步(改)" }, { id: "new3", text: "第三步" }], "2026-12-25", mk);
+  assert.equal(rp.wasAllDone, true, "替换前已全勾 wasAllDone=true");
+  assert.equal(rp.allDone, true);
+  rp = Tasks.checklistReplace(rec(rp.raw), [], "2026-12-25", mk);
+  assert.equal(rp.ok, true);
+  assert.equal(rp.raw, "", "传空数组 = 清空清单");
+  assert.equal(rp.allDone, false, "空清单不算全勾");
+  assert.equal(Tasks.checklistReplace(rec(""), "不是数组", "2026-12-25", mk).ok, false);
+  assert.equal(Tasks.checklistReplace(rec(""), ["  "], "2026-12-25", mk).ok, false);
+  assert.equal(Tasks.checklistReplace(rec(""), [123], "2026-12-25", mk).ok, false);
+  const dupNew = Tasks.checklistReplace(rec(""), [{ id: "a", text: "1" }, { id: "a", text: "2" }], "2026-12-25", mk);
+  assert.equal(dupNew.ok, true, "新项 id 撞车时自动换新 id");
+  assert.notEqual(dupNew.items[0].id, dupNew.items[1].id);
+  assert.equal(Tasks.checklistReplace(rec(goodRaw), [{ id: "c1", text: "1" }, { id: "c1", text: "2" }], "2026-12-25", mk).ok, false, "重复引用已有 id 拒绝");
+  assert.equal(Tasks.checklistReplace(rec(""), new Array(31).fill("项").map((x, i) => x + i), "2026-12-25", mk).ok, false, "超过 30 条拒绝");
+  const rep = Tasks.checklistReplace(rec(""), [{ id: "固定id", text: "保留指定 id" }], "2026-12-25", mk);
+  assert.equal(rep.items[0].id, "固定id", "新项允许自带 id");
+  /* 周期任务替换：按今天作用域判断，次日重置 */
+  let cr = Tasks.checklistReplace(rec(""), ["A", "B"], "2026-12-25", mk);
+  cr = Tasks.checklistReplace(rec(cr.raw), [{ id: "new4", text: "A", done: true }, { id: "new5", text: "B", done: true }], "2026-12-25", mk);
+  assert.equal(cr.allDone, true);
+  assert.deepEqual(Tasks.checklistItems(rec(cr.raw), "2026-12-26").map((x) => x.done), [false, false], "周期替换只作用于当天");
+
+  /* 16.6 字段校验 + taskFieldErrors 集成 */
+  assert.equal(Tasks.checklistFieldError(""), "");
+  assert.equal(Tasks.checklistFieldError(goodRaw), "");
+  assert.ok(Tasks.checklistFieldError("{坏").includes("JSON"));
+  assert.ok(Tasks.checklistFieldError("[]").includes("对象"));
+  assert.ok(Tasks.checklistFieldError(JSON.stringify({ items: "x" })).includes("items"));
+  assert.ok(Tasks.checklistFieldError(JSON.stringify({ items: [{ id: "", text: "x" }] })).includes("id"));
+  assert.ok(Tasks.checklistFieldError(JSON.stringify({ items: [{ id: "a", text: "" }] })).includes("text"));
+  assert.ok(Tasks.checklistFieldError(JSON.stringify({ items: [{ id: "a", text: "x" }, { id: "a", text: "y" }] })).includes("重复"));
+  assert.ok(Tasks.checklistFieldError(JSON.stringify({ items: [{ id: "a", text: "x" }], done: { once: ["b"] } })).includes("不存在"));
+  assert.ok(Tasks.checklistFieldError(JSON.stringify({ items: [{ id: "a", text: "x" }], done: { once: "a" } })).includes("数组"));
+  const errsOf = (obj) => Tasks.taskFieldErrors(obj).filter((e) => e.field === "checklist");
+  assert.deepEqual(errsOf({ title: "无 checklist 字段" }), [], "缺省合法（旧数据兼容）");
+  assert.deepEqual(errsOf({ title: "空 checklist", checklist: "" }), []);
+  assert.deepEqual(errsOf({ title: "好 checklist", checklist: goodRaw }), []);
+  const badErrs = errsOf({ title: "坏 checklist", checklist: "{坏" });
+  assert.equal(badErrs.length, 1);
+  assert.equal(badErrs[0].code, "invalid_checklist");
+}
+
+/* ---- 17. 习惯子任务清单 habitChecklist*（方案 B：按天作用域的轻量勾选项） ----
+ * 与任务 checklist 同形，但固定按天记勾选、跨天复位；不与习惯打卡 / 积分联动（纯函数不产生副作用）。 */
+{
+  const H = (raw) => ({ id: "h1", name: "早睡", checklist: raw });
+
+  /* 17.1 空清单 / 坏 JSON / 缺字段宽容读取，不抛错 */
+  assert.deepEqual(Tasks.habitChecklistItems(H(""), "2026-12-26"), []);
+  assert.deepEqual(Tasks.habitChecklistSummary(H("{坏 json"), "2026-12-26"),
+    { total: 0, done: 0, allDone: false }, "坏 JSON 当空清单");
+  assert.deepEqual(Tasks.habitChecklistSummary(H(null), "2026-12-26"),
+    { total: 0, done: 0, allDone: false }, "checklist 缺省当空清单");
+
+  /* 17.2 追加：空文字 / 重复 id / 超长拒绝，正常追加并按天展示 */
+  let r = Tasks.habitChecklistAdd(H(""), "   ", "a1", "2026-12-26");
+  assert.equal(r.ok, false, "空文字拒绝");
+  r = Tasks.habitChecklistAdd(H(""), "喝水", "a1", "2026-12-26");
+  assert.equal(r.ok, true);
+  let h = H(r.raw);
+  r = Tasks.habitChecklistAdd(h, "跑步", "a1", "2026-12-26");
+  assert.equal(r.ok, false, "id 重复拒绝");
+  r = Tasks.habitChecklistAdd(h, "x".repeat(121), "a2", "2026-12-26");
+  assert.equal(r.ok, false, "超长拒绝（沿用 TASK_CHECKLIST.MAX_TEXT=120）");
+  r = Tasks.habitChecklistAdd(h, "跑步", "a2", "2026-12-26");
+  assert.equal(r.ok, true);
+  h.checklist = r.raw;
+  assert.deepEqual(Tasks.habitChecklistItems(h, "2026-12-26"), [
+    { id: "a1", text: "喝水", done: false },
+    { id: "a2", text: "跑步", done: false }
+  ]);
+  assert.equal(Tasks.habitChecklistSummary(h, "2026-12-26").total, 2);
+
+  /* 17.3 勾选 / 取消勾：当天进度与 allDone；不存在的 id、非法日期拒绝 */
+  let tg = Tasks.habitChecklistToggle(h, "a1", "2026-12-26");
+  assert.equal(tg.ok && tg.checked && !tg.allDone, true, "勾第一项：checked=true、未全勾");
+  h.checklist = tg.raw;
+  assert.deepEqual(Tasks.habitChecklistSummary(h, "2026-12-26"), { total: 2, done: 1, allDone: false });
+  tg = Tasks.habitChecklistToggle(h, "a2", "2026-12-26");
+  assert.equal(tg.checked && tg.allDone, true, "全勾 allDone=true");
+  h.checklist = tg.raw;
+  tg = Tasks.habitChecklistToggle(h, "a2", "2026-12-26");
+  assert.equal(!tg.checked && !tg.allDone, true, "取消勾后 allDone=false");
+  assert.equal(Tasks.habitChecklistToggle(h, "不存在", "2026-12-26").ok, false);
+  assert.equal(Tasks.habitChecklistToggle(h, "a1", "bad-date").ok, false, "非法日期拒绝");
+
+  /* 17.4 按天作用域：今天勾的明天不生效；次日勾选清掉其它日期残留（与周期任务一致） */
+  const day1 = Tasks.habitChecklistToggle(H(r.raw), "a1", "2026-12-26");
+  const day2 = Tasks.habitChecklistToggle({ checklist: day1.raw }, "a2", "2026-12-26");
+  assert.equal(day2.allDone, true, "当天两项全勾");
+  assert.deepEqual(Tasks.habitChecklistSummary({ checklist: day2.raw }, "2026-12-27"),
+    { total: 2, done: 0, allDone: false }, "跨天自动复位，昨天的勾选不带过来");
+  const nextDay = Tasks.habitChecklistToggle({ checklist: day2.raw }, "a1", "2026-12-27");
+  assert.deepEqual(Object.keys(JSON.parse(nextDay.raw).done), ["2026-12-27"], "切到新一天勾选时清掉旧日期桶");
+
+  /* 17.5 改名 / 删除 */
+  let rn = Tasks.habitChecklistRename(h, "a1", "喝一杯水");
+  assert.equal(rn.ok, true);
+  assert.equal(Tasks.habitChecklistItems({ checklist: rn.raw }, "2026-12-26")[0].text, "喝一杯水");
+  assert.equal(Tasks.habitChecklistRename(h, "a1", "  ").ok, false, "改名空文字拒绝");
+  assert.equal(Tasks.habitChecklistRename(h, "不存在", "x").ok, false);
+  let rm = Tasks.habitChecklistRemove(h, "a1");
+  assert.equal(rm.ok, true);
+  assert.deepEqual(Tasks.habitChecklistItems({ checklist: rm.raw }, "2026-12-26").map((x) => x.id), ["a2"]);
+  rm = Tasks.habitChecklistRemove({ checklist: rm.raw }, "a2");
+  assert.equal(rm.raw, "", "删光后回空串");
+
+  /* 17.6 新增 / 改名 / 删除保留其它日期桶（只有 toggle 会清残留）；删除项时各日期引用一起清 */
+  const seeded = JSON.stringify({
+    items: [{ id: "a1", text: "喝水" }, { id: "a2", text: "跑步" }],
+    done: { "2026-12-25": ["a1"] }
+  });
+  let keep = Tasks.habitChecklistAdd(H(seeded), "拉伸", "a3", "2026-12-26");
+  assert.deepEqual(JSON.parse(keep.raw).done["2026-12-25"], ["a1"], "add 保留历史日期勾选桶");
+  keep = Tasks.habitChecklistRename({ checklist: keep.raw }, "a1", "喝水2");
+  assert.deepEqual(JSON.parse(keep.raw).done["2026-12-25"], ["a1"], "rename 保留历史日期勾选桶");
+  keep = Tasks.habitChecklistRemove({ checklist: keep.raw }, "a3");
+  assert.deepEqual(JSON.parse(keep.raw).done["2026-12-25"], ["a1"], "remove 保留其它日期桶");
+  const rmA1 = Tasks.habitChecklistRemove({ checklist: seeded }, "a1");
+  assert.equal(JSON.parse(rmA1.raw).done["2026-12-25"], undefined, "删掉的项在历史日期桶里的引用一并清除");
+
+  /* 17.7 数量上限复用 RULES.TASK_CHECKLIST.MAX_ITEMS=30：30 条可加，第 31 条拒绝 */
+  let many = H("");
+  for (let i = 1; i <= 30; i++) {
+    const rr = Tasks.habitChecklistAdd(many, "项" + i, "m" + i, "2026-12-26");
+    assert.equal(rr.ok, true, "第 " + i + " 条可加");
+    many = { checklist: rr.raw };
+  }
+  const over = Tasks.habitChecklistAdd(many, "第31条", "m31", "2026-12-26");
+  assert.equal(over.ok, false);
+  assert.ok(over.error.includes("30"), "超限错误文案带上限数字：" + over.error);
+}
+
 console.log("tasks tests passed");

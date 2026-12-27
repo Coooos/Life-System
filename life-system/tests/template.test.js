@@ -69,24 +69,33 @@ ok(count(src, /pageMeta/g) === 0, "模板不再引用 pageMeta 标语");
 [["节假日名标签", "ac-cal-holiday"], ["休息/调休徽标", "ac-cal-badge rest"], ["调休上班徽标", "ac-cal-badge work"], ["倒数日胶囊", "ac-cal-anni"], ["倒数日图例", "lg anni"], ["日历休息日字段", "day.isRestDay"], ["日历倒数字段", "day.annis"]].forEach(([name, needle]) => { ok(src.includes(needle), "日历包含：" + name); });
 [["看板三列", "kb-col"], ["看板卡片拖拽", "onBoardDragStart"], ["看板列内添加", "addBoardTask"], ["详情状态含进行中", 'value="doing"'], ["看板习惯卡片", "kb-habit-card"], ["看板习惯彩色标签", "kb-habit-tag"], ["看板习惯打卡按钮", "kb-habit-check"]].forEach(([name, needle]) => { ok(src.includes(needle), "看板包含：" + name); });
 ok(!src.includes("ac-goal-mini") && !src.includes("ac-board-extras"), "看板底部目标摘要已移除（改由前置折叠区共用）");
-[["行动中心", "action-center"], ["今日行动", "今日行动"], ["习惯分组小标题", "HABITS ·"], ["任务分组小标题", "TASKS ·"], ["本月目标", "本月目标"], ["年度目标", "年度目标"], ["习惯徽标", "type-habit"], ["倒数日入口", "countdown"], ["新建清单", "newTaskList"], ["三视图共用详情抽屉", "selectedTaskId=t.id"]].forEach(([name, needle]) => { ok(src.includes(needle), "行动中心包含：" + name); });
+[["行动中心", "action-center"], ["今日习惯", "今日习惯"], ["今日任务", "今日任务"], ["习惯分区英文签", "HABITS"], ["任务分区英文签", "TASKS"], ["本月目标", "本月目标"], ["年度目标", "年度目标"], ["习惯徽标", "type-habit"], ["倒数日入口", "countdown"], ["新建清单", "newTaskList"], ["三视图共用详情抽屉", "selectedTaskId=t.id"]].forEach(([name, needle]) => { ok(src.includes(needle), "行动中心包含：" + name); });
 const acTpl = TPL.actionCenter;
 ["ac-block-toggle", "ac-block-caret", "acGoalOpen", "acYearOpen", "acTaskOpen"].forEach((needle) => { ok(acTpl.includes(needle), "列表板块可折叠：" + needle); });
-/* 2026-12-22 五页排版方案 A「今日主舱」：左 7 今日行动（HABITS → TASKS）→ 右 5 三卡（本周节奏 → 本月目标 → 倒数日）→ 年度目标在下方 */
-const iHab = acTpl.indexOf("HABITS ·"), iTaskG = acTpl.indexOf("TASKS ·"), iWeekCard = acTpl.indexOf("本周节奏 <em>WEEK</em>"), iGoal = acTpl.indexOf("本月目标 <em>GOALS</em>"), iEvents = acTpl.indexOf("倒数日 <em>EVENTS</em>"), iYear = acTpl.indexOf('年度目标</span>'), iGoalStackDeck = acTpl.indexOf('class="ac-goal-stack"');
-ok(iHab > 0 && iHab < iTaskG && iTaskG < iWeekCard && iWeekCard < iGoal && iGoal < iEvents && iEvents < iGoalStackDeck && iGoalStackDeck < iYear, "今日主舱板块顺序：今日行动（HABITS → TASKS）→ 右栏 本周节奏 → 本月目标 → 倒数日 → 年度目标", { iHab, iTaskG, iWeekCard, iGoal, iEvents, iYear, iGoalStackDeck });
-ok(acTpl.includes('class="ac-deck-grid"') && acTpl.includes('class="ac-deck-col-left"') && acTpl.includes('class="ac-deck-col-right"') && acTpl.includes("ac-deck-today-foot"), "今日主舱 12 栏栅格：左 7 列今日行动 + 右 5 列三卡 + 卡底今日进度条");
+/* 2026-12-27 方案 A 上下分卡·习惯胶囊条：左栏 今日习惯（胶囊窄卡）→ 今日任务（大卡） → 右 5 三卡（本周节奏 → 本月目标 → 倒数日）→ 年度目标在下方 */
+const iHab = acTpl.indexOf("HABITS"), iTaskG = acTpl.indexOf("TASKS"), iWeekCard = acTpl.indexOf("本周节奏 <em>WEEK</em>"), iGoal = acTpl.indexOf("本月目标 <em>GOALS</em>"), iEvents = acTpl.indexOf("倒数日 <em>EVENTS</em>"), iYear = acTpl.indexOf('年度目标</span>'), iGoalStackDeck = acTpl.indexOf('class="ac-goal-stack"');
+ok(iHab > 0 && iHab < iTaskG && iTaskG < iWeekCard && iWeekCard < iGoal && iGoal < iEvents && iEvents < iGoalStackDeck && iGoalStackDeck < iYear, "今日主舱板块顺序：左栏 今日习惯（HABITS）→ 今日任务（TASKS）→ 右栏 本周节奏 → 本月目标 → 倒数日 → 年度目标", { iHab, iTaskG, iWeekCard, iGoal, iEvents, iYear, iGoalStackDeck });
+ok(acTpl.includes('class="ac-deck-grid"') && acTpl.includes('class="ac-deck-col-left"') && acTpl.includes('class="ac-deck-col-right"') && acTpl.includes("ac-deck-today-foot"), "今日主舱 12 栏栅格：左 7 列今日习惯 + 今日任务 + 右 5 列三卡 + 卡底今日进度条");
 [["本周节奏七格", "deckWeekRhythm.days"], ["周格点选改锚点", "setAnchorDate(d.date)"], ["回到今天", "goTodayAnchor"], ["本周完成", "deckWeekRhythm.done"], ["连续天数", "deckStreakDays"], ["已归档", "deckArchivedCount"], ["本月目标四档评分", "setGoalRating"], ["倒数日 hero", "deckEventHero"], ["倒数日列表", "deckEventRest"], ["倒数日全部入口", "goPage('countdown')"]].forEach(([name, needle]) => { ok(acTpl.includes(needle), "今日主舱右栏包含：" + name); });
-/* 任务与习惯合并成一张「今日行动」卡；2026-12-19 起统一纸卡样式，不用颜色区分，习惯行前置图标（ac-habit-ico） */
-ok(acTpl.includes('class="ac-block ac-block-today"') && !acTpl.includes("ac-block-habit") && !acTpl.includes("acHabitOpen"), "今日任务与今日习惯合并为一张「今日行动」卡（不再分成两块）");
-ok(acTpl.includes("ac-rows ac-cards") && acTpl.includes('class="ac-row ac-task-row"') && acTpl.includes('class="ac-row ac-habit-row"'), "同一张卡里同时渲染任务行与习惯行");
-ok(acTpl.includes('<span class="ac-habit-ico" aria-hidden="true"><ui-icon name="sprout" /></span>'), "习惯行前置图标块（sprout）");
+/* 2026-12-27 方案 A：习惯与任务拆成两张独立卡——今日习惯（胶囊条 + 点开详情面板）/ 今日任务（大卡） */
+const iHabitsCard = acTpl.indexOf('class="ac-block ac-habits-dock"'), iHabitChips = acTpl.indexOf('class="ac-habit-chips"'), iTasksCard = acTpl.indexOf('class="ac-block ac-block-today"');
+ok(iHabitsCard > 0 && iHabitChips > iHabitsCard && iTasksCard > iHabitChips, "左栏上下分卡：今日习惯卡（含胶囊条）在上、今日任务卡在下");
+ok(acTpl.includes('<span class="ac-block-title">今日习惯</span>') && acTpl.includes('<span class="ac-block-title">今日任务</span>'), "两张卡各自有标题：今日习惯 / 今日任务");
+ok(acTpl.includes("ac-habit-chip") && acTpl.includes("ac-hchip-check") && acTpl.includes("ac-hchip-main") && acTpl.includes("ac-hchip-meter") && acTpl.includes("ac-hchip-pct") && acTpl.includes("ac-hchip-sub"), "习惯胶囊条：勾选 + 名称 + 强度条 + 百分比 + 子任务徽标");
+ok(acTpl.includes("toggleHabitDock(h)") && acTpl.includes("habitDockOpen === h.id"), "点胶囊名字展开 / 收起该习惯详情面板（habitDockOpen）");
+ok(acTpl.includes('class="ac-habit-detail"') && acTpl.includes("ac-hd-top") && acTpl.includes("ac-hd-tools") && acTpl.includes("ac-hd-name") && acTpl.includes("ac-hd-meta"), "详情面板：名称 + 元信息 + 排程 / 归档工具");
+ok(acTpl.includes("deckHabitProgress.done") && acTpl.includes("deckHabitProgress.total") && acTpl.includes("deckTaskProgress.done") && acTpl.includes("deckTaskProgress.total"), "两张卡各自计数：今日习惯（应做）与今日任务（已完成 / 总数）");
+ok(acTpl.includes(':class="{done: isDone(h.id), rest: !habitDueOn(h.id), open: habitDockOpen === h.id}"'), "胶囊三态：已完成 / 今日无需（变淡）/ 展开中（强调边框）");
+ok(acTpl.includes('class="ac-block-ico habit"><ui-icon name="sprout" /></span>'), "今日习惯卡头图标块（sprout）");
+ok(!acTpl.includes("ac-habit-row") && !acTpl.includes("ac-habit-ico") && !acTpl.includes("今日行动") && !acTpl.includes(">ACTIONS<"), "旧「今日行动 ACTIONS」合并卡与 .ac-habit-row / .ac-habit-ico 已退役（习惯不再混在任务列表里）");
+ok(acTpl.includes("ac-rows ac-cards") && (acTpl.match(/class="ac-row ac-task-row/g) || []).length >= 3, "任务卡只渲染任务行（今日 / 今日无需 / 已完成）");
 ok(!acTpl.includes("ac-dot"), "卡头不再用彩色圆点图例（不再用颜色区分任务 / 习惯）");
+ok(acTpl.includes("habitFormOpen=true") && acTpl.includes("v-if=\"habitFormOpen\" class=\"habit-form ac-form\"") && acTpl.indexOf("habitFormOpen=true") < iTasksCard, "「添加习惯」入口与表单搬进今日习惯卡头（任务卡只留添加任务）");
 /* P0④ 抽屉「周期起始日」：必须走 setTaskAnchor 校验（清空 / 改到过去会被拒），不能再用 v-model 直写 dueDate */
 ok(acTpl.includes("setTaskAnchor(selectedTask"), "抽屉日期输入走 setTaskAnchor 处理函数");
 ok(!acTpl.includes('v-model="selectedTask.dueDate"'), "抽屉日期输入不再用 v-model 直接写 selectedTask.dueDate");
 const iGoalStack = acTpl.indexOf('class="ac-goal-stack"'), iListView = acTpl.indexOf('class="ac-view ac-list-view"'), iBoardView = acTpl.indexOf('class="ac-view ac-board-view"'), iCalView = acTpl.indexOf('class="ac-view ac-cal-view"'), iTodayCard = acTpl.indexOf('class="ac-block ac-block-today"');
-ok(iListView > 0 && iGoalStack > iListView && iGoalStack < iBoardView && iGoalStack > iTodayCard, "目标折叠区只属于列表视图，且排在「今日行动」卡下方", { iListView, iTodayCard, iGoalStack, iBoardView });
+ok(iListView > 0 && iGoalStack > iListView && iGoalStack < iBoardView && iGoalStack > iTodayCard, "目标折叠区只属于列表视图，且排在「今日任务」卡下方", { iListView, iTodayCard, iGoalStack, iBoardView });
 const boardTpl = acTpl.slice(iBoardView, iCalView > iBoardView ? iCalView : undefined);
 ok(boardTpl.length > 0 && !boardTpl.includes("ac-goal-stack") && !boardTpl.includes("本月目标") && !boardTpl.includes("年度目标") && !boardTpl.includes("acGoalOpen") && !boardTpl.includes("acYearOpen"), "看板视图不再显示本月 / 年度目标");
 /* 2026-12-22 五页排版方案 A「今日主舱」：页头收进 head.js 的 .ac-deck-topbar（kicker / 大标题 / 摘要 + 右侧视图切换 + 快捷添加），旧三卡 + 小月历 + 倒数日大卡退役 */
@@ -96,8 +105,8 @@ ok(headTpl.includes('class="action-topbar ac-deck-topbar"') && headTpl.includes(
 ok(headTpl.includes('class="ac-deck-top-actions"') && headTpl.includes('class="ac-view-switch"') && headTpl.includes("setTaskMode('list')") && headTpl.includes("setTaskMode('board')") && headTpl.includes("setTaskMode('calendar')"), "行动中心页头右侧：视图切换分段（列表 / 看板 / 日历）保留 setTaskMode");
 ok(headTpl.includes("openActionForm()") && headTpl.includes("habitFormOpen=true") && headTpl.includes("+ 任务") && headTpl.includes("+ 记习惯"), "行动中心页头右侧快捷添加：+ 任务 / + 记习惯");
 ok(!headTpl.includes("gt-train") && !headTpl.includes("gt-score") && !headTpl.includes("mini-cal") && !headTpl.includes("countdown-panel") && !headTpl.includes("gt-main"), "顶部旧三卡 + 小月历 + 倒数日大卡已由方案 A 页头与右栏三卡取代（不再回归）");
-ok(TPL.review.includes("fun-card") && TPL.review.includes("centerFunList"), "生活趣事卡在复盘页");
-ok(!TPL.actionCenter.includes("fun-card"), "行动中心不再包含生活趣事卡");
+ok(!TPL.review.includes("fun-card") && !TPL.review.includes("centerFunList"), "复盘页底部独立「生活趣事」卡已删除（2026-12-26）");
+ok(!TPL.actionCenter.includes("fun-card") && !TPL.today.includes("fun-card"), "行动中心 / 今日页不包含生活趣事卡");
 ok(TPL.review.includes("点圆点打分（每格 2 分）") && TPL.review.includes("setDim(d, n)") && TPL.review.includes("<small>/10</small>") && !TPL.review.includes("/ 5") && !TPL.review.includes('max="5"'), "复盘周评分按 10 分制（5 个圆点，每格 2 分）展示与录入");
 ok(TPL.today.includes("weekSavedScore.toFixed(1) + ' / 10'"), "今日页本周进展同步 10 分制");
 
@@ -343,10 +352,10 @@ ok(acTpl.includes("hl-sched-label") && acTpl.includes("taskSchedLabel(a)") && ac
 ok(appSrc.includes("cur.extra !== sc.extra") && appSrc.includes("t.schedExtra = sc.extra"), "setTaskSchedule 变化比较含 extra 并持久化");
 
 /* ---- 15. P2-B 任务提醒（remindTime + 到点提醒）：抽屉 / 表单 / 行内 / 轮询 / CSS ---- */
-/* 抽屉提醒行：time 输入走 setTaskRemindTime，清除走 clearTaskRemindTime，含保持页面打开提示 */
+/* 抽屉提醒行：time 输入走 setTaskRemindTime，清除走 clearTaskRemindTime，提示由本机服务弹 Windows 通知 */
 ok(acTpl.includes('aria-label="提醒时间"') && acTpl.includes("setTaskRemindTime(selectedTask, $event)"), "行动中心抽屉提醒时间 input 绑定 setTaskRemindTime");
 ok(acTpl.includes("clearTaskRemindTime(selectedTask)"), "抽屉有清除提醒按钮 clearTaskRemindTime");
-ok(acTpl.includes("当天到点提醒（需保持页面打开）"), "抽屉提醒行含「需保持页面打开」提示");
+ok(acTpl.includes("当天到点提醒（由本机服务弹 Windows 通知）"), "抽屉提醒行含「由本机服务弹 Windows 通知」提示");
 /* 两个新建表单都有可选提醒时间，绑定 actionDraft.remindTime */
 ok(todayTpl.includes('v-model="actionDraft.remindTime"') && acTpl.includes('v-model="actionDraft.remindTime"'), "今日页与行动中心添加表单都绑定 actionDraft.remindTime");
 ok(todayTpl.includes('type="time"') && acTpl.includes('type="time"'), "两个添加表单都有 time 输入");
@@ -364,11 +373,23 @@ ok(appSrc.includes("actionDraft: { title: \"\", dueDate: \"\", status: \"next\",
 ok(appSrc.includes('r.id + "@" + today + "@" + r.remindTime'), "checkReminders 用 id@today@remindTime 会话内去重");
 ok(appSrc.includes("this.startRemindTimer()") && appSrc.includes("clearInterval(this._remindTimer)"), "mounted 启动提醒轮询、beforeUnmount 清理定时器");
 ok(appSrc.includes("setInterval(() => { try { this.checkReminders(); } catch (e) { /* 轮询异常不炸定时器 */ } }, 30000)"), "提醒轮询间隔 30s 且异常不炸定时器");
-ok(appSrc.includes("window.Notification.permission === \"default\"") && appSrc.includes("window.Notification.requestPermission()"), "仅在用户设置提醒手势里请求通知权限（不在 on load 自动请求）");
-ok(appSrc.includes('new window.Notification("⏰ " + r.title'), "命中且 granted 时构造桌面通知（try/catch 包裹）");
+/* 前端不再用浏览器通知：桌面系统通知统一由服务端定时任务弹；app.js 只保留页面内 flash 与会话内去重 */
+ok(!appSrc.includes("new window.Notification") && !appSrc.includes("requestPermission"), "任务提醒不再用浏览器 Notification（系统通知统一由服务端弹）");
+ok(appSrc.includes("到点由本机服务弹 Windows 通知"), "setTaskRemindTime 成功提示含「到点由本机服务弹 Windows 通知」");
+const anniSrc = fs.readFileSync(path.join(ROOT, "js/ui/app-anniversary.mixin.js"), "utf8");
+ok(!anniSrc.includes("new window.Notification") && !anniSrc.includes("enableNotif") && !anniSrc.includes("notifPerm") && !anniSrc.includes("notifMap") && !anniSrc.includes("notifOn"), "纪念日 mixin 已清掉浏览器通知字段与方法");
+ok(TPL.countdown.includes("本机服务提醒") && !TPL.countdown.includes("enableNotif") && !TPL.countdown.includes("notifOn"), "countdown 头部为静态本机服务提示，无开启/已开启按钮");
 /* CSS：行内胶囊 + 抽屉提示样式存在且复用 token */
 const actionCss = fs.readFileSync(path.join(ROOT, "css/06-action-center.css"), "utf8");
 ok(actionCss.includes(".task-remind") && actionCss.includes(".ac-drawer-remind-hint"), "06-action-center.css 含 .task-remind 与抽屉提示样式");
+/* P3 子任务清单（方案 A 轻量 checklist）：抽屉子任务区 / 列表标签 / 看板进度条 / 今日页与周期总览徽标 */
+["ac-subtask-box", "ac-subtask-list", "ac-subtask-check", "ac-subtask-text", "ac-subtask-del", "ac-subtask-input", "每次出现重新勾", "toggleSubtask(selectedTask", "renameSubtask(selectedTask", "removeSubtask(selectedTask", "addSubtask(selectedTask", "subtaskDraft"].forEach((needle) => { ok(acTpl.includes(needle), "抽屉子任务区：" + needle); });
+ok(acTpl.includes('class="ac-tag subtask"') && acTpl.includes('name="list-todo"'), "列表 / 已完成 / 周期分组行显示子任务进度标签（ac-tag subtask）");
+ok(acTpl.includes("kb-subtasks") && acTpl.includes("kb-subtask-bar") && acTpl.includes("taskChecklistPct(task)"), "看板卡片显示子任务进度条");
+ok(todayTpl.includes("task-subtask-chip"), "今日页任务行显示子任务进度 chip");
+ok(TPL.recurring.includes('class="ac-tag subtask"'), "周期任务总览行显示子任务进度标签");
+ok(actionCss.includes(".ac-subtask-check") && actionCss.includes(".ac-subtask-text") && actionCss.includes(".kb-subtask-bar") && actionCss.includes(".ac-tag.subtask"), "06-action-center.css 含子任务抽屉 / 看板 / 标签样式");
+ok(/toggleSubtask\(task, id\)\s*\{[\s\S]*?recurringCompleteBlock[\s\S]*?this\.completeAction\(task\)/.test(appSrc), "toggleSubtask：周期先过完成守卫，全部勾完调用 completeAction 自动完成父任务");
 
 /* ---- 16. P2-C 周期任务总览页（page='recurring'）：模板挂载 + 汇总分组 + 行操作 + app.js 包装方法 ---- */
 const recurringSrc = fs.readFileSync(path.join(ROOT, "js/ui/templates/recurring.js"), "utf8");
@@ -491,5 +512,162 @@ const grpSeg = shopSrc.slice(gStart, gEnd > gStart ? gEnd : undefined);
 const missingInGroups = ruleNames.filter((n) => !grpSeg.includes('"' + n + '"'));
 ok(ruleNames.length === 20 && missingInGroups.length === 0, "rwRuleGroups 按 name 覆盖 pointRules 全部 20 条（一条都不丢）", { total: ruleNames.length, missing: missingInGroups });
 ok(shopSrc.includes("rwRulesBrief") && shopSrc.includes("p.checkin") && shopSrc.includes("p.taskDone") && shopSrc.includes("p.taskWeek") && shopSrc.includes("p.streak[100]") && shopSrc.includes("p.monthScore[9]") && shopSrc.includes("p.healthCheckupOnTime"), "rwRulesBrief 分值全部取 RULES.POINTS（不写死数字）");
+
+/* ---- 18. PWA：manifest 字段 / 颜色对齐 tokens.css / 图标 IHDR 像素 / 零缓存 pass-through SW ---- */
+/* 颜色期望值直接从 tokens.css 读，避免把 hex 写死在测试里（亮 :root / 暗 [data-theme="dark"]） */
+const pwaRootBlock = (tokensCss.match(/^:root\s*\{([\s\S]*?)\n\}/m) || [])[1] || "";
+const pwaToken = (block, name) => {
+  const m = block.match(new RegExp("^\\s*" + name + "\\s*:\\s*([^;]+);", "m"));
+  return m ? m[1].trim().toLowerCase() : "";
+};
+const pwaLightBg = pwaToken(pwaRootBlock, "--bg-0");
+const pwaLightAccent = pwaToken(pwaRootBlock, "--accent");
+const pwaDarkAccent = pwaToken(darkBlock, "--accent");
+
+const manifestPath = path.join(ROOT, "manifest.webmanifest");
+ok(fs.existsSync(manifestPath), "manifest.webmanifest 存在于项目根");
+let manifest = null;
+try {
+  manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  ok(true, "manifest.webmanifest 是合法 JSON");
+} catch (e) {
+  ok(false, "manifest.webmanifest 是合法 JSON", e && e.message);
+}
+if (manifest) {
+  ok(typeof manifest.name === "string" && manifest.name.includes("生活系统"), "manifest.name 为「生活系统」", manifest.name);
+  ok(typeof manifest.short_name === "string" && manifest.short_name.length > 0, "manifest.short_name 非空", manifest.short_name);
+  ok(manifest.display === "standalone", "manifest.display = standalone", manifest.display);
+  ok(manifest.start_url === "/", "manifest.start_url = /", manifest.start_url);
+  ok(manifest.scope === "/", "manifest.scope = /", manifest.scope);
+  ok(manifest.id === "/", "manifest.id = /", manifest.id);
+  ok(manifest.lang === "zh-CN", "manifest.lang = zh-CN", manifest.lang);
+  ok(/^#[0-9a-f]{6}$/i.test(manifest.background_color || ""), "manifest.background_color 为 6 位 hex", manifest.background_color);
+  ok(/^#[0-9a-f]{6}$/i.test(manifest.theme_color || ""), "manifest.theme_color 为 6 位 hex", manifest.theme_color);
+  ok((manifest.background_color || "").toLowerCase() === pwaLightBg, "manifest.background_color 对齐 tokens.css 亮色 --bg-0", { manifest: manifest.background_color, token: pwaLightBg });
+  ok((manifest.theme_color || "").toLowerCase() === pwaLightAccent, "manifest.theme_color 对齐 tokens.css 亮色 --accent（manifest 单 theme_color 取亮色默认）", { manifest: manifest.theme_color, token: pwaLightAccent });
+
+  /* 图标：声明、落盘、读 PNG IHDR 宽高字节验证真实像素，不依赖外部库 */
+  const pngSize = (file) => {
+    const b = fs.readFileSync(file);
+    if (b.length < 24 || b.readUInt32BE(0) !== 0x89504e47 || b.toString("ascii", 12, 16) !== "IHDR") return null;
+    return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) };
+  };
+  [["192x192", "assets/icon-192.png"], ["512x512", "assets/icon-512.png"]].forEach(([size, src]) => {
+    const icon = (manifest.icons || []).find((i) => i.src === src && i.sizes === size);
+    ok(!!icon, "manifest.icons 声明 " + size + " → " + src);
+    if (icon) {
+      ok(icon.type === "image/png", "图标 type=image/png：" + src, icon.type);
+      ok(icon.purpose === "any", "图标 purpose=any：" + src, icon.purpose);
+    }
+    const abs = path.join(ROOT, src);
+    ok(fs.existsSync(abs), "manifest 图标文件真实存在：" + src);
+    if (fs.existsSync(abs)) {
+      const dim = pngSize(abs);
+      const [w, h] = size.split("x").map(Number);
+      ok(!!dim && dim.width === w && dim.height === h, "PNG 实际像素为 " + size + "（IHDR 宽高字节校验）", dim);
+    }
+  });
+}
+
+/* index.html：manifest 链接 + theme-color（亮/暗 media 分别对齐 tokens）+ apple-touch-icon */
+ok(/<link[^>]*rel="manifest"[^>]*href="manifest\.webmanifest"[^>]*>|<link[^>]*href="manifest\.webmanifest"[^>]*rel="manifest"[^>]*>/.test(indexHtml), "index.html 含 <link rel=\"manifest\" href=\"manifest.webmanifest\">");
+const themeMetas = [...indexHtml.matchAll(/<meta[^>]*name="theme-color"[^>]*>/g)].map((m) => m[0]);
+ok(themeMetas.length >= 1, "index.html 含 name=\"theme-color\" 的 meta", themeMetas.length);
+const metaAttr = (tag, name) => (tag.match(new RegExp(name + '="([^"]*)"')) || [])[1] || "";
+const lightThemeMeta = themeMetas.find((t) => /prefers-color-scheme:\s*light/.test(metaAttr(t, "media")));
+const darkThemeMeta = themeMetas.find((t) => /prefers-color-scheme:\s*dark/.test(metaAttr(t, "media")));
+ok(!!lightThemeMeta && metaAttr(lightThemeMeta, "content").toLowerCase() === pwaLightAccent, "亮色 theme-color meta 对齐 tokens.css 亮色 --accent", lightThemeMeta);
+ok(!!darkThemeMeta && metaAttr(darkThemeMeta, "content").toLowerCase() === pwaDarkAccent, "暗色 theme-color meta 对齐 tokens.css 暗色 --accent", darkThemeMeta);
+ok(indexHtml.includes('rel="apple-touch-icon"') && indexHtml.includes('href="assets/icon-192.png"'), "index.html 含 apple-touch-icon（复用 192 图标）");
+ok(/MutationObserver/.test(indexHtml) && /data-theme/.test(indexHtml), "theme-color 内联脚本跟随 html[data-theme] 手动换肤（media meta 作初始兜底）");
+
+/* sw.js：零缓存 pass-through；index.html 内联注册且有协议/特性守卫与静默 catch */
+const swPath = path.join(ROOT, "sw.js");
+ok(fs.existsSync(swPath), "sw.js 存在（零缓存 pass-through Service Worker）");
+if (fs.existsSync(swPath)) {
+  const swSrc = fs.readFileSync(swPath, "utf8");
+  ok(!/caches\.open/.test(swSrc) && !/respondWith/.test(swSrc), "sw.js 零缓存：不含 caches.open / respondWith（请求走浏览器默认网络路径）");
+  ok(/skipWaiting\s*\(/.test(swSrc) && /clients\.claim\s*\(/.test(swSrc), "sw.js install 调 skipWaiting、activate 调 clients.claim");
+}
+ok(/serviceWorker\.register\(\s*["']sw\.js["']/.test(indexHtml), "index.html 内联注册 sw.js（navigator.serviceWorker.register）");
+ok(/location\.protocol/.test(indexHtml) && /["']serviceWorker["']\s+in\s+navigator/.test(indexHtml), "SW 注册有 http/https 协议与 serviceWorker 特性守卫");
+ok(/register\(\s*["']sw\.js["']\s*\)[\s\S]{0,120}\.catch\(/.test(indexHtml), "SW 注册失败静默 catch，不影响应用");
+
+/* ---- 10b. 方案 B「图标轨道 · 宽幅」+ 习惯子任务（2026-12-26）：防止回归 ---- */
+const planBCssPath = path.join(ROOT, "css/15-plan-b.css");
+ok(fs.existsSync(planBCssPath), "css/15-plan-b.css 存在（方案 B 壳层与行动中心样式层）");
+if (fs.existsSync(planBCssPath)) {
+  const planB = fs.readFileSync(planBCssPath, "utf8");
+  const noCmt = planB.replace(/\/\*[\s\S]*?\*\//g, "");
+  ok(!/^\s*(\:root|\[data-theme="dark"\])\s*\{/m.test(noCmt), "15-plan-b.css 不写 :root / [data-theme] token 块（token 只在 tokens.css）");
+  ok(!/#[0-9a-fA-F]{3,8}\b/.test(noCmt), "15-plan-b.css 不写死 hex 颜色（只用 tokens 变量 / color-mix）");
+  const bOpen = (noCmt.match(/\{/g) || []).length, bClose = (noCmt.match(/\}/g) || []).length;
+  ok(bOpen === bClose, "15-plan-b.css 花括号配对", bOpen + "/" + bClose);
+  /* 2026-12-27 方案 B：侧栏轨道从 62px 调回 80px（88px 的 −9%）；唯一允许 <13px 字号的位置是侧栏轨道里的保存状态 */
+  const smallBlocks = [...noCmt.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => [...m[2].matchAll(/font-size\s*:\s*([\d.]+)px/g)].some((x) => parseFloat(x[1]) < 13));
+  const smallOutsideSidebar = smallBlocks.filter((m) => !/\.sidebar/.test(m[1]));
+  ok(smallOutsideSidebar.length === 0, "15-plan-b.css：<13px 字号只允许出现在侧栏图标轨道（其余仍 ≥13px）", smallOutsideSidebar.map((m) => m[1].trim().slice(0, 44)));
+  const smallVals = [...noCmt.matchAll(/font-size\s*:\s*([\d.]+)px/g)].map((m) => parseFloat(m[1])).filter((n) => n < 13);
+  ok(smallVals.length > 0 && smallVals.every((n) => n >= 12.5), "侧栏轨道字号下限 12.5px（导航回到 13px / 保存状态 12.5px）", smallVals);
+  ok(/@media\s*\(min-width:\s*921px\)\s*\{[\s\S]{0,400}\.sidebar\s*\{[\s\S]{0,160}width:\s*80px/.test(noCmt), "桌面（≥921px）侧栏为 80px 图标轨道（88px 的 −9%，2026-12-27 从 62px 调回）");
+  ok(/\.sidebar\s+\.sb-item\s*\{[\s\S]{0,360}gap:\s*4px[\s\S]{0,120}padding:\s*6px 1px 5px[\s\S]{0,80}font-size:\s*13px/.test(noCmt), "导航项：文字 13px、单项约 64×50");
+  ok(/\.sidebar\s+\.sb-item\s+\.sb-ico\s+\.ui-icon\s*\{[\s\S]{0,80}width:\s*20px[\s\S]{0,40}height:\s*20px/.test(noCmt), "导航图标 20px");
+  ok(/\.sidebar\s+\.sb-mark\s*\{[\s\S]{0,80}width:\s*34px[\s\S]{0,60}height:\s*34px/.test(noCmt), "品牌标 .sb-mark 34×34");
+  ok(/\.sidebar\s+\.sb-theme,\s*\.sidebar\s+\.sb-backup\s*\{[\s\S]{0,120}width:\s*34px[\s\S]{0,60}height:\s*34px/.test(noCmt), "底部主题 / 备份按钮 34×34");
+  ok(/\.main\s*\{[\s\S]{0,80}margin-left:\s*80px/.test(noCmt), "主区让位 80px 轨道（margin-left: 80px）");
+  ok(/\.layout\.page-action-center\s+\.ac-deck-col-left\s*\{[\s\S]{0,160}gap:\s*10px/.test(noCmt) && /\.ac-deck-col-left\s+\.ac-habits-dock\s*\{[\s\S]{0,120}flex:\s*0 0 auto/.test(noCmt), "左栏上下分卡：习惯卡 auto 高不拉伸，任务卡占满余高");
+  ok(/\.action-center-page\s+\.ac-habit-chip\s*\{[\s\S]{0,320}height:\s*36px/.test(noCmt) && /\.action-center-page\s+\.ac-habit-detail\s*\{[\s\S]{0,200}dashed/.test(noCmt), "习惯胶囊 36px 高 + 详情面板虚线框样式就位");
+  ok(/\.layout\.page-action-center\s*\{[\s\S]{0,300}100vh[\s\S]{0,160}overflow:\s*hidden/.test(noCmt), "行动中心页锁 100vh + overflow:hidden（一屏固定）");
+  ok(/\.action-list\s*\{[\s\S]{0,200}overflow-y:\s*auto/.test(noCmt), "今日任务列表保留内部滚动兜底（数据多时）");
+  ok(/\.ac-cal-grid\s*\{[\s\S]{0,260}repeat\(var\(--cal-weeks,\s*6\),\s*minmax\(0,\s*1fr\)\)/.test(noCmt), "日历网格按当月实际周数等分高度（--cal-weeks，默认 6）");
+  ok(/\.ac-hsub-check\b/.test(noCmt) && /\.ac-hsub-input\b/.test(noCmt) && /\.kb-subtasks\b/.test(fs.readFileSync(path.join(ROOT, "css/06-action-center.css"), "utf8")), "习惯子任务勾选、内联输入（15 层）与看板进度（复用 06 的 .kb-subtasks）样式就位");
+  ok(/\.action-center-page\s+\.type-badge\s*\{[\s\S]{0,120}font-size:\s*13px/.test(noCmt), "行动中心「习惯/任务」类型徽标字号 ≥ 13px");
+}
+const link15 = indexHtml.indexOf('href="css/15-plan-b.css"'), link14 = indexHtml.indexOf('href="css/14-settings-ops.css"'), linkWea = indexHtml.indexOf('href="css/wealth.css"');
+ok(link15 > link14 && link15 < linkWea, "index.html 在 14-settings-ops 之后、wealth.css 之前挂 15-plan-b.css", [link14, link15, linkWea]);
+ok(headTpl.includes(`:class="{'page-action-center': page==='action-center'}"`), "head.js 根节点按 page 挂 page-action-center 类");
+ok(headTpl.includes('class="sb-backup-text"') && headTpl.includes(':title="it.name"'), "head.js 轨道：导航项带 title、备份按钮文字可隐藏");
+ok(acTpl.includes('class="ac-habit-detail"') && acTpl.includes('class="ac-habit-sub"'), "行动中心习惯详情面板：.ac-habit-detail 包住 .ac-habit-sub 子任务区");
+ok(acTpl.includes('v-model="habitSubtaskDraft"') && acTpl.includes('@keydown.enter.prevent="addHabitSubtask(h)"') && acTpl.includes('@click="toggleHabitSubtask(h, it.id)"'), "习惯子任务：内联输入（回车保存）+ 勾选走 toggleHabitSubtask");
+ok(acTpl.includes('removeHabitSubtask(h, it.id)') && acTpl.includes('renameHabitSubtask(h, it.id, $event)'), "习惯子任务：改名 / 删除绑定齐全");
+ok(acTpl.includes('class="kb-subtasks kb-habit-subtasks"') && acTpl.includes('habitChecklistPct(h)'), "看板习惯卡显示子任务进度条");
+ok(iGoalStack > acTpl.indexOf('class="ac-deck-col-right"') && iGoalStack < iBoardView, "年度目标（.ac-goal-stack）已移入右栏且仍在列表视图内（看板之前）");
+ok(acTpl.includes('data-habit-id="h.id"') && (acTpl.match(/data-habit-id="h\.id"/g) || []).length === 2, "列表习惯行 + 看板习惯卡各带 data-habit-id");
+
+/* ---- 10c. 年度目标：标题去 2026 + 年份切换可提前编辑明年 + 每年最多 10 个 + 改内容（2026-12-27） ---- */
+ok(acTpl.includes('<span class="ac-block-title">年度目标</span>') && !acTpl.includes("{{ yYM }} 年度目标"), "年度目标卡标题为「年度目标」，不再带当前年份");
+ok(acTpl.includes('class="yg-year-bar"') && acTpl.includes("shiftGoalYear(-1)") && acTpl.includes("shiftGoalYear(1)") && acTpl.includes("setGoalYear(thisYear)"), "年度目标卡有年份切换条（上一年 / 下一年 / 回到今年）");
+ok(acTpl.includes("editYearGoal(g.id)") && acTpl.includes('class="goal-edit"'), "年度目标行有修改内容按钮（editYearGoal）");
+ok(acTpl.includes("ygYM + ' 年想完成的大事…'") && acTpl.includes("还没有 {{ ygYM }} 年的年度目标"), "空态与输入提示跟随所选年份");
+const rulesSrc = fs.readFileSync(path.join(ROOT, "js/core/rules-config.js"), "utf8");
+const lifeMixinSrc = fs.readFileSync(path.join(ROOT, "js/ui/app-life.mixin.js"), "utf8");
+ok(/MAX_YEAR_GOALS:\s*10\b/.test(rulesSrc), "年度目标上限 MAX_YEAR_GOALS = 10");
+ok(lifeMixinSrc.includes("ygYM: String(new Date().getFullYear())") && lifeMixinSrc.includes("String(g.yr) === this.ygYM"), "年度目标按独立年份 ygYM 过滤（不跟年度热力图 yYM 共用）");
+ok(/canAddYear\(\)\s*\{\s*return this\.yearGoalsOfYear\.length < this\.MAX_YEAR_GOALS;\s*\}/.test(lifeMixinSrc), "canAddYear 按所选年份在列目标数判断（每年 10 个、归档不占名额）");
+ok(/editYearGoal\(id\)\s*\{[\s\S]{0,300}?askPrompt\(/.test(lifeMixinSrc), "editYearGoal 走统一文本弹层修改目标内容");
+ok(lifeMixinSrc.includes("yr: +this.ygYM"), "添加年度目标写入所选年份 yr");
+
+/* ---- 10d. 方案 A 上下分卡·习惯胶囊条 + 侧栏 −30%（2026-12-27）：JS 状态与计数 ---- */
+ok(appSrc.includes('habitDockOpen: ""') && appSrc.includes("toggleHabitDock(h) {"), "app.js：习惯详情展开状态 habitDockOpen + toggleHabitDock（同一时间只开一个）");
+ok(/toggleHabitDock\(h\)\s*\{[\s\S]{0,420}this\.habitDockOpen = "";[\s\S]{0,120}cancelHabitSubtask\(\)/.test(appSrc), "再点同一个习惯 = 收起详情并清掉子任务输入框");
+ok(lifeMixinSrc.includes("deckHabitProgress()") && lifeMixinSrc.includes("deckTaskProgress()"), "两张卡各自计数：deckHabitProgress（今日应做习惯）/ deckTaskProgress（今日任务）");
+ok(/deckTodayProgress\(\)\s*\{[\s\S]{0,260}this\.deckHabitProgress/.test(lifeMixinSrc), "总进度 deckTodayProgress 复用 deckHabitProgress，口径不分叉");
+ok(/archiveHabit\(id\)[\s\S]{0,900}this\.habitDockOpen === id/.test(lifeMixinSrc), "归档正在展开详情的习惯时收起详情面板");
+
+/* ---- 10e. 复盘：旧生活趣事卡下线 + 周复盘第 4 项「趣事」（2026-12-26） ---- */
+ok(!/fun-card|centerFunList|funScope|reviewEditingId|funEvents/.test(TPL.review), "复盘模板不再含独立生活趣事卡（fun-card / centerFunList / reviewEditingId / funEvents）");
+ok(!/fun-card|funList|addFun|removeFun|focusFun/.test(TPL.today), "今日页模板不再含旧生活趣事卡与入口");
+ok(TPL.review.includes('id="rv-j-fun"') && TPL.review.includes('v-model="weekDraft.fun"'), "本周复盘 JOURNAL 第 4 项趣事：rv-j-fun + weekDraft.fun");
+ok(TPL.review.includes("04 · 趣事 FUN MOMENTS"), "趣事标签编号为 04 · 趣事");
+ok(TPL.review.includes('id="rv-j-hl"') && TPL.review.includes('id="rv-j-sc"') && TPL.review.includes('id="rv-j-np"'), "原有三段（亮点 / 不足 / 下周 3 件事）保留");
+ok(TPL.review.indexOf('id="rv-j-np"') > 0 && TPL.review.indexOf('id="rv-j-fun"') > TPL.review.indexOf('id="rv-j-np"'), "趣事排在 03 下周 3 件事之后（第 4 项）");
+{
+  const baseCss = fs.readFileSync(path.join(ROOT, "css/01-base.css"), "utf8");
+  const layoutCss = fs.readFileSync(path.join(ROOT, "css/02-layout.css"), "utf8");
+  ok(!/\.fun-card|\.fun-quick-form|\.fun-edit-form|\.tl-node|\.tl-date-pill|\.tl-del|\.tl-text/.test(baseCss + layoutCss), "css 中旧生活趣事样式（.fun-* / .tl-*）已清理");
+  const cssAll = fs.readdirSync(path.join(ROOT, "css")).filter((f) => f.endsWith(".css")).map((f) => fs.readFileSync(path.join(ROOT, "css", f), "utf8")).join("\n");
+  ok(!/\.fun-card\b|\.fun-quick-form\b|\.fun-edit-form\b/.test(cssAll), "全部 css 不再引用旧趣事卡选择器");
+}
+
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);

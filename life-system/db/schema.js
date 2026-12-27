@@ -9,7 +9,7 @@
  */
 "use strict";
 
-const SCHEMA_VERSION = 18;
+const SCHEMA_VERSION = 21;
 
 /* 生命周期字段：所有实体表共用的列定义片段 */
 const LIFECYCLE = `
@@ -31,6 +31,7 @@ const TABLES = [
     valid_to TEXT,
     schedule_type TEXT NOT NULL DEFAULT 'daily',
     schedule_n INTEGER NOT NULL DEFAULT 1,
+    checklist TEXT NOT NULL DEFAULT '',
     ${LIFECYCLE}
   )`,
   /* 一条打卡 = 某个习惯在某天的值。同一习惯同一天唯一。
@@ -103,6 +104,7 @@ const TABLES = [
     schedule_type TEXT NOT NULL DEFAULT 'none', schedule_n INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1,
     end_date TEXT NOT NULL DEFAULT '',
     sched_extra TEXT NOT NULL DEFAULT '', remind_time TEXT NOT NULL DEFAULT '',
+    checklist TEXT NOT NULL DEFAULT '',
     ${LIFECYCLE}
   )`,
   `CREATE INDEX IF NOT EXISTS idx_tasks_status_due ON tasks(status, due_date)`,
@@ -136,6 +138,7 @@ const TABLES = [
     highlights TEXT NOT NULL DEFAULT '',
     shortcomings TEXT NOT NULL DEFAULT '',
     next_plan TEXT NOT NULL DEFAULT '',
+    fun TEXT NOT NULL DEFAULT '',
     score REAL,
     override INTEGER NOT NULL DEFAULT 0,
     total REAL NOT NULL DEFAULT 0,
@@ -389,7 +392,7 @@ const TABLES = [
 const COLLECTIONS = {
   habits: {
     table: "habits", kind: "rows",
-    cols: ["id", "name", "group", "active", "archived", "validFrom", "validTo", "schedType", "schedN"],
+    cols: ["id", "name", "group", "active", "archived", "validFrom", "validTo", "schedType", "schedN", "checklist"],
     colMap: { group: "group_name", validFrom: "valid_from", validTo: "valid_to", schedType: "schedule_type", schedN: "schedule_n" },
     bools: ["active", "archived"], nums: ["schedN"]
   },
@@ -416,7 +419,7 @@ const COLLECTIONS = {
     nums: ["sortOrder"]
   },
   taskLists: { table: "task_lists", kind: "rows", cols: ["id", "name", "sortOrder", "archived"], colMap: { sortOrder: "sort_order" }, nums: ["sortOrder"], bools: ["archived"] },
-  tasks: { table: "tasks", kind: "rows", cols: ["id", "title", "listId", "status", "dueDate", "priority", "note", "source", "sourceId", "createdAt", "completedAt", "sortOrder", "schedType", "schedN", "active", "endDate", "schedExtra", "remindTime"], colMap: { listId: "list_id", dueDate: "due_date", sourceId: "source_id", createdAt: "created_at_user", completedAt: "completed_at", sortOrder: "sort_order", schedType: "schedule_type", schedN: "schedule_n", endDate: "end_date", schedExtra: "sched_extra", remindTime: "remind_time" }, nums: ["sortOrder", "schedN"], bools: ["active"] },
+  tasks: { table: "tasks", kind: "rows", cols: ["id", "title", "listId", "status", "dueDate", "priority", "note", "source", "sourceId", "createdAt", "completedAt", "sortOrder", "schedType", "schedN", "active", "endDate", "schedExtra", "remindTime", "checklist"], colMap: { listId: "list_id", dueDate: "due_date", sourceId: "source_id", createdAt: "created_at_user", completedAt: "completed_at", sortOrder: "sort_order", schedType: "schedule_type", schedN: "schedule_n", endDate: "end_date", schedExtra: "sched_extra", remindTime: "remind_time" }, nums: ["sortOrder", "schedN"], bools: ["active"] },
   taskLogs: {
     table: "task_logs", kind: "nested",
     outer: "task_id", inner: "ymd", valueCol: "value",
@@ -428,7 +431,7 @@ const COLLECTIONS = {
   },
   weekSummaries: {
     table: "week_summaries", kind: "mapObj", keyCol: "week_key",
-    cols: ["highlights", "shortcomings", "nextPlan", "score", "override", "total"],
+    cols: ["highlights", "shortcomings", "nextPlan", "fun", "score", "override", "total"],
     colMap: { nextPlan: "next_plan" }, nums: ["score", "total"], bools: ["override"]
   },
   monthSummaries: {
@@ -436,6 +439,7 @@ const COLLECTIONS = {
     cols: ["highlights", "shortcomings", "nextPlan", "score"],
     colMap: { nextPlan: "next_plan" }, nums: ["score"]
   },
+  /* 旧「生活趣事」表：2026-12-26 起界面不再读写，仅作历史归档保留（数据迁移到 week_summaries.fun，见 tools/migrate-fun-events.js） */
   funEvents: {
     table: "fun_events", kind: "rows",
     cols: ["id", "date", "content", "tags"]
@@ -531,7 +535,9 @@ const COLUMN_UPGRADES = {
     { col: "valid_from", ddl: "valid_from TEXT" },
     { col: "valid_to", ddl: "valid_to TEXT" },
     { col: "schedule_type", ddl: "schedule_type TEXT NOT NULL DEFAULT 'daily'" },
-    { col: "schedule_n", ddl: "schedule_n INTEGER NOT NULL DEFAULT 1" }
+    { col: "schedule_n", ddl: "schedule_n INTEGER NOT NULL DEFAULT 1" },
+    /* 习惯子任务清单（方案 B）：JSON 字符串，空串 = 没有子任务；勾选按天记，老库打开时自动补列 */
+    { col: "checklist", ddl: "checklist TEXT NOT NULL DEFAULT ''" }
   ],
   goals: [
     { col: "rating", ddl: "rating TEXT NOT NULL DEFAULT ''" },
@@ -549,7 +555,8 @@ const COLUMN_UPGRADES = {
   month_summaries: [{ col: "score", ddl: "score REAL" }],
   week_summaries: [
     { col: "override", ddl: "override INTEGER NOT NULL DEFAULT 0" },
-    { col: "total", ddl: "total REAL NOT NULL DEFAULT 0" }
+    { col: "total", ddl: "total REAL NOT NULL DEFAULT 0" },
+    { col: "fun", ddl: "fun TEXT NOT NULL DEFAULT ''" }
   ],
   year_goals: [
     { col: "archived", ddl: "archived INTEGER NOT NULL DEFAULT 0" },
@@ -563,7 +570,9 @@ const COLUMN_UPGRADES = {
     { col: "active", ddl: "active INTEGER NOT NULL DEFAULT 1" },
     { col: "end_date", ddl: "end_date TEXT NOT NULL DEFAULT ''" },
     { col: "sched_extra", ddl: "sched_extra TEXT NOT NULL DEFAULT ''" },
-    { col: "remind_time", ddl: "remind_time TEXT NOT NULL DEFAULT ''" }
+    { col: "remind_time", ddl: "remind_time TEXT NOT NULL DEFAULT ''" },
+    /* 任务子项清单（P3）：JSON 字符串，空串 = 没有子任务；老库打开时自动补列 */
+    { col: "checklist", ddl: "checklist TEXT NOT NULL DEFAULT ''" }
   ],
   /* 三围：胸 / 臀补进 body_metrics（腰围本来就有），三个都可空 —— 有人只量腰 */
   body_metrics: [

@@ -81,15 +81,56 @@ class LifeDb {
     const dir = path.dirname(this.file);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     this.db = new DatabaseSync(this.file);
+    /* busy_timeout 必须在最前面：普通读写撞锁时由它等待 5s，而不是立刻 SQLITE_BUSY。 */
+    this.db.exec("PRAGMA busy_timeout = 5000");
+
+    /* WAL 是持久属性（写在库文件头），老库第一次被新代码打开也会切到 WAL；
+     * :memory: 不支持 WAL，SQLite 会静默保持 memory，不报错。
+     * 坑：delete→WAL 的模式切换要拿独占锁，且这个 PRAGMA 撞锁时【不触发 busy_timeout】，
+     * 会立刻返回 SQLITE_BUSY（实测 errcode=5，1ms 内失败）。所以这里自己按 200ms 重试，
+     * 总等待约 5s，等别的连接（备份脚本/另一个实例的短事务）提交后再切。
+     * 已经是 WAL 时该语句是 no-op，不会撞锁。 */
+    let journalMode = "delete";
+    let walSwitchFailed = null;
+    for (let attempt = 0; attempt < 25; attempt++) {
+      try {
+        journalMode = this.db.prepare("PRAGMA journal_mode = WAL").get().journal_mode;
+        walSwitchFailed = null;
+        break;
+      } catch (e) {
+        const locked = e && (e.errcode === 5 || e.errcode === 6 || /locked|busy/i.test(e.message || ""));
+        if (!locked || attempt === 24) { walSwitchFailed = e; break; }
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
+      }
+    }
+    const walActive = journalMode === "wal";
+    if (walSwitchFailed) {
+      /* 等了 5s 仍拿不到独占锁：不阻塞启动，先按当前模式（通常是 delete）正常用，
+       * 下次进程重启 / 下次 open 重试时再切 WAL；普通读写仍受 busy_timeout 保护。 */
+      console.warn("[db] 切换 WAL 失败，本次先沿用当前 journal_mode：" +
+        (walSwitchFailed.errstr || walSwitchFailed.message));
+    }
+    /* WAL 下 NORMAL 足够安全（断电最多丢最后一个事务，不会损坏库），写入更快；
+     * delete 模式下不动 synchronous（默认 FULL 更稳）。 */
+    if (walActive) this.db.exec("PRAGMA synchronous = NORMAL");
     this.db.exec("PRAGMA foreign_keys = ON");
-    for (const sql of TABLES) this.db.exec(sql);
-    this.migrated = this.ensureColumns();
-    /* 结构版本：首次写入；新表/列迁移完成后同步当前版本。 */
-    const cur = this.db.prepare("SELECT value FROM schema_meta WHERE key='version'").get();
-    if (!cur) {
-      this.db.prepare("INSERT INTO schema_meta(key, value) VALUES('version', ?)").run(String(SCHEMA_VERSION));
-    } else if (Number(cur.value) !== SCHEMA_VERSION) {
-      this.db.prepare("UPDATE schema_meta SET value=? WHERE key='version'").run(String(SCHEMA_VERSION));
+
+    try {
+      for (const sql of TABLES) this.db.exec(sql);
+      this.migrated = this.ensureColumns();
+      /* 结构版本：首次写入；新表/列迁移完成后同步当前版本。 */
+      const cur = this.db.prepare("SELECT value FROM schema_meta WHERE key='version'").get();
+      if (!cur) {
+        this.db.prepare("INSERT INTO schema_meta(key, value) VALUES('version', ?)").run(String(SCHEMA_VERSION));
+      } else if (Number(cur.value) !== SCHEMA_VERSION) {
+        this.db.prepare("UPDATE schema_meta SET value=? WHERE key='version'").run(String(SCHEMA_VERSION));
+      }
+    } catch (e) {
+      /* 初始化中途失败（如建表撞锁超时）不能把半初始化连接留在 this.db：
+       * 关掉并置空，让下一次调用从 open() 重新开始，而不是因为 this.db 非空直接复用坏连接。 */
+      try { this.db.close(); } catch (_) { /* 忽略 */ }
+      this.db = null;
+      throw e;
     }
     return this;
   }
@@ -116,7 +157,18 @@ class LifeDb {
     return done;
   }
 
-  close() { if (this.db) { this.db.close(); this.db = null; } }
+  /* 幂等：重复 close 不报错。正常关闭前把 WAL 合并回主库并截断，
+   * 避免目录里残留 -wal/-shm（备份/拷贝主文件时也能拿到完整数据）。
+   * 还有别的连接占着时 checkpoint 可能返回 busy（不抛），关库照常；
+   * SQLite 会在最后一个连接关闭时自行 checkpoint 并清理 sidecar。 */
+  close() {
+    if (!this.db) return;
+    const db = this.db;
+    this.db = null;
+    try { db.exec("PRAGMA wal_checkpoint(TRUNCATE)"); }
+    catch (e) { /* 锁占用 / :memory: 等，不阻止关库 */ }
+    try { db.close(); } catch (e) { /* 已关闭 */ }
+  }
 
   get version() {
     const r = this.db.prepare("SELECT value FROM schema_meta WHERE key='version'").get();
@@ -642,6 +694,9 @@ class LifeDb {
   async backupTo(targetPath) {
     this.open();
     if (fs.existsSync(targetPath)) throw new Error("备份文件已存在：" + targetPath);
+    /* 在线备份 API：WAL 下也能拿到包含已提交 WAL 帧的一致快照，
+     * 不能用 fs.copyFileSync 只拷主文件（会漏掉 -wal 里的最新写入）。 */
+    fs.mkdirSync(path.dirname(targetPath), { recursive: true });
     await backup(this.db, targetPath);
     return targetPath;
   }

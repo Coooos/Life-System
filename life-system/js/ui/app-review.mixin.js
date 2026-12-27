@@ -1,5 +1,5 @@
 /* app-review.mixin.js — 复盘页 mixin（从 app-life.mixin.js 拆出，逻辑逐字未改）
- * 归属：周复盘 / 月总结 / 评分趋势图 / 生活趣事 的状态、计算与方法
+ * 归属：周复盘（含「趣事」）/ 月总结 / 评分趋势图 的状态、计算与方法
  * 依赖：engine.js / rules-config.js / store.js；挂到 window.ReviewMixin，由 app.js 以 mixins 引用
  */
 (function () {
@@ -69,15 +69,9 @@
 
   window.ReviewMixin = {
     data() {
-      const today = E.today();
       return {
         wKey: E.currentWeekKey(),
         mYM: E.currentMonthKey(),
-        ff: { date: today, content: "", tags: "" },
-        funFilter: "",
-        funScope: "month",     // 复盘页趣事卡：month=跟随锚点月份 | all=全部历史
-        reviewEditingId: null,       // 正在编辑的趣事 id
-        ed: { date: "", content: "", tags: "" },
         weekDraft: null,
         monthDraft: { h: "", s: "", p: "", score: null }
       };
@@ -163,31 +157,6 @@
         }
         return buildTrendChart(items);
       },
-      funList() {
-        const ym = this.funFilter || this.anchorYM;
-        let list = this.funEvents.slice().sort((a, b) => (a.date < b.date ? 1 : -1));
-        if (ym) list = list.filter((e) => String(e.date || "").slice(0, 7) === ym);
-        return list.slice(0, 30);
-      },
-      /* 行动中心用的趣事列表：默认跟随锚点月份取最近 5 条；切到全部时按日期倒序取最近 100 条 */
-      centerFunList() {
-        const sorted = this.funEvents
-          .slice()
-          .sort((a, b) => (a.date === b.date ? (a.id < b.id ? 1 : -1) : (a.date < b.date ? 1 : -1)));
-        const list = this.funScope === "all"
-          ? sorted
-          : sorted.filter((e) => String(e.date || "").slice(0, 7) === this.anchorYM);
-        return list.slice(0, this.funScope === "all" ? 100 : 5);
-      },
-      /* 标题用的数量：当前范围下有多少条 */
-      centerFunTotal() {
-        if (this.funScope === "all") return this.funEvents.length;
-        return this.funEvents.filter((e) => String(e.date || "").slice(0, 7) === this.anchorYM).length;
-      },
-      centerFunLabel() {
-        return this.funScope === "all" ? "全部" : this.anchorYM;
-      },
-
       /* ============ 方案 A「评分台」新增派生（2026-12-22 AABBB，只增不改） ============ */
       /* 页头 kicker：wKey 所在周的周一 / 周日（M.D）与周序号，日期由 weekRange(ISO 周一) 派生 */
       reviewWeekStartText() {
@@ -230,11 +199,11 @@
         const v = E.monthWeekAvg({ weekScores: this.weekScores, settings: this.settings }, ym);
         return v === null ? null : E.r1(v);
       },
-      /* JOURNAL 字数：三段 textarea 合计字符数（实时，不做 trim 截断） */
+      /* JOURNAL 字数：四段 textarea 合计字符数（亮点/不足/下周/趣事，实时，不做 trim 截断） */
       reviewJournalCount() {
         const d = this.weekDraft;
         if (!d) return 0;
-        return String(d.highlights || "").length + String(d.shortcomings || "").length + String(d.nextPlan || "").length;
+        return String(d.highlights || "").length + String(d.shortcomings || "").length + String(d.nextPlan || "").length + String(d.fun || "").length;
       },
       /* 近 8 周柱状：固定以当前真实周 E.currentWeekKey() 为最右柱，向前推 8 个自然周；
          无评分周 score=null（渲染空柱占位，绝不按 0 画柱），cur 标记本周高亮。 */
@@ -294,7 +263,6 @@
     methods: {
       saveWeeks() { S.save("weekScores", this.weekScores); S.save("weekSummaries", this.weekSummaries); },
       saveMonths() { S.save("monthSummaries", this.monthSummaries); },
-      saveFuns() { S.save("funEvents", this.funEvents); },
       /* ---- 周复盘 ---- */
       shiftW(d) {
         this.shiftAnchorWeek(d);
@@ -310,6 +278,7 @@
           highlights: sm.highlights || "",
           shortcomings: sm.shortcomings || "",
           nextPlan: sm.nextPlan || "",
+          fun: sm.fun || "",
           override: !!sm.override,
           total: sm.override ? E.r1(sm.total) : null
         };
@@ -335,6 +304,7 @@
           highlights: this.weekDraft.highlights,
           shortcomings: this.weekDraft.shortcomings,
           nextPlan: this.weekDraft.nextPlan,
+          fun: this.weekDraft.fun || "",
           override: this.weekDraft.override,
           total: this.weekDraft.override ? Math.round(overrideTotal * 10) / 10 : 0
         };
@@ -362,45 +332,6 @@
         this.saveMonths();
         this.awardMonthSummary(this.mYM);
         this.flash("已保存 " + this.mYM + " 月总结");
-      },
-
-      /* ---- 趣事 ---- */
-      addFun() {
-        const content = this.ff.content.trim();
-        if (!content) { this.flashErr("趣事内容不能为空"); return; }
-        this.funEvents.push({
-          id: S.uid(),
-          date: E.isValidDate(this.ff.date) ? this.ff.date : E.today(),
-          content,
-          tags: this.ff.tags.trim()
-        });
-        this.ff.content = ""; this.ff.tags = "";
-        this.saveFuns();
-        this.flash("已记录");
-      },
-      removeFun(id) {
-        this.funEvents = this.funEvents.filter((e) => e.id !== id);
-        this.saveFuns();
-      },
-      /* 趣事编辑：时间、内容、标签都可改 */
-      startEditFun(e) {
-        this.reviewEditingId = e.id;
-        this.ed = { date: e.date, content: e.content, tags: e.tags || "" };
-      },
-      cancelEditFun() { this.reviewEditingId = null; },
-      saveEditFun() {
-        const content = (this.ed.content || "").trim();
-        if (!content) { this.flashErr("趣事内容不能为空"); return; }
-        const date = E.isValidDate(this.ed.date) ? this.ed.date : E.today();
-        this.funEvents = this.funEvents.map((e) =>
-          e.id === this.reviewEditingId ? Object.assign({}, e, { date, content, tags: (this.ed.tags || "").trim() }) : e
-        );
-        this.saveFuns();
-        this.reviewEditingId = null;
-        this.flash("已修改");
-      },
-      toggleFunScope() {
-        this.funScope = this.funScope === "all" ? "month" : "all";
       },
 
       /* ---- 方案 A「评分台」新增方法（只增不改） ---- */

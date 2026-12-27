@@ -10,8 +10,7 @@
       <div class="page-head countdown-head">
         <div><span class="page-kicker">重要的日子</span><h1>倒数日</h1><p>记住那些值得期待、值得庆祝的日子。</p></div>
         <div class="countdown-head-actions">
-          <button v-if="!notifOn" class="btn btn-sm" @click="enableNotif"><ui-icon name="bell" /> 开启桌面提醒</button>
-          <span v-else class="tag anni-on"><ui-icon name="bell" /> 已开启提醒</span>
+          <span class="tag anni-on"><ui-icon name="bell" /> 到期前 {{ anniLead }} 天与当天由本机服务提醒</span>
           <button class="btn btn-primary" @click="openAddAnni"><ui-icon name="plus" /> 添加倒数日</button>
         </div>
       </div>

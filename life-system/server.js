@@ -1,6 +1,20 @@
 /* server.js — 生活系统本地服务（零依赖 node http）
  * 职责：静态服务 index.html + 一键同步财务数据到 Obsidian 月度收支文件
- * 运行：node server.js（或双击 启动生活系统.bat），自动打开 http://127.0.0.1:8848
+ * 运行：node server.js [--no-open]（或双击 启动生活系统.bat），默认 http://127.0.0.1:8848
+ *
+ * 环境变量（测试 / 运维用）：
+ *   PORT              监听端口，默认 8848
+ *   LIFE_LOG_DIR      日志目录，默认 <项目根>/logs
+ *   LIFE_LOG_KEEP_DAYS 日志保留天数，默认 14（合法 1–365，非法回落 14）
+ *   LIFE_DB_PATH      数据库文件路径，默认 <项目根>/db/life-system.db
+ *   LIFE_STATE_FILE   后台任务状态文件，默认 <DB 目录>/service-state.json
+ *   LIFE_JOBS         off 时关闭后台定时任务（测试用），默认开启
+ *   LIFE_WEALTH_FETCH_AT 行情抓取时间 HH:MM，默认 09:05
+ *   LIFE_TICK_MS      后台心跳间隔毫秒，默认 30000
+ *   LIFE_PYTHON       行情脚本解释器，默认 win python / 其他 python3
+ *   LIFE_WEALTH_SCRIPT 行情脚本路径，默认 tools/fetch_wealth_market.py
+ *   LIFE_WEALTH_TIMEOUT_MS 行情抓取超时毫秒，默认 60000
+ *   LIFE_NO_TOAST=1   不发系统通知（dry）
  */
 "use strict";
 const http = require("http");
@@ -11,6 +25,21 @@ const { exec } = require("child_process");
 
 const ROOT = __dirname;
 const PORT_BASE = 8848;
+/* 默认端口：PORT 环境变量优先（必须是 1–65535 的整数），没给或非法都回落到 8848 */
+function resolvePort(v) {
+  if (v === undefined || v === null || v === "") return PORT_BASE;
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 1 && n <= 65535 ? n : PORT_BASE;
+}
+const DEFAULT_PORT = resolvePort(process.env.PORT);
+const DB_PATH = process.env.LIFE_DB_PATH || path.join(__dirname, "db", "life-system.db");
+const LOG_DIR = process.env.LIFE_LOG_DIR || path.join(__dirname, "logs");
+const STATE_FILE = process.env.LIFE_STATE_FILE || path.join(path.dirname(DB_PATH), "service-state.json");
+const { initServiceLog, pruneOldLogs, logFileName } = require("./tools/service-log.js");
+/* 后台定时任务：每日快照 / 行情抓取 / 任务与纪念日提醒（tools/service-jobs.js） */
+const { createServiceScheduler, defaultFetchWealth } = require("./tools/service-jobs.js");
+/* 系统通知发送器（tools/toast.js）；到点判定在调度器里，这里只负责弹 */
+const { sendToast } = require("./tools/toast.js");
 /* 分类口径与前端共用（rules-config.js 为唯一来源），避免两端各自维护一份 */
 const RULES = require("./js/core/rules-config.js");
 const OBS_CATS = RULES.OBS_CATS;
@@ -24,7 +53,7 @@ const DB_KEYS = require("./db/schema.js").ALL_KEYS;
 const COLLECTIONS = require("./db/schema.js").COLLECTIONS;
 /* 备份文件的完整性检查与恢复（tools/db-backup.js，命令行与 API 共用同一套） */
 const { integrity, restoreDatabase } = require("./tools/db-backup.js");
-const DB = new LifeDb(path.join(__dirname, "db", "life-system.db"));
+const DB = new LifeDb(DB_PATH);
 
 /* ---------- 静态文件 ---------- */
 const MIME = {
@@ -32,6 +61,7 @@ const MIME = {
   ".css": "text/css; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
   ".md": "text/markdown; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
@@ -43,7 +73,7 @@ const MIME = {
 };
 
 /* 可压缩的文本类型；图片等二进制本来就没有压缩空间，直接原样发 */
-const COMPRESSIBLE = new Set([".html", ".css", ".js", ".json", ".md", ".svg"]);
+const COMPRESSIBLE = new Set([".html", ".css", ".js", ".json", ".webmanifest", ".md", ".svg"]);
 const MIN_GZIP_BYTES = 1024;
 /* 第三方库内容不随版本变（文件名带版本号），可以长缓存；业务文件一律 no-cache + ETag */
 const LONG_CACHE = /^\/lib\//;
@@ -53,9 +83,9 @@ function acceptsGzip(req) {
 }
 
 /* 静态托管只放行前端资源。db/ 目录里是全部个人数据（life-system.db 与 db/backups 备份），
- * .Agent/ 是内部工作文档，都不能经 HTTP 下载；数据库/备份扩展名也一律拦截，
+ * .Agent/ 是内部工作文档，logs/ 是运行日志，都不能经 HTTP 下载；数据库/备份扩展名也一律拦截，
  * 防止有人把库文件放到别的目录后被静态路由直接吐出去。 */
-const SENSITIVE_DIR_SEGMENT = /^(db|\.agent|\.git|\.shots)$/i;
+const SENSITIVE_DIR_SEGMENT = /^(db|\.agent|\.git|\.shots|logs)$/i;
 const SENSITIVE_FILE_NAME = /\.(db|sqlite|sqlite3|bak)([.-]|$)|\.before-restore-|^[.-]/i;
 function isSensitiveStatic(relativePath) {
   const segs = String(relativePath || "").split(/[\\/]/).filter(Boolean);
@@ -237,13 +267,17 @@ function localDate(d) {
   return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
 }
 
+/* 当天是否已有一份快照（与 ensureDailyBackup 旧口径一致：只认 .bak- 快照，按本地日期） */
+function hasTodaySnapshot(db, today) {
+  return listDatabaseBackups(db).some((b) => b.kind === "snapshot" && localDate(new Date(b.mtime)) === today);
+}
+
 /* 启动时每天自动存一份快照：当天已经有备份就不重复存。失败只记日志，不影响启动 */
 async function ensureDailyBackup(db, keep = 7) {
   try {
     db.open();
     const today = localDate(new Date());
-    const exists = listDatabaseBackups(db).some((b) => b.kind === "snapshot" && localDate(new Date(b.mtime)) === today);
-    if (exists) return null;
+    if (hasTodaySnapshot(db, today)) return null;
     const made = await createDatabaseBackup(db, keep);
     console.log("已自动备份数据库：" + made.file);
     return made;
@@ -263,6 +297,16 @@ async function handleApi(req, res, urlPath, deps) {
   if (urlPath === "/api/health") {
     if (req.method !== "GET") return sendJson(res, 405, { ok: false, msg: "method not allowed" });
     return sendJson(res, 200, { ok: true, app: "life-system-server" });
+  }
+
+  // POST /api/shutdown：只给本机程序（托盘「重启服务」/ 卸载脚本）请求服务优雅退出用。
+  // 走和 SIGINT/SIGTERM 同一条关闭链：停调度器 → 关服务 → wal_checkpoint(TRUNCATE) 关库，
+  // 避免 Windows 下直接杀进程留下 -wal/-shm。来源校验已由 createServer 的统一 Origin/Host 闸门完成。
+  if (urlPath === "/api/shutdown") {
+    if (req.method !== "POST") return sendJson(res, 405, { ok: false, msg: "method not allowed" });
+    sendJson(res, 200, { ok: true, msg: "正在关闭服务" });
+    setImmediate(() => { try { if (typeof deps.shutdown === "function") deps.shutdown(); } catch (e) { /* 关闭失败由关闭链自身兜底 */ } });
+    return;
   }
 
   /* ---------- 数据库 ---------- */
@@ -550,7 +594,8 @@ function createServer(options = {}) {
   const root = options.root || ROOT;
   const db = options.db || DB;
   const dbKeys = options.dbKeys || DB_KEYS;
-  const deps = { root, db, dbKeys };
+  /* shutdown 由 listen() 挂到 server.requestShutdown 上；测试里单独用 createServer 时为空操作 */
+  const deps = { root, db, dbKeys, shutdown: () => { if (typeof server.requestShutdown === "function") server.requestShutdown(); } };
   const server = http.createServer((req, res) => {
     try {
       const url = new URL(req.url, "http://x");
@@ -595,25 +640,175 @@ function createServer(options = {}) {
   return server;
 }
 
-function listen(port) {
+/* ---------- 命令行参数 ---------- */
+/* 解析 argv：只认 --no-open，未知参数一律忽略不报错。 */
+function parseArgs(argv) {
+  const list = Array.isArray(argv) ? argv : [];
+  return { noOpen: list.some((a) => a === "--no-open") };
+}
+
+/* ---------- 单实例探测 ---------- */
+/* 探测 127.0.0.1:port 的健康检查接口。
+ * 仅当 HTTP 200 且 JSON ok===true && app==="life-system-server" 才判为已有实例；
+ * 连接拒绝 / 超时 / 非 JSON / 别的 app 一律视为无实例，继续启动。 */
+function probeHealth(port, timeoutMs = 800) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (v) => { if (!settled) { settled = true; resolve(v); } };
+    let req;
+    try {
+      req = http.get({ hostname: "127.0.0.1", port, path: "/api/health", timeout: timeoutMs }, (res) => {
+        let raw = "";
+        res.setEncoding("utf8");
+        res.on("data", (c) => { raw += c; });
+        res.on("end", () => {
+          if (res.statusCode !== 200) return done(false);
+          let body;
+          try { body = JSON.parse(raw); } catch (e) { return done(false); }
+          done(!!(body && body.ok === true && body.app === "life-system-server"));
+        });
+      });
+    } catch (e) { return done(false); }
+    req.on("timeout", () => { req.destroy(); done(false); });
+    req.on("error", () => done(false));
+  });
+}
+
+/* ---------- 优雅退出 ---------- */
+/* 可测的退出逻辑：shutdown({ server, db, exit, log, beforeExit }) 返回一个只执行一次的处理函数。
+ * beforeExit 是可选回调：在关服务之前先跑一次（用于停后台调度器）；重复调用不重复执行。
+ * 先关空闲连接、再关服务、再关数据库，最后 exit(0)。 */
+function shutdown({ server, db, exit, log, beforeExit }) {
+  const state = { done: false };
+  const logger = log || console;
+  const doExit = exit || ((code) => process.exit(code));
+
+  function finish() {
+    try { if (db && typeof db.close === "function") db.close(); } catch (e) { /* 库已关不算错 */ }
+    try { doExit(0); } catch (e) { /* 退出失败不重复抛 */ }
+  }
+
+  return function onShutdown() {
+    if (state.done) return;
+    state.done = true;
+    try { if (typeof beforeExit === "function") beforeExit(); } catch (e) { /* 回调失败不拦退出 */ }
+    try { logger.log("收到退出信号，正在关闭服务…"); } catch (e) { /* 日志失败不影响退出 */ }
+    if (!server || typeof server.close !== "function") { finish(); return; }
+    try {
+      if (typeof server.closeIdleConnections === "function") server.closeIdleConnections();
+    } catch (e) { /* 老版本 node 没这个方法也不拦退出 */ }
+    let finished = false;
+    const done = () => { if (!finished) { finished = true; finish(); } };
+    try { server.close(done); } catch (e) { return finish(); }
+    /* 兜底：3 秒后仍有挂起连接就强关，再 close 一次 */
+    const timer = setTimeout(() => {
+      try { if (typeof server.closeAllConnections === "function") server.closeAllConnections(); } catch (e) { /* 忽略 */ }
+      try { server.close(done); } catch (e) { done(); }
+    }, 3000);
+    if (timer && typeof timer.unref === "function") timer.unref();
+  };
+}
+
+function listen(port, options = {}) {
+  const noOpen = !!options.noOpen;
   const server = createServer();
+  let scheduler = null;
+
+  const onExit = shutdown({
+    server, db: DB, exit: process.exit, log: console,
+    beforeExit: () => { if (scheduler) scheduler.stop(); }
+  });
+  /* 供 POST /api/shutdown 调用（本机托盘 / 卸载脚本），与 Ctrl+C 走同一条优雅关闭链 */
+  server.requestShutdown = onExit;
+  process.on("SIGINT", onExit);
+  process.on("SIGTERM", onExit);
+  process.on("uncaughtException", (e) => {
+    try { console.error("未捕获异常：", e); } catch (_) { /* 忽略 */ }
+    /* 崩溃路径也先把数据库连接关掉，再以退出码 1 退出（交给看门狗拉起） */
+    try { DB.close(); } catch (_) { /* 忽略 */ }
+    process.exit(1);
+  });
+  process.on("unhandledRejection", (e) => {
+    try { console.error("未处理的 Promise 拒绝：", e); } catch (_) { /* 忽略 */ }
+    try { DB.close(); } catch (_) { /* 忽略 */ }
+    process.exit(1);
+  });
+
   server.on("error", (e) => {
     if (e.code === "EADDRINUSE") {
-      if (port < PORT_BASE + 5) { server.close(); listen(port + 1); }
-      else console.error("端口都被占用，请关闭占用进程后重试");
-    } else console.error(e);
+      /* 并发启动竞态：两个实例都先探测到「无实例」再同时 listen，输的那个吃 EADDRINUSE。
+       * 再探一次健康接口——若此刻已有本服务实例在跑，就按「已在运行」安静退出 0，不报错。 */
+      probeHealth(port, 800).then((healthy) => {
+        if (healthy) {
+          console.log("生活系统已在运行（http://127.0.0.1:" + port + "），本次启动直接退出。");
+          process.exit(0);
+        }
+        console.error("端口 " + port + " 被其他程序占用，服务未启动。请关闭占用该端口的程序后重试。");
+        process.exit(1);
+      });
+      return;
+    }
+    console.error("服务启动失败：" + (e && e.message ? e.message : String(e)));
+    process.exit(1);
   });
+
   server.listen(port, "127.0.0.1", () => {
     const url = "http://127.0.0.1:" + port;
     console.log("生活系统已启动：" + url);
     console.log("关闭本窗口即停止服务。数据仅在本机。");
-    /* 每天首次启动自动存一份快照（保留 7 份），不用靠人记得点备份 */
-    ensureDailyBackup(DB, 7);
-    if (process.platform === "win32") exec('start "" "' + url + '"');
-    else console.log("请手动打开 " + url);
+
+    /* 后台定时任务：每日快照 / 行情抓取 / 任务与纪念日提醒。
+     * 原来启动时同步 ensureDailyBackup 已移到调度器首轮 tick；LIFE_JOBS=off 全关（测试用）。 */
+    if (process.env.LIFE_JOBS === "off") {
+      console.log("后台定时任务未启用（LIFE_JOBS=off）");
+    } else {
+      const fetchAtRaw = process.env.LIFE_WEALTH_FETCH_AT || "09:05";
+      const fetchAt = /^([01]\d|2[0-3]):[0-5]\d$/.test(fetchAtRaw) ? fetchAtRaw : "09:05";
+      const tickRaw = Number(process.env.LIFE_TICK_MS);
+      const tickMs = Number.isFinite(tickRaw) && tickRaw > 0 ? Math.floor(tickRaw) : 30000;
+      scheduler = createServiceScheduler({
+        db: DB, stateFile: STATE_FILE, notify: sendToast, ensureDailyBackup, hasTodaySnapshot,
+        config: { wealthFetchAt: fetchAt },
+        fetchWealth: () => defaultFetchWealth({
+          python: process.env.LIFE_PYTHON || (process.platform === "win32" ? "python" : "python3"),
+          script: process.env.LIFE_WEALTH_SCRIPT || path.join(ROOT, "tools", "fetch_wealth_market.py"),
+          cwd: path.join(ROOT, "tools"),
+          timeoutMs: Number(process.env.LIFE_WEALTH_TIMEOUT_MS) || 60000,
+          log: console
+        })
+      });
+      scheduler.start({ intervalMs: tickMs });
+      console.log("后台定时任务已启动：每日快照 / 行情抓取（每天 " + fetchAt + "，启动后当天未跑会先跑一次）/ 任务与纪念日提醒（每 " + tickMs + "ms 心跳，当天只弹一次）");
+    }
+
+    if (noOpen) {
+      /* --no-open：不自动打开浏览器 */
+    } else if (process.platform === "win32") {
+      exec('start "" "' + url + '"');
+    } else {
+      console.log("请手动打开 " + url);
+    }
   });
+  return server;
 }
 
-if (require.main === module) listen(PORT_BASE);
+if (require.main === module) {
+  const args = parseArgs(process.argv.slice(2));
+  /* 日志只在命令行启动路径里挂，被 require 时不污染别的进程 */
+  initServiceLog({ dir: LOG_DIR, keepDays: process.env.LIFE_LOG_KEEP_DAYS });
+  (async () => {
+    const already = await probeHealth(DEFAULT_PORT, 800);
+    if (already) {
+      console.log("生活系统已在运行（http://127.0.0.1:" + DEFAULT_PORT + "），本次启动直接退出。");
+      process.exit(0);
+    }
+    listen(DEFAULT_PORT, { noOpen: args.noOpen });
+  })();
+}
 
-module.exports = { createServer, listen, readBody, monthFile, reportFile };
+module.exports = {
+  createServer, listen, readBody, monthFile, reportFile,
+  parseArgs, probeHealth, shutdown,
+  initServiceLog, pruneOldLogs, logFileName,
+  STATE_FILE, ensureDailyBackup, listDatabaseBackups, localDate, hasTodaySnapshot
+};

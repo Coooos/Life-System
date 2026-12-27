@@ -56,7 +56,7 @@ function makeStore(over = {}) {
     goals: { "2026-09": [{ id: "g1", text: "完成项目 A", status: "done" }, { id: "g2", text: "健身 8 次", status: "" }] },
     yearGoals: [{ id: "y1", text: "全年读完 24 本书", done: true }, { id: "y2", text: "存下 5 万", done: false }],
     weekScores: { "2026-W36": { 健康: 8, 学习工作: 6, 情绪: 7, 社交: 5, 财务: 6 } },
-    funEvents: [{ id: "f1", date: "2026-09-10", content: "爬山看到日出", tags: "" }],
+    weekSummaries: { "2026-W36": { highlights: "", shortcomings: "", nextPlan: "", fun: "爬山看到日出" } },
     transactions: [{ id: "t1", date: "2026-09-05", type: "in", category: "工资", amount: 10000, note: "" },
                    { id: "t2", date: "2026-09-08", type: "out", category: "旅行", amount: 2000, note: "" }],
     budgets: { "2026-09": 5000 }
@@ -67,22 +67,35 @@ function makeStore(over = {}) {
   ok("含目标与进度标记", has(md, "✓完成项目 A（进度 100%）") && has(md, "○健身 8 次（进度 0%）"));
   ok("含年度目标与进度", has(md, "✓ 全年读完 24 本书") && has(md, "○ 存下 5 万") && has(md, "进度：1/2"));
   ok("含周复盘小节与得分", has(md, "## 三、周复盘原文") && has(md, "2026-W36"));
-  ok("含趣事", has(md, "爬山看到日出"));
+  ok("含趣事（周复盘第 4 项：- 趣事：）", has(md, "- 趣事：爬山看到日出"));
+  ok("不再有旧「生活趣事」行（已并入周复盘）", !has(md, "- 生活趣事："));
   ok("含财务：收入/支出/结余/预算剩余", has(md, "收入 ¥10000.00") && has(md, "支出 ¥2000.00") && has(md, "结余 ¥8000.00") && has(md, "预算剩余 ¥3000.00"));
   ok("含上月对比标题", has(md, "2026-08"));
 }
 
-/* 3. 周复盘原文（含亮点/不足/下周） */
+/* 3. 周复盘原文（含亮点/不足/下周/趣事） */
 {
   console.log("周复盘原文");
   const store = makeStore({
     weekScores: { "2026-W36": { 健康: 8, 学习工作: 6, 情绪: 7, 社交: 5, 财务: 6 } },
-    weekSummaries: { "2026-W36": { highlights: "坚持跑步 3 次", shortcomings: "熬夜偏多", nextPlan: "早睡" } }
+    weekSummaries: { "2026-W36": { highlights: "坚持跑步 3 次", shortcomings: "熬夜偏多", nextPlan: "早睡", fun: "和同事吃了顿好的" } }
   });
   const md = Report.build(store, "2026-09");
   ok("亮点原文", has(md, "- 亮点：坚持跑步 3 次"));
   ok("不足原文", has(md, "- 不足：熬夜偏多"));
   ok("下周计划原文", has(md, "- 下周计划：早睡"));
+  ok("趣事原文（第 4 项）", has(md, "- 趣事：和同事吃了顿好的"));
+  ok("趣事排在周复盘小节内（下周计划之后）", md.indexOf("- 下周计划：早睡") < md.indexOf("- 趣事：和同事吃了顿好的"));
+
+  /* 只写了趣事（其余三段为空）的周也算有周复盘内容 */
+  const onlyFun = makeStore({ weekSummaries: { "2026-W36": { fun: "周末去露营" } } });
+  const mdOnly = Report.build(onlyFun, "2026-09");
+  ok("只填趣事的周仍进「周复盘原文」", has(mdOnly, "## 三、周复盘原文") && has(mdOnly, "- 趣事：周末去露营"));
+  ok("未填的三段不输出空行", !has(mdOnly, "- 亮点：") && !has(mdOnly, "- 下周计划："));
+
+  /* 旧 funEvents 不再进入月报（已迁移到 weekSummaries.fun；旧字段被忽略） */
+  const oldFun = makeStore({ funEvents: [{ id: "f1", date: "2026-09-10", content: "旧表趣事", tags: "" }] });
+  ok("旧 funEvents 不再写入月报", !has(Report.build(oldFun, "2026-09"), "旧表趣事"));
 }
 
 /* 4. 上月对比数值（用 engine 计算值自洽断言，避免与“今天”日期耦合） */
@@ -126,8 +139,7 @@ function makeStore(over = {}) {
     goals: { "2026-09": [{ id: "g1", text: "目标", status: "done" }] },
     yearGoals: [{ id: "y1", text: "年度目标", done: true }],
     weekScores: { "2026-W36": { 健康: 8, 学习工作: 6, 情绪: 7, 社交: 5, 财务: 6 } },
-    weekSummaries: { "2026-W36": { highlights: "亮点", shortcomings: "不足", nextPlan: "计划" } },
-    funEvents: [{ id: "f1", date: "2026-09-10", content: "趣事", tags: "" }],
+    weekSummaries: { "2026-W36": { highlights: "亮点", shortcomings: "不足", nextPlan: "计划", fun: "趣事" } },
     transactions: [{ id: "t1", date: "2026-09-05", type: "in", category: "工资", amount: 10000, note: "" }]
   });
   const md = Report.build(store, "2026-09");

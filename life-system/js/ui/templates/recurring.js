@@ -41,6 +41,7 @@
                 </div>
                 <div class="rec-row-meta">
                   <span class="ac-tag recur">周期 · {{ item.label }}</span>
+                  <span v-if="taskChecklistSummary(item.task).total" class="ac-tag subtask" :class="{done: taskChecklistSummary(item.task).allDone}"><ui-icon name="list-todo" />子任务 {{ taskChecklistSummary(item.task).done }}/{{ taskChecklistSummary(item.task).total }}</span>
                   <span v-if="item.nextText" class="ac-tag date">下次 {{ item.nextText }}</span>
                   <span v-if="item.endLabel" class="ac-tag date">{{ item.endLabel }}</span>
                   <span class="rec-meta-item">完成 {{ item.doneCount }} 次</span>

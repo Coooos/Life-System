@@ -14,7 +14,7 @@
         <div class="bento-head-copy">
           <span class="bento-kicker">DATA · BENTO OVERVIEW · {{ dashYM }} · 统计至 {{ bentoStatMD }}</span>
           <h1 class="bento-title">数据分析<span class="bento-cursor">_</span></h1>
-          <p class="bento-sub">一张 Bento 看全 {{ bentoMonthLabel }}：<b>8</b> 个最常用区块 · 其余 4 个一键展开</p>
+          <p class="bento-sub">一张 Bento 看全 {{ bentoMonthLabel }}：<b>本月总览 + 年度打卡</b> 一眼看完，更多分析在底部一键展开</p>
         </div>
         <div class="bento-head-actions">
           <div class="month-switch bento-month">
@@ -112,7 +112,8 @@
               <div class="b-card-title"><b>本月每日打卡</b><em>DAILY · {{ dashYM }}</em></div>
               <span class="b-card-head-r">日均 <b>{{ pctText(dash.habits.rate) }}</b> · 全勤 <b>{{ dash.habits.fullDays }}</b> 天</span>
             </div>
-            <svg v-if="monthDailyChart.has" class="trend-svg daily-svg b-daily-svg" viewBox="0 0 560 184" role="img" aria-label="本月每日打卡折线图">
+            <div v-if="monthDailyChart.has" class="chart-scroll">
+            <svg class="trend-svg daily-svg b-daily-svg" viewBox="0 0 560 184" role="img" aria-label="本月每日打卡折线图">
               <defs>
                 <linearGradient id="tgD" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.26"/>
@@ -136,6 +137,7 @@
                 <text v-for="t in monthDailyChart.xl" :key="'dx' + t.x" :x="t.x" :y="t.y" :class="['trend-xk', {cur: t.cur}]">{{ t.label }}</text>
               </g>
             </svg>
+            </div>
             <div v-else class="db-empty">本月还没有可统计的习惯——先添加习惯并打卡</div>
             <div class="dash-legend">
               <span class="lg lg-full"></span>全勤<span class="lg lg-part"></span>部分完成<span class="lg lg-none"></span>未打卡
@@ -262,7 +264,7 @@
 
           <!-- 折叠入口 c12 -->
           <div class="bento-more-bar">
-            <span>展开其余 4 个区块：<b>评分趋势 · 积分流水 · 财务摘要 · 月度对比</b></span>
+            <span>展开更多分析：<b>评分趋势 · 坚持与构成 · 目标与积分 · 五维周评分 · 年度总览 · 积分流水 · 财务摘要</b></span>
             <button class="btn btn-sm" @click="bentoToggleMore">{{ bentoMoreOpen ? '收起 ↑' : '展开全部 ↓' }}</button>
           </div>
         </div>
@@ -282,7 +284,8 @@
                 <span class="trend-name"><i class="trend-swatch sw-w"></i>周评分</span>
                 <span class="trend-range">近 8 周</span>
               </div>
-              <svg v-if="weekTrend.has" class="trend-svg svg-w" viewBox="0 0 560 212" role="img" aria-label="近8周评分趋势折线图">
+              <div v-if="weekTrend.has" class="chart-scroll">
+              <svg class="trend-svg svg-w" viewBox="0 0 560 212" role="img" aria-label="近8周评分趋势折线图">
                 <defs>
                   <linearGradient id="tgWD" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.30"/>
@@ -303,6 +306,7 @@
                   <text v-for="t in weekTrend.xl" :key="'wx' + t.x" :x="t.x" :y="t.y" :class="['trend-xk', {cur: t.cur}]">{{ t.label }}</text>
                 </g>
               </svg>
+              </div>
               <div v-else class="db-empty">近 8 周还没有周评分记录——每周做完复盘，趋势会在这里出现</div>
             </div>
 
@@ -311,7 +315,8 @@
                 <span class="trend-name"><i class="trend-swatch sw-m"></i>月评分</span>
                 <span class="trend-range">近 12 月</span>
               </div>
-              <svg v-if="monthTrend.has" class="trend-svg svg-m" viewBox="0 0 560 212" role="img" aria-label="近12个月评分趋势折线图">
+              <div v-if="monthTrend.has" class="chart-scroll">
+              <svg class="trend-svg svg-m" viewBox="0 0 560 212" role="img" aria-label="近12个月评分趋势折线图">
                 <defs>
                   <linearGradient id="tgMD" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stop-color="var(--cyan)" stop-opacity="0.30"/>
@@ -332,6 +337,7 @@
                   <text v-for="t in monthTrend.xl" :key="'mx' + t.x" :x="t.x" :y="t.y" :class="['trend-xk', {cur: t.cur}]">{{ t.label }}</text>
                 </g>
               </svg>
+              </div>
               <div v-else class="db-empty">近 12 个月还没有评分记录</div>
             </div>
           </div>

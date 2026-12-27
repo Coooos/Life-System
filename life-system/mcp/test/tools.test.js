@@ -1279,3 +1279,193 @@ test('hc overview latest_weight filters invalid weight and picks latest valid da
   const data = h.dataOf(await h.call('life_query', { type: 'overview' }));
   assert.deepEqual(data.latest_weight, { date: '2026-12-10', weight: 78.2 });
 });
+/* ======================= P3 子任务清单（checklist） ======================= */
+
+test('P3 life_create_task: checklist 字符串数组 → 全部未勾选；空数组 = 无清单；非法在写库前拒绝', async () => {
+  const h = harness({ tasks: [], taskLists: defaultLists, pointLogs: [] });
+  const created = h.dataOf(await h.call('life_create_task', { title: '大任务', checklist: ['  写方案  ', '做实现'] }));
+  assert.equal(Array.isArray(created.checklist), true, '返回 checklist 是数组');
+  assert.equal(created.checklist.length, 2);
+  assert.equal(created.checklist[0].text, '写方案');
+  assert.equal(created.checklist[1].text, '做实现');
+  assert.ok(created.checklist.every((it) => it.id && it.done === false), '新建子项全部未勾选');
+  assert.equal(created.status, 'todo');
+  const stored = h.client.state.tasks[0];
+  assert.equal(typeof stored.checklist, 'string', '存库仍是 JSON 字符串');
+  assert.deepEqual(JSON.parse(stored.checklist).items.map((x) => x.text), ['写方案', '做实现']);
+  assert.deepEqual(Object.keys(JSON.parse(stored.checklist).done), [], '新建不预写 done');
+  assert.equal(h.client.state.pointLogs.length, 0, '新建不触发自动完成发分');
+
+  const empty = h.dataOf(await h.call('life_create_task', { title: '无子任务', checklist: [] }));
+  assert.deepEqual(empty.checklist, []);
+  assert.equal(h.client.state.tasks[1].checklist, '', '空数组存空串');
+
+  const noArg = h.dataOf(await h.call('life_create_task', { title: '没传 checklist' }));
+  assert.deepEqual(noArg.checklist, []);
+
+  const savesBefore = h.client.calls.filter((c) => c[0] === 'save').length;
+  for (const bad of [[''], ['x'.repeat(121)], new Array(31).fill('项')]) {
+    const err = h.errorOf(await h.call('life_create_task', { title: 'x', checklist: bad }));
+    assert.equal(err.code, 'validation_error', JSON.stringify(bad).slice(0, 80));
+  }
+  assert.equal(h.client.calls.filter((c) => c[0] === 'save').length, savesBefore, '非法 checklist 不写库');
+  assert.equal(h.client.state.tasks.length, 3);
+});
+
+test('P3 life_query: tasks / task / overview.today_tasks 都把 checklist 变成 [{id,text,done}]', async () => {
+  const onceRaw = JSON.stringify({ items: [{ id: 'a1', text: '第一步' }, { id: 'a2', text: '第二步' }], done: { once: ['a1'] } });
+  const h = harness({
+    tasks: [
+      { id: 'once', title: '单次大任务', status: 'todo', dueDate: today, checklist: onceRaw, sortOrder: 0 },
+      dailyTask({ id: 'rec', title: '每天大任务', checklist: JSON.stringify({ items: [{ id: 'b1', text: '热身' }, { id: 'b2', text: '跑 5 公里' }], done: { [today]: ['b1'] } }) }),
+      { id: 'plain', title: '没有子任务', status: 'todo', dueDate: '', sortOrder: 1 }
+    ],
+    taskLogs: {}, pointLogs: []
+  });
+  const qTasks = h.dataOf(await h.call('life_query', { type: 'tasks', status: 'all' }));
+  const onceQ = qTasks.items.find((t) => t.id === 'once');
+  assert.deepEqual(onceQ.checklist, [
+    { id: 'a1', text: '第一步', done: true },
+    { id: 'a2', text: '第二步', done: false }
+  ]);
+  assert.equal(typeof onceQ.checklist, 'object');
+  const plainQ = qTasks.items.find((t) => t.id === 'plain');
+  assert.deepEqual(plainQ.checklist, [], '无子任务返回空数组');
+
+  const one = h.dataOf(await h.call('life_query', { type: 'task', id: 'rec' }));
+  assert.deepEqual(one.checklist, [
+    { id: 'b1', text: '热身', done: true },
+    { id: 'b2', text: '跑 5 公里', done: false }
+  ], '周期任务 done 指今天');
+
+  const overview = h.dataOf(await h.call('life_query', { type: 'overview' }));
+  const recOv = overview.today_tasks.find((t) => t.id === 'rec');
+  assert.deepEqual(recOv.checklist, one.checklist, 'overview.today_tasks 同步带 checklist 数组');
+});
+
+test('P3 life_update_task 单次任务: 整组替换、保留勾选、全勾自动完成发分、取消勾不回退、清空', async () => {
+  const once = { id: 'once', title: '写报告', listId: 'default', status: 'todo', dueDate: today, priority: 'none', note: '', source: 'manual', createdAt: today, completedAt: '', sortOrder: 0, checklist: '' };
+  const h = harness({ tasks: [once], taskLists: defaultLists, taskLogs: {}, pointLogs: [] });
+
+  let r = h.dataOf(await h.call('life_update_task', { id: 'once', patch: { checklist: ['A', 'B'] } }));
+  assert.equal(r.status, 'todo');
+  assert.equal(r.checklist.length, 2);
+  assert.deepEqual(r.checklist.map((x) => x.done), [false, false]);
+  assert.equal(h.client.state.pointLogs.length, 0);
+  const [idA, idB] = r.checklist.map((x) => x.id);
+
+  /* 只勾一个 + 顺手给 A 改名：仍 todo、不发分；不带 done 的已有 id 沿用当前勾选 */
+  r = h.dataOf(await h.call('life_update_task', { id: 'once', patch: { checklist: [{ id: idA, text: 'A(改)', done: true }, { id: idB, text: 'B' }] } }));
+  assert.deepEqual(r.checklist, [{ id: idA, text: 'A(改)', done: true }, { id: idB, text: 'B', done: false }]);
+  assert.equal(r.status, 'todo');
+  assert.equal(h.client.state.pointLogs.length, 0);
+  r = h.dataOf(await h.call('life_update_task', { id: 'once', patch: { checklist: [{ id: idA, text: 'A(再改)' }, { id: idB, text: 'B' }] } }));
+  assert.equal(r.checklist[0].done, true, '已有 id 不带 done 沿用当前勾选');
+  assert.equal(r.checklist[0].text, 'A(再改)');
+
+  /* 全部勾完 → 自动完成父任务 +1（只奖一次）；返回对象带 checklist 数组 */
+  r = h.dataOf(await h.call('life_update_task', { id: 'once', patch: { checklist: [{ id: idA, text: 'A(再改)', done: true }, { id: idB, text: 'B', done: true }] } }));
+  assert.equal(r.status, 'done');
+  assert.equal(r.completedAt, today);
+  assert.deepEqual(r.checklist.map((x) => x.done), [true, true]);
+  assert.equal(h.client.state.tasks[0].status, 'done');
+  assert.equal(h.client.state.pointLogs.length, 1);
+  assert.equal(h.client.state.pointLogs[0].source, 'taskDone');
+  assert.equal(h.client.state.pointLogs[0].ref, `task@once@${today}`);
+
+  /* 取消勾选：父任务保持 done，不撤分，不重发 */
+  r = h.dataOf(await h.call('life_update_task', { id: 'once', patch: { checklist: [{ id: idA, text: 'A(再改)', done: true }, { id: idB, text: 'B', done: false }] } }));
+  assert.equal(r.status, 'done', '取消勾选不回退父任务');
+  assert.equal(r.checklist[1].done, false);
+  assert.equal(h.client.state.pointLogs.length, 1);
+
+  /* 再全勾：已 done 不重复发分、不覆盖 completedAt */
+  r = h.dataOf(await h.call('life_update_task', { id: 'once', patch: { checklist: [{ id: idA, text: 'A(再改)', done: true }, { id: idB, text: 'B', done: true }] } }));
+  assert.equal(r.status, 'done');
+  assert.equal(h.client.state.pointLogs.length, 1, '重复全勾不重发分');
+
+  /* 传 [] 清空：raw 回空串，返回空数组 */
+  r = h.dataOf(await h.call('life_update_task', { id: 'once', patch: { checklist: [] } }));
+  assert.deepEqual(r.checklist, []);
+  assert.equal(h.client.state.tasks[0].checklist, '');
+});
+
+test('P3 life_update_task 单次任务: 已归档 / 已完成不自动改状态；非法 checklist 不写库', async () => {
+  const archived = { id: 'arch', title: '归档任务', status: 'archived', priority: 'none', note: '', createdAt: today, completedAt: '', sortOrder: 0, checklist: '' };
+  const h = harness({ tasks: [archived], taskLists: defaultLists, taskLogs: {}, pointLogs: [] });
+  const r = h.dataOf(await h.call('life_update_task', { id: 'arch', patch: { checklist: ['只有一项'] } }));
+  assert.equal(r.checklist[0].done, false);
+  const r2 = h.dataOf(await h.call('life_update_task', { id: 'arch', patch: { checklist: [{ id: r.checklist[0].id, text: '只有一项', done: true }] } }));
+  assert.equal(r2.status, 'archived', '归档任务全勾不自动完成');
+  assert.equal(h.client.state.pointLogs.length, 0);
+  assert.equal(h.client.calls.filter((c) => c[0] === 'save').every((c) => c[1] === 'tasks'), true);
+
+  const already = { id: 'done-old', title: '早就完成', status: 'done', priority: 'none', note: '', createdAt: '2026-01-01', completedAt: '2026-01-02', sortOrder: 0, checklist: '' };
+  const h2 = harness({ tasks: [already], taskLists: defaultLists, taskLogs: {}, pointLogs: [{ id: 'old', date: '2026-01-02', kind: 'earn', source: 'taskDone', points: 1, ref: 'task@done-old@2026-01-02' }] });
+  const d = h2.dataOf(await h2.call('life_update_task', { id: 'done-old', patch: { checklist: [{ text: '一', done: true }] } }));
+  assert.equal(d.status, 'done');
+  assert.equal(d.completedAt, '2026-01-02', '不覆盖原有 completedAt');
+  assert.equal(h2.client.state.pointLogs.length, 1, '不重复发分');
+
+  const savesBefore = h.client.calls.filter((c) => c[0] === 'save').length;
+  for (const bad of [[''], ['x'.repeat(121)], '不是数组', [{ text: '一' }, { text: '二' }].concat(new Array(29).fill('重复'))]) {
+    const err = h.errorOf(await h.call('life_update_task', { id: 'arch', patch: { checklist: bad } }));
+    assert.equal(err.code, 'validation_error');
+  }
+  assert.equal(h.client.calls.filter((c) => c[0] === 'save').length, savesBefore, '非法 checklist 不写库');
+});
+
+test('P3 life_update_task 周期任务: 全勾写 taskLogs 并发分（weekly 达标再 +5），部分勾不完成；skip/暂停/归档被拦不写库', async () => {
+  const h = harness({ tasks: [dailyTask({ id: 'wk', title: '每周复盘', schedType: 'weekly', schedN: 1 })], taskLists: defaultLists, taskLogs: {}, pointLogs: [] });
+  let r = h.dataOf(await h.call('life_update_task', { id: 'wk', patch: { checklist: ['整理数据', '写总结'] } }));
+  const [a, b] = r.checklist.map((x) => x.id);
+  assert.equal(r.status, 'todo');
+  assert.equal(h.client.state.taskLogs.wk, undefined, '只建清单不写 taskLogs');
+
+  r = h.dataOf(await h.call('life_update_task', { id: 'wk', patch: { checklist: [{ id: a, text: '整理数据', done: true }, { id: b, text: '写总结', done: false }] } }));
+  assert.equal(h.client.state.taskLogs.wk, undefined, '部分勾选不完成周期任务');
+  assert.equal(h.client.state.pointLogs.length, 0);
+
+  r = h.dataOf(await h.call('life_update_task', { id: 'wk', patch: { checklist: [{ id: a, text: '整理数据', done: true }, { id: b, text: '写总结', done: true }] } }));
+  assert.equal(r.status, 'todo', '周期任务完成后 status 仍 todo');
+  assert.deepEqual(r.checklist.map((x) => x.done), [true, true]);
+  assert.equal(h.client.state.taskLogs.wk[today], true);
+  const pl = h.client.state.pointLogs;
+  assert.ok(pl.some((p) => p.source === 'taskDone' && p.ref === `task@wk@${today}` && p.points === 1), JSON.stringify(pl));
+  assert.ok(pl.some((p) => p.source === 'taskWeek' && p.points === 5 && p.ref === `taskWeek@wk@${Tasks.weekStartMon(today)}`), JSON.stringify(pl));
+  assert.equal(pl.length, 2);
+  assert.equal(r.doneToday, undefined, 'life_update_task 不附 doneToday');
+
+  /* 重复提交同一份全勾清单：taskLogs/积分不重复 */
+  h.dataOf(await h.call('life_update_task', { id: 'wk', patch: { checklist: [{ id: a, text: '整理数据', done: true }, { id: b, text: '写总结', done: true }] } }));
+  assert.equal(h.client.state.pointLogs.length, 2, '重复全勾不重发积分');
+
+  /* 今天 skip → validation_error，且 tasks / taskLogs / pointLogs 都不写 */
+  const hSkip = harness({ tasks: [dailyTask({ id: 'sk', checklist: JSON.stringify({ items: [{ id: 'i1', text: '一' }, { id: 'i2', text: '二' }], done: { [today]: ['i1'] } }) })], taskLists: defaultLists, taskLogs: { sk: { [today]: 'skip', '2026-01-01': true } }, pointLogs: [] });
+  const eSkip = hSkip.errorOf(await hSkip.call('life_update_task', { id: 'sk', patch: { checklist: [{ id: 'i1', text: '一', done: true }, { id: 'i2', text: '二', done: true }] } }));
+  assert.equal(eSkip.code, 'validation_error');
+  assert.match(eSkip.message, /已跳过或已改期/);
+  assert.equal(hSkip.client.calls.filter((c) => c[0] === 'save').length, 0, '被拦不写任何集合');
+  assert.equal(hSkip.client.state.pointLogs.length, 0);
+  assert.equal(JSON.parse(hSkip.client.state.tasks[0].checklist).done[today].length, 1, '清单未落库');
+
+  /* archived / paused 同样拦 */
+  for (const patch of [{ status: 'archived' }, { active: false }]) {
+    const base = dailyTask({ id: 'x', checklist: JSON.stringify({ items: [{ id: 'i1', text: '一' }], done: {} }) });
+    const hp = harness({ tasks: [Object.assign({}, base, patch)], taskLists: defaultLists, taskLogs: {}, pointLogs: [] });
+    const e = hp.errorOf(await hp.call('life_update_task', { id: 'x', patch: { checklist: [{ id: 'i1', text: '一', done: true }] } }));
+    assert.equal(e.code, 'validation_error', JSON.stringify(patch));
+    assert.equal(hp.client.calls.filter((c) => c[0] === 'save').length, 0);
+    assert.equal(hp.client.state.pointLogs.length, 0);
+  }
+});
+
+test('P3 life_update_task 周期任务: 部分勾选保留既有 taskLogs 不丢历史', async () => {
+  const h = harness({
+    tasks: [dailyTask({ id: 'rec', checklist: JSON.stringify({ items: [{ id: 'i1', text: '一' }, { id: 'i2', text: '二' }], done: {} }) })],
+    taskLists: defaultLists, taskLogs: { rec: { '2026-01-01': true, [today]: 'skip' } }, pointLogs: []
+  });
+  h.dataOf(await h.call('life_update_task', { id: 'rec', patch: { checklist: [{ id: 'i1', text: '一', done: true }, { id: 'i2', text: '二', done: false }] } }));
+  assert.deepEqual(h.client.state.taskLogs.rec, { '2026-01-01': true, [today]: 'skip' }, '历史日志和今天的 skip 都保留');
+  assert.equal(h.client.calls.filter((c) => c[0] === 'save' && c[1] === 'taskLogs').length, 0);
+});

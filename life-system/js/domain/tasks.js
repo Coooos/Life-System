@@ -286,6 +286,264 @@
     }
     return null;
   }
+  /* ---------- 任务子项清单（checklist）----------
+   * 大任务拆步骤用的轻量勾选项：挂在任务上的 [{id, text}]，不是独立任务（不单独进今日/日历/统计/积分）。
+   * 存储：tasks.checklist 一个 TEXT 列，空串 = 没有子任务；JSON 形如
+   *   {"items":[{"id":"c1","text":".."}],"done":{"once":["c1"]}}            // 单次任务（scope = "once"）
+   *   {"items":[{"id":"c1","text":".."}],"done":{"2026-12-25":["c1"]}}      // 周期任务（按天记，每次出现重新勾）
+   * 读写宽容（坏 JSON 当空清单）；写入字段校验走 checklistFieldError。 */
+  const TASK_CHECKLIST_DEFAULTS = { MAX_ITEMS: 30, MAX_TEXT: 120 };
+  function checklistLimits() {
+    const R = rules() || {};
+    const l = R.TASK_CHECKLIST || {};
+    return {
+      MAX_ITEMS: (typeof l.MAX_ITEMS === "number" && l.MAX_ITEMS > 0) ? l.MAX_ITEMS : TASK_CHECKLIST_DEFAULTS.MAX_ITEMS,
+      MAX_TEXT: (typeof l.MAX_TEXT === "number" && l.MAX_TEXT > 0) ? l.MAX_TEXT : TASK_CHECKLIST_DEFAULTS.MAX_TEXT
+    };
+  }
+  /* 勾选状态的作用域：单次任务固定 "once"；周期任务按当天日期；日期非法返回 ""（不匹配任何勾选） */
+  function checklistScope(t, today) {
+    if (isRecurring(t)) return isValidDate(today) ? today : "";
+    return "once";
+  }
+  /* 宽容规整成 { items:[{id,text}], done:{scope:[id]} }：坏数据丢掉，不抛错 */
+  function normalizeChecklist(raw) {
+    const out = { items: [], done: {} };
+    let obj = raw;
+    if (typeof raw === "string") {
+      const s = raw.trim();
+      if (!s) return out;
+      try { obj = JSON.parse(s); } catch (e) { return out; }
+    }
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) return out;
+    const seen = {};
+    if (Array.isArray(obj.items)) {
+      obj.items.forEach((it) => {
+        if (!it || typeof it !== "object" || Array.isArray(it)) return;
+        const id = typeof it.id === "string" ? it.id.trim() : "";
+        const text = typeof it.text === "string" ? it.text.trim() : "";
+        if (!id || !text || seen[id]) return;
+        seen[id] = true;
+        out.items.push({ id: id, text: text });
+      });
+    }
+    if (obj.done && typeof obj.done === "object" && !Array.isArray(obj.done)) {
+      Object.keys(obj.done).forEach((key) => {
+        const arr = obj.done[key];
+        if (!Array.isArray(arr)) return;
+        const ids = [];
+        arr.forEach((id) => { if (typeof id === "string" && seen[id] && ids.indexOf(id) < 0) ids.push(id); });
+        if (ids.length) out.done[key] = ids;
+      });
+    }
+    return out;
+  }
+  /* 规整对象 → 存库字符串（没有子项时统一存空串） */
+  function checklistRaw(model) {
+    const m = normalizeChecklist(model);
+    if (!m.items.length) return "";
+    const done = {};
+    Object.keys(m.done).forEach((k) => { if (m.done[k] && m.done[k].length) done[k] = m.done[k]; });
+    return JSON.stringify({ items: m.items, done: done });
+  }
+  /* 展示用：按当前作用域算出每项是否已勾 + 进度 */
+  function checklistItems(t, today) {
+    const m = normalizeChecklist(t && t.checklist);
+    const scope = checklistScope(t, today);
+    const doneIds = (scope && m.done[scope]) || [];
+    return m.items.map((it) => ({ id: it.id, text: it.text, done: doneIds.indexOf(it.id) >= 0 }));
+  }
+  function checklistSummary(t, today) {
+    const items = checklistItems(t, today);
+    const done = items.filter((it) => it.done).length;
+    return { total: items.length, done: done, allDone: items.length > 0 && done === items.length };
+  }
+  /* 追加一条子项（id 由调用方生成；返回 { ok, raw, error }） */
+  function checklistAdd(t, text, id) {
+    const lim = checklistLimits();
+    const s = String(text === undefined || text === null ? "" : text).trim();
+    if (!s) return { ok: false, error: "子任务内容不能为空" };
+    if (s.length > lim.MAX_TEXT) return { ok: false, error: "子任务太长（最多 " + lim.MAX_TEXT + " 字）" };
+    const m = normalizeChecklist(t && t.checklist);
+    if (m.items.length >= lim.MAX_ITEMS) return { ok: false, error: "子任务最多 " + lim.MAX_ITEMS + " 条" };
+    const cid = String(id || "").trim();
+    if (!cid || m.items.some((it) => it.id === cid)) return { ok: false, error: "子任务 id 不合法" };
+    m.items.push({ id: cid, text: s });
+    return { ok: true, raw: checklistRaw(m) };
+  }
+  /* 勾 / 取消勾一条：只动当前作用域（周期任务 = 今天），顺手清掉别的日期残留，避免 JSON 越滚越大 */
+  function checklistToggle(t, id, today) {
+    const m = normalizeChecklist(t && t.checklist);
+    if (!m.items.some((it) => it.id === id)) return { ok: false, error: "子任务不存在" };
+    const scope = checklistScope(t, today);
+    if (!scope) return { ok: false, error: "日期不合法" };
+    const cur = m.done[scope] ? m.done[scope].slice() : [];
+    const at = cur.indexOf(id);
+    const checked = at < 0;
+    if (checked) cur.push(id); else cur.splice(at, 1);
+    const done = {};
+    if (cur.length) done[scope] = cur;
+    const allDone = m.items.length > 0 && cur.length === m.items.length;
+    return { ok: true, raw: checklistRaw({ items: m.items, done: done }), checked: checked, allDone: allDone };
+  }
+  /* 改一条子项的文字 */
+  function checklistRename(t, id, text) {
+    const lim = checklistLimits();
+    const s = String(text === undefined || text === null ? "" : text).trim();
+    if (!s) return { ok: false, error: "子任务内容不能为空" };
+    if (s.length > lim.MAX_TEXT) return { ok: false, error: "子任务太长（最多 " + lim.MAX_TEXT + " 字）" };
+    const m = normalizeChecklist(t && t.checklist);
+    const item = m.items.find((it) => it.id === id);
+    if (!item) return { ok: false, error: "子任务不存在" };
+    item.text = s;
+    return { ok: true, raw: checklistRaw(m) };
+  }
+  /* 删一条子项（各作用域的勾选也一起清掉） */
+  function checklistRemove(t, id) {
+    const m = normalizeChecklist(t && t.checklist);
+    if (!m.items.some((it) => it.id === id)) return { ok: false, error: "子任务不存在" };
+    const items = m.items.filter((it) => it.id !== id);
+    const done = {};
+    Object.keys(m.done).forEach((k) => {
+      const rest = m.done[k].filter((x) => x !== id);
+      if (rest.length) done[k] = rest;
+    });
+    return { ok: true, raw: checklistRaw({ items: items, done: done }) };
+  }
+  /* 整组替换（MCP life_update_task 用）：输入元素 = 字符串（新子项）或 {id?, text, done?}。
+   * - 带已存在的 id：保留 id（勾选状态跟着走），text 必填并按传入更新；done 没传就沿用当前作用域的勾选
+   * - 没 id / id 不存在：算新子项，分配新 id（优先用传入的 id，重复或空则 makeId()），done 默认 false
+   * - 旧子项没出现在输入里 = 删除
+   * 返回 { ok, raw, items:[{id,text,done}], allDone, wasAllDone, error }；items 带合并后的 done。 */
+  function checklistReplace(t, input, today, makeId) {
+    const lim = checklistLimits();
+    if (!Array.isArray(input)) return { ok: false, error: "checklist 必须是数组" };
+    if (input.length > lim.MAX_ITEMS) return { ok: false, error: "子任务最多 " + lim.MAX_ITEMS + " 条" };
+    const scope = checklistScope(t, today);
+    if (!scope) return { ok: false, error: "日期不合法" };
+    const old = normalizeChecklist(t && t.checklist);
+    const oldDone = old.done[scope] || [];
+    const wasAllDone = old.items.length > 0 && oldDone.length >= old.items.length;
+    let seq = 0;
+    const gen = typeof makeId === "function" ? makeId : () => ("c" + (++seq));
+    const used = {};
+    const items = [];
+    const doneIds = [];
+    for (let i = 0; i < input.length; i++) {
+      const entry = input[i];
+      let id = "";
+      let text = "";
+      let hasDone = false;
+      let doneVal = false;
+      if (typeof entry === "string") {
+        text = entry;
+      } else if (entry && typeof entry === "object" && !Array.isArray(entry)) {
+        if (entry.id !== undefined && entry.id !== null) id = String(entry.id).trim();
+        text = entry.text === undefined || entry.text === null ? "" : String(entry.text);
+        if (entry.done !== undefined) { hasDone = true; doneVal = !!entry.done; }
+      } else {
+        return { ok: false, error: "checklist 第 " + (i + 1) + " 项格式不对" };
+      }
+      text = text.trim();
+      if (!text) return { ok: false, error: "checklist 第 " + (i + 1) + " 项缺少文字 text" };
+      if (text.length > lim.MAX_TEXT) return { ok: false, error: "子任务太长（最多 " + lim.MAX_TEXT + " 字）：" + text.slice(0, 20) + "…" };
+      const oldItem = id ? old.items.find((it) => it.id === id) : null;
+      if (oldItem) {
+        if (used[id]) return { ok: false, error: "checklist 里有重复 id：" + id };
+        used[id] = true;
+        items.push({ id: id, text: text });
+        const doneNow = hasDone ? doneVal : oldDone.indexOf(id) >= 0;
+        if (doneNow) doneIds.push(id);
+      } else {
+        let nid = id && !used[id] ? id : "";
+        let guard = 0;
+        while (!nid || used[nid]) {
+          nid = String(gen() || "").trim();
+          if (!nid || used[nid]) nid = "c" + Date.now().toString(36) + (++guard);
+          if (guard > 50) break;
+        }
+        used[nid] = true;
+        items.push({ id: nid, text: text });
+        if (hasDone && doneVal) doneIds.push(nid);
+      }
+    }
+    const done = {};
+    if (doneIds.length) done[scope] = doneIds;
+    const allDone = items.length > 0 && doneIds.length === items.length;
+    return {
+      ok: true,
+      raw: checklistRaw({ items: items, done: done }),
+      items: items.map((it) => ({ id: it.id, text: it.text, done: doneIds.indexOf(it.id) >= 0 })),
+      allDone: allDone,
+      wasAllDone: wasAllDone
+    };
+  }
+  /* 字段校验：返回 "" = 合法，否则中文错误说明；空串 / 缺省合法（旧数据兼容） */
+  function checklistFieldError(raw) {
+    const lim = checklistLimits();
+    let obj = raw;
+    if (typeof raw === "string") {
+      const s = raw.trim();
+      if (!s) return "";
+      try { obj = JSON.parse(s); } catch (e) { return "不是合法 JSON"; }
+    }
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) return "应为 {items, done} 对象";
+    if (obj.items !== undefined && !Array.isArray(obj.items)) return "items 必须是数组";
+    const list = Array.isArray(obj.items) ? obj.items : [];
+    if (list.length > lim.MAX_ITEMS) return "子任务最多 " + lim.MAX_ITEMS + " 条";
+    const known = {};
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i];
+      if (!it || typeof it !== "object" || Array.isArray(it)) return "items[" + i + "] 不是对象";
+      if (typeof it.id !== "string" || !it.id.trim()) return "items[" + i + "] 缺少 id";
+      if (typeof it.text !== "string" || !it.text.trim()) return "items[" + i + "] 缺少文字 text";
+      if (it.text.trim().length > lim.MAX_TEXT) return "items[" + i + "] 文字太长（最多 " + lim.MAX_TEXT + " 字）";
+      if (known[it.id]) return "items 里有重复 id：" + it.id;
+      known[it.id] = true;
+    }
+    if (obj.done !== undefined) {
+      if (!obj.done || typeof obj.done !== "object" || Array.isArray(obj.done)) return "done 必须是对象";
+      const keys = Object.keys(obj.done);
+      for (let k = 0; k < keys.length; k++) {
+        const arr = obj.done[keys[k]];
+        if (!Array.isArray(arr)) return "done." + keys[k] + " 必须是数组";
+        for (let j = 0; j < arr.length; j++) {
+          if (typeof arr[j] !== "string" || !known[arr[j]]) return "done." + keys[k] + " 里有不存在的子任务 id：" + String(arr[j]);
+        }
+      }
+    }
+    return "";
+  }
+
+  /* ---------- 习惯子任务清单（habit checklist，方案 B）----------
+   * 与任务 checklist 同形：habit.checklist 存一个 TEXT，JSON 为 {items:[{id,text}], done:{日期:[id]}}。
+   * 轻量勾选项，不是独立任务：不进今日 / 日历 / 统计 / 积分，勾选也不自动打卡习惯（由用户自己点习惯打卡）。
+   * 作用域固定「按天」：习惯每天都要做，勾选状态按当天日期记，跨天自动复位。
+   * 实现上把 habit 适配成 schedType=daily 的周期任务，直接复用上面的 checklist* 纯函数
+   * （add/rename/remove 走 normalize→raw，会保留其它日期桶；toggle 只动当天并清掉其它日期残留，与周期任务一致）。 */
+  function habitChecklistModel(h) {
+    return { schedType: "daily", checklist: h && h.checklist };
+  }
+  function habitChecklistItems(h, today) {
+    return checklistItems(habitChecklistModel(h), today);
+  }
+  function habitChecklistSummary(h, today) {
+    return checklistSummary(habitChecklistModel(h), today);
+  }
+  /* today 仅为与 toggle 的调用签名对齐而保留：新增子项不涉及勾选作用域 */
+  function habitChecklistAdd(h, text, id, today) {
+    return checklistAdd(habitChecklistModel(h), text, id);
+  }
+  function habitChecklistToggle(h, id, today) {
+    return checklistToggle(habitChecklistModel(h), id, today);
+  }
+  function habitChecklistRename(h, id, text) {
+    return checklistRename(habitChecklistModel(h), id, text);
+  }
+  function habitChecklistRemove(h, id) {
+    return checklistRemove(habitChecklistModel(h), id);
+  }
+
   /* 整条任务对象的字段校验（store.validateDump 导入与 MCP 最终对象兜底共用）。
    * 返回 [{ field, code, message }]，空数组 = 合法；纯函数、不改入参、不依赖 today。
    * 覆盖：status（单次 inbox/todo/doing/done/archived；周期仅 todo/archived）、schedType 枚举、
@@ -362,6 +620,12 @@
           push("endDate", "before_anchor", "endDate 不能早于 dueDate（周期起始日）");
         }
       }
+    }
+
+    /* checklist：缺省 / 空串合法（旧数据兼容）；显式给了非法 JSON / 形状不对 / 超限 / id 重复必报错 */
+    if (t.checklist !== undefined && t.checklist !== null && t.checklist !== "") {
+      const cErr = checklistFieldError(t.checklist);
+      if (cErr) push("checklist", "invalid_checklist", "checklist 非法：" + cErr);
     }
     return errors;
   }
@@ -1092,6 +1356,9 @@
     migrateActions, weekStart, inWeekRange, todayTasks, isOpenStatus, BOARD_COLUMNS, boardColumnOf, boardSource, sortBoardColumn, boardColumns,
     taskSchedule, scheduleLabel, isRecurring, isRecurringActive, anchorChangeBlock, endDateChangeBlock, recurState, isScheduledOn, recurringRest, recurringDoneToday,
     scheduleParamBlock, scheduleLimit, scheduleDefaultN, scheduleExtraBlock, scheduleDefaultExtra, taskFieldErrors,
+    checklistScope, normalizeChecklist, checklistRaw, checklistItems, checklistSummary, checklistAdd, checklistToggle,
+    checklistRename, checklistRemove, checklistReplace, checklistFieldError,
+    habitChecklistItems, habitChecklistSummary, habitChecklistAdd, habitChecklistToggle, habitChecklistRename, habitChecklistRemove,
     remindTimeOf, dueReminders,
     recurringCompleteBlock,
 isDoneVal, endDateOf, isRecurringEnded, endDateLabel,

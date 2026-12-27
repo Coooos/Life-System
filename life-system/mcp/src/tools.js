@@ -6,6 +6,9 @@ import { z } from 'zod';
 import { LifeSystemError } from './client.js';
 import { Engine, Tasks, Points, Health } from './domain.js';
 
+/* 任务子项清单上限：唯一来源 rules-config（domain.js 已在前面加载并挂到 globalThis.RULES） */
+const CHECKLIST_LIMITS = (globalThis.RULES && globalThis.RULES.TASK_CHECKLIST) || { MAX_ITEMS: 30, MAX_TEXT: 120 };
+
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD.').refine((v) => Engine.isValidDate(v), 'Use a real date (YYYY-MM-DD).');
 const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use YYYY-MM.');
 const idSchema = z.string().min(1).max(128);
@@ -18,7 +21,30 @@ function arrayOf(value, key) {
   return value;
 }
 
-const TASK_PATCH_FIELDS = ['title', 'due_date', 'priority', 'note', 'list_id', 'status', 'schedule_type', 'schedule_n', 'schedule_extra', 'remind_time', 'active', 'end_date', 'exception'];
+/* 输出给 AI 的任务对象：把 tasks.checklist（存库 JSON 串）换成带勾选态的数组 [{id,text,done}]；
+ * 周期任务的 done 指「今天」这一次（每次出现重新勾）。 */
+function withChecklist(t, day) {
+  const out = Object.assign({}, t);
+  delete out.checklist;
+  out.checklist = Tasks.checklistItems(t, day);
+  return out;
+}
+
+/* 子任务清单（MCP 写入口）：
+ * - 新建：只接字符串数组（全部未勾选）
+ * - 更新：整组替换，元素可以是文字字符串（新子项）或 {id?, text, done?}（带已有 id 保留子项与勾选态，done 不传沿用原值） */
+const checklistItemSchema = z.union([
+  z.string().trim().min(1).max(CHECKLIST_LIMITS.MAX_TEXT),
+  z.object({
+    id: z.string().min(1).max(64).optional(),
+    text: z.string().trim().min(1).max(CHECKLIST_LIMITS.MAX_TEXT),
+    done: z.boolean().optional()
+  }).strict()
+]);
+const taskChecklistSchema = z.array(checklistItemSchema).max(CHECKLIST_LIMITS.MAX_ITEMS);
+const createChecklistSchema = z.array(z.string().trim().min(1).max(CHECKLIST_LIMITS.MAX_TEXT)).max(CHECKLIST_LIMITS.MAX_ITEMS);
+
+const TASK_PATCH_FIELDS = ['title', 'due_date', 'priority', 'note', 'list_id', 'status', 'schedule_type', 'schedule_n', 'schedule_extra', 'remind_time', 'active', 'end_date', 'exception', 'checklist'];
 
 /* 单次例外（skip/move/clear）守卫返回码 → 中文文案；null=放行，不在这里处理 */
 const EXCEPTION_BLOCK_MESSAGES = {
@@ -66,7 +92,8 @@ export function toolDefinitions(client) {
         id: t.id, title: t.title, status: t.status, dueDate: t.dueDate || '', priority: t.priority || 'none',
         schedType: t.schedType || 'none', schedN: t.schedN || 0, schedExtra: t.schedExtra || '',
         remindTime: t.remindTime || '', endDate: t.endDate || '',
-        scheduleLabel: Tasks.scheduleLabel(t, day)
+        scheduleLabel: Tasks.scheduleLabel(t, day),
+        checklist: Tasks.checklistItems(t, day)
       }));
       const goals = (all.goals && all.goals[ym]) || [];
 
@@ -124,9 +151,9 @@ export function toolDefinitions(client) {
       const sliced = list.slice(0, a.limit ?? 50);
       return {
         total: list.length,
-        items: sliced.map((t) => Tasks.isRecurring(t)
+        items: sliced.map((t) => withChecklist(Tasks.isRecurring(t)
           ? Object.assign({}, t, { recurrence: Tasks.recurrenceSummary(t, (logs[t.id] && typeof logs[t.id] === 'object') ? logs[t.id] : {}, day) })
-          : t)
+          : t, day))
       };
     },
 
@@ -138,9 +165,9 @@ export function toolDefinitions(client) {
       if (Tasks.isRecurring(hit)) {
         const logs = logsRaw && typeof logsRaw === 'object' && !Array.isArray(logsRaw) ? logsRaw : {};
         const bucket = logs[hit.id] && typeof logs[hit.id] === 'object' ? logs[hit.id] : {};
-        return Object.assign({}, hit, { recurrence: Tasks.recurrenceSummary(hit, bucket, today()) });
+        return withChecklist(Object.assign({}, hit, { recurrence: Tasks.recurrenceSummary(hit, bucket, today()) }), today());
       }
-      return hit;
+      return withChecklist(hit, today());
     },
 
     async task_lists() {
@@ -287,8 +314,8 @@ export function toolDefinitions(client) {
   add('life_query',
     '只读查询生活系统（Life System）的数据。用 type 选读什么：\n'
     + '- overview：今日概览（今日待办、今日应打卡习惯及完成状态、本月目标、本月收支/预算、最新体重、本周训练、积分余额）\n'
-    + '- tasks：任务列表；status 可选 open(默认，todo+doing，不含已结束重复 end_date 已过) / todo / doing / done / inbox / archived / all（all 含已结束重复，看 recurrence.ended），可配 list_id、q、limit；周期任务条目附 recurrence 摘要（endDate / endLabel / ended / state: due|done|rest|skip|none / next / label / exceptions / missed / upcoming）\n'
-    + '- task：单条任务，需要 id；周期任务同样附 recurrence 摘要（单次任务原样返回）\n'
+    + '- tasks：任务列表；status 可选 open(默认，todo+doing，不含已结束重复 end_date 已过) / todo / doing / done / inbox / archived / all（all 含已结束重复，看 recurrence.ended），可配 list_id、q、limit；每条附 checklist 子任务数组 [{id,text,done}]（周期任务的 done 指今天）；周期任务条目附 recurrence 摘要（endDate / endLabel / ended / state: due|done|rest|skip|none / next / label / exceptions / missed / upcoming）\n'
+    + '- task：单条任务，需要 id；附 checklist 子任务数组；周期任务同样附 recurrence 摘要（单次任务原样返回）\n'
     + '- task_lists：未归档的任务清单（id/name）\n'
     + '- habits：习惯列表 + 今日是否应做/已打卡；include_archived 可含归档\n'
     + '- habit_logs：某习惯某月已打卡/漏打卡日期，需要 habit_id，可选 month\n'
@@ -310,6 +337,7 @@ export function toolDefinitions(client) {
     due_date: dateSchema.optional().describe('截止日期 YYYY-MM-DD；周期任务 = 排程起始日 / 固定日号（不传默认今天）。'),
     priority: z.enum(['none', 'low', 'medium', 'high']).optional().describe('优先级，默认 none。'),
     note: z.string().max(2000).optional().describe('备注（周期任务可写固定地点 / 时间）。'),
+    checklist: createChecklistSchema.optional().describe('子任务清单（轻量勾选项，不是独立任务）：字符串数组，如 ["写开题","找导师"]；新建时全部未勾选。勾选 / 改文字 / 增删用 life_update_task 的 checklist。'),
     list_id: idSchema.optional().describe('所属清单 id，默认 default；其他清单 id 用 life_query type=task_lists 查。'),
     status: z.enum(['inbox', 'todo', 'doing']).optional().describe('初始状态，默认 todo；周期任务固定为 todo。'),
     schedule_type: z.enum(['none', 'daily', 'everyN', 'weekly', 'weeklyOn', 'monthly', 'weeklyDays', 'monthlyWeekday', 'yearly', 'lunarYearly']).optional().describe('周期排程：none 单次（默认）/ daily 每天 / everyN 每 N 天（只在排程日出现）/ weekly 每周 N 次 / weeklyOn 每周几（按 schedule_n 1=周一…7=周日，只在当天出现）/ monthly 每月几号（按 due_date 的日号，只在当天出现）/ weeklyDays 每周多选（星期集合放 schedule_extra，如 "1,3,5"）/ monthlyWeekday 每月第 N 个周几（schedule_n 1..4=第1..4个、5=最后一个，星期放 schedule_extra 1..7）/ yearly 每年（按 due_date 月-日，2/29 非闰年落 2/28）/ lunarYearly 每年农历（农历月-日放 schedule_extra，如 "8-15"）。'),
@@ -319,7 +347,7 @@ export function toolDefinitions(client) {
     end_date: dateSchema.optional().describe('仅周期任务：结束重复日期 YYYY-MM-DD（含当天，次日起不再出现、不参与今日任务/无需/看板/日历/统计，不自动归档）；不传 = 永不结束。单次任务传了报 validation_error；不能早于周期起始日 due_date。')
   }).strict();
 
-  add('life_create_task', '新建一条任务（写入 tasks；source 记为 mcp）。可带 schedule_type/schedule_n 做成周期任务（与界面同一套排程）；周期任务可带 end_date 设「结束重复」（含当天，次日起结束，不自动归档）。', createTaskSchema, async (a) => {
+  add('life_create_task', '新建一条任务（写入 tasks；source 记为 mcp）。可带 schedule_type/schedule_n 做成周期任务（与界面同一套排程）；周期任务可带 end_date 设「结束重复」（含当天，次日起结束，不自动归档）；可带 checklist 字符串数组顺带建子任务（轻量勾选项）。', createTaskSchema, async (a) => {
     const list = arrayOf(await client.getCollection('tasks'), 'tasks').filter(Boolean);
     let listId = 'default';
     if (a.list_id !== undefined) {
@@ -351,8 +379,14 @@ export function toolDefinitions(client) {
       dueDate,
       priority: a.priority || 'none', note: (a.note || '').trim(), source: 'mcp', sourceId: '',
       createdAt: today(), completedAt: '', sortOrder: list.length,
-      schedType: sc.type, schedN: sc.n, schedExtra, remindTime: a.remind_time || '', active: true, endDate: ''
+      schedType: sc.type, schedN: sc.n, schedExtra, remindTime: a.remind_time || '', active: true, endDate: '', checklist: ''
     };
+    /* 新建时附带的子任务：全部未勾选（不触发自动完成）；校验在 saveCollection 之前 */
+    if (a.checklist !== undefined) {
+      const built = Tasks.checklistReplace({ checklist: '' }, a.checklist, today(), uid);
+      if (!built.ok) throw new LifeSystemError('validation_error', `checklist：${built.error}`);
+      item.checklist = built.raw;
+    }
     /* end_date 校验全部在 saveCollection 之前：任何错误都不写库 */
     if (a.end_date !== undefined && a.end_date !== '') {
       if (sc.type === 'none') {
@@ -376,7 +410,7 @@ export function toolDefinitions(client) {
       throw new LifeSystemError('validation_error', createFieldErrors.map((e) => e.message).join('；'));
     }
     await client.saveCollection('tasks', [...list, item]);
-    return item;
+    return withChecklist(item, today());
   });
 
   const updateTaskSchema = z.object({
@@ -386,6 +420,7 @@ export function toolDefinitions(client) {
       due_date: z.union([dateSchema, z.literal('')]).optional().describe('YYYY-MM-DD；单次任务传空串可清空日期。周期任务的起始日是排程锚点：不能传空串（会 validation_error，要停用整条周期请用 status=archived 或 active=false）；固定日排程（everyN/weeklyOn/monthly）也不能改到今天之前（会按新锚点改写历史排程，需选今天或之后），daily/weekly 允许任意合法日期。'),
       priority: z.enum(['none', 'low', 'medium', 'high']).optional(),
       note: z.string().max(2000).optional(),
+      checklist: taskChecklistSchema.optional().describe('子任务清单（整组替换）：数组元素 = 文字字符串（新子项）或 {id?, text, done?}。带已有 id 回传 = 保留该子项与勾选状态（可改 text / 改 done）；新子项可不带 id（自动生成，done 默认 false）；旧子项没出现在数组里 = 删除；传 [] 清空。单次任务 done 直接生效；周期任务的 done 指「今天」这一次（每次出现重新勾）。全部勾完会自动完成父任务（单次 status→done 并发任务积分；周期写 taskLogs 今天并发分）；周期任务今天不能完成（已归档/暂停/非排程日等）时会 validation_error 且不写库。'),
       list_id: idSchema.optional(),
       status: z.enum(['inbox', 'todo', 'doing', 'done', 'archived']).optional().describe('inbox/todo/doing/done/archived；周期任务只允许 todo 或 archived（设成 done/inbox/doing 会被拒绝：完成用 life_complete_task）。'),
       schedule_type: z.enum(['none', 'daily', 'everyN', 'weekly', 'weeklyOn', 'monthly', 'weeklyDays', 'monthlyWeekday', 'yearly', 'lunarYearly']).optional().describe('周期排程：none 单次（默认）/ daily 每天 / everyN 每 N 天（只在排程日出现）/ weekly 每周 N 次 / weeklyOn 每周几（按 schedule_n 1=周一…7=周日，只在当天出现）/ monthly 每月几号（按 due_date 的日号，只在当天出现）/ weeklyDays 每周多选（星期集合放 schedule_extra）/ monthlyWeekday 每月第 N 个周几（n 1..4/5，星期放 schedule_extra）/ yearly 每年（按 due_date 月-日）/ lunarYearly 每年农历（schedule_extra 为 "M-D"）。改成与当前不同的有效排程（type / 归一后的 n / extra 变化）会清空该任务旧的周期完成记录（taskLogs 整桶删除）；重复设置相同排程不清。'),
@@ -402,7 +437,7 @@ export function toolDefinitions(client) {
     }).strict().describe(`只填要改的字段（${TASK_PATCH_FIELDS.join(', ')}）。`)
   }).strict();
 
-  add('life_update_task', '修改任务的部分字段（只改 patch 里传入的；没传的保持原样）。status 改成 done 会补 completedAt=今天，改成非 done 会清空 completedAt。周期任务的 status 只能是 todo 或 archived：设成 done / inbox / doing 会被拒绝（否则它会从所有列表里消失且无法恢复），完成请用 life_complete_task；周期任务可用 active=true/false 启用 / 暂停（对已归档任务传 active=true 等于恢复并启用）。修改 schedule_type/schedule_n 导致有效排程（type+n，经 taskSchedule 归一）实际变化时，会清空该任务旧的周期完成记录 taskLogs（避免改完当天仍显示已完成、weekly 本周名额被旧日志占用）；重复设置相同有效排程不清。周期任务可用 end_date 设「结束重复」（YYYY-MM-DD 含当天，次日起 ended：不进今日任务/无需/已完成/看板/日历/统计，不自动改 status；传空串恢复永不结束；单次任务传非空会被拒；schedule_type 改成 none 自动清空）。可用 exception 做单次例外（{date, action: skip|move|clear, to_date?}）：skip/move 只写 taskLogs 里这一次的标记，不改整体排程与历史完成记录；clear 清除已有例外；与排程变更同传时先整桶清空旧 taskLogs 再应用例外。所有校验通过后才写库，validation_error 不写 tasks/taskLogs。单次任务最终 status=done 写入成功后同样发任务完成积分（幂等；改回非 done 不撤分）；周期任务完成请用 life_complete_task。',
+  add('life_update_task', '修改任务的部分字段（只改 patch 里传入的；没传的保持原样）。status 改成 done 会补 completedAt=今天，改成非 done 会清空 completedAt。周期任务的 status 只能是 todo 或 archived：设成 done / inbox / doing 会被拒绝（否则它会从所有列表里消失且无法恢复），完成请用 life_complete_task；周期任务可用 active=true/false 启用 / 暂停（对已归档任务传 active=true 等于恢复并启用）。修改 schedule_type/schedule_n 导致有效排程（type+n，经 taskSchedule 归一）实际变化时，会清空该任务旧的周期完成记录 taskLogs（避免改完当天仍显示已完成、weekly 本周名额被旧日志占用）；重复设置相同有效排程不清。周期任务可用 end_date 设「结束重复」（YYYY-MM-DD 含当天，次日起 ended：不进今日任务/无需/已完成/看板/日历/统计，不自动改 status；传空串恢复永不结束；单次任务传非空会被拒；schedule_type 改成 none 自动清空）。可用 exception 做单次例外（{date, action: skip|move|clear, to_date?}）：skip/move 只写 taskLogs 里这一次的标记，不改整体排程与历史完成记录；clear 清除已有例外；与排程变更同传时先整桶清空旧 taskLogs 再应用例外。所有校验通过后才写库，validation_error 不写 tasks/taskLogs。单次任务最终 status=done 写入成功后同样发任务完成积分（幂等；改回非 done 不撤分）；周期任务完成请用 life_complete_task。传 checklist 可整组替换子任务清单（见参数说明）；子项全部勾完会自动完成父任务（单次/周期同界面口径，积分幂等；周期任务今天不能完成会 validation_error 不写库）。',
     updateTaskSchema, async (a) => {
       const list = arrayOf(await client.getCollection('tasks'), 'tasks').filter(Boolean);
       const idx = list.findIndex((t) => t.id === a.id);
@@ -424,6 +459,13 @@ export function toolDefinitions(client) {
       if (p.due_date !== undefined) next.dueDate = p.due_date || '';
       if (p.priority !== undefined) next.priority = p.priority;
       if (p.note !== undefined) next.note = String(p.note || '').trim();
+      /* 子任务清单整组替换：不合法直接 validation_error（不写库）；全部勾完的自动完成在下面统一处理 */
+      let checklistRes = null;
+      if (p.checklist !== undefined) {
+        checklistRes = Tasks.checklistReplace(cur, p.checklist, day, uid);
+        if (!checklistRes.ok) throw new LifeSystemError('validation_error', `checklist：${checklistRes.error}`);
+        next.checklist = checklistRes.raw;
+      }
       if (p.list_id !== undefined) next.listId = p.list_id;
       if (p.schedule_type !== undefined || p.schedule_n !== undefined || p.schedule_extra !== undefined) {
         /* 最终排程类型：本次传了 type 用新值，否则保留旧值（旧数据缺省按 none） */
@@ -533,32 +575,68 @@ export function toolDefinitions(client) {
           }
         }
       }
+      /* 子任务全部勾完 → 自动完成父任务（与界面 toggleSubtask 同口径）：
+       * - 单次任务：未完成且未归档 → status=done、completedAt=今天（下面的发分逻辑照常处理）
+       * - 周期任务：今天能完成（recurringCompleteBlock 为 null）→ 写 taskLogs[今天]=true；今天不能完成 → validation_error 不写库
+       * 先算好新的 taskLogs（schedChanged 会整桶清掉旧日志，按清完后的空桶判断），与 exception 合并后再统一落库。 */
+      const newSc = Tasks.taskSchedule(next);
+      /* type / n / extra 任一归一值变化才算换了一套排程（P0⑤）；remindTime 只是提醒，不清 taskLogs */
+      const schedChanged = oldSc.type !== newSc.type || oldSc.n !== newSc.n || oldSc.extra !== newSc.extra;
+      let autoRecurDay = false;
+      let autoLogs = null;
+      if (checklistRes && checklistRes.allDone) {
+        if (Tasks.isRecurring(next)) {
+          const logsRaw = await client.getCollection('taskLogs');
+          const allLogs = logsRaw && typeof logsRaw === 'object' && !Array.isArray(logsRaw) ? logsRaw : {};
+          const baseBucket = (!schedChanged && allLogs[a.id] && typeof allLogs[a.id] === 'object' && !Array.isArray(allLogs[a.id]))
+            ? allLogs[a.id] : {};
+          const block = Tasks.recurringCompleteBlock(next, baseBucket, day);
+          if (block) {
+            const msg = block.code === 'archived' ? `周期任务「${next.title}」已归档，不能勾选子任务；请先恢复`
+              : block.code === 'ended' ? `周期任务「${next.title}」已结束重复，不能勾选子任务`
+              : block.code === 'paused' ? `周期任务「${next.title}」已暂停，不能勾选子任务；请先启用`
+              : block.code === 'skipped' ? `「${next.title}」今天这一次已跳过或已改期，不能勾选子任务；请先清掉当天例外`
+              : `「${next.title}」今天无需（${Tasks.scheduleLabel(next, day)}${block.next ? '，下次 ' + block.next : ''}），不能勾选子任务`;
+            throw new LifeSystemError('validation_error', msg + '。');
+          }
+          if (!baseBucket[day]) {
+            autoLogs = Object.assign({}, allLogs);
+            autoLogs[a.id] = Object.assign({}, baseBucket, { [day]: true });
+            autoRecurDay = true;
+          }
+        } else if (next.status !== 'done' && next.status !== 'archived') {
+          next.status = 'done';
+          next.completedAt = next.completedAt || day;
+        }
+      }
       /* 最终对象统一兜底（与 store.validateDump、UI 表单同源 Tasks.taskFieldErrors）：
-       * 覆盖周期 status、schedN 范围、active、dueDate、endDate；走到这里前面的细分校验都已通过，
+       * 覆盖周期 status、schedN 范围、active、dueDate、endDate、checklist；走到这里前面的细分校验都已通过，
        * 这里再拦一遍遗漏，错误均 validation_error，且在 saveCollection / taskLogs 之前抛出、不写任何集合。 */
       const updateFieldErrors = Tasks.taskFieldErrors(next);
       if (updateFieldErrors.length) {
         throw new LifeSystemError('validation_error', updateFieldErrors.map((e) => e.message).join('；'));
       }
-      /* 步骤 6：taskLogs 变更（排程变化整桶清空 + 单次例外）先在内存算好；
-       * 所有 exception 校验通过后才统一 save tasks / taskLogs，validation_error 不写任何库。 */
-      const newSc = Tasks.taskSchedule(next);
-      /* type / n / extra 任一归一值变化才算换了一套排程（P0⑤）；remindTime 只是提醒，不清 taskLogs */
-      const schedChanged = oldSc.type !== newSc.type || oldSc.n !== newSc.n || oldSc.extra !== newSc.extra;
+      /* 步骤 6：taskLogs 变更（排程变化整桶清空 + 单次例外 + 子项全勾自动记今天）先在内存算好；
+       * 所有校验通过后才统一 save tasks / taskLogs，validation_error 不写任何库。 */
       let logsDirty = false;
       let logs = null;
-      if (schedChanged || p.exception !== undefined) {
-        const logsRaw = await client.getCollection('taskLogs');
-        logs = logsRaw && typeof logsRaw === 'object' && !Array.isArray(logsRaw) ? logsRaw : {};
-        /* 有效排程变化：旧日志属于上一套排程，整桶清除（与 UI setTaskSchedule 同语义） */
-        if (schedChanged && logs[a.id] && typeof logs[a.id] === 'object' && !Array.isArray(logs[a.id])) {
+      if (schedChanged || p.exception !== undefined || autoLogs) {
+        if (autoLogs) {
+          logs = autoLogs;
+        } else {
+          const logsRaw = await client.getCollection('taskLogs');
+          logs = logsRaw && typeof logsRaw === 'object' && !Array.isArray(logsRaw) ? logsRaw : {};
+        }
+        /* 有效排程变化：旧日志属于上一套排程，整桶清除（与 UI setTaskSchedule 同语义）；
+         * 子项全勾已按新排程写好今天的记录（autoLogs）时不再删 */
+        if (schedChanged && !autoLogs && logs[a.id] && typeof logs[a.id] === 'object' && !Array.isArray(logs[a.id])) {
           delete logs[a.id];
           logsDirty = true;
         }
         if (p.exception !== undefined) {
           const ex = p.exception;
           /* 排程刚变过 / 原桶缺失或不是对象 → 从空桶开始；否则浅拷贝原桶，避免原地改引用 */
-          const bucket = (schedChanged || !logs[a.id] || typeof logs[a.id] !== 'object' || Array.isArray(logs[a.id]))
+          const bucket = ((schedChanged && !autoLogs) || !logs[a.id] || typeof logs[a.id] !== 'object' || Array.isArray(logs[a.id]))
             ? {} : Object.assign({}, logs[a.id]);
           if (ex.action === 'skip') {
             const block = Tasks.skipOccurrenceBlock(next, bucket, ex.date, day);
@@ -578,6 +656,7 @@ export function toolDefinitions(client) {
           else logs[a.id] = bucket;
           logsDirty = true;
         }
+        if (autoLogs) logsDirty = true;
       }
       list[idx] = next;
       await client.saveCollection('tasks', list);
@@ -594,7 +673,17 @@ export function toolDefinitions(client) {
         const award = Points.earnTaskDone(pointLogs, next, doneDate);
         if (award.added) await client.saveCollection('pointLogs', award.logs);
       }
-      return next;
+      /* P3：子项全勾把周期任务今天记完成 → 与 life_complete_task 同一套积分口径（每次 +1，每周 N 次达标再 +5，均幂等） */
+      if (autoRecurDay) {
+        const pointLogsRaw = await client.getCollection('pointLogs');
+        let pointLogs = Array.isArray(pointLogsRaw) ? pointLogsRaw.filter(Boolean) : [];
+        const doneAward = Points.earnTaskDone(pointLogs, next, day);
+        pointLogs = doneAward.logs;
+        const weekAward = Points.earnTaskWeek(pointLogs, next, logs, day);
+        pointLogs = weekAward.logs;
+        if (doneAward.added || weekAward.added) await client.saveCollection('pointLogs', pointLogs);
+      }
+      return withChecklist(next, day);
     }, { idempotentHint: true });
 
   add('life_complete_task', '把任务标记为已完成（status=done，completedAt=今天）；周期任务则记为「今天完成」（写 taskLogs，不改 status，下个周期自动回来）。周期任务只有启用中且今天应做才能记：已归档 / 已结束重复（end_date 已过）/ 已暂停 / 今天已跳过或已改期 / 固定日非排程日 / weekly 打满都返回 validation_error（归档先恢复启用；结束重复要恢复请把 end_date 改空串或未来日期；跳过/改期要恢复请 clear 当天例外）；已完成的任务重复调用无副作用。完成后按同一套 Points 规则发任务积分（单次/周期每次 +1，每周 N 次自然周达标再 +5，source+ref 幂等；跳过/改期不发）。',
@@ -616,7 +705,7 @@ export function toolDefinitions(client) {
           if (block.code === 'skipped') throw new LifeSystemError('validation_error', `「${rec.title}」今天的这一次已跳过或已改期，不能记完成；要恢复请 life_update_task patch exception { date: "${day}", action: "clear" }（若是别处改期移入今天的，清源日期的例外）。`);
           throw new LifeSystemError('validation_error', `「${rec.title}」今天无需（${Tasks.scheduleLabel(rec, day)}${block.next ? '，下次 ' + block.next : ''}）；固定日任务只在当天记完成，每周 N 次打满后本周不再记。`);
         }
-        if (logs[a.id] && logs[a.id][day]) return Object.assign({}, list[idx], { doneToday: day });
+        if (logs[a.id] && logs[a.id][day]) return Object.assign(withChecklist(list[idx], day), { doneToday: day });
         logs[a.id] = Object.assign({}, logs[a.id] || {}, { [day]: true });
         await client.saveCollection('taskLogs', logs);
         /* P1②：taskLogs 写入成功后发任务积分。taskDone 每次完成 +1（ref=task@id@day，幂等）；
@@ -630,9 +719,9 @@ export function toolDefinitions(client) {
         const weekAward = Points.earnTaskWeek(pointLogs, rec, logs, day);
         pointLogs = weekAward.logs;
         if (doneAward.added || weekAward.added) await client.saveCollection('pointLogs', pointLogs);
-        return Object.assign({}, list[idx], { doneToday: day });
+        return Object.assign(withChecklist(list[idx], day), { doneToday: day });
       }
-      if (list[idx].status === 'done') return list[idx];
+      if (list[idx].status === 'done') return withChecklist(list[idx], today());
       const next = { ...list[idx], status: 'done', completedAt: list[idx].completedAt || today() };
       list[idx] = next;
       await client.saveCollection('tasks', list);
@@ -642,7 +731,7 @@ export function toolDefinitions(client) {
       const doneDate = String(next.completedAt || '').slice(0, 10);
       const award = Points.earnTaskDone(pointLogs, next, doneDate);
       if (award.added) await client.saveCollection('pointLogs', award.logs);
-      return next;
+      return withChecklist(next, today());
     }, { idempotentHint: true });
 
   add('life_delete_task', '永久删除一条任务（整表移除 → 数据库软删，与界面删除同语义）。删之前请确认 id。',
