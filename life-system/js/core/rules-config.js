@@ -8,7 +8,7 @@
     // 硬约束
     MAX_HABITS: 5,   // 最多同时进行中的习惯数（只有「进行中」占名额，已归档不占）
     MAX_GOALS: 3,    // 每月最多目标数
-    MAX_YEAR_GOALS: 5,  // 年度目标最多条数
+    MAX_YEAR_GOALS: 10, // 每个自然年最多年度目标条数（已归档不占名额）
     MAX_SHOP_ITEMS: 15, // 商城奖励总数上限（默认 10 个 + 自定义最多 5 个）
 
     // 评分
@@ -141,7 +141,7 @@
     // tests/consistency.test.js 会断言两者一致，改 schema 时别忘了同步。
     SCHEMA_VERSION: 20,
 
-    VERSION: "2.7.0"
+    VERSION: "2.8.0"
   };
 
   global.RULES = RULES;
