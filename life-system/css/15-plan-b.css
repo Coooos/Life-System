@@ -6,46 +6,48 @@
  * 纪律：
  *   1. 只做覆盖，不修改 01–14 与 wealth.css；颜色只消费 tokens 变量 / color-mix，不写死色值。
  *   2. 不定义 token 块（token 只允许在 tokens.css）。
- *   3. 本文件所有 font-size 声明均不小于 13px；更小的旧字号由本层在行动中心 / 侧栏范围内覆盖。
- *   4. 断点：≥921px 桌面 = 88px 图标轨道 + 宽幅主区 + 行动中心三视图一屏固定；
+ *   3. 字号：行动中心与侧栏正文均不小于 13px；唯一例外是侧栏图标轨道——2026-12-27 方案 A 按用户要求整体缩小 30%，
+ *      导航文字 11.5px、状态文字 11px（轨道只有 62px 宽，再大就放不下）。
+ *   4. 断点：≥921px 桌面 = 62px 图标轨道 + 宽幅主区 + 行动中心三视图一屏固定；
  *      ≤920px 完全沿用 02-layout.css 的 232px 抽屉 / 遮罩逻辑，本文件不接管。
  *   5. 一屏固定只对 .layout.page-action-center 生效；其它页面保持普通文档流整页滚动。
+ *   6. 列表视图左栏 = 今日习惯（胶囊窄卡，auto 高）+ 今日任务（大卡，占满余高，内部滚动）。
  * ============================================================ */
 
 /* ============================================================
-   1. 桌面壳层：232px 侧栏 → 88px 图标轨道；主区宽幅
+   1. 桌面壳层：232px 侧栏 → 62px 图标轨道（原 88px 的 −30%）；主区宽幅
    ============================================================ */
 @media (min-width: 921px) {
   .sidebar {
-    width: 88px;
-    padding: 12px 10px 10px;
+    width: 62px;
+    padding: 10px 5px 6px;
     align-items: center;
   }
 
-  /* 品牌区只留 38×38 的 .sb-mark；名称 / 副标题 DOM 保留、视觉隐藏 */
+  /* 品牌区只留 28×28 的 .sb-mark；名称 / 副标题 DOM 保留、视觉隐藏 */
   .sidebar .sb-brand {
     justify-content: center;
     gap: 0;
-    padding: 2px 0 12px;
+    padding: 2px 0 8px;
   }
   .sidebar .sb-brand > div:not(.sb-mark) {
     display: none;
   }
   .sidebar .sb-mark {
-    width: 38px;
-    height: 38px;
-    font-size: 18px;
-    border-radius: 10px;
+    width: 28px;
+    height: 28px;
+    font-size: 13px;
+    border-radius: 8px;
   }
 
-  /* 导航：图标 22px + 13.5px 文字上下排布 */
+  /* 导航：图标 15px + 11.5px 文字上下排布（整体比 88px 轨道小 30%，单项约 51×37） */
   .sidebar .sb-nav {
     width: 100%;
     flex: 1 1 auto;
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    padding: 4px 0;
+    gap: 1px;
+    padding: 2px 0;
     overflow-x: hidden;
     overflow-y: auto;
   }
@@ -53,8 +55,8 @@
     width: 100%;
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    margin-bottom: 2px;
+    gap: 1px;
+    margin-bottom: 1px;
   }
   .sidebar .sb-group-label {
     display: none;
@@ -64,22 +66,22 @@
     flex-direction: column;
     justify-content: center;
     align-items: center;
-    gap: 5px;
+    gap: 2px;
     margin-bottom: 0;
-    padding: 7px 2px 6px;
-    border-radius: 9px;
-    font-size: 13.5px;
-    line-height: 1.15;
+    padding: 4px 1px 3px;
+    border-radius: 7px;
+    font-size: 11.5px;
+    line-height: 1.1;
     text-align: center;
     white-space: nowrap;
   }
   .sidebar .sb-item .sb-ico {
-    width: 22px;
-    height: 22px;
+    width: 15px;
+    height: 15px;
   }
   .sidebar .sb-item .sb-ico .ui-icon {
-    width: 22px;
-    height: 22px;
+    width: 15px;
+    height: 15px;
   }
   .sidebar .sb-item.active {
     border-color: transparent;
@@ -87,29 +89,29 @@
   }
   .sidebar .sb-item.active::before {
     left: 0;
-    top: 8px;
-    bottom: 8px;
+    top: 5px;
+    bottom: 5px;
     width: 2px;
     border-radius: 0 2px 2px 0;
   }
 
-  /* 底部主题 / 备份：方形图标按钮，文字标签隐藏（title / aria-label 保留） */
+  /* 底部主题 / 备份：28×28 方形图标按钮，文字标签隐藏（title / aria-label 保留） */
   .sidebar .sb-theme,
   .sidebar .sb-backup {
-    width: 38px;
-    height: 38px;
+    width: 28px;
+    height: 28px;
     flex: none;
     justify-content: center;
     align-items: center;
     gap: 0;
-    margin: 0 0 8px;
+    margin: 0 0 6px;
     padding: 0;
-    border-radius: 10px;
+    border-radius: 8px;
   }
   .sidebar .sb-theme .ui-icon,
   .sidebar .sb-backup .ui-icon {
-    width: 17px;
-    height: 17px;
+    width: 13px;
+    height: 13px;
   }
   .sidebar .sb-theme-name,
   .sidebar .sb-theme-tag,
@@ -124,7 +126,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
     margin: 0;
     padding: 0;
   }
@@ -132,20 +134,20 @@
     width: 100%;
     justify-content: center;
     flex-wrap: wrap;
-    gap: 5px;
-    padding: 4px 5px;
+    gap: 4px;
+    padding: 3px 2px;
     border-radius: var(--radius-sm);
-    font-size: 13px;
-    line-height: 1.3;
+    font-size: 11px;
+    line-height: 1.25;
     text-align: center;
     white-space: normal;
   }
-  /* 状态圆点（旧样式只有文字，轨道内补一个 6px 圆点） */
+  /* 状态圆点（旧样式只有文字，轨道内补一个 5px 圆点） */
   .sidebar .sb-status .save-state::before {
     content: "";
     flex: none;
-    width: 6px;
-    height: 6px;
+    width: 5px;
+    height: 5px;
     border-radius: 50%;
     background: var(--faint);
   }
@@ -162,11 +164,11 @@
   .sidebar .sb-status .save-state.save-local::before {
     background: var(--muted);
   }
-  /* 长文案（仅保存在当前浏览器）与瞬态（保存中…）收为 26px 圆点，全名走 title 悬停 */
+  /* 长文案（仅保存在当前浏览器）与瞬态（保存中…）收为 22px 圆点，全名走 title 悬停 */
   .sidebar .sb-status .save-state.save-local,
   .sidebar .sb-status .save-state.save-saving {
-    width: 26px;
-    height: 26px;
+    width: 22px;
+    height: 22px;
     padding: 0;
     border-radius: 50%;
   }
@@ -179,9 +181,9 @@
   }
   .sidebar .sb-status .save-state .btn-sm {
     width: 100%;
-    min-height: 26px;
-    padding: 3px 8px;
-    font-size: 13px;
+    min-height: 22px;
+    padding: 2px 4px;
+    font-size: 11px;
   }
   @keyframes plan-b-save-pulse {
     0%, 100% { opacity: 1; }
@@ -191,9 +193,9 @@
     display: none;
   }
 
-  /* 主区：宽幅，去掉 1440/1320 最大宽度限制，收紧外边距 */
+  /* 主区：宽幅，去掉 1440/1320 最大宽度限制，收紧外边距（左让位 62px 轨道） */
   .main {
-    margin-left: 88px;
+    margin-left: 62px;
     max-width: none;
     padding: 18px 22px 34px;
   }
@@ -309,7 +311,7 @@
     gap: 12px;
   }
 
-  /* ---------- 3.1 列表视图：左今日行动（内部滚动） + 右节奏/目标/倒数日（兜底滚动） ---------- */
+  /* ---------- 3.1 列表视图：左今日习惯（胶囊窄卡）+ 今日任务（大卡，内部滚动） + 右节奏/目标/倒数日（兜底滚动） ---------- */
   .layout.page-action-center .ac-list-view .ac-deck-grid {
     flex: 1 1 auto;
     min-height: 0;
@@ -322,6 +324,12 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
+    gap: 10px;
+  }
+  /* 2026-12-27 方案 A：习惯独立成一张 auto 高的窄卡（默认约 92px），任务卡占满余高 */
+  .layout.page-action-center .ac-deck-col-left .ac-habits-dock {
+    flex: 0 0 auto;
+    min-height: 0;
   }
   .layout.page-action-center .ac-deck-col-left .ac-block-today {
     flex: 1 1 auto;
@@ -558,8 +566,9 @@
   font-size: 13px;
   line-height: 1.45;
 }
-/* 已完成更多 / 周期任务折叠池（已暂停、已归档、已结束重复）：原 12px 提到 13px */
+/* 已完成更多 / 周期任务折叠池（已暂停、已归档、已结束重复）：原 12 / 12.5px 提到 13px */
 .action-center-page .ac-pool-toggle,
+.action-center-page .ac-done-toggle,
 .action-center-page .ac-done-more {
   font-size: 13px;
 }
@@ -587,70 +596,230 @@
   font-size: 13px;
 }
 
-/* ---------- 4.3 习惯行卡片化（C 路输出 .ac-habit-main / .ac-habit-sub 契约） ---------- */
-.action-center-page .ac-cards .ac-habit-row {
+/* ---------- 4.3 今日习惯 · 胶囊窄卡（2026-12-27 方案 A：习惯与任务拆成两张卡；排程 / 归档 / 子任务收进点开的详情面板） ---------- */
+.action-center-page .ac-habits-dock {
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  gap: 6px;
-  margin: 0 0 8px;
-  padding: 9px 12px;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius-md);
-  background: var(--ac-paper-2);
+  gap: 8px;
+  padding: 8px 14px 10px;
 }
-.action-center-page .ac-cards .ac-habit-row:last-child {
+.action-center-page .ac-habits-head {
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-height: 28px;
   margin-bottom: 0;
 }
-.action-center-page .ac-cards .ac-habit-row:hover {
-  border-color: var(--line);
-  background: var(--ac-paper-2);
+.action-center-page .ac-habits-head .ac-block-ico {
+  width: 26px;
+  height: 26px;
 }
-.action-center-page .ac-cards .ac-habit-row.rest {
+.action-center-page .ac-habits-head .ac-block-ico .ui-icon {
+  width: 15px;
+  height: 15px;
+}
+.action-center-page .ac-habits-head .ac-block-title {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.action-center-page .ac-habits-head .ac-deck-kicker-en {
+  font-size: 13px;
+  letter-spacing: 0.14em;
+}
+.action-center-page .ac-habits-streak {
+  flex: none;
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.action-center-page .ac-habits-head .ac-block-tools {
+  margin-left: auto;
+  flex: none;
+  gap: 4px;
+}
+.action-center-page .ac-habits-head .ac-add-btn {
+  height: 28px;
+  padding: 0 9px;
+  font-size: 13px;
+}
+.action-center-page .ac-habits-dock .habit-form {
+  flex: none;
+  margin: 0;
+}
+.action-center-page .ac-habit-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.action-center-page .ac-habit-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 10px 0 5px;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: var(--ac-paper-2);
+  transition: border-color 0.15s, background 0.15s;
+}
+.action-center-page .ac-habit-chip:hover {
+  border-color: var(--line-strong);
+}
+.action-center-page .ac-habit-chip.open {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.action-center-page .ac-habit-chip.rest {
   opacity: 0.62;
 }
-.action-center-page .ac-habit-main {
+.action-center-page .ac-hchip-check {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--card);
+  color: transparent;
+  cursor: pointer;
+  transition: background 0.14s, border-color 0.14s, color 0.14s;
+}
+.action-center-page .ac-hchip-check .ui-icon {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2.8;
+}
+.action-center-page .ac-hchip-check:hover {
+  border-color: var(--accent);
+}
+.action-center-page .ac-hchip-check.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+.action-center-page .ac-hchip-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.action-center-page .ac-hchip-main:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.action-center-page .ac-hchip-main b {
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.action-center-page .ac-hchip-meter {
+  flex: none;
+  display: inline-block;
+  width: 34px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--mist);
+  overflow: hidden;
+}
+.action-center-page .ac-hchip-meter i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.action-center-page .ac-hchip-pct {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.action-center-page .ac-hchip-sub {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.action-center-page .ac-habits-empty {
+  padding: 2px 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* 详情面板：点开胶囊才出现；排程 / 归档 / 子任务都收在这里 */
+.action-center-page .ac-habit-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 8px;
+  background: var(--ac-paper-2);
+}
+.action-center-page .ac-hd-top {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
-  width: 100%;
+  gap: 6px 8px;
   min-width: 0;
 }
-.action-center-page .ac-habit-main .ac-row-main {
-  flex: 1 1 160px;
+.action-center-page .ac-hd-name {
+  font-size: 14.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.action-center-page .ac-hd-meta {
   min-width: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
 }
-.action-center-page .ac-habit-main .ac-check {
-  width: 20px;
-  height: 20px;
+.action-center-page .ac-hd-meta .type-badge {
+  margin-right: 6px;
 }
-.action-center-page .ac-habit-main .ac-check .ui-icon {
-  width: 12px;
-  height: 12px;
-}
-.action-center-page .ac-habit-main .habit-tools {
+.action-center-page .ac-hd-tools {
+  margin-left: auto;
   flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
-.action-center-page .habit-tools .hl-sched,
-.action-center-page .habit-tools .hl-sched-n {
-  min-height: 28px;
+.action-center-page .ac-hd-tools .hl-sched,
+.action-center-page .ac-hd-tools .hl-sched-n {
+  min-height: 26px;
+  padding: 0 5px;
   font-size: 13px;
 }
-
-/* 子任务区：默认对齐勾选框之后；桌面端对齐习惯标题文字 */
+.action-center-page .ac-hd-tools .ac-tool {
+  height: 26px;
+  padding: 0 8px;
+}
+/* 子任务区（在习惯详情面板里，左对齐到面板内边距） */
 .action-center-page .ac-habit-sub {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 6px 8px;
   min-width: 0;
-  margin-left: 30px;
-}
-@media (min-width: 921px) {
-  .action-center-page .ac-habit-sub {
-    margin-left: 68px;
-  }
+  margin-left: 0;
 }
 .action-center-page .ac-hsub-list {
   flex: 1 1 100%;
@@ -1050,6 +1219,13 @@
   }
   .layout.page-action-center .ac-deck-col-right {
     gap: 7px;
+  }
+  .layout.page-action-center .ac-deck-col-left {
+    gap: 8px;
+  }
+  .layout.page-action-center .ac-deck-col-left .ac-habits-dock {
+    padding: 7px 14px 8px;
+    gap: 6px;
   }
   .layout.page-action-center .ac-deck-col-left .ac-block-today {
     padding: 10px 14px 8px;

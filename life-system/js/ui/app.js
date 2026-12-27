@@ -63,9 +63,11 @@
         taskCreateDate: "",
         /* 任务抽屉里子任务（checklist）的输入草稿；切换 / 关闭抽屉时清空 */
         subtaskDraft: "",
-        /* 习惯子任务（方案 B）：内联添加框草稿 + 当前展开的习惯 id（同一时间只开一个） */
+        /* 习惯子任务（方案 A 起收进习惯详情面板）：内联添加框草稿 + 当前展开的习惯 id（同一时间只开一个） */
         habitSubtaskDraft: "",
         habitSubtaskFor: "",
+        /* 今日习惯胶囊条：当前点开详情面板的习惯 id（"" = 全部收起；再点同一个 = 收起） */
+        habitDockOpen: "",
         /* 看板（taskMode='board'）：列内快捷添加、拖拽态、已完成列是否展开 */
         boardAdding: "",
         boardDraftTitle: "",
@@ -639,6 +641,17 @@
       habitChecklistPct(h) {
         const s = Tasks.habitChecklistSummary(h, E.today());
         return s.total ? Math.round((s.done / s.total) * 100) : 0;
+      },
+      /* 今日习惯胶囊：点名字展开 / 收起详情面板（排程 / 归档 / 子任务都在里面）；切换习惯时收起上一条的子任务输入框 */
+      toggleHabitDock(h) {
+        if (!h) return;
+        if (this.habitDockOpen === h.id) {
+          this.habitDockOpen = "";
+          this.cancelHabitSubtask();
+          return;
+        }
+        this.habitDockOpen = h.id;
+        this.cancelHabitSubtask();
       },
       /* 展开 / 收起某习惯的内联添加框：再点同一个习惯 = 收起并清草稿 */
       openHabitSubtask(h) {
