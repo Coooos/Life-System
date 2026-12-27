@@ -1,12 +1,12 @@
 # infra · 当前状态
 
 > 跨功能的地基：仓库归属、知识库与文档结构、测试框架、提交流程。
-> 上次更新：2026-12-26
+> 上次更新：2026-12-27
 
 ## 正在做
 
-- 无在办开发任务。最近完成（均已 `--no-ff` 合入 `dev`、未推送）：L-026 静默任务 + 本地应用化 + SQLite WAL（实机验收通过）；L-027 借鉴 mattpocock/skills 增加 grill / tdd / diagnosing-bugs 三个动作册；L-025 每日早报 / 晚报 / 周报闭环；L-024 定时从页面搬到服务端。
-- **进行中（分支 `docs/agent-knowledge-hygiene`）**：L-028 Agent 知识库卫生整理——status 瘦身、变更日志压缩、索引去重、knowledge 加「最后核对」、agent-lint 加上限与重复检查、知识库更新挪到 merge 前；验证已通过，合入 `dev` 待验收。
+- 无在办开发任务。最近完成（均已 `--no-ff` 合入 `dev`、未推送）：**L-028 知识库卫生整理**（status 瘦身、变更日志压成一行摘要、索引去重、knowledge 每册加「最后核对」、agent-lint 加上限 / 重复 / 日期检查、知识库更新挪到 merge 前）；L-027 借鉴 mattpocock/skills 增加 grill / tdd / diagnosing-bugs 三个动作册；L-026 静默任务 + 本地应用化 + SQLite WAL（实机验收通过）；L-025 每日早报 / 晚报 / 周报闭环；L-024 定时从页面搬到服务端。
+- **L-028 已合入 `dev` 待验收**（`docs/agent-knowledge-hygiene`，`--no-ff` 合并 `82c5d9b`）：已吸收 `feat/year-goals-2027` 的文档与日志；合并冲突两处（08 变更日志 / status README）已人工合并，全量 48 套件与 agent-lint 复验通过。
 
 ## 下一步
 
@@ -48,7 +48,7 @@
 
 | 验什么 | 命令 | 结果 |
 |---|---|---|
-| L-028 知识库卫生整理（本分支） | `pwsh -File tools/agent-lint.ps1`；`node tests/run-all.js` | 通过：agent-lint error=0 warn=0；48 个套件全部通过（2026-12-26） |
+| L-028 知识库卫生整理（已合入 dev） | `pwsh -File tools/agent-lint.ps1`；`node tests/run-all.js` | 通过：agent-lint error=0 warn=0；48 个套件全部通过（合并 dev 后 2026-12-27 复验） |
 
 ## 交付物
 
