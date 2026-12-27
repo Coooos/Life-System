@@ -333,6 +333,83 @@ const purgeDb = CapturedApp.methods.purgeDb;
   ok(["bell", "calendar-days", "circle-check", "moon", "triangle-alert"].every((n) => wealthTpl3.includes('name="' + n + '"')), "wealth-panel 替换为对应 ui-icon");
   ok(iconsSrc.includes('"triangle-alert"'), "icons.js 补充 triangle-alert 图标");
 
+  /* ---------- 12. 年度目标：独立年份切换 / 每年 10 个上限 / 修改内容（2026-12-27） ---------- */
+  const lifeSandbox = {
+    console, Promise, Date, Math, JSON, Object, Array, String, Number, Boolean, RegExp,
+    setTimeout, clearTimeout,
+    Engine: { today: () => "2026-12-27", currentMonthKey: () => "2026-12" },
+    RULES: { GOAL_RATINGS: { excellent: 100, good: 80, qualified: 60, fail: 0 }, MAX_YEAR_GOALS: 10 },
+    Store: { uid: () => "yg-test-1", save: () => {} }
+  };
+  lifeSandbox.window = lifeSandbox;
+  vm.createContext(lifeSandbox);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, "js", "ui", "app-life.mixin.js"), "utf8"), lifeSandbox, { filename: "app-life.mixin.js" });
+  const LifeMixin = lifeSandbox.LifeMixin;
+  ok(!!LifeMixin && !!LifeMixin.computed && !!LifeMixin.methods, "app-life.mixin.js 暴露 LifeMixin");
+
+  const lifeData = LifeMixin.data.call({});
+  ok(lifeData.ygYM === lifeData.thisYear && lifeData.ygYM === String(new Date().getFullYear()), "年度目标卡年份 ygYM 默认今年，与年度热力图 yYM 独立");
+  const ygo = LifeMixin.computed.yearGoalsOfYear;
+  const ygoCtx = { ygYM: "2027", yearGoals: [
+    { id: "a", yr: 2026, text: "今年", archived: false },
+    { id: "b", yr: 2027, text: "明年", archived: false },
+    { id: "c", yr: 2027, text: "明年归档", archived: true }
+  ] };
+  const list2027 = ygo.call(ygoCtx);
+  ok(list2027.length === 1 && list2027[0].id === "b", "yearGoalsOfYear 按 ygYM 过滤对应年份且排除已归档", list2027.map((g) => g.id));
+  ygoCtx.ygYM = "2026";
+  ok(ygo.call(ygoCtx).length === 1 && ygo.call(ygoCtx)[0].id === "a", "切回 2026 只看 2026 年目标", ygo.call(ygoCtx).map((g) => g.id));
+  const canAdd = LifeMixin.computed.canAddYear;
+  ok(canAdd.call({ yearGoalsOfYear: new Array(9).fill({}), MAX_YEAR_GOALS: 10 }) === true, "所选年份 9 个时还能再加（上限 10）");
+  ok(canAdd.call({ yearGoalsOfYear: new Array(10).fill({}), MAX_YEAR_GOALS: 10 }) === false, "所选年份满 10 个时不能再加");
+
+  const yearCtx = () => {
+    const calls = { save: 0, flash: [], err: [] };
+    const ctx = {
+      thisYear: "2026", ygYM: "2026", yearAdding: true, ygf: { text: "草稿" }, yearGoals: [],
+      yearGoalsOfYear: [], MAX_YEAR_GOALS: 10,
+      saveYearGoals() { calls.save++; }, flash(m) { calls.flash.push(m); }, flashErr(m) { calls.err.push(m); },
+      askPrompt: async () => "新内容", calls
+    };
+    ["setGoalYear", "shiftGoalYear", "addYearGoal", "editYearGoal"].forEach((k) => { ctx[k] = LifeMixin.methods[k]; });
+    return ctx;
+  };
+  let yctx = yearCtx();
+  yctx.shiftGoalYear(-1);
+  ok(yctx.ygYM === "2026", "年度目标年份不能往回切到今年之前");
+  yctx.shiftGoalYear(1);
+  ok(yctx.ygYM === "2027" && yctx.yearAdding === false && yctx.ygf.text === "", "切到下一年 2027 并收起 / 清空未提交的添加草稿");
+  for (let i = 0; i < 10; i++) yctx.shiftGoalYear(1);
+  ok(yctx.ygYM === "2031", "年份切换上限为今年 + 5（2026 → 2031）", yctx.ygYM);
+  yctx.setGoalYear(2026);
+  ok(yctx.ygYM === "2026", "回到今年");
+
+  yctx = yearCtx();
+  yctx.ygf.text = "";
+  yctx.addYearGoal();
+  ok(yctx.yearGoals.length === 0 && yctx.calls.err.length === 1, "添加年度目标空内容被拒");
+  yctx = yearCtx();
+  yctx.ygYM = "2027";
+  yctx.ygf.text = " 写完论文 ";
+  yctx.addYearGoal();
+  ok(yctx.yearGoals.length === 1 && yctx.yearGoals[0].yr === 2027 && yctx.yearGoals[0].text === "写完论文", "在 2027 下添加的年度目标 yr 写入 2027", yctx.yearGoals[0]);
+  yctx = yearCtx();
+  yctx.ygYM = "2027";
+  yctx.yearGoalsOfYear = new Array(10).fill({});
+  yctx.ygf.text = "第 11 个";
+  yctx.addYearGoal();
+  ok(yctx.yearGoals.length === 0 && yctx.calls.err.length === 1 && /10/.test(yctx.calls.err[0]), "所选年份满 10 个时拒绝添加并提示上限", yctx.calls.err[0]);
+
+  yctx = yearCtx();
+  yctx.yearGoals = [{ id: "g1", yr: 2027, text: "旧内容" }];
+  await yctx.editYearGoal("g1");
+  ok(yctx.yearGoals[0].text === "新内容" && yctx.calls.save === 1 && /新内容/.test(yctx.calls.flash[0] || ""), "editYearGoal 修改目标内容并落库");
+  yctx = yearCtx();
+  yctx.yearGoals = [{ id: "g1", yr: 2027, text: "旧内容" }];
+  yctx.askPrompt = async () => null;
+  await yctx.editYearGoal("g1");
+  ok(yctx.yearGoals[0].text === "旧内容" && yctx.calls.save === 0, "editYearGoal 取消（null）不改内容不落库");
+
   console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
   process.exit(fail ? 1 : 0);
 })();

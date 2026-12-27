@@ -59,6 +59,8 @@
         cYM: E.currentMonthKey(),
         gYM: E.currentMonthKey(),
         yYM: String(new Date().getFullYear()),
+        thisYear: String(new Date().getFullYear()),   // 当前自然年（年度目标卡「回到今年」与下一年切换的下限）
+        ygYM: String(new Date().getFullYear()),       // 年度目标卡所选年份（独立于年度热力图 yYM，可切到下一年提前规划）
         yearOpen: true,        // 有历史导入时直接展示年度打卡大图，避免历史记录被藏起来
         selDate: today,
         hf: { name: "", group: "健康", validFrom: "", validTo: "", schedType: "daily", schedN: 2 },
@@ -132,12 +134,12 @@
         return { done, total: gs.length, avg, pct: gs.length ? done / gs.length : 0 };
       },
       yearGoalsOfYear() {
-        // 仅显示当前所选年份（yYM）且未归档的年度目标；归档的进下方「已归档」
+        // 仅显示年度目标卡所选年份（ygYM）且未归档的年度目标；归档的进下方「已归档」
         // 排序：未评价 → 不合格 → 合格 → 良好 → 优秀（做得不好的在前，优秀的沉底）
         // 同档按最近评价时间倒序（刚点过的排最前）；都未评价则保持添加顺序
         const scoreOf = (g) => (g.rating && R.GOAL_RATINGS[g.rating] !== undefined ? R.GOAL_RATINGS[g.rating] : -1);
         return this.yearGoals
-          .filter((g) => String(g.yr) === this.yYM && !g.archived)
+          .filter((g) => String(g.yr) === this.ygYM && !g.archived)
           .sort((a, b) => {
             const sa = scoreOf(a), sb = scoreOf(b);
             if (sa !== sb) return sa - sb;
@@ -160,7 +162,7 @@
           : 0;
         return { done, total: list.length, avg, pct: list.length ? done / list.length : 0 };
       },
-      canAddYear() { return this.yearGoals.length < this.MAX_YEAR_GOALS; },
+      canAddYear() { return this.yearGoalsOfYear.length < this.MAX_YEAR_GOALS; },
       yearData() {
         return E.yearHeatmap({ habits: this.habits, habitLogs: this.habitLogs }, +this.yYM);
       },
@@ -550,18 +552,42 @@
 
       /* ---- 年度目标（ls_yearGoals，供月度 AI 复盘报告引用；打卡制同月目标） ---- */
       saveYearGoals() { S.save("yearGoals", this.yearGoals); },
+      /* 年份切换：年度目标卡独立于年度热力图（yYM），可在年内提前编辑下一年的目标；
+       * 范围限「今年 ~ 今年+5」，不往回翻往年（往年目标自动归档进「已归档」）。 */
+      setGoalYear(y) {
+        const cur = +this.thisYear || new Date().getFullYear();
+        const next = Math.min(cur + 5, Math.max(cur, +y || cur));
+        const changed = String(next) !== this.ygYM;
+        this.ygYM = String(next);
+        if (changed) { this.yearAdding = false; this.ygf.text = ""; }
+      },
+      shiftGoalYear(d) {
+        const cur = +this.thisYear || new Date().getFullYear();
+        this.setGoalYear((+this.ygYM || cur) + Number(d || 0));
+      },
       addYearGoal() {
         const text = this.ygf.text.trim();
         if (!text) { this.flashErr("年度目标内容不能为空"); return; }
-        if (this.yearGoals.length >= R.MAX_YEAR_GOALS) {
-          this.flashErr("年度目标最多 " + R.MAX_YEAR_GOALS + " 条，请先删除一条");
+        /* 上限按「所选年份的在列目标数」算：每年最多 MAX_YEAR_GOALS 条，已归档不占名额 */
+        if (this.yearGoalsOfYear.length >= R.MAX_YEAR_GOALS) {
+          this.flashErr(this.ygYM + " 年年度目标最多 " + R.MAX_YEAR_GOALS + " 条，请先删除一条");
           return;
         }
-        this.yearGoals.push({ id: S.uid(), yr: +this.yYM, text, done: false, rating: "", ratedAt: 0, archived: false });
+        this.yearGoals.push({ id: S.uid(), yr: +this.ygYM, text, done: false, rating: "", ratedAt: 0, archived: false });
         this.ygf.text = "";
         this.yearAdding = false;
         this.saveYearGoals();
-        this.flash("已添加年度目标：" + text);
+        this.flash("已添加 " + this.ygYM + " 年度目标：" + text);
+      },
+      /* 修改年度目标内容（统一文本弹层；取消 / 留空不改） */
+      async editYearGoal(id) {
+        const g = this.yearGoals.find((x) => x.id === id);
+        if (!g) return;
+        const text = await this.askPrompt("修改年度目标", { placeholder: "想完成的大事", value: g.text, confirmText: "保存" });
+        if (!text || text === g.text) return;
+        g.text = text;
+        this.saveYearGoals();
+        this.flash("已修改年度目标：" + text);
       },
       /* 评价即定档：点「优秀/良好/合格/不合格」哪个就定在哪档，按该档记分（100/80/60/0）。
        * 没有勾选圈 —— 档位本身就是状态；再点一次已选档位＝取消评价，回到未评价。
@@ -601,7 +627,7 @@
         const g = this.yearGoals.find((x) => x.id === id) || {};
         g.archived = false;
         this.saveYearGoals();
-        this.flash("已恢复：" + g.text + (String(g.yr) === this.yYM ? "（已回到年度目标列表）" : "（属 " + g.yr + " 年，可在年份切换里查看）"));
+        this.flash("已恢复：" + g.text + (String(g.yr) === this.ygYM ? "（已回到年度目标列表）" : "（属 " + g.yr + " 年，可在年份切换里查看）"));
       },
       // 展开/收起年度目标添加表单
       openYearAdd() { this.yearAdding = true; },

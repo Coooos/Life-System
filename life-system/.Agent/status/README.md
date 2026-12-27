@@ -10,7 +10,7 @@
 | `infra` | 开源改造 + Agent 架构：L-023~L-027 已合入 `dev`（服务自启 / 调度 / 早晚报 / 静默任务·PWA·WAL / 3 个动作 Skill）；进行中 L-028 知识库卫生整理；未推送；等 3 个决定 | 进行中 · 等 3 个决定 | 2026-12-26 |
 | `health` | 健康页四件套 + 三围 + 月提醒；2026-12-16 健康积分改版（训练 2 / 周达标 10 / 体检 20 / 按时复检 10）已合入 `dev`；同日顶部四张概览卡宽屏改四列铺满（≤1280px 2×2） | 已完成 · 无在办 | 2026-12-16 |
 | `shell` | 方案 B 图标轨道 + 习惯子任务（S-014）已合入 `dev` 待验收；S-008~S-013 已合入 `dev` 待验收 | 已交付 · 待验收 | 2026-12-26 |
-| `life` | 2026-12-19 习惯生命周期对齐滴答清单：「进行中 / 已归档」两态（旧「停用」并入已归档），归档保留打卡记录与历史统计（按存在期，热力图 / 月评分照常）、不再占名额、一键恢复进行中，删除才清空记录；此前习惯强度分（Loop 指数衰减）+ 弹性排程、复盘页调整（生活趣事卡迁入复盘页 + 周评分 10 分制）已合入 `dev` | 已交付 · 待验收 | 2026-12-19 |
+| `life` | 2026-12-19 习惯生命周期两态（进行中 / 已归档）；2026-12-27 年度目标卡改造（标题固定「年度目标」、独立年份切换条可编辑 2027 目标、行内 ✎ 改内容、每年上限 5→10，VERSION 2.8.0）已合入 `dev` 待验收 | 已交付 · 待验收 | 2026-12-27 |
 | `report` | 数据分析页加深理解：五维周评分 + 星期节律两张图已落地，等用户看真实数据验收 | 已交付 · 待验收 | 2026-12-02 |
 | `tasks` | P3 子任务清单 checklist 已合入 `dev`（schema v19，VERSION 2.6.0），等实机验收 | 已交付 · 待验收 | 2026-12-26 |
 
@@ -19,15 +19,15 @@
 | track | 覆盖什么 | 代码 | 数据 / 测试 |
 |---|---|---|---|
 | `life` | 习惯打卡、习惯日志、周评月评、目标、年度目标、趣事、生活面板 | `js/domain/engine.js`、`js/ui/app-life.mixin.js`（打卡 / 目标 / 热力图）、`js/ui/app-review.mixin.js`（周月复盘 / 趣事） | `habits` `habitLogs` `weekScores` `weekSummaries` `monthSummaries` `goals` `yearGoals` `funEvents` · `engine` `store` 套件 |
-| `tasks` | P3 子任务清单 checklist 已合入 `dev`（schema v19，VERSION 2.6.0），等实机验收 | 已交付 · 待验收 | 2026-12-26 |
+| `tasks` | 待办、任务清单、行动项（含依赖链） | `js/domain/tasks.js` | `tasks` `taskLists` `actions` · `tasks` `deps` 套件 |
 | `points` | 积分规则、商城兑换 | `js/domain/points.js`、`js/ui/app-shop.mixin.js` | `points` 套件 · 增删奖励见 SOP-9 |
 | `report` | 报表、看板 | `js/domain/report.js`、`js/domain/dashboard.js` | `report` 套件 |
 | `anniversary` | 纪念日、农历换算 | `js/domain/anniversary.js`、`js/domain/lunar.js` | `anniversary` 套件 |
 | `wealth` | 理财面板、行情、评分规则 | `js/domain/wealth-engine.js`、`js/data/wealth-*.js`、`js/ui/wealth-panel.js`、`js/core/wealth-rules-config.js` | `transactions` `budgets` `financeSummaries` · 规则块改动见 SOP-3 |
 | `health` | 健康页：体重与 BMI、训练周目标、体检复检、伤病复发、健康积分 | `js/domain/health-engine.js`、`js/ui/app-health.mixin.js`、`js/domain/points.js`（健康三类） | `bodyMetrics` `workouts` `bodyChecks` `injuries` · `health` 套件 |
-| `shell` | 方案 B 图标轨道 + 习惯子任务（S-014）已合入 `dev` 待验收；S-008~S-013 已合入 `dev` 待验收 | 已交付 · 待验收 | 2026-12-26 |
+| `shell` | 主壳、页面路由、渲染模板、样式 | `js/ui/app.js`、`js/ui/templates/`（按页模板）、`js/ui/*.mixin.js`、`index.html`、`css/` | 2026-12-23 |
 | `sync` | Obsidian 同步 | `server-sync.js` | `server-sync` 套件 |
-| `infra` | 开源改造 + Agent 架构：L-023~L-027 已合入 `dev`（服务自启 / 调度 / 早晚报 / 静默任务·PWA·WAL / 3 个动作 Skill）；进行中 L-028 知识库卫生整理；未推送；等 3 个决定 | 进行中 · 等 3 个决定 | 2026-12-26 |
+| `infra` | 跨功能的地基：`server.js`、`db/schema.js`、`js/data/store.js`、测试框架、`docs/`、`.Agent/`、仓库与提交 | 上述 + `tests/run-all.js` | `db` `consistency` `data-quality` 套件 |
 
 > 分域依据是 **数据集合 + domain 模块 + 测试套件**，不是我听来的业务故事。发现某块划错，改这张表就行，别另开一套分类。
 

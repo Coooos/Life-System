@@ -614,5 +614,18 @@ ok(acTpl.includes('class="kb-subtasks kb-habit-subtasks"') && acTpl.includes('ha
 ok(iGoalStack > acTpl.indexOf('class="ac-deck-col-right"') && iGoalStack < iBoardView, "年度目标（.ac-goal-stack）已移入右栏且仍在列表视图内（看板之前）");
 ok(acTpl.includes('data-habit-id="h.id"') && (acTpl.match(/data-habit-id="h\.id"/g) || []).length === 2, "列表习惯行 + 看板习惯卡各带 data-habit-id");
 
+/* ---- 10c. 年度目标：标题去 2026 + 年份切换可提前编辑明年 + 每年最多 10 个 + 改内容（2026-12-27） ---- */
+ok(acTpl.includes('<span class="ac-block-title">年度目标</span>') && !acTpl.includes("{{ yYM }} 年度目标"), "年度目标卡标题为「年度目标」，不再带当前年份");
+ok(acTpl.includes('class="yg-year-bar"') && acTpl.includes("shiftGoalYear(-1)") && acTpl.includes("shiftGoalYear(1)") && acTpl.includes("setGoalYear(thisYear)"), "年度目标卡有年份切换条（上一年 / 下一年 / 回到今年）");
+ok(acTpl.includes("editYearGoal(g.id)") && acTpl.includes('class="goal-edit"'), "年度目标行有修改内容按钮（editYearGoal）");
+ok(acTpl.includes("ygYM + ' 年想完成的大事…'") && acTpl.includes("还没有 {{ ygYM }} 年的年度目标"), "空态与输入提示跟随所选年份");
+const rulesSrc = fs.readFileSync(path.join(ROOT, "js/core/rules-config.js"), "utf8");
+const lifeMixinSrc = fs.readFileSync(path.join(ROOT, "js/ui/app-life.mixin.js"), "utf8");
+ok(/MAX_YEAR_GOALS:\s*10\b/.test(rulesSrc), "年度目标上限 MAX_YEAR_GOALS = 10");
+ok(lifeMixinSrc.includes("ygYM: String(new Date().getFullYear())") && lifeMixinSrc.includes("String(g.yr) === this.ygYM"), "年度目标按独立年份 ygYM 过滤（不跟年度热力图 yYM 共用）");
+ok(/canAddYear\(\)\s*\{\s*return this\.yearGoalsOfYear\.length < this\.MAX_YEAR_GOALS;\s*\}/.test(lifeMixinSrc), "canAddYear 按所选年份在列目标数判断（每年 10 个、归档不占名额）");
+ok(/editYearGoal\(id\)\s*\{[\s\S]{0,300}?askPrompt\(/.test(lifeMixinSrc), "editYearGoal 走统一文本弹层修改目标内容");
+ok(lifeMixinSrc.includes("yr: +this.ygYM"), "添加年度目标写入所选年份 yr");
+
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);
