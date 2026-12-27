@@ -25,7 +25,7 @@
    - ③ 写最少代码让它变绿（不提前加还没用到的功能）；
    - ④ 跑该套件确认绿，再决定下一条。
 3. **重构不混进循环**：循环里只做「让它过」；想改名、搬函数，单独做、单独跑测试。
-4. **收工必做**：`node tests/run-all.js` 全绿（套件数以 `tests/run-all.js` 的 `SUITES` 为准）；结构变化按 `git-diff-knowledge-update` 同步 `.Agent/knowledge/`；按 SOP-10 改 STATUS。
+4. **收工必做**：`node tests/run-all.js` 全绿（套件数以 `tests/run-all.js` 的 `SUITES` 为准）；结构变化先在 STATUS 记一句，**合并回 `dev` 前**按 SOP-7（`git-diff-knowledge-update`）同步 `.Agent/knowledge/`；按 SOP-10 改 STATUS。
 
 ## 验收标准
 

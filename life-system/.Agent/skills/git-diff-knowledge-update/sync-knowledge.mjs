@@ -7,10 +7,10 @@
  *   2. --apply 时把一条变更日志追加到「当前月份」的日志册
  *      `.Agent/knowledge/08-变更日志-YYYY-MM.md`，该册不存在则自动新建。
  *
- * 用法：
- *   node sync-knowledge.mjs                 # 对比 HEAD，仅输出建议
- *   node sync-knowledge.mjs --range=HEAD~3  # 对比最近 3 个提交
- *   node sync-knowledge.mjs --apply         # 对比 HEAD 并追加变更日志
+ * 用法（SOP-7：任务分支合回 dev 前跑；发版用 main...dev）：
+ *   node sync-knowledge.mjs                    # 默认对比 dev...HEAD，仅输出建议
+ *   node sync-knowledge.mjs --range=main...dev # 发版前：对比 dev 相对 main 的全部变化
+ *   node sync-knowledge.mjs --apply            # 追加一行摘要式变更日志（整行 ≤600 字符）
  *
  * 零第三方依赖；Windows / Linux / macOS 均可用。
  */
@@ -31,7 +31,7 @@ const INDEX_FILE = path.join(KNOW_DIR, "00-索引.md");
 /* 参数解析 */
 const args = process.argv.slice(2);
 const rangeArg = args.find((a) => a.startsWith("--range="));
-const RANGE = rangeArg ? rangeArg.slice("--range=".length) : "HEAD";
+const RANGE = rangeArg ? rangeArg.slice("--range=".length) : "dev...HEAD";
 const APPLY = args.includes("--apply");
 
 /* 文件 → 章节映射（按分层后的路径匹配；ch 用的仍是原 §编号，跨册通用） */
@@ -80,7 +80,8 @@ const RE_KEY = /^\+\s*[^"]*["']((?:ls|wd)_[A-Za-z0-9_]+)["']/;
 
 /* ---------- git 读取 ---------- */
 function git(argsList) {
-  return execFileSync("git", argsList, { cwd: ROOT, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+  /* core.quotepath=false：中文文件名原样输出，不转成 \xxx 八进制 */
+  return execFileSync("git", ["-c", "core.quotepath=false", ...argsList], { cwd: ROOT, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
 }
 
 function getStat(range) {
@@ -167,6 +168,8 @@ function ensureLogFile(ym) {
     "",
     "> 上一册：[07-地基.md](07-地基.md)",
     "",
+    "> 变更日志只留一行摘要（单条 ≤600 字符）；完整改动看 git log，细节看对应知识册。",
+    "",
     logAnchor(ym),
     ""
   ].join("\n") + "\n";
@@ -180,7 +183,7 @@ const diffText = getDiff(RANGE);
 
 const files = parseFiles(statText);
 if (!files.length) {
-  console.log("没有检测到变更（范围: " + RANGE + "）。先 git add + commit 再运行。");
+  console.log("没有检测到变更（范围: " + RANGE + "）。若在任务分支，先 git add + commit 再运行；合并前用默认 dev...HEAD，发版用 main...dev。");
   process.exit(0);
 }
 
@@ -188,7 +191,12 @@ const fileBlocks = parseHunks(diffText);
 const pts = extractPoints(fileBlocks);
 const chapters = suggestChapters(files);
 
-const today = new Date().toISOString().slice(0, 10);
+const today = ymdLocal();
+function ymdLocal(d = new Date()) {
+  const p = (n) => String(n).padStart(2, "0");
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+}
+function compact(s, n) { return s.length > n ? s.slice(0, n) + "…" : s; }
 const keyPoints = [];
 for (const f of pts.funcs) keyPoints.push("函数 " + f.n + "(" + f.f + ")");
 for (const f of pts.methods) keyPoints.push("方法 " + f.n + "(" + f.f + ")");
@@ -221,11 +229,12 @@ if (APPLY) {
   const ym = ymOf(today);
   const { file: logFile, created } = ensureLogFile(ym);
   if (created) {
-    console.log("\n[--apply] 本月日志册不存在，已新建 " + logFileName(ym) + "（记得在 00-索引.md 的「七册 + 两册日志」表补一行）");
+    console.log("\n[--apply] 本月日志册不存在，已新建 " + logFileName(ym) + "（记得在 00-索引.md 的「二、册清单」表补一行）");
   }
   const doc = readFileSync(logFile, "utf8");
   const anchor = logAnchor(ym);
-  const logLine = "- [" + today + "] " + RANGE + " → " + summary + " → " + affected;
+  /* 只留一行短摘要：细节看 commit 日志和知识册；整行控制在 600 字符内（agent-lint 会查） */
+  const logLine = "- [" + today + "] " + RANGE + " → " + compact(summary, 160);
   if (doc.includes(logLine)) {
     console.log("\n[--apply] 变更日志已存在，跳过。");
   } else if (doc.includes(anchor)) {
