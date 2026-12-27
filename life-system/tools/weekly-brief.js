@@ -27,7 +27,7 @@ const { createProvider, loadConfig, ProviderError } = require("./ai-providers.js
 
 const TEMPLATE_FILE = path.join(__dirname, "prompts", "weekly-brief.md");
 const DEFAULT_OUT = path.join(__dirname, "out");
-const PACKET_SCHEMA = "weekly-brief/1";
+const PACKET_SCHEMA = "weekly-brief/2";
 const PROMPT_BASE_VERSION = "weekly-brief@1";
 const MISSING = "缺";
 
@@ -261,7 +261,7 @@ function buildPacket(store, range, options = {}) {
       avg: Engine.weekAvgScore(store, wk),
       summary: sm ? {
         highlights: sm.highlights || "", shortcomings: sm.shortcomings || "",
-        nextPlan: sm.nextPlan || "", score: sm.score === undefined ? null : sm.score
+        nextPlan: sm.nextPlan || "", fun: sm.fun || "", score: sm.score === undefined ? null : sm.score
       } : null
     };
   });
@@ -276,15 +276,12 @@ function buildPacket(store, range, options = {}) {
   finance.monthBudget = (store.budgets || {})[ym] === undefined ? null : Number((store.budgets || {})[ym]);
   finance.monthBudgetLeft = Engine.budgetLeft(store, ym);
   finance.monthExpense = round2(monthStats.out);
-  const funEvents = (store.funEvents || [])
-    .filter((e) => e.date && e.date >= range.since && e.date <= range.until)
-    .map((e) => ({ date: e.date, content: e.content }));
   const points = pointsInRange(store, range.since, range.until);
   const prev = prevWindow(store, range, today);
 
   const missing = [];
   if (!weekReviews.some((w) => w.avg !== null)) missing.push("区间内没有周评分（五维打分）");
-  if (!weekReviews.some((w) => w.summary)) missing.push("区间内没有写周复盘（亮点 / 不足 / 下周计划）");
+  if (!weekReviews.some((w) => w.summary)) missing.push("区间内没有写周复盘（亮点 / 不足 / 下周计划 / 趣事）");
   if (!activeHabits.length) missing.push("没有启用中的习惯");
   if (!habits.countedDays) missing.push("区间内没有已过去的日期，打卡无法统计");
   if (!tasks.completed.length) missing.push("区间内没有已完成的任务");
@@ -297,7 +294,7 @@ function buildPacket(store, range, options = {}) {
     generatedAt: new Date().toISOString(),
     today,
     range: { key: range.key, since: range.since, until: range.until, days: range.days, weekKeys: range.weekKeys },
-    facts: { weekReviews, habits: Object.assign({ active: activeHabits }, habits), tasks, goals, finance, funEvents, points, prev },
+    facts: { weekReviews, habits: Object.assign({ active: activeHabits }, habits), tasks, goals, finance, points, prev },
     missing
   };
 }
@@ -322,6 +319,7 @@ function renderFacts(packet) {
     L.push("  - 亮点：" + (s ? text(s.highlights) : MISSING));
     L.push("  - 不足：" + (s ? text(s.shortcomings) : MISSING));
     L.push("  - 下周计划：" + (s ? text(s.nextPlan) : MISSING));
+    L.push("  - 趣事：" + (s ? text(s.fun) : MISSING));
   }
 
   L.push("");
@@ -370,10 +368,6 @@ function renderFacts(packet) {
   L.push("- 大额支出评价：已评价 " + f.finance.reviewed + "/" + f.finance.outCount + " 笔");
   L.push("- " + f.finance.month + " 预算：" + money(f.finance.monthBudget) + "，已用 " + money(f.finance.monthExpense) +
     "，剩余 " + money(f.finance.monthBudgetLeft));
-
-  L.push("");
-  L.push("### 生活趣事");
-  L.push(f.funEvents.length ? f.funEvents.map((e) => "- " + e.date + " " + e.content).join("\n") : "- " + MISSING);
 
   L.push("");
   L.push("### 积分");

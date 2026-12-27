@@ -43,7 +43,7 @@ function seed(db) {
     [PREV_WK]: { 健康: 8, 学习工作: 8, 情绪: 8, 社交: 8, 财务: 8 }
   });
   db.replace("weekSummaries", {
-    [WK]: { highlights: "论文初稿写完", shortcomings: "熬夜三次", nextPlan: "早睡 + 跑步两次" }
+    [WK]: { highlights: "论文初稿写完", shortcomings: "熬夜三次", nextPlan: "早睡 + 跑步两次", fun: "和 Lulu 吃火锅" }
   });
   db.replace("tasks", [
     { id: "t1", title: "写完周报", status: "done", completedAt: "2026-12-08", listId: "default" },
@@ -58,7 +58,8 @@ function seed(db) {
   db.replace("budgets", { "2026-12": 5000 });
   db.replace("goals", { "2026-12": [{ id: "g1", text: "目标 A", status: "done" }, { id: "g2", text: "目标 B", status: "" }] });
   db.replace("yearGoals", [{ id: "y1", text: "年度 A", done: true }]);
-  db.replace("funEvents", [{ id: "f1", date: "2026-12-08", content: "和 Lulu 吃火锅" }]);
+  /* 旧「生活趣事」表还在库里，但周报数据包不再读它（趣事走 weekSummaries[wk].fun） */
+  db.replace("funEvents", [{ id: "f1", date: "2026-12-08", content: "旧表里的趣事不该出现" }]);
   db.replace("pointLogs", [{ id: "p1", date: "2026-12-08", kind: "earn", source: "checkin", ref: "h1@2026-12-08", points: 5 }]);
   return db;
 }
@@ -103,7 +104,7 @@ function seed(db) {
   console.log("空库数据包");
   const db = freshDb();
   const packet = WB.buildPacket(db.all(), WB.resolveRange({ week: WK }, TODAY), { today: TODAY });
-  ok(packet.schema === "weekly-brief/1", "schema 版本固定");
+  ok(packet.schema === "weekly-brief/2", "schema 版本固定（facts 结构变化后升 v2）");
   ok(packet.range.key === WK && packet.today === TODAY, "区间与 today 写入数据包");
   ok(packet.facts.weekReviews[0].avg === null && packet.facts.weekReviews[0].summary === null, "没数据时周评分为 null");
   ok(packet.facts.habits.rate === null && packet.facts.habits.done === 0, "没习惯时完成率为 null");
@@ -134,7 +135,9 @@ function seed(db) {
   ok(f.finance.monthBudget === 5000 && f.finance.monthBudgetLeft === 2500, "当月预算与剩余", f.finance);
   ok(f.goals.items.length === 2 && f.goals.items[0].progress === 100 && f.goals.items[1].progress === 0, "目标进度", f.goals.items);
   ok(f.goals.yearGoals.length === 1 && f.goals.yearGoals[0].done === true, "年度目标");
-  ok(f.funEvents.length === 1 && f.points.earned === 5 && f.points.spent === 0, "趣事与积分");
+  ok(f.weekReviews[0].summary.fun === "和 Lulu 吃火锅", "周复盘第 4 项趣事进数据包（summary.fun）", f.weekReviews[0].summary);
+  ok(f.funEvents === undefined && !("funEvents" in f), "数据包不再带旧 funEvents 字段");
+  ok(f.points.earned === 5 && f.points.spent === 0, "积分", f.points);
   ok(f.prev.avg === 8 && f.prev.since === "2026-11-30" && f.prev.until === "2026-12-06", "上一区间对比", f.prev);
   ok(packet.missing.length === 0, "数据齐时 missing 为空", packet.missing);
   db.close();
@@ -151,6 +154,8 @@ function seed(db) {
   ok(!prompt.includes("占位符") && !prompt.includes("<!--"), "模板顶部说明块被剥掉，不会发给模型");
   ok(prompt.split("### 周复盘").length - 1 === 1, "事实段只出现一次（说明块里的占位符示例没被替换）");
   ok(prompt.includes(SINCE + " ~ " + UNTIL) && prompt.includes("论文初稿写完") && prompt.includes("写完周报"), "事实进了提示词");
+  ok(prompt.includes("  - 趣事：和 Lulu 吃火锅"), "周复盘趣事渲染进事实段（周复盘下第 4 行）");
+  ok(!prompt.includes("### 生活趣事") && !prompt.includes("旧表里的趣事不该出现"), "旧「生活趣事」小节已从事实段移除");
   ok(prompt.includes("年度：完成 1/1"), "年度目标压缩成完成数 + 未完成清单", prompt.slice(prompt.indexOf("- 年度"), prompt.indexOf("- 年度") + 40));
   ok(prompt.includes("输出格式") && prompt.includes("一个反问"), "评判要求来自模板");
   const v1 = WB.promptVersion(tpl);

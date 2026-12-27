@@ -116,9 +116,10 @@
               <b>{{ v.v }}<small v-if="v.small">{{ v.small }}</small></b>
             </div>
           </div>
-          <div v-else class="hr-empty">
-            <span class="hr-empty-t">还没有体检记录</span>
-            <span class="hr-empty-s">把尿酸、血脂、肝功这类常年要看的值存下来，就不用来回翻报告</span>
+          <!-- Bento 只留一行摘要+入口；完整说明与表单只在下方的「体检指标」详情卡里（2026-12-26 审查去重） -->
+          <div v-else class="hr-empty hr-empty-compact">
+            <span class="hr-empty-t">还没有体检指标</span>
+            <span class="hr-empty-s">下方「体检指标」里可以一次添加尿酸、血脂、肝功等多项</span>
             <button type="button" class="btn btn-sm btn-primary" @click="hrOpenForm('bc')">+ 添加体检指标</button>
           </div>
         </section>
@@ -133,7 +134,7 @@
             <div class="hr-log-left">
               <div v-for="(w, i) in hrRecent3" :key="w.id" class="hr-rec-row">
                 <span class="hr-chip" :class="'hr-chip-' + (i % 3)">{{ w.type }}</span>
-                <b class="hr-rec-note">{{ w.note || '未填备注' }}</b>
+                <b class="hr-rec-note" :class="{ empty: !w.note }">{{ w.note || '未填备注' }}</b>
                 <span class="hr-rec-meta">{{ (w.date || '').slice(5) }} · {{ w.minutes }}′</span>
               </div>
               <div v-if="!hrRecent3.length" class="hr-empty-inline">还没有训练记录，点右上角「+ 记一笔」开始</div>

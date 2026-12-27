@@ -211,8 +211,9 @@
 .ac-tag.date.overdue { background: var(--rose-soft); border-color: transparent; color: var(--rose); }
 .ac-tag.subtask { background: var(--bg-1); color: var(--muted); }
 .ac-tag.subtask.done { background: var(--ac-green-soft); border-color: transparent; color: var(--ac-green-ink); }
-.ac-row-tools { flex: none; display: flex; align-items: center; gap: 4px; opacity: 0; transition: opacity .15s; }
-.ac-row:hover .ac-row-tools, .ac-row:focus-within .ac-row-tools, .ac-row.done .ac-row-tools { opacity: 1; }
+/* 未悬停时操作按钮既透明也不可点（原先透明仍可点/可 Tab，行右侧空白会误触归档；2026-12-26 审查） */
+.ac-row-tools { flex: none; display: flex; align-items: center; gap: 4px; opacity: 0; pointer-events: none; transition: opacity .15s; }
+.ac-row:hover .ac-row-tools, .ac-row:focus-within .ac-row-tools, .ac-row.done .ac-row-tools { opacity: 1; pointer-events: auto; }
 .ac-tool {
   height: 26px; padding: 0 8px; border: 1px solid transparent; border-radius: var(--radius-sm);
   background: transparent; color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 600;
@@ -479,7 +480,9 @@
 .ac-cal-day.rest { background: color-mix(in srgb, var(--ac-green-soft) 38%, var(--card)); }
 .ac-cal-day.holiday { background: color-mix(in srgb, var(--ac-amber-soft) 46%, var(--card)); border-color: color-mix(in srgb, var(--amber) 24%, var(--line-soft)); }
 .ac-cal-day.workday { background: var(--card); }
-.ac-cal-day.out { opacity: .35; background: transparent; border-color: transparent; }
+/* 当月格可点（点空白＝在当天添加任务）；邻月格保留极淡底与边框、透明度提到 .55，不再像残缺空行 */
+.ac-cal-day:not(.out) { cursor: pointer; }
+.ac-cal-day.out { opacity: .55; background: color-mix(in srgb, var(--card) 45%, transparent); border-color: var(--line-soft); }
 .ac-cal-day.today { border-color: var(--accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); }
 .ac-cal-dayhead { display: flex; align-items: center; justify-content: space-between; }
 .ac-cal-daynum { font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }

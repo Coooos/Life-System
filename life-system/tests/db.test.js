@@ -17,7 +17,7 @@ function fresh() { return new LifeDb(":memory:").open(); }
 {
   const db = fresh();
   ok(db.version === SCHEMA_VERSION, "schema 版本写入成功", db.version);
-  ok(SCHEMA_VERSION === 20, "SCHEMA_VERSION 常量为 20", SCHEMA_VERSION);
+  ok(SCHEMA_VERSION === 21, "SCHEMA_VERSION 常量为 21", SCHEMA_VERSION);
   const names = db.db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => r.name);
   ok(names.includes("habits") && names.includes("habit_logs") && names.includes("redemptions"), "实体表已建", names);
   ok(names.includes("actions"), "actions 表已建", names);
@@ -553,6 +553,54 @@ function fresh() { return new LifeDb(":memory:").open(); }
   ok(db2.migrated.length === 0, "habits.checklist 列已存在时不再重复 ALTER（幂等）", db2.migrated);
   const back2 = db2.read("habits").find((h) => h.id === "v19-habit");
   ok(back2.checklist === raw, "二次打开习惯 checklist 数据不丢", back2.checklist);
+  db2.close();
+  fs.unlinkSync(f);
+}
+
+/* ---- schema v21：week_summaries 新增 fun（周复盘第 4 项「趣事」；旧生活趣事卡已删） ----
+ * 按上一版（v20：week_summaries 无 fun 列）的旧结构造库，open 后必须自动 ALTER 补列、
+ * 旧周复盘行读出空串默认值、新字段可写入往返、再次 open 不重复 ALTER。 */
+{
+  const os = require("node:os");
+  const path = require("node:path");
+  const fs = require("node:fs");
+  const { DatabaseSync } = require("node:sqlite");
+  const f = path.join(os.tmpdir(), "life-system-v21-" + Date.now() + ".db");
+
+  const old = new DatabaseSync(f);
+  old.exec(`CREATE TABLE week_summaries (
+    id TEXT PRIMARY KEY,
+    week_key TEXT NOT NULL UNIQUE,
+    highlights TEXT NOT NULL DEFAULT '',
+    shortcomings TEXT NOT NULL DEFAULT '',
+    next_plan TEXT NOT NULL DEFAULT '',
+    score REAL,
+    override INTEGER NOT NULL DEFAULT 0,
+    total REAL NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    deleted_at TEXT
+  )`);
+  old.exec("INSERT INTO week_summaries(week_key,highlights) VALUES('2026-W50','旧亮点')");
+  old.close();
+
+  const db = new LifeDb(f).open();
+  ok(db.migrated.indexOf("week_summaries.fun") >= 0, "旧库自动补上 week_summaries.fun 列", db.migrated);
+  const oldRow = (db.read("weekSummaries") || {})["2026-W50"];
+  ok(oldRow && oldRow.fun === "" && oldRow.highlights === "旧亮点", "旧周复盘行 fun 读回空串默认值、旧字段不丢", oldRow);
+
+  const funText = "09-28 和 Lulu 吃了火锅\n09-30 看了一场烟花";
+  db.replace("weekSummaries", {
+    "2026-W50": { highlights: "旧亮点", shortcomings: "", nextPlan: "", fun: funText, override: false, total: 0 }
+  });
+  const back = db.read("weekSummaries")["2026-W50"];
+  ok(back.fun === funText, "周复盘 fun 写入往返保真（含多行）", back.fun);
+  db.close();
+
+  const db2 = new LifeDb(f).open();
+  ok(db2.migrated.length === 0, "week_summaries.fun 列已存在时不再重复 ALTER（幂等）", db2.migrated);
+  const back2 = db2.read("weekSummaries")["2026-W50"];
+  ok(back2.fun === funText && back2.highlights === "旧亮点", "二次打开周复盘 fun 数据不丢", back2);
   db2.close();
   fs.unlinkSync(f);
 }

@@ -139,7 +139,7 @@
     // 数据库结构版本（导出备份时写进 JSON，导入时据此判断是否需要迁移）。
     // 唯一来源是 db/schema.js 的 SCHEMA_VERSION，这里只是给浏览器端用的镜像，
     // tests/consistency.test.js 会断言两者一致，改 schema 时别忘了同步。
-    SCHEMA_VERSION: 20,
+    SCHEMA_VERSION: 21,
 
     VERSION: "2.8.0"
   };

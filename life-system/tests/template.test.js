@@ -105,8 +105,8 @@ ok(headTpl.includes('class="action-topbar ac-deck-topbar"') && headTpl.includes(
 ok(headTpl.includes('class="ac-deck-top-actions"') && headTpl.includes('class="ac-view-switch"') && headTpl.includes("setTaskMode('list')") && headTpl.includes("setTaskMode('board')") && headTpl.includes("setTaskMode('calendar')"), "行动中心页头右侧：视图切换分段（列表 / 看板 / 日历）保留 setTaskMode");
 ok(headTpl.includes("openActionForm()") && headTpl.includes("habitFormOpen=true") && headTpl.includes("+ 任务") && headTpl.includes("+ 记习惯"), "行动中心页头右侧快捷添加：+ 任务 / + 记习惯");
 ok(!headTpl.includes("gt-train") && !headTpl.includes("gt-score") && !headTpl.includes("mini-cal") && !headTpl.includes("countdown-panel") && !headTpl.includes("gt-main"), "顶部旧三卡 + 小月历 + 倒数日大卡已由方案 A 页头与右栏三卡取代（不再回归）");
-ok(TPL.review.includes("fun-card") && TPL.review.includes("centerFunList"), "生活趣事卡在复盘页");
-ok(!TPL.actionCenter.includes("fun-card"), "行动中心不再包含生活趣事卡");
+ok(!TPL.review.includes("fun-card") && !TPL.review.includes("centerFunList"), "复盘页底部独立「生活趣事」卡已删除（2026-12-26）");
+ok(!TPL.actionCenter.includes("fun-card") && !TPL.today.includes("fun-card"), "行动中心 / 今日页不包含生活趣事卡");
 ok(TPL.review.includes("点圆点打分（每格 2 分）") && TPL.review.includes("setDim(d, n)") && TPL.review.includes("<small>/10</small>") && !TPL.review.includes("/ 5") && !TPL.review.includes('max="5"'), "复盘周评分按 10 分制（5 个圆点，每格 2 分）展示与录入");
 ok(TPL.today.includes("weekSavedScore.toFixed(1) + ' / 10'"), "今日页本周进展同步 10 分制");
 
@@ -619,7 +619,7 @@ if (fs.existsSync(planBCssPath)) {
   ok(/\.action-center-page\s+\.ac-habit-chip\s*\{[\s\S]{0,320}height:\s*36px/.test(noCmt) && /\.action-center-page\s+\.ac-habit-detail\s*\{[\s\S]{0,200}dashed/.test(noCmt), "习惯胶囊 36px 高 + 详情面板虚线框样式就位");
   ok(/\.layout\.page-action-center\s*\{[\s\S]{0,300}100vh[\s\S]{0,160}overflow:\s*hidden/.test(noCmt), "行动中心页锁 100vh + overflow:hidden（一屏固定）");
   ok(/\.action-list\s*\{[\s\S]{0,200}overflow-y:\s*auto/.test(noCmt), "今日任务列表保留内部滚动兜底（数据多时）");
-  ok(/\.ac-cal-grid\s*\{[\s\S]{0,260}repeat\(6,\s*minmax\(0,\s*1fr\)\)/.test(noCmt), "日历网格 6 行等分高度");
+  ok(/\.ac-cal-grid\s*\{[\s\S]{0,260}repeat\(var\(--cal-weeks,\s*6\),\s*minmax\(0,\s*1fr\)\)/.test(noCmt), "日历网格按当月实际周数等分高度（--cal-weeks，默认 6）");
   ok(/\.ac-hsub-check\b/.test(noCmt) && /\.ac-hsub-input\b/.test(noCmt) && /\.kb-subtasks\b/.test(fs.readFileSync(path.join(ROOT, "css/06-action-center.css"), "utf8")), "习惯子任务勾选、内联输入（15 层）与看板进度（复用 06 的 .kb-subtasks）样式就位");
   ok(/\.action-center-page\s+\.type-badge\s*\{[\s\S]{0,120}font-size:\s*13px/.test(noCmt), "行动中心「习惯/任务」类型徽标字号 ≥ 13px");
 }
@@ -653,6 +653,21 @@ ok(/toggleHabitDock\(h\)\s*\{[\s\S]{0,420}this\.habitDockOpen = "";[\s\S]{0,120}
 ok(lifeMixinSrc.includes("deckHabitProgress()") && lifeMixinSrc.includes("deckTaskProgress()"), "两张卡各自计数：deckHabitProgress（今日应做习惯）/ deckTaskProgress（今日任务）");
 ok(/deckTodayProgress\(\)\s*\{[\s\S]{0,260}this\.deckHabitProgress/.test(lifeMixinSrc), "总进度 deckTodayProgress 复用 deckHabitProgress，口径不分叉");
 ok(/archiveHabit\(id\)[\s\S]{0,900}this\.habitDockOpen === id/.test(lifeMixinSrc), "归档正在展开详情的习惯时收起详情面板");
+
+/* ---- 10e. 复盘：旧生活趣事卡下线 + 周复盘第 4 项「趣事」（2026-12-26） ---- */
+ok(!/fun-card|centerFunList|funScope|reviewEditingId|funEvents/.test(TPL.review), "复盘模板不再含独立生活趣事卡（fun-card / centerFunList / reviewEditingId / funEvents）");
+ok(!/fun-card|funList|addFun|removeFun|focusFun/.test(TPL.today), "今日页模板不再含旧生活趣事卡与入口");
+ok(TPL.review.includes('id="rv-j-fun"') && TPL.review.includes('v-model="weekDraft.fun"'), "本周复盘 JOURNAL 第 4 项趣事：rv-j-fun + weekDraft.fun");
+ok(TPL.review.includes("04 · 趣事 FUN MOMENTS"), "趣事标签编号为 04 · 趣事");
+ok(TPL.review.includes('id="rv-j-hl"') && TPL.review.includes('id="rv-j-sc"') && TPL.review.includes('id="rv-j-np"'), "原有三段（亮点 / 不足 / 下周 3 件事）保留");
+ok(TPL.review.indexOf('id="rv-j-np"') > 0 && TPL.review.indexOf('id="rv-j-fun"') > TPL.review.indexOf('id="rv-j-np"'), "趣事排在 03 下周 3 件事之后（第 4 项）");
+{
+  const baseCss = fs.readFileSync(path.join(ROOT, "css/01-base.css"), "utf8");
+  const layoutCss = fs.readFileSync(path.join(ROOT, "css/02-layout.css"), "utf8");
+  ok(!/\.fun-card|\.fun-quick-form|\.fun-edit-form|\.tl-node|\.tl-date-pill|\.tl-del|\.tl-text/.test(baseCss + layoutCss), "css 中旧生活趣事样式（.fun-* / .tl-*）已清理");
+  const cssAll = fs.readdirSync(path.join(ROOT, "css")).filter((f) => f.endsWith(".css")).map((f) => fs.readFileSync(path.join(ROOT, "css", f), "utf8")).join("\n");
+  ok(!/\.fun-card\b|\.fun-quick-form\b|\.fun-edit-form\b/.test(cssAll), "全部 css 不再引用旧趣事卡选择器");
+}
 
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);

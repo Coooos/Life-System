@@ -22,7 +22,7 @@
         </div>
         <div class="ops-top-act" v-if="dbMode === 'db'">
           <button type="button" class="btn btn-sm" @click="runDbDiagnosis"><ui-icon name="shield" /> 运行数据诊断</button>
-          <button type="button" class="btn btn-sm btn-primary" @click="backupDbNow"><ui-icon name="database" /> 备份 SQLite</button>
+          <button type="button" class="btn btn-sm btn-primary" :disabled="backupBusy" @click="backupDbNow"><ui-icon name="database" /> {{ backupBusy ? '备份中…' : '备份 SQLite' }}</button>
         </div>
       </header>
 
@@ -117,7 +117,7 @@
           <!-- 降级态：浏览器 localStorage -->
           <div v-if="dbMode !== 'db'" class="ops-degrade">
             <p class="ops-note">用 启动生活系统.bat 启动本地服务即自动切到 SQLite 数据库模式。</p>
-            <p class="ops-note ops-path">{{ storageHint }}</p>
+            <p class="ops-note ops-path" :title="storageHint"><template v-for="(seg, i) in storageSegs" :key="i"><wbr v-if="i">{{ seg }}</template></p>
           </div>
 
           <div v-else class="ops-dbgrid">
@@ -133,7 +133,7 @@
                 </div>
                 <button type="button" class="btn btn-sm" @click="loadDbStats"><ui-icon name="refresh" /> 刷新状态</button>
               </div>
-              <p class="ops-note ops-path">{{ storageHint }}</p>
+              <p class="ops-note ops-path" :title="storageHint"><template v-for="(seg, i) in storageSegs" :key="i"><wbr v-if="i">{{ seg }}</template></p>
 
               <div v-if="!dbOverview.ready" class="ops-note ops-wait">正在读取数据库状态…</div>
               <template v-else>
@@ -165,7 +165,7 @@
 
               <div class="ops-actions">
                 <button type="button" class="btn btn-sm" @click="runDbDiagnosis"><ui-icon name="shield" /> 运行数据诊断</button>
-                <button type="button" class="btn btn-sm" @click="backupDbNow"><ui-icon name="database" /> 备份 SQLite</button>
+                <button type="button" class="btn btn-sm" :disabled="backupBusy" @click="backupDbNow"><ui-icon name="database" /> {{ backupBusy ? '备份中…' : '备份 SQLite' }}</button>
                 <button type="button" class="btn btn-sm" @click="purgeDb"><ui-icon name="trash-2" /> 清理 30 天前已删记录</button>
                 <span class="ops-hint">软删可恢复；清理只动 30 天前的旧数据</span>
               </div>
@@ -190,8 +190,11 @@
               </div>
               <p v-if="!backups.length" class="ops-note">还没有备份文件。点「备份 SQLite」先存一份。</p>
               <ul v-else class="ops-bkl">
-                <li v-for="b in backups" :key="b.file" class="ops-bl">
-                  <span class="ops-w">{{ fmtStamp(b.mtime) }}</span>
+                <li v-for="b in backups" :key="b.file" class="ops-bl" :title="b.file">
+                  <span class="ops-wcol">
+                    <span class="ops-w">{{ fmtStamp(b.mtime) }}</span>
+                    <span class="ops-bf">{{ b.file }}</span>
+                  </span>
                   <span class="ops-m">{{ Math.round((b.size || 0) / 1024) }} KB · {{ b.kind === 'guard' ? '恢复前保护备份' : '快照' }} · <span :class="b.integrity === 'ok' ? 'ops-ok' : 'ops-bad'">{{ b.integrity === 'ok' ? '完整性正常' : '完整性异常' }}</span></span>
                   <button type="button" class="btn btn-sm ops-dng" :disabled="b.integrity !== 'ok'" @click="restoreFromBackup(b)">恢复</button>
                 </li>

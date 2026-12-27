@@ -681,7 +681,8 @@ input[type="number"] { font-variant-numeric: tabular-nums; font-family: var(--mo
 .sw-w { background: var(--accent); }
 .sw-m { background: var(--amber); }
 .trend-range { font-size: 11.5px; color: var(--muted); font-weight: 500; font-family: var(--mono); }
-.trend-svg { display: block; width: 100%; height: auto; overflow: visible; }
+/* 宽屏限宽：viewBox 560 的图放太大会把 11px 轴字放大到 ~20px，限 760px 居中（2026-12-26 审查） */
+.trend-svg { display: block; width: 100%; height: auto; max-width: 760px; margin-inline: auto; overflow: visible; }
 .trend-grid line { stroke: var(--line-soft); stroke-width: 1; }
 .trend-axis { font-size: 11px; fill: var(--faint); font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .trend-area { pointer-events: none; }
@@ -692,7 +693,7 @@ input[type="number"] { font-variant-numeric: tabular-nums; font-family: var(--mo
 .svg-m .trend-dot { stroke: var(--amber); }
 .svg-m .trend-dot.cur { fill: var(--amber); }
 .trend-lab {
-  font-size: 11px; font-weight: 600; fill: var(--accent); text-anchor: middle; font-family: var(--mono);
+  font-size: 11px; font-weight: 600; fill: var(--accent-deep); text-anchor: middle; font-family: var(--mono);
   font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--card); stroke-width: 3px;
 }
 .svg-m .trend-lab { fill: var(--amber); }
@@ -701,7 +702,12 @@ input[type="number"] { font-variant-numeric: tabular-nums; font-family: var(--mo
 .trend-xk.cur { fill: var(--text); font-weight: 600; }
 @media (max-width: 720px) { .trend-cols { grid-template-columns: 1fr; } }
 /* 本月每日打卡折线（灰绿系，和评分趋势的双折线同一视觉语言） */
-.daily-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.daily-svg { display: block; width: 100%; height: auto; max-width: 760px; margin-inline: auto; overflow: visible; }
+/* 图表窄屏横滑容器：小屏宁可横滑也不把轴字缩到 6px（≤640 时 svg 保底宽 520px） */
+.chart-scroll { min-width: 0; overflow-x: auto; overflow-y: hidden; }
+@media (max-width: 640px) {
+  .chart-scroll > .trend-svg, .chart-scroll > .daily-svg { min-width: 520px; }
+}
 .kick-line { fill: none; stroke: var(--green); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .kick-dot { fill: var(--card); stroke: var(--green); stroke-width: 1.6; }
 .kick-dot.solid { fill: var(--green); }
@@ -713,48 +719,7 @@ input[type="number"] { font-variant-numeric: tabular-nums; font-family: var(--mo
 }
 .kick-lab.cur { font-size: 12px; font-weight: 700; }
 
-/* ---------- 时间线（生活趣事）：左侧竖线 + 圆点，读起来像一条轨迹 ---------- */
-.tl { position: relative; }
-.tl-node { position: relative; display: flex; gap: var(--sp-4); padding-bottom: var(--sp-5); }
-.tl-node:last-child { padding-bottom: 0; }
-/* 竖线只在节点之间画，最后一个节点不画，避免尾巴悬空 */
-.tl-node:not(:last-child)::before {
-  content: ""; position: absolute; left: 5px; top: 20px; bottom: 0;
-  width: 1px; background: var(--line);
-}
-.tl-dot {
-  width: 11px; height: 11px; flex: none; border-radius: 50%;
-  background: var(--card); border: 2px solid var(--accent);
-  margin-top: 6px; position: relative; z-index: 1;
-}
-.tl-body { flex: 1; min-width: 0; }
-.tl-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
-.tl-date-pill {
-  font-size: 11px; font-weight: 500; font-family: var(--mono); color: var(--accent);
-  background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
-  border-radius: var(--radius-sm); padding: 1px 6px; font-variant-numeric: tabular-nums;
-}
-.tl-del {
-  border: none; background: none; cursor: pointer; color: var(--muted);
-  font-size: 12.5px; width: 26px; height: 26px; border-radius: var(--radius-sm);
-  opacity: 0; transition: .14s; flex: none;
-}
-.tl-node:hover .tl-del { opacity: 1; }
-.tl-del:hover { color: var(--rose); background: var(--rose-soft); }
-.tl-tools { display: flex; gap: 4px; }
-/* 趣事编辑表单 */
-.fun-edit-form { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding: 10px; border-radius: var(--radius-md); background: var(--amber-soft); border: 1px solid color-mix(in srgb, var(--amber) 26%, transparent); }
-.fun-edit-form .fun-edit-date { width: 150px; min-height: 34px; }
-.fun-edit-form .fun-edit-content { width: 100%; min-height: 52px; resize: vertical; }
-.fun-edit-form .fun-edit-tags { width: 140px; min-height: 34px; }
-.fun-edit-actions { display: flex; gap: 8px; }
-.tl-text { font-size: var(--fs-body); line-height: 1.6; margin-top: 2px; }
-
-/* ---------- 通用明细行（财务流水等） ---------- */
-.tl-item { padding: 9px 0; border-bottom: 1px solid var(--line-soft); display: flex; gap: var(--sp-3); align-items: flex-start; }
-.tl-item:last-child { border-bottom: none; }
-.tl-date { color: var(--accent); font-size: 12px; min-width: 86px; font-weight: 500; font-variant-numeric: tabular-nums; font-family: var(--mono); }
-.tl-content { flex: 1; }
+/* ---------- 标签（倒数日等） ---------- */
 .tag { font-size: 11px; color: var(--muted); background: var(--bg-1); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 1px 6px; margin-left: 5px; display: inline-block; font-family: var(--mono); font-weight: 500; }
 
 /* ---------- 月总结 ---------- */
@@ -836,7 +801,7 @@ input[type="number"] { font-variant-numeric: tabular-nums; font-family: var(--mo
 
 .empty { padding: 18px 0; text-align: center; color: var(--muted); font-size: 13.5px; }
 .empty-mini { text-align: center; color: var(--muted); font-size: 12.5px; padding: 16px 0; }
-.footer-note { text-align: center; color: var(--faint); font-family: var(--mono); font-size: 11px; margin-top: 30px; }
+.footer-note { text-align: center; color: var(--faint); font-family: var(--mono); font-size: 12px; margin-top: 30px; }
 
 /* ===== 备份提醒条 ===== */
 .backup-tip {
