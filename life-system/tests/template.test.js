@@ -603,17 +603,18 @@ if (fs.existsSync(planBCssPath)) {
   ok(!/#[0-9a-fA-F]{3,8}\b/.test(noCmt), "15-plan-b.css 不写死 hex 颜色（只用 tokens 变量 / color-mix）");
   const bOpen = (noCmt.match(/\{/g) || []).length, bClose = (noCmt.match(/\}/g) || []).length;
   ok(bOpen === bClose, "15-plan-b.css 花括号配对", bOpen + "/" + bClose);
-  /* 2026-12-27 方案 A：侧栏轨道 88→62px（整体 −30%）；唯一允许 <13px 字号的位置就是侧栏图标轨道 */
+  /* 2026-12-27 方案 B：侧栏轨道从 62px 调回 80px（88px 的 −9%）；唯一允许 <13px 字号的位置是侧栏轨道里的保存状态 */
   const smallBlocks = [...noCmt.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => [...m[2].matchAll(/font-size\s*:\s*([\d.]+)px/g)].some((x) => parseFloat(x[1]) < 13));
   const smallOutsideSidebar = smallBlocks.filter((m) => !/\.sidebar/.test(m[1]));
   ok(smallOutsideSidebar.length === 0, "15-plan-b.css：<13px 字号只允许出现在侧栏图标轨道（其余仍 ≥13px）", smallOutsideSidebar.map((m) => m[1].trim().slice(0, 44)));
   const smallVals = [...noCmt.matchAll(/font-size\s*:\s*([\d.]+)px/g)].map((m) => parseFloat(m[1])).filter((n) => n < 13);
-  ok(smallVals.length > 0 && smallVals.every((n) => n >= 11), "侧栏轨道字号下限 11px（导航 11.5px / 状态 11px）", smallVals);
-  ok(/@media\s*\(min-width:\s*921px\)\s*\{[\s\S]{0,400}\.sidebar\s*\{[\s\S]{0,160}width:\s*62px/.test(noCmt), "桌面（≥921px）侧栏为 62px 图标轨道（原 88px 的 −30%）");
-  ok(/\.sidebar\s+\.sb-item\s*\{[\s\S]{0,360}gap:\s*2px[\s\S]{0,120}padding:\s*4px 1px 3px[\s\S]{0,80}font-size:\s*11\.5px/.test(noCmt), "导航项缩小 30%：文字 11.5px、单项约 51×37");
-  ok(/\.sidebar\s+\.sb-item\s+\.sb-ico\s+\.ui-icon\s*\{[\s\S]{0,80}width:\s*15px[\s\S]{0,40}height:\s*15px/.test(noCmt), "导航图标 22→15px");
-  ok(/\.sidebar\s+\.sb-theme,\s*\.sidebar\s+\.sb-backup\s*\{[\s\S]{0,120}width:\s*28px[\s\S]{0,60}height:\s*28px/.test(noCmt), "底部主题 / 备份按钮 38→28px");
-  ok(/\.main\s*\{[\s\S]{0,80}margin-left:\s*62px/.test(noCmt), "主区让位 62px 轨道（margin-left: 62px）");
+  ok(smallVals.length > 0 && smallVals.every((n) => n >= 12.5), "侧栏轨道字号下限 12.5px（导航回到 13px / 保存状态 12.5px）", smallVals);
+  ok(/@media\s*\(min-width:\s*921px\)\s*\{[\s\S]{0,400}\.sidebar\s*\{[\s\S]{0,160}width:\s*80px/.test(noCmt), "桌面（≥921px）侧栏为 80px 图标轨道（88px 的 −9%，2026-12-27 从 62px 调回）");
+  ok(/\.sidebar\s+\.sb-item\s*\{[\s\S]{0,360}gap:\s*4px[\s\S]{0,120}padding:\s*6px 1px 5px[\s\S]{0,80}font-size:\s*13px/.test(noCmt), "导航项：文字 13px、单项约 64×50");
+  ok(/\.sidebar\s+\.sb-item\s+\.sb-ico\s+\.ui-icon\s*\{[\s\S]{0,80}width:\s*20px[\s\S]{0,40}height:\s*20px/.test(noCmt), "导航图标 20px");
+  ok(/\.sidebar\s+\.sb-mark\s*\{[\s\S]{0,80}width:\s*34px[\s\S]{0,60}height:\s*34px/.test(noCmt), "品牌标 .sb-mark 34×34");
+  ok(/\.sidebar\s+\.sb-theme,\s*\.sidebar\s+\.sb-backup\s*\{[\s\S]{0,120}width:\s*34px[\s\S]{0,60}height:\s*34px/.test(noCmt), "底部主题 / 备份按钮 34×34");
+  ok(/\.main\s*\{[\s\S]{0,80}margin-left:\s*80px/.test(noCmt), "主区让位 80px 轨道（margin-left: 80px）");
   ok(/\.layout\.page-action-center\s+\.ac-deck-col-left\s*\{[\s\S]{0,160}gap:\s*10px/.test(noCmt) && /\.ac-deck-col-left\s+\.ac-habits-dock\s*\{[\s\S]{0,120}flex:\s*0 0 auto/.test(noCmt), "左栏上下分卡：习惯卡 auto 高不拉伸，任务卡占满余高");
   ok(/\.action-center-page\s+\.ac-habit-chip\s*\{[\s\S]{0,320}height:\s*36px/.test(noCmt) && /\.action-center-page\s+\.ac-habit-detail\s*\{[\s\S]{0,200}dashed/.test(noCmt), "习惯胶囊 36px 高 + 详情面板虚线框样式就位");
   ok(/\.layout\.page-action-center\s*\{[\s\S]{0,300}100vh[\s\S]{0,160}overflow:\s*hidden/.test(noCmt), "行动中心页锁 100vh + overflow:hidden（一屏固定）");
