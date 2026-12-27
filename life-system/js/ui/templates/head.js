@@ -14,6 +14,7 @@
         <div class="sb-name">生活系统</div>
         <div class="sb-sub">把生活变成可回看的进展</div>
       </div>
+      <button class="sb-close" type="button" @click="navOpen=false" aria-label="关闭导航" title="关闭导航"><span aria-hidden="true">✕</span></button>
     </div>
     <nav class="sb-nav">
       <div v-for="g in navGroups" :key="g.label" class="sb-group">
@@ -47,7 +48,7 @@
   <div v-if="navOpen" class="nav-mask" @click="navOpen=false"></div>
 
   <main class="main">
-    <button class="nav-toggle" @click="navOpen=true" aria-label="打开导航"><ui-icon name="menu" /></button>
+    <button class="nav-toggle" :class="{ 'is-open': navOpen }" @click="navOpen=true" :aria-label="navOpen ? '关闭导航' : '打开导航'" :aria-expanded="navOpen ? 'true' : 'false'"><ui-icon name="menu" /></button>
 
     <div v-if="msg" class="msg msg-ok" role="status" aria-live="polite">{{ msg }}</div>
     <div v-if="err" class="msg msg-err" role="alert">{{ err }}</div>

@@ -71,7 +71,10 @@ const allNew = new Set([
  * showSettings —— 设置从弹层改为嵌入页 page='mine' 后移除
  * toggleActive / restoreAndActivateHabit —— 习惯按滴答清单收敛为「进行中 / 已归档」两态后移除（归档区一键恢复即可）
  * 体检第二轮死方法清理（2026-12-22，全仓 grep 零引用 + 模板/测试无断言）：
- * checkinRate / recentWeeks / ringStats / monthDots / fmtMoney / focusAdd —— 旧版单体遗留，拆分后无调用方 */
+ * checkinRate / recentWeeks / ringStats / monthDots / fmtMoney / focusAdd —— 旧版单体遗留，拆分后无调用方
+ * 复盘页「生活趣事」独立卡片下线（2026-12-26，趣事并入周复盘第 4 项 weekSummaries[wk].fun）：
+ *   funList / addFun / removeFun / funEvents / ff / funFilter / tags（旧 ed.tags 编辑态）—— 有意移除，旧 fun_events 表只读归档
+ * */
 const KNOWN_REMOVED = new Set([
   "pages",
   "pageMeta", "search", "searchFocus", "searchResults", "blurSearch",
@@ -80,7 +83,8 @@ const KNOWN_REMOVED = new Set([
   "streak",
   "showSettings",
   "toggleActive",
-  "checkinRate", "recentWeeks", "ringStats", "monthDots", "fmtMoney", "focusAdd"
+  "checkinRate", "recentWeeks", "ringStats", "monthDots", "fmtMoney", "focusAdd",
+  "funList", "addFun", "removeFun", "funEvents", "ff", "funFilter", "tags"
 ]);
 const missing = [...oldKeys.methods, ...oldKeys.data].filter((k) => !allNew.has(k) && !KNOWN_REMOVED.has(k));
 /* 真冲突 = 同一个方法名在两个及以上文件出现（data() 是各 mixin 生命周期钩子，排除） */

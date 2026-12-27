@@ -434,7 +434,7 @@ T.actionCenter = `
           <div class="ac-goal-stack">
             <section class="ac-block ac-block-goal month-goal-card" :class="{collapsed: !acYearOpen}">
               <header class="ac-block-head">
-                <button type="button" class="ac-block-toggle" :aria-expanded="acYearOpen" @click="acYearOpen = !acYearOpen">
+                <button type="button" class="ac-block-toggle" :aria-expanded="acYearOpen" @click="toggleAcYear">
                   <span class="ac-block-ico year"><ui-icon name="sprout" /></span>
                   <span class="ac-block-title">年度目标</span>
                   <span class="ac-block-sub"><b v-if="ygYM !== thisYear">{{ ygYM }} 年 · </b>{{ yearGoalStats.done }}/{{ yearGoalStats.total }} 完成 · 平均 {{ yearGoalStats.avg }} 分</span>
@@ -571,6 +571,7 @@ T.actionCenter = `
               <div v-if="!col.tasks.length && !col.habits.length" class="kb-empty">暂无任务，拖到这里</div>
             </div>
             <button v-if="col.key==='done'&&col.taskTotal>col.tasks.length" class="kb-more-link" @click="boardDoneOpen=true">查看全部 {{ col.taskTotal }} 条 ›</button>
+            <button v-if="col.key==='done'&&boardDoneOpen&&col.taskTotal>col.tasks.length" class="kb-more-link" @click="boardDoneOpen=false">收起 ‹</button>
             <div v-if="boardAdding===col.key" class="kb-composer">
               <input class="kb-add-input" v-model="boardDraftTitle" placeholder="输入标题，回车添加" @keyup.enter="addBoardTask(col.key)" @keyup.esc="boardDraftTitle='';boardAdding=''" @blur="addBoardTask(col.key)">
             </div>
@@ -607,14 +608,14 @@ T.actionCenter = `
           <div class="ac-cal-weekdays">
             <span v-for="w in ['一','二','三','四','五','六','日']" :key="w">{{ w }}</span>
           </div>
-          <div class="ac-cal-grid">
-            <div v-for="day in calendarDays" :key="day.date" class="ac-cal-day" :class="{out: !day.inMonth, today: day.isToday, weekend: day.weekend, rest: day.isRestDay, holiday: day.isHoliday, workday: day.isMakeupWorkday}" :title="day.restTip">
+          <div class="ac-cal-grid" :style="{ '--cal-weeks': calendarWeeks }">
+            <div v-for="day in calendarDays" :key="day.date" class="ac-cal-day" :class="{out: !day.inMonth, today: day.isToday, weekend: day.weekend, rest: day.isRestDay, holiday: day.isHoliday, workday: day.isMakeupWorkday}" :title="day.restTip" @click="day.inMonth && createTaskOnDate(day.date)">
               <div class="ac-cal-dayhead">
                 <span class="ac-cal-daynum">{{ day.day }}</span>
                 <span class="ac-cal-daystate">
                   <span v-if="day.inMonth && day.isRestDay" class="ac-cal-badge rest">休</span>
                   <span v-else-if="day.inMonth && day.isMakeupWorkday" class="ac-cal-badge work">班</span>
-                  <button class="ac-cal-add" :aria-label="'在 ' + day.date + ' 添加任务'" @click="createTaskOnDate(day.date)"><ui-icon name="plus" /></button>
+                  <button class="ac-cal-add" :aria-label="'在 ' + day.date + ' 添加任务'" @click.stop="createTaskOnDate(day.date)"><ui-icon name="plus" /></button>
                 </span>
               </div>
               <div v-if="day.inMonth && day.holidayFirst" class="ac-cal-holiday">{{ day.holiday }}</div>
@@ -625,7 +626,7 @@ T.actionCenter = `
                   </div>
                   <span v-if="day.annis.length > 2" class="ac-cal-more">+{{ day.annis.length - 2 }} 个倒数日</span>
                 </template>
-                <button v-for="t in day.tasks.slice(0, 3)" :key="t.id" class="ac-cal-task" :class="{done: taskDoneOn(t, day.date), doing: !isRecurringTask(t) && t.status==='doing', recur: isRecurringTask(t), skip: isRecurringTask(t) && taskDayMark(t, day.date)==='skip', moved: isRecurringTask(t) && taskDayMark(t, day.date)==='moved', missed: isRecurringTask(t) && taskDayMark(t, day.date)==='missed'}" :title="isRecurringTask(t) ? '周期 · ' + taskSchedLabel(t) + ' · ' + t.title + (taskDayMark(t, day.date)==='done' ? ' · 已完成' : taskDayMark(t, day.date)==='skip' ? ' · 已跳过这次' : taskDayMark(t, day.date)==='moved' ? ' · 已改期' : taskDayMark(t, day.date)==='missed' ? ' · 已错过' : '') : t.title" @click="selectedTaskId=t.id">{{ isRecurringTask(t) ? '↻ ' : '' }}{{ t.title }}</button>
+                <button v-for="t in day.tasks.slice(0, 3)" :key="t.id" class="ac-cal-task" :class="{done: taskDoneOn(t, day.date), doing: !isRecurringTask(t) && t.status==='doing', recur: isRecurringTask(t), skip: isRecurringTask(t) && taskDayMark(t, day.date)==='skip', moved: isRecurringTask(t) && taskDayMark(t, day.date)==='moved', missed: isRecurringTask(t) && taskDayMark(t, day.date)==='missed'}" :title="isRecurringTask(t) ? '周期 · ' + taskSchedLabel(t) + ' · ' + t.title + (taskDayMark(t, day.date)==='done' ? ' · 已完成' : taskDayMark(t, day.date)==='skip' ? ' · 已跳过这次' : taskDayMark(t, day.date)==='moved' ? ' · 已改期' : taskDayMark(t, day.date)==='missed' ? ' · 已错过' : '') : t.title" @click.stop="selectedTaskId=t.id">{{ isRecurringTask(t) ? '↻ ' : '' }}{{ t.title }}</button>
                 <span v-if="day.tasks.length > 3" class="ac-cal-more">+{{ day.tasks.length - 3 }} 项任务</span>
                 <div v-for="g in day.goals.slice(0, 1)" :key="g.id" class="ac-cal-goal" :title="g.text"><i></i>{{ g.text }}</div>
                 <span v-if="day.goals.length > 1" class="ac-cal-more">+{{ day.goals.length - 1 }} 个目标</span>

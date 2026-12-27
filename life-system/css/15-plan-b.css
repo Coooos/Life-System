@@ -409,12 +409,8 @@
   .layout.page-action-center .ac-goal-stack {
     gap: 10px;
   }
-  /* 兼容年度目标块仍在 grid 外的中间状态：折叠时只占一条，展开超高时内部滚动 */
-  .layout.page-action-center .ac-list-view > .ac-goal-stack {
-    flex: none;
-    max-height: 42%;
-    overflow-y: auto;
-  }
+  /* 2026-12-26：原 `.ac-list-view > .ac-goal-stack{max-height:42%;overflow-y:auto}` 选择器永不匹配
+   * （stack 父级是 .ac-deck-col-right），已删；年度目标展开由 toggleAcYear() 滚进视野，右栏自身滚动。 */
 
   /* ---------- 3.2 看板视图：三列等高，卡片列表内部滚动 ---------- */
   .layout.page-action-center .ac-board-view .kb-board {
@@ -473,7 +469,7 @@
   .layout.page-action-center .ac-cal-grid {
     flex: 1 1 auto;
     min-height: 0;
-    grid-template-rows: repeat(6, minmax(0, 1fr));
+    grid-template-rows: repeat(var(--cal-weeks, 6), minmax(0, 1fr));
     gap: 5px;
   }
   .layout.page-action-center .ac-cal-day {

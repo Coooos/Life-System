@@ -1,6 +1,7 @@
-/* templates/review.js — 复盘页（方案 A「评分台」：周评分 + 周复盘书写 + 近 8 周柱图；月总结 / 收支 / 趣事保留）
+/* templates/review.js — 复盘页（方案 A「评分台」：周评分 + 周复盘书写 + 近 8 周柱图；月总结 / 收支保留）
  * 依赖：js/ui/templates/_base.js（提供 window.TPL）。
  * 2026-12-22 AABBB：复盘页排版落地为方案 A，数据全部走真实 computed / 既有方法。
+ * 2026-12-26：底部独立「生活趣事」卡删除；「趣事」成为本周复盘 JOURNAL 的第 4 项（weekDraft.fun → weekSummaries[wk].fun）。
  */
 (function () {
   "use strict";
@@ -87,7 +88,9 @@
           <textarea id="rv-j-sc" v-model="weekDraft.shortcomings" class="rv-j-ta" rows="3" placeholder="本周不足"></textarea>
           <label class="rv-j-label" for="rv-j-np">03 · 下周 3 件事 NEXT WEEK</label>
           <textarea id="rv-j-np" v-model="weekDraft.nextPlan" class="rv-j-ta" rows="3" placeholder="下周计划"></textarea>
-          <div class="rv-j-footer">
+          <label class="rv-j-label" for="rv-j-fun">04 · 趣事 FUN MOMENTS</label>
+          <textarea id="rv-j-fun" v-model="weekDraft.fun" class="rv-j-ta rv-j-ta-fun" rows="3" placeholder="本周发生的有趣、值得记住的小事…"></textarea>
+          <div class="rv-j-footer" :class="{ 'is-override': weekDraft.override }">
             <div class="rv-auto">
               <span class="rv-auto-item">自动附带：完成 <b>{{ reviewAutoAttach.done === null ? '—' : reviewAutoAttach.done }}</b> 项</span>
               <span class="rv-auto-item">打卡 <b>{{ reviewAutoAttach.rateText }}</b></span>
@@ -112,8 +115,10 @@
           </div>
           <div class="rv-bars">
             <div v-for="b in reviewTrendBars" :key="b.key" class="rv-bar-col" :class="{on: b.cur, empty: b.score === null}">
-              <span class="rv-bar-vv">{{ b.score === null ? '' : b.score.toFixed(1) }}</span>
-              <span class="rv-bar-track"><i class="rv-bar-bx" :style="{height: reviewBarHeight(b.score) + 'px'}"></i></span>
+              <span class="rv-bar-track">
+                <span class="rv-bar-vv" v-if="b.score !== null" :style="{bottom: (reviewBarHeight(b.score) + 4) + 'px'}">{{ b.score.toFixed(1) }}</span>
+                <i class="rv-bar-bx" :style="{height: reviewBarHeight(b.score) + 'px'}"></i>
+              </span>
               <span class="rv-bar-ll">{{ b.label }}</span>
             </div>
           </div>
@@ -132,7 +137,8 @@
               <span class="trend-name"><i class="trend-swatch sw-w"></i>周评分</span>
               <span class="trend-range">近 8 周</span>
             </div>
-            <svg v-if="weekTrend.has" class="trend-svg svg-w" viewBox="0 0 560 212" role="img" aria-label="近8周评分趋势折线图">
+            <div v-if="weekTrend.has" class="chart-scroll">
+            <svg class="trend-svg svg-w" viewBox="0 0 560 212" role="img" aria-label="近8周评分趋势折线图">
               <defs>
                 <linearGradient id="tgWR" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.30"/>
@@ -153,6 +159,7 @@
                 <text v-for="t in weekTrend.xl" :key="'wx' + t.x" :x="t.x" :y="t.y" :class="['trend-xk', {cur: t.cur}]">{{ t.label }}</text>
               </g>
             </svg>
+            </div>
             <div v-else class="db-empty">近 8 周还没有周评分记录——每周做完复盘，趋势会在这里出现</div>
           </div>
           <div class="trend-panel">
@@ -160,7 +167,8 @@
               <span class="trend-name"><i class="trend-swatch sw-m"></i>月评分</span>
               <span class="trend-range">近 12 月</span>
             </div>
-            <svg v-if="monthTrend.has" class="trend-svg svg-m" viewBox="0 0 560 212" role="img" aria-label="近12个月评分趋势折线图">
+            <div v-if="monthTrend.has" class="chart-scroll">
+            <svg class="trend-svg svg-m" viewBox="0 0 560 212" role="img" aria-label="近12个月评分趋势折线图">
               <defs>
                 <linearGradient id="tgMR" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stop-color="var(--cyan)" stop-opacity="0.30"/>
@@ -181,6 +189,7 @@
                 <text v-for="t in monthTrend.xl" :key="'mx' + t.x" :x="t.x" :y="t.y" :class="['trend-xk', {cur: t.cur}]">{{ t.label }}</text>
               </g>
             </svg>
+            </div>
             <div v-else class="db-empty">近 12 个月还没有评分记录</div>
           </div>
         </div>
@@ -222,12 +231,12 @@
       <div class="card finance-card">
         <div class="card-title">
           <h3><span class="t-ico t-amber"><ui-icon name="wallet" /></span>每月收支 · {{ fYM }}</h3>
+          <span class="muted small">总账 · 明细 · 预算 · 复盘</span>
           <div class="month-switch">
             <button class="btn btn-sm" @click="shiftF(-1)" aria-label="上一月">‹</button>
             <span class="switch-label">{{ fYM }}</span>
             <button class="btn btn-sm" @click="shiftF(1)" aria-label="下一月">›</button>
           </div>
-          <span class="muted small">总账 · 明细 · 预算 · 复盘</span>
         </div>
 
         <!-- 收支总览 -->
@@ -320,51 +329,6 @@
             <button class="btn btn-primary" @click="saveFinanceReview">保存财务复盘</button>
             <span class="sum-hint">复盘评分会记入积分；大额明细可点 ✕ 删除</span>
           </div>
-        </div>
-      </div>
-
-      <div class="card fun-card">
-        <div class="card-title">
-          <h3><span class="t-ico t-rose"><ui-icon name="heart" /></span>生活趣事 <span class="muted small">{{ centerFunLabel }} · {{ centerFunTotal }} 条</span></h3>
-          <div class="fun-quick-form">
-            <button class="btn btn-sm btn-ghost" @click="toggleFunScope">{{ funScope==='all' ? '‹ 回到本月' : '查看全部' }}</button>
-            <input v-model="ff.content" class="fun-input" placeholder="记一件今天值得记住的事…" @keyup.enter="addFun">
-            <input v-model="ff.tags" class="fun-tags" placeholder="标签">
-            <button class="btn btn-primary btn-sm" @click="addFun">记下</button>
-          </div>
-        </div>
-        <div v-if="centerFunList.length" class="tl">
-          <div v-for="e in centerFunList" :key="e.id" class="tl-node">
-            <span class="tl-dot"></span>
-            <div class="tl-body">
-              <div class="tl-head">
-                <span class="tl-date-pill">{{ e.date }}</span>
-                <div class="tl-tools">
-                  <button class="tl-del" title="编辑时间与内容" @click="startEditFun(e)">✎</button>
-                  <button class="tl-del" title="删除" @click="removeFun(e.id)">✕</button>
-                </div>
-              </div>
-              <div v-if="reviewEditingId===e.id" class="fun-edit-form">
-                <input v-model="ed.date" type="date" class="fun-edit-date" aria-label="日期">
-                <textarea v-model="ed.content" rows="2" class="fun-edit-content" placeholder="内容"></textarea>
-                <input v-model="ed.tags" class="fun-edit-tags" placeholder="标签">
-                <div class="fun-edit-actions">
-                  <button class="btn btn-primary btn-sm" @click="saveEditFun">保存</button>
-                  <button class="btn btn-sm btn-ghost" @click="cancelEditFun">取消</button>
-                </div>
-              </div>
-              <div v-else class="tl-text">{{ e.content }}<template v-for="t in (e.tags || '').split(',')" :key="t"><span v-if="t.trim()" class="tag">{{ t.trim() }}</span></template></div>
-            </div>
-          </div>
-        </div>
-        <div v-else class="empty-state">
-          <span class="es-emoji es-rose"><ui-icon name="heart" /></span>
-          <span class="es-title">{{ funScope==='all' ? '还没有趣事' : '这个月还没有趣事' }}</span>
-          <span class="es-text">{{ funScope==='all' ? '遇到开心、值得回味的小事，随手记下来' : '上面记一条，或点「查看全部」回看以前' }}</span>
-        </div>
-        <div v-if="centerFunTotal > centerFunList.length" class="action-more">
-          <template v-if="funScope==='all'">共 {{ centerFunTotal }} 条，这里显示最近 {{ centerFunList.length }} 条</template>
-          <template v-else>本月共 {{ centerFunTotal }} 条，显示最近 5 条 · <button class="btn btn-sm btn-ghost" @click="toggleFunScope">查看全部</button></template>
         </div>
       </div>
     </section>

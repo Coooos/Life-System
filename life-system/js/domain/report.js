@@ -1,7 +1,8 @@
 /* report.js — 月度复盘报告生成器（纯函数，可 node 单测）
  * 输入：store 形状对象（habits/habitLogs/goals/yearGoals/weekScores/weekSummaries/
- *       monthSummaries/funEvents/transactions/financeReviews/budgets/settings/tasks/taskLogs）+ ym
+ *       monthSummaries/transactions/financeReviews/budgets/settings/tasks/taskLogs）+ ym
  * 输出：Markdown 月度报告（五块事实 + 评判指令模板），供用户上传豆包让 AI 评判
+ * 注：生活趣事已并入周复盘第 4 项 weekSummaries[wk].fun（旧 funEvents 不再读取）
  * 依赖：engine.js / rules-config.js / tasks.js（P1② 任务汇总）
  */
 (function (global) {
@@ -21,9 +22,9 @@
         if (seen[wk]) continue;
         seen[wk] = 1;
         const sm = (store.weekSummaries || {})[wk];
-        const has = sm && (sm.highlights || sm.shortcomings || sm.nextPlan);
+        const has = sm && (sm.highlights || sm.shortcomings || sm.nextPlan || sm.fun);
         if (has || (store.weekScores || {})[wk]) {
-          out.push({ wk, score: E.weekAvgScore(store, wk), highlights: sm ? sm.highlights : "", shortcomings: sm ? sm.shortcomings : "", nextPlan: sm ? sm.nextPlan : "" });
+          out.push({ wk, score: E.weekAvgScore(store, wk), highlights: sm ? sm.highlights : "", shortcomings: sm ? sm.shortcomings : "", nextPlan: sm ? sm.nextPlan : "", fun: sm ? (sm.fun || "") : "" });
         }
       }
       return out;
@@ -48,7 +49,6 @@
       const reviewed = txs.filter((t) => t.review_verdict);
       const fr = (store.financeReviews || {})[ym] || {};
       const goals = (store.goals || {})[ym] || [];
-      const funs = (store.funEvents || []).filter((e) => e.date && e.date.slice(0, 7) === ym);
       const yearGoals = store.yearGoals || [];
       const habits = (store.habits || []).filter((x) => x.active);
 
@@ -70,7 +70,6 @@
         const pct = Math.round(E.goalProgress(gg) * 100);
         return (pct >= 100 ? "✓" : "○") + gg.text + "（进度 " + pct + "%）";
       }).join("；") : "未设定"));
-      push("- 生活趣事：" + (funs.length ? funs.slice(0, 5).map((f) => f.date + " " + f.content).join("；") : "无"));
       push("- 财务：总收入 ¥" + fin.inc.toFixed(2) + "，总支出 ¥" + fin.out.toFixed(2) + "，结余 ¥" + fin.bal.toFixed(2) + (fin.hasSummary ? "（总账）" : "（按大笔明细估算）") + (bud !== null ? "，预算剩余 ¥" + bud.toFixed(2) : "，未设预算"));
       push("- 大额支出价值评价：已评价 " + reviewed.length + "/" + txs.length + " 笔" + (reviewed.length ? "，平均 " + (reviewed.reduce((a, t) => a + (+t.review_score || 0), 0) / reviewed.length).toFixed(1) + "/5" : ""));
 
@@ -102,6 +101,7 @@
           if (ww.highlights) push("- 亮点：" + ww.highlights);
           if (ww.shortcomings) push("- 不足：" + ww.shortcomings);
           if (ww.nextPlan) push("- 下周计划：" + ww.nextPlan);
+          if (ww.fun) push("- 趣事：" + ww.fun);
         });
         push("");
       }

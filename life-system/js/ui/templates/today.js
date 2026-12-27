@@ -12,7 +12,7 @@
           <span class="today-kicker">{{ todayStr }}</span>
           <h1>今天，先完成最重要的一步</h1>
           <p v-if="todayActionCount">还有 <b>{{ todayActionCount }}</b> 项待完成 · 已完成 {{ todayDoneCount }} 个习惯</p>
-          <p v-else>今天的行动已经完成，可以安心记录一点值得记住的事。</p>
+          <p v-else>今天的行动已经完成，可以去复盘看看这一周过得怎么样。</p>
         </div>
         <div class="today-command-action">
           <button v-if="nextTodayAction && nextTodayAction.type==='habit'" class="btn btn-primary today-primary-action" @click="toggleTodayHabit(nextTodayAction.id)">
@@ -21,7 +21,7 @@
           <button v-else-if="nextTodayAction && nextTodayAction.type==='action'" class="btn btn-primary today-primary-action" @click="completeAction(findAction(nextTodayAction.id))">
             {{ nextTodayAction.label }}
           </button>
-          <button v-else class="btn btn-primary" @click="focusFun">记录一件趣事</button>
+          <button v-else class="btn btn-primary" @click="goPage('review')">写本周复盘</button>
           <button class="today-more" @click="goPage('dashboard')">查看本月状态 →</button>
         </div>
       </div>
@@ -258,35 +258,7 @@
         </div>
       </div>
 
-      <div class="card">
-        <div class="card-title">
-          <h3><span class="t-ico t-sky"><ui-icon name="heart" /></span>生活趣事</h3>
-          <div class="form-row" style="margin:0;gap:6px">
-            <input class="fun-input" v-model="ff.content" placeholder="记一件今天值得记住的事…" style="width:260px;max-width:40vw" @keyup.enter="addFun">
-            <input v-model="ff.tags" placeholder="标签" style="width:100px">
-            <button class="btn btn-primary btn-sm" @click="addFun">记下</button>
-          </div>
-        </div>
-        <div v-if="!funList.length" class="empty-state">
-          <span class="es-emoji es-rose"><ui-icon name="heart" /></span>
-          <span class="es-title">还没有趣事</span>
-          <span class="es-text">遇到开心、值得回味的小事，随手记下来</span>
-        </div>
-        <!-- 时间线：左侧竖线 + 圆点，日期用胶囊，读起来像一条轨迹而不是表格 -->
-        <div v-if="funList.length" class="tl">
-          <div v-for="e in funList" :key="e.id" class="tl-node">
-            <span class="tl-dot"></span>
-            <div class="tl-body">
-              <div class="tl-head">
-                <span class="tl-date-pill">{{ e.date }}</span>
-                <button class="tl-del" title="删除" @click="removeFun(e.id)">✕</button>
-              </div>
-              <div class="tl-text">{{ e.content }}<template v-for="t in (e.tags || '').split(',')" :key="t"><span v-if="t.trim()" class="tag">{{ t.trim() }}</span></template></div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
+      </section>
 `;
   if (typeof LS !== "undefined" && LS.register) LS.register("ui.templates.today", ["ui.templates"], T.today);
 })();

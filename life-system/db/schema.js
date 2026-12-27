@@ -9,7 +9,7 @@
  */
 "use strict";
 
-const SCHEMA_VERSION = 20;
+const SCHEMA_VERSION = 21;
 
 /* 生命周期字段：所有实体表共用的列定义片段 */
 const LIFECYCLE = `
@@ -138,6 +138,7 @@ const TABLES = [
     highlights TEXT NOT NULL DEFAULT '',
     shortcomings TEXT NOT NULL DEFAULT '',
     next_plan TEXT NOT NULL DEFAULT '',
+    fun TEXT NOT NULL DEFAULT '',
     score REAL,
     override INTEGER NOT NULL DEFAULT 0,
     total REAL NOT NULL DEFAULT 0,
@@ -430,7 +431,7 @@ const COLLECTIONS = {
   },
   weekSummaries: {
     table: "week_summaries", kind: "mapObj", keyCol: "week_key",
-    cols: ["highlights", "shortcomings", "nextPlan", "score", "override", "total"],
+    cols: ["highlights", "shortcomings", "nextPlan", "fun", "score", "override", "total"],
     colMap: { nextPlan: "next_plan" }, nums: ["score", "total"], bools: ["override"]
   },
   monthSummaries: {
@@ -438,6 +439,7 @@ const COLLECTIONS = {
     cols: ["highlights", "shortcomings", "nextPlan", "score"],
     colMap: { nextPlan: "next_plan" }, nums: ["score"]
   },
+  /* 旧「生活趣事」表：2026-12-26 起界面不再读写，仅作历史归档保留（数据迁移到 week_summaries.fun，见 tools/migrate-fun-events.js） */
   funEvents: {
     table: "fun_events", kind: "rows",
     cols: ["id", "date", "content", "tags"]
@@ -553,7 +555,8 @@ const COLUMN_UPGRADES = {
   month_summaries: [{ col: "score", ddl: "score REAL" }],
   week_summaries: [
     { col: "override", ddl: "override INTEGER NOT NULL DEFAULT 0" },
-    { col: "total", ddl: "total REAL NOT NULL DEFAULT 0" }
+    { col: "total", ddl: "total REAL NOT NULL DEFAULT 0" },
+    { col: "fun", ddl: "fun TEXT NOT NULL DEFAULT ''" }
   ],
   year_goals: [
     { col: "archived", ddl: "archived INTEGER NOT NULL DEFAULT 0" },

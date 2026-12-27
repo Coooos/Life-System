@@ -115,7 +115,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  padding: 14px 16px 15px;
+  padding: 16px 18px;   /* 与详情卡（全局 .card 18px 20px）同一档密度（2026-12-26 审查） */
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
@@ -145,14 +145,14 @@
 .health-page .hr-ph-t em {
   font-style: normal;
   font-family: var(--mono);
-  font-size: 8.5px;
+  font-size: 10px;          /* 纯装饰英文眉题：不低于 10px */
   letter-spacing: .14em;
   color: var(--faint);
   white-space: nowrap;
 }
 .health-page .hr-ph-r {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 12.5px;        /* 数据性副标题（日期/状态/次数）提到 12.5px（2026-12-26 审查：原 10px） */
   color: var(--muted);
   white-space: nowrap;
 }
@@ -176,20 +176,21 @@
 }
 .health-page .hr-foot {
   margin-top: 8px;
-  font-size: 10.5px;
+  font-size: 12px;
   line-height: 1.5;
   color: var(--faint);
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
 }
+/* 操作链接沉底：同排卡片等高时按钮贴齐卡片底边；padding-top 保最小间距（2026-12-26 审查） */
 .health-page .hr-card-btn {
-  margin-top: 10px;
+  margin-top: auto;
+  padding: 10px 0 0 0;
   align-self: flex-start;
-  padding: 0;
   border: 0;
   background: transparent;
   color: var(--accent);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
@@ -229,14 +230,14 @@
   font-family: var(--mono);
 }
 .health-page .hr-ring-mid b { font-size: 17px; font-weight: 700; line-height: 1; color: var(--text); }
-.health-page .hr-ring-mid span { font-size: 9px; color: var(--faint); margin-top: 3px; }
+.health-page .hr-ring-mid span { font-size: 11px; color: var(--faint); margin-top: 3px; }
 .health-page .hr-kv { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .health-page .hr-kvrow {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
   gap: 8px;
-  font-size: 11.5px;
+  font-size: 13px;
   padding: 4px 0;
 }
 .health-page .hr-kvrow > span { color: var(--muted); }
@@ -265,13 +266,15 @@
   border: 1px solid var(--line-soft);
   border-radius: 7px;
   background: var(--bg-1);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.45;
   color: var(--faint);
 }
+/* 已完成格：日期/时长用 --muted，暗色下由 4.02:1 提到 ≥4.5:1（2026-12-26 审查） */
+.health-page .hr-slot.on span { color: var(--muted); }
 .health-page .hr-slot b {
   display: block;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--muted);
   white-space: nowrap;
@@ -327,11 +330,11 @@
   justify-content: space-between;
   margin-top: 6px;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11.5px;
   color: var(--faint);
 }
 .health-page .hr-sep { height: 1px; background: var(--line-soft); margin: 10px 0 8px; }
-.health-page .hr-month-row { font-size: 11.5px; }
+.health-page .hr-month-row { font-size: 12.5px; }
 
 /* ==================== 体检指标卡 ==================== */
 .health-page .hr-vtiles {
@@ -348,7 +351,7 @@
 }
 .health-page .hr-vk {
   display: block;
-  font-size: 10.5px;
+  font-size: 12.5px;
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -396,7 +399,7 @@
   gap: 8px;
   padding: 7px 0;
   border-bottom: 1px solid var(--line-soft);
-  font-size: 12px;
+  font-size: 13px;
   min-width: 0;
 }
 .health-page .hr-rec-row:last-child { border-bottom: 0; }
@@ -409,10 +412,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* 空备注是占位不是数据：弱化显示（原「未填备注」加粗像真实内容；2026-12-26 审查） */
+.health-page .hr-rec-note.empty { color: var(--faint); font-weight: 400; }
 .health-page .hr-rec-meta {
   flex: none;
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--faint);
   white-space: nowrap;
 }
@@ -427,7 +432,7 @@
   background: var(--bg-1);
   color: var(--muted);
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.5;
   white-space: nowrap;
 }
@@ -456,7 +461,7 @@
   display: block;
   margin-bottom: 6px;
   font-family: var(--mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: .1em;
   color: var(--faint);
   text-transform: uppercase;
@@ -466,11 +471,13 @@
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--muted);
 }
 .health-page .hr-dist-num { font-family: var(--mono); color: var(--faint); white-space: nowrap; }
-.health-page .hr-empty-inline { padding: 10px 0; font-size: 12px; color: var(--faint); }
+.health-page .hr-empty-inline { padding: 10px 0; font-size: 13px; color: var(--faint); }
+/* 体检 Bento 空态：吃掉剩余高度居中（同排等高卡底部不留 39–63px 空白） */
+.health-page .hr-c5 .hr-empty { flex: 1; display: flex; flex-direction: column; justify-content: center; }
 
 /* ==================== 伤病通栏 ==================== */
 .health-page .hr-injury {
@@ -489,7 +496,7 @@
 }
 .health-page .hr-injury-part { font-size: 13.5px; font-weight: 700; color: var(--text); }
 .health-page .hr-injury-range {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--muted);
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
@@ -551,4 +558,12 @@
   .health-page .hr-detail .card-title { flex-wrap: wrap; align-items: flex-start; row-gap: 10px; }
   .health-page .hr-detail .card-title h3 { white-space: nowrap; }
   .health-page .hr-detail .shop-tools { flex-wrap: wrap; row-gap: 8px; }
+  /* 手机端表单：label 与自己的输入框成对成行（grid: 标签列 + 控件列），不再「孤儿标签」折行（2026-12-26 审查） */
+  .health-page .h-form .form-row { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 8px; }
+  .health-page .h-form .form-row > label { min-width: 0; white-space: nowrap; }
+  .health-page .h-form .form-row > input,
+  .health-page .h-form .form-row > select { width: 100% !important; min-width: 0 !important; max-width: 100%; }
+  .health-page .h-form .form-row > .btn { justify-self: start; }
+  .health-page .h-form .form-row > .h-hint-inline,
+  .health-page .h-form .form-row > span { grid-column: 1 / -1; }
 }

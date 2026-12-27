@@ -1,6 +1,6 @@
 /* app.js — 生活系统应用层 v3.0（Vue 3 options API，侧边栏布局 + 蓝白主题）
  * 依赖：vue / rules-config / engine / store / report / js/ui/templates/*
- *       app-life.mixin（打卡/目标）/ app-review.mixin（周月复盘/趣事）/ app-finance.mixin（财务）/ app-shop.mixin（积分商城）
+ *       app-life.mixin（打卡/目标）/ app-review.mixin（周月复盘）/ app-finance.mixin（财务）/ app-shop.mixin（积分商城）
  * 本文件保留：基础壳（页面路由 / 设置 / 备份 / 通用保存）；模板在 js/ui/templates/
  */
 (function () {
@@ -11,7 +11,7 @@
   const COLLECTION_LABELS = {
     habits: "习惯", habitLogs: "打卡记录", tasks: "任务", taskLists: "清单", taskLogs: "周期任务记录",
     goals: "月度目标", yearGoals: "年度目标", weekScores: "周评分", weekSummaries: "周复盘",
-    monthSummaries: "月复盘", funEvents: "生活趣事", transactions: "收支流水", budgets: "预算",
+    monthSummaries: "月复盘", transactions: "收支流水", budgets: "预算",
     financeSummaries: "财务汇总", financeReviews: "财务复盘", pointLogs: "积分流水", shopItems: "奖励商品",
     redemptions: "兑换记录", anniversaries: "倒数日", bodyMetrics: "体重体围", workouts: "训练记录",
     bodyChecks: "体检记录", injuries: "伤病记录", settings: "设置", actions: "旧行动"
@@ -98,6 +98,7 @@
         lastDbBackup: null,
         /* 设置页「从备份恢复」列表：[{ name, file, size, mtime, kind, integrity }] */
         backups: [],
+        backupBusy: false,    /* 「备份 SQLite」请求中（防连点重复备份；页头 / 数据库卡两个按钮共用） */
 
         archiveOpen: false,     // 今日页「已归档习惯」折叠区（含旧数据的停用习惯）
         MAX_HABITS: R.MAX_HABITS,
@@ -117,7 +118,6 @@
         weekScores: S.load("weekScores"),
         weekSummaries: S.load("weekSummaries"),
         monthSummaries: S.load("monthSummaries"),
-        funEvents: S.load("funEvents"),
         transactions: S.load("transactions"),
         financeSummaries: S.load("financeSummaries"),
         financeReviews: S.load("financeReviews"),
@@ -224,18 +224,26 @@
           return { key: c.key, name: c.name, total: taskTotal + habits.length, taskTotal, tasks, habits };
         });
       },
-      /* 月历（行动中心日历视图）：周一为首列，固定 6 行 × 7 天（42 格），跨月格子淡显。
+      /* 月历（行动中心日历视图）：周一为首列，行数按当月实际周数（calendarWeeks，4–6 行），跨月格子淡显。
        * 每格汇总：当天到期任务 / 当天打卡习惯（应做 vs 已打卡）/ 当天到期的月度目标 /
        *          倒数日（anniversaries 按年换算，含农历）/ 法定节假日 + 调休上班 + 周末休息日 */
+      /* 月历行数：按当月实际跨几周给（4–6 行），不再固定 6 行留一整行下月日期（2026-12-26 审查） */
+      calendarWeeks() {
+        const [y, m] = String(this.calMonth || E.today().slice(0, 7)).split("-").map(Number);
+        const firstDow = (new Date(y, m - 1, 1).getDay() + 6) % 7; // 周一为首列
+        const daysInMonth = new Date(y, m, 0).getDate();
+        return Math.ceil((firstDow + daysInMonth) / 7);
+      },
       calendarDays() {
         const [y, m] = String(this.calMonth || E.today().slice(0, 7)).split("-").map(Number);
         const first = new Date(y, m - 1, 1);
         const start = new Date(y, m - 1, 1 - ((first.getDay() + 6) % 7)); // 回退到周一
+        const totalCells = this.calendarWeeks * 7;
         const today = E.today();
         const store = { habits: this.habits, habitLogs: this.habitLogs };
         const ctx = this.habitCtxNow;
         const startDate = new Date(start.getFullYear(), start.getMonth(), start.getDate());
-        const endDate = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 41);
+        const endDate = new Date(start.getFullYear(), start.getMonth(), start.getDate() + totalCells - 1);
         const startStr = E.ymd(startDate), endStr = E.ymd(endDate);
         /* 倒数日：把 42 格覆盖年份里的发生日一次算好，按公历日期挂到格子上（农历由 Anni.occurrenceInYear 换算） */
         const anniByDate = {};
@@ -258,7 +266,7 @@
             }
           });
         }
-        return Array.from({ length: 42 }, (_, i) => {
+        return Array.from({ length: totalCells }, (_, i) => {
           const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
           const date = E.ymd(d);
           const ym = date.slice(0, 7);
@@ -304,6 +312,14 @@
         return this.dbMode === "db"
           ? (this.dbFile ? "数据主存储：SQLite · " + this.dbFile : "数据主存储：SQLite")
           : "当前数据仅保存在此浏览器，未写入 SQLite";
+      },
+      /* 设置页路径分段：按 \ 或 / 切开，模板在分隔处插 <wbr>，优先在目录分隔处换行（不在文件名中间折断） */
+      storageSegs() {
+        const raw = String(this.storageHint || "");
+        const parts = raw.split(/[\\/]/).filter(Boolean);
+        if (!parts.length) return [];
+        const prefix = /^[\\/]/.test(raw) ? raw[0] : "";
+        return parts.map((seg, i) => (i === 0 ? prefix + seg : (prefix === "\\" ? "\\" : prefix === "/" ? "/" : raw.includes("\\") ? "\\" : "") + seg));
       },
       /* ===== 2026-12-22 设置页 C「运维终端 OPS TERMINAL」新增 computed（全部新增成员，不改既有语义） ===== */
       /* 数据库文件名（去掉目录）：页头 kicker 与数据库卡标题用 */
@@ -1296,6 +1312,16 @@
         this.calMonth = E.ymd(new Date(y, m - 1 + Number(amount || 0), 1)).slice(0, 7);
       },
       resetCalendar() { this.calMonth = E.today().slice(0, 7); },
+      /* 年度目标展开：新展开的内容在右栏折叠线以下，主动滚进视野（只滚右栏，block:'nearest' 最小滚动） */
+      toggleAcYear() {
+        this.acYearOpen = !this.acYearOpen;
+        if (this.acYearOpen) {
+          this.$nextTick(() => {
+            const el = document.querySelector(".ac-deck-col-right .ac-goal-stack");
+            if (el && el.scrollIntoView) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+          });
+        }
+      },
       createTaskOnDate(date) { this.taskCreateDate = date; this.taskDraftTitle = ""; this.$nextTick(() => { const el = document.querySelector(".task-add-input"); if (el) el.focus(); }); },
       findAction(id) { return (this.tasks || []).find((a) => a.id === id); },
       createAction(title, options) {
@@ -1569,10 +1595,6 @@
         if (e.shiftKey && (document.activeElement === first || document.activeElement === modal)) { e.preventDefault(); last.focus(); }
         else if (!e.shiftKey && (document.activeElement === last || document.activeElement === modal)) { e.preventDefault(); first.focus(); }
       },
-      focusFun() {
-        const input = document.querySelector('.fun-input');
-        if (input) input.focus();
-      },
       normalizeTheme(theme) { return theme === "dark" ? "dark" : "light"; },
       applyTheme(theme) {
         const next = this.normalizeTheme(theme);
@@ -1684,6 +1706,8 @@
       },
       backupDbNow() {
         if (this.dbMode !== "db") { this.flashErr("当前是浏览器降级模式，请先导出 JSON"); return Promise.resolve(null); }
+        if (this.backupBusy) return Promise.resolve(null);   /* 请求中：忽略连点，避免并发打出多份备份 */
+        this.backupBusy = true;
         return fetch("/api/db/backup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ keep: 5 }) })
           .then((r) => r.json())
           .then((d) => {
@@ -1697,7 +1721,8 @@
             this.loadBackups();
             return d.backup;
           })
-          .catch((e) => { this.flashErr("SQLite 备份失败：" + e.message); return null; });
+          .catch((e) => { this.flashErr("SQLite 备份失败：" + e.message); return null; })
+          .then((v) => { this.backupBusy = false; return v; });
       },
       /* 生命周期终态：物理清除 30 天前软删的记录（不可逆，先确认；取消则不发请求） */
       async purgeDb() {
@@ -1875,7 +1900,7 @@
           habits: this.habits, habitLogs: this.habitLogs, goals: this.goals,
           yearGoals: this.yearGoals, weekScores: this.weekScores,
           weekSummaries: this.weekSummaries, monthSummaries: this.monthSummaries,
-          funEvents: this.funEvents, transactions: this.transactions,
+          transactions: this.transactions,
           financeSummaries: this.financeSummaries,
           financeReviews: this.financeReviews,
           budgets: this.budgets, settings: this.settings,
@@ -1927,7 +1952,6 @@
         this.taskLists = S.load("taskLists");
         this.tasks = S.load("tasks"); this.taskLists = S.load("taskLists");
         this.normalizeTaskStatuses();
-        this.funEvents = S.load("funEvents");
         this.transactions = S.load("transactions");
         this.financeSummaries = S.load("financeSummaries");
         this.financeReviews = S.load("financeReviews");

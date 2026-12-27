@@ -37,7 +37,7 @@ ok(/_onDrawerTriggerClick[\s\S]{0,220}?addEventListener\("click",\s*this\._onDra
 ok(/removeEventListener\("click",\s*this\._onDrawerTriggerClick,\s*true\)/.test(app), "beforeUnmount 移除抽屉触发点击监听");
 /* ESC 优先级只在 onGlobalKeydown 函数体内比较顺序（app.js 别处也有 if (this.selectedTask)） */
 const kStart = app.indexOf("onGlobalKeydown(e)");
-const kEnd = app.indexOf("focusFun()", kStart);
+const kEnd = app.indexOf("normalizeTheme(theme)", kStart);
 const keyBody = app.slice(kStart, kEnd > kStart ? kEnd : kStart + 1600);
 const iPrompt = keyBody.indexOf("if (this.promptDialog)");
 const iConfirm = keyBody.indexOf("if (this.confirmDialog)");
@@ -51,13 +51,13 @@ ok(/:aria-hidden="!selectedTask"/.test(acTpl), "抽屉关闭时绑定 aria-hidde
 
 /* ---------- 2. editingId 跨 Mixin 共用字段拆分 ---------- */
 ok(/shopEditingId:\s*null/.test(shopMixin), "ShopMixin data 声明 shopEditingId");
-ok(/reviewEditingId:\s*null/.test(reviewMixin), "ReviewMixin data 声明 reviewEditingId");
+ok(!/reviewEditingId/.test(reviewMixin), "ReviewMixin 不再有 reviewEditingId（旧生活趣事编辑态已随趣事卡移除）");
 ok(!/^\s*editingId\s*:/.test(shopMixin, "m"), "ShopMixin 不再声明共用的裸 editingId data 字段");
 ok(!/^\s*editingId\s*:/.test(reviewMixin, "m"), "ReviewMixin 不再声明共用的裸 editingId data 字段");
 ok(!/\beditingId\b/.test(shopMixin), "ShopMixin 方法体内不再引用裸 editingId");
 ok(!/\beditingId\b/.test(reviewMixin), "ReviewMixin 方法体内不再引用裸 editingId");
 ok(shopTpl.includes("shopEditingId===it.id") && shopTpl.includes("shopEditingId!==it.id"), "shop 模板编辑态改用 shopEditingId");
-ok(reviewTpl.includes("reviewEditingId===e.id"), "review 模板趣事编辑态改用 reviewEditingId");
+ok(!/reviewEditingId|centerFunList|fun-card/.test(reviewTpl), "review 模板不再有旧趣事卡与 reviewEditingId 残留");
 ok(!/\beditingId\b/.test(shopTpl) && !/\beditingId\b/.test(reviewTpl), "两个模板均无裸 editingId 残留");
 /* 回归保护：template.test.js 里的断言已同步到新字段名 */
 const tplTest = read("tests/template.test.js");
