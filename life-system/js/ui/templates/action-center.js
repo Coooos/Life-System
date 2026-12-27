@@ -421,8 +421,8 @@ T.actionCenter = `
               <header class="ac-block-head">
                 <button type="button" class="ac-block-toggle" :aria-expanded="acYearOpen" @click="acYearOpen = !acYearOpen">
                   <span class="ac-block-ico year"><ui-icon name="sprout" /></span>
-                  <span class="ac-block-title">{{ yYM }} 年度目标</span>
-                  <span class="ac-block-sub">{{ yearGoalStats.done }}/{{ yearGoalStats.total }} 完成 · 平均 {{ yearGoalStats.avg }} 分</span>
+                  <span class="ac-block-title">年度目标</span>
+                  <span class="ac-block-sub"><b v-if="ygYM !== thisYear">{{ ygYM }} 年 · </b>{{ yearGoalStats.done }}/{{ yearGoalStats.total }} 完成 · 平均 {{ yearGoalStats.avg }} 分</span>
                   <span class="ac-block-caret" :class="{open: acYearOpen}"><ui-icon name="chevron-right" /></span>
                 </button>
                 <div v-show="acYearOpen" class="ac-block-tools">
@@ -430,22 +430,33 @@ T.actionCenter = `
                 </div>
               </header>
               <template v-if="acYearOpen">
+                <!-- 年份切换条：默认今年，可切到明年提前编辑；上限每年 10 个 -->
+                <div class="yg-year-bar">
+                  <div class="yg-year-nav">
+                    <button type="button" class="yg-year-btn" title="上一年" aria-label="上一年" :disabled="ygYM === thisYear" @click="shiftGoalYear(-1)"><ui-icon name="chevron-left" /></button>
+                    <span class="yg-year-label">{{ ygYM }} 年</span>
+                    <button type="button" class="yg-year-btn" title="下一年" aria-label="下一年" @click="shiftGoalYear(1)"><ui-icon name="chevron-right" /></button>
+                  </div>
+                  <span class="yg-year-count" :title="'每年最多 ' + MAX_YEAR_GOALS + ' 个年度目标'">{{ yearGoalsOfYear.length }}/{{ MAX_YEAR_GOALS }}</span>
+                  <button v-if="ygYM !== thisYear" type="button" class="yg-year-back" @click="setGoalYear(thisYear)">回到今年</button>
+                </div>
                 <div v-if="yearGoalsOfYear.length" class="goal-check-list">
                   <div v-for="g in yearGoalsOfYear" :key="g.id" class="goal-check-row">
-                    <span class="gc-text">{{ g.text }}</span>
+                    <span class="gc-text" :title="g.text">{{ g.text }}</span>
                     <div class="gc-rating">
                       <button v-for="r in goalRatingOptions" :key="r.key" type="button"
                               class="gc-rat" :class="['r-' + r.key, { on: g.rating===r.key }]"
                               :title="r.label + ' · 记 ' + r.score + ' 分（再点一次取消评价）'"
                               @click="setYearGoalRating(g, r.key)">{{ r.label }}</button>
                     </div>
+                    <button class="goal-edit" title="修改内容" aria-label="修改内容" @click="editYearGoal(g.id)"><ui-icon name="pencil" /></button>
                     <button class="goal-arch" title="归档（保留记录，可恢复）" @click="archiveYearGoal(g.id)">归档</button>
                     <button class="goal-del-x sm" title="删除目标" @click="removeYearGoal(g.id)">✕</button>
                   </div>
                 </div>
-                <div v-else class="ac-empty">还没有年度目标，添加今年想完成的大事</div>
+                <div v-else class="ac-empty">还没有 {{ ygYM }} 年的年度目标，添加想完成的大事</div>
                 <div v-if="yearAdding" class="goal-add-form">
-                  <input v-model="ygf.text" placeholder="今年想完成的大事…" style="flex:1;min-width:160px" @keyup.enter="addYearGoal">
+                  <input v-model="ygf.text" :placeholder="ygYM + ' 年想完成的大事…'" style="flex:1;min-width:160px" @keyup.enter="addYearGoal">
                   <button class="btn btn-primary btn-sm" @click="addYearGoal">添加</button>
                   <button class="btn btn-sm btn-ghost" @click="cancelYearAdd">取消</button>
                 </div>
