@@ -1,16 +1,16 @@
 # shell · 当前状态
 
 > 主壳、页面路由、渲染模板、样式。
-> 上次更新：2026-12-26
+> 上次更新：2026-12-27
 
 ## 正在做
 
-- 无在办开发任务。最近交付待验收：S-014 方案 B「图标轨道 · 宽幅」+ 习惯子任务（`feat/ui-plan-b-rail` 3 提交 `bffde45` / `488535f` / `bbaaaf7`，`--no-ff` 合入 `dev` `eb30e92`；schema v20，主库已迁移、8848 PID 25384）。
-- 早期待验收（均已合入 `dev`）：S-008 token 收敛、S-009 午夜终端 v7、S-010 五页排版 AABBB、S-011 奖励 B + 设置 C、S-012 体检两轮、S-013 第三阶段收尾 / v1.5.0。
+- 最近交付待验收：S-015 方案 A「上下分卡 · 习惯胶囊条」+ 侧栏再缩 30%（`feat/ui-habits-split`，`--no-ff` 合入 `dev`；行动中心列表拆「今日习惯」胶囊卡 +「今日任务」卡，侧栏 88→62px，`template.test.js` 530 通过 / 全量 48 套件通过）。
+- 早期待验收（均已合入 `dev`）：S-014 方案 B「图标轨道 · 宽幅」+ 习惯子任务（`feat/ui-plan-b-rail` 3 提交 `bffde45` / `488535f` / `bbaaaf7`，`--no-ff` 合入 `dev` `eb30e92`；schema v20，主库已迁移、8848 PID 25384）；S-008 token 收敛、S-009 午夜终端 v7、S-010 五页排版 AABBB、S-011 奖励 B + 设置 C、S-012 体检两轮、S-013 第三阶段收尾 / v1.5.0。
 
 ## 下一步
 
-- 等用户验收 S-014（方案 B 壳层 + 行动中心三视图一屏固定 + 习惯子任务）。
+- 等用户验收 S-015（方案 A 习惯胶囊 + 任务卡 + 62px 侧栏）；顺带验收 S-014（方案 B 壳层 + 行动中心三视图一屏固定 + 习惯子任务）。
 - 仍待用户确认的小项（不阻塞）：`R.POINTS.financeExpenseReview` 已无代码调用，是否下线走 SOP-3；`docs/REQUIREMENTS.md` 与历史文档里「快速捕捉」的旧描述是否要一起清。
 - 改样式只改 `css/tokens.css`；页面排版层叠 `08–14`，`01–07` 只消费 `var()` 不写 token；页面结构断言已按方案版式。
 
@@ -45,3 +45,5 @@
 |---|---|---|
 | S-014 合并后全量回归 | `node tests/run-all.js` | 48/48 通过，退出码 0（2026-12-26） |
 | 方案 B 副本验收 + 真库迁移 | `.shots/ui-plan-b/verify-real.cjs http://127.0.0.1:8867/`；`POST /api/shutdown` → `/api/db/stats` | 143 通过 / 0 失败；主库 v20、PID 25384（2026-12-26） |
+| S-015 方案 A 全量测试 | `node tests/run-all.js`（worktree `habits-split`） | 48/48 通过；`template.test.js` 530 通过 / 0（2026-12-27） |
+| S-015 副本验收 | `.shots/habits-split-verify/verify.cjs`（副本库 + 端口 8869，Playwright 1440×900 / 1920×1080 / 1366×768） | 139 通过 / 0 失败，0 console error；侧栏 62px、胶囊 36px、习惯卡约 92px（2026-12-27） |
