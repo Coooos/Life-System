@@ -69,24 +69,33 @@ ok(count(src, /pageMeta/g) === 0, "模板不再引用 pageMeta 标语");
 [["节假日名标签", "ac-cal-holiday"], ["休息/调休徽标", "ac-cal-badge rest"], ["调休上班徽标", "ac-cal-badge work"], ["倒数日胶囊", "ac-cal-anni"], ["倒数日图例", "lg anni"], ["日历休息日字段", "day.isRestDay"], ["日历倒数字段", "day.annis"]].forEach(([name, needle]) => { ok(src.includes(needle), "日历包含：" + name); });
 [["看板三列", "kb-col"], ["看板卡片拖拽", "onBoardDragStart"], ["看板列内添加", "addBoardTask"], ["详情状态含进行中", 'value="doing"'], ["看板习惯卡片", "kb-habit-card"], ["看板习惯彩色标签", "kb-habit-tag"], ["看板习惯打卡按钮", "kb-habit-check"]].forEach(([name, needle]) => { ok(src.includes(needle), "看板包含：" + name); });
 ok(!src.includes("ac-goal-mini") && !src.includes("ac-board-extras"), "看板底部目标摘要已移除（改由前置折叠区共用）");
-[["行动中心", "action-center"], ["今日行动", "今日行动"], ["习惯分组小标题", "HABITS ·"], ["任务分组小标题", "TASKS ·"], ["本月目标", "本月目标"], ["年度目标", "年度目标"], ["习惯徽标", "type-habit"], ["倒数日入口", "countdown"], ["新建清单", "newTaskList"], ["三视图共用详情抽屉", "selectedTaskId=t.id"]].forEach(([name, needle]) => { ok(src.includes(needle), "行动中心包含：" + name); });
+[["行动中心", "action-center"], ["今日习惯", "今日习惯"], ["今日任务", "今日任务"], ["习惯分区英文签", "HABITS"], ["任务分区英文签", "TASKS"], ["本月目标", "本月目标"], ["年度目标", "年度目标"], ["习惯徽标", "type-habit"], ["倒数日入口", "countdown"], ["新建清单", "newTaskList"], ["三视图共用详情抽屉", "selectedTaskId=t.id"]].forEach(([name, needle]) => { ok(src.includes(needle), "行动中心包含：" + name); });
 const acTpl = TPL.actionCenter;
 ["ac-block-toggle", "ac-block-caret", "acGoalOpen", "acYearOpen", "acTaskOpen"].forEach((needle) => { ok(acTpl.includes(needle), "列表板块可折叠：" + needle); });
-/* 2026-12-22 五页排版方案 A「今日主舱」：左 7 今日行动（HABITS → TASKS）→ 右 5 三卡（本周节奏 → 本月目标 → 倒数日）→ 年度目标在下方 */
-const iHab = acTpl.indexOf("HABITS ·"), iTaskG = acTpl.indexOf("TASKS ·"), iWeekCard = acTpl.indexOf("本周节奏 <em>WEEK</em>"), iGoal = acTpl.indexOf("本月目标 <em>GOALS</em>"), iEvents = acTpl.indexOf("倒数日 <em>EVENTS</em>"), iYear = acTpl.indexOf('年度目标</span>'), iGoalStackDeck = acTpl.indexOf('class="ac-goal-stack"');
-ok(iHab > 0 && iHab < iTaskG && iTaskG < iWeekCard && iWeekCard < iGoal && iGoal < iEvents && iEvents < iGoalStackDeck && iGoalStackDeck < iYear, "今日主舱板块顺序：今日行动（HABITS → TASKS）→ 右栏 本周节奏 → 本月目标 → 倒数日 → 年度目标", { iHab, iTaskG, iWeekCard, iGoal, iEvents, iYear, iGoalStackDeck });
-ok(acTpl.includes('class="ac-deck-grid"') && acTpl.includes('class="ac-deck-col-left"') && acTpl.includes('class="ac-deck-col-right"') && acTpl.includes("ac-deck-today-foot"), "今日主舱 12 栏栅格：左 7 列今日行动 + 右 5 列三卡 + 卡底今日进度条");
+/* 2026-12-27 方案 A 上下分卡·习惯胶囊条：左栏 今日习惯（胶囊窄卡）→ 今日任务（大卡） → 右 5 三卡（本周节奏 → 本月目标 → 倒数日）→ 年度目标在下方 */
+const iHab = acTpl.indexOf("HABITS"), iTaskG = acTpl.indexOf("TASKS"), iWeekCard = acTpl.indexOf("本周节奏 <em>WEEK</em>"), iGoal = acTpl.indexOf("本月目标 <em>GOALS</em>"), iEvents = acTpl.indexOf("倒数日 <em>EVENTS</em>"), iYear = acTpl.indexOf('年度目标</span>'), iGoalStackDeck = acTpl.indexOf('class="ac-goal-stack"');
+ok(iHab > 0 && iHab < iTaskG && iTaskG < iWeekCard && iWeekCard < iGoal && iGoal < iEvents && iEvents < iGoalStackDeck && iGoalStackDeck < iYear, "今日主舱板块顺序：左栏 今日习惯（HABITS）→ 今日任务（TASKS）→ 右栏 本周节奏 → 本月目标 → 倒数日 → 年度目标", { iHab, iTaskG, iWeekCard, iGoal, iEvents, iYear, iGoalStackDeck });
+ok(acTpl.includes('class="ac-deck-grid"') && acTpl.includes('class="ac-deck-col-left"') && acTpl.includes('class="ac-deck-col-right"') && acTpl.includes("ac-deck-today-foot"), "今日主舱 12 栏栅格：左 7 列今日习惯 + 今日任务 + 右 5 列三卡 + 卡底今日进度条");
 [["本周节奏七格", "deckWeekRhythm.days"], ["周格点选改锚点", "setAnchorDate(d.date)"], ["回到今天", "goTodayAnchor"], ["本周完成", "deckWeekRhythm.done"], ["连续天数", "deckStreakDays"], ["已归档", "deckArchivedCount"], ["本月目标四档评分", "setGoalRating"], ["倒数日 hero", "deckEventHero"], ["倒数日列表", "deckEventRest"], ["倒数日全部入口", "goPage('countdown')"]].forEach(([name, needle]) => { ok(acTpl.includes(needle), "今日主舱右栏包含：" + name); });
-/* 任务与习惯合并成一张「今日行动」卡；2026-12-19 起统一纸卡样式，不用颜色区分，习惯行前置图标（ac-habit-ico） */
-ok(acTpl.includes('class="ac-block ac-block-today"') && !acTpl.includes("ac-block-habit") && !acTpl.includes("acHabitOpen"), "今日任务与今日习惯合并为一张「今日行动」卡（不再分成两块）");
-ok(acTpl.includes("ac-rows ac-cards") && acTpl.includes('class="ac-row ac-task-row"') && acTpl.includes('class="ac-row ac-habit-row"'), "同一张卡里同时渲染任务行与习惯行");
-ok(acTpl.includes('<span class="ac-habit-ico" aria-hidden="true"><ui-icon name="sprout" /></span>'), "习惯行前置图标块（sprout）");
+/* 2026-12-27 方案 A：习惯与任务拆成两张独立卡——今日习惯（胶囊条 + 点开详情面板）/ 今日任务（大卡） */
+const iHabitsCard = acTpl.indexOf('class="ac-block ac-habits-dock"'), iHabitChips = acTpl.indexOf('class="ac-habit-chips"'), iTasksCard = acTpl.indexOf('class="ac-block ac-block-today"');
+ok(iHabitsCard > 0 && iHabitChips > iHabitsCard && iTasksCard > iHabitChips, "左栏上下分卡：今日习惯卡（含胶囊条）在上、今日任务卡在下");
+ok(acTpl.includes('<span class="ac-block-title">今日习惯</span>') && acTpl.includes('<span class="ac-block-title">今日任务</span>'), "两张卡各自有标题：今日习惯 / 今日任务");
+ok(acTpl.includes("ac-habit-chip") && acTpl.includes("ac-hchip-check") && acTpl.includes("ac-hchip-main") && acTpl.includes("ac-hchip-meter") && acTpl.includes("ac-hchip-pct") && acTpl.includes("ac-hchip-sub"), "习惯胶囊条：勾选 + 名称 + 强度条 + 百分比 + 子任务徽标");
+ok(acTpl.includes("toggleHabitDock(h)") && acTpl.includes("habitDockOpen === h.id"), "点胶囊名字展开 / 收起该习惯详情面板（habitDockOpen）");
+ok(acTpl.includes('class="ac-habit-detail"') && acTpl.includes("ac-hd-top") && acTpl.includes("ac-hd-tools") && acTpl.includes("ac-hd-name") && acTpl.includes("ac-hd-meta"), "详情面板：名称 + 元信息 + 排程 / 归档工具");
+ok(acTpl.includes("deckHabitProgress.done") && acTpl.includes("deckHabitProgress.total") && acTpl.includes("deckTaskProgress.done") && acTpl.includes("deckTaskProgress.total"), "两张卡各自计数：今日习惯（应做）与今日任务（已完成 / 总数）");
+ok(acTpl.includes(':class="{done: isDone(h.id), rest: !habitDueOn(h.id), open: habitDockOpen === h.id}"'), "胶囊三态：已完成 / 今日无需（变淡）/ 展开中（强调边框）");
+ok(acTpl.includes('class="ac-block-ico habit"><ui-icon name="sprout" /></span>'), "今日习惯卡头图标块（sprout）");
+ok(!acTpl.includes("ac-habit-row") && !acTpl.includes("ac-habit-ico") && !acTpl.includes("今日行动") && !acTpl.includes(">ACTIONS<"), "旧「今日行动 ACTIONS」合并卡与 .ac-habit-row / .ac-habit-ico 已退役（习惯不再混在任务列表里）");
+ok(acTpl.includes("ac-rows ac-cards") && (acTpl.match(/class="ac-row ac-task-row/g) || []).length >= 3, "任务卡只渲染任务行（今日 / 今日无需 / 已完成）");
 ok(!acTpl.includes("ac-dot"), "卡头不再用彩色圆点图例（不再用颜色区分任务 / 习惯）");
+ok(acTpl.includes("habitFormOpen=true") && acTpl.includes("v-if=\"habitFormOpen\" class=\"habit-form ac-form\"") && acTpl.indexOf("habitFormOpen=true") < iTasksCard, "「添加习惯」入口与表单搬进今日习惯卡头（任务卡只留添加任务）");
 /* P0④ 抽屉「周期起始日」：必须走 setTaskAnchor 校验（清空 / 改到过去会被拒），不能再用 v-model 直写 dueDate */
 ok(acTpl.includes("setTaskAnchor(selectedTask"), "抽屉日期输入走 setTaskAnchor 处理函数");
 ok(!acTpl.includes('v-model="selectedTask.dueDate"'), "抽屉日期输入不再用 v-model 直接写 selectedTask.dueDate");
 const iGoalStack = acTpl.indexOf('class="ac-goal-stack"'), iListView = acTpl.indexOf('class="ac-view ac-list-view"'), iBoardView = acTpl.indexOf('class="ac-view ac-board-view"'), iCalView = acTpl.indexOf('class="ac-view ac-cal-view"'), iTodayCard = acTpl.indexOf('class="ac-block ac-block-today"');
-ok(iListView > 0 && iGoalStack > iListView && iGoalStack < iBoardView && iGoalStack > iTodayCard, "目标折叠区只属于列表视图，且排在「今日行动」卡下方", { iListView, iTodayCard, iGoalStack, iBoardView });
+ok(iListView > 0 && iGoalStack > iListView && iGoalStack < iBoardView && iGoalStack > iTodayCard, "目标折叠区只属于列表视图，且排在「今日任务」卡下方", { iListView, iTodayCard, iGoalStack, iBoardView });
 const boardTpl = acTpl.slice(iBoardView, iCalView > iBoardView ? iCalView : undefined);
 ok(boardTpl.length > 0 && !boardTpl.includes("ac-goal-stack") && !boardTpl.includes("本月目标") && !boardTpl.includes("年度目标") && !boardTpl.includes("acGoalOpen") && !boardTpl.includes("acYearOpen"), "看板视图不再显示本月 / 年度目标");
 /* 2026-12-22 五页排版方案 A「今日主舱」：页头收进 head.js 的 .ac-deck-topbar（kicker / 大标题 / 摘要 + 右侧视图切换 + 快捷添加），旧三卡 + 小月历 + 倒数日大卡退役 */
@@ -594,11 +603,21 @@ if (fs.existsSync(planBCssPath)) {
   ok(!/#[0-9a-fA-F]{3,8}\b/.test(noCmt), "15-plan-b.css 不写死 hex 颜色（只用 tokens 变量 / color-mix）");
   const bOpen = (noCmt.match(/\{/g) || []).length, bClose = (noCmt.match(/\}/g) || []).length;
   ok(bOpen === bClose, "15-plan-b.css 花括号配对", bOpen + "/" + bClose);
-  const smallFs = [...noCmt.matchAll(/font-size\s*:\s*([\d.]+)px/g)].map((m) => parseFloat(m[1])).filter((n) => n < 13);
-  ok(smallFs.length === 0, "15-plan-b.css 所有 px 字号声明 ≥ 13px", smallFs);
-  ok(/@media\s*\(min-width:\s*921px\)\s*\{[\s\S]{0,400}\.sidebar\s*\{[\s\S]{0,160}width:\s*88px/.test(noCmt), "桌面（≥921px）侧栏为 88px 图标轨道");
+  /* 2026-12-27 方案 A：侧栏轨道 88→62px（整体 −30%）；唯一允许 <13px 字号的位置就是侧栏图标轨道 */
+  const smallBlocks = [...noCmt.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => [...m[2].matchAll(/font-size\s*:\s*([\d.]+)px/g)].some((x) => parseFloat(x[1]) < 13));
+  const smallOutsideSidebar = smallBlocks.filter((m) => !/\.sidebar/.test(m[1]));
+  ok(smallOutsideSidebar.length === 0, "15-plan-b.css：<13px 字号只允许出现在侧栏图标轨道（其余仍 ≥13px）", smallOutsideSidebar.map((m) => m[1].trim().slice(0, 44)));
+  const smallVals = [...noCmt.matchAll(/font-size\s*:\s*([\d.]+)px/g)].map((m) => parseFloat(m[1])).filter((n) => n < 13);
+  ok(smallVals.length > 0 && smallVals.every((n) => n >= 11), "侧栏轨道字号下限 11px（导航 11.5px / 状态 11px）", smallVals);
+  ok(/@media\s*\(min-width:\s*921px\)\s*\{[\s\S]{0,400}\.sidebar\s*\{[\s\S]{0,160}width:\s*62px/.test(noCmt), "桌面（≥921px）侧栏为 62px 图标轨道（原 88px 的 −30%）");
+  ok(/\.sidebar\s+\.sb-item\s*\{[\s\S]{0,360}gap:\s*2px[\s\S]{0,120}padding:\s*4px 1px 3px[\s\S]{0,80}font-size:\s*11\.5px/.test(noCmt), "导航项缩小 30%：文字 11.5px、单项约 51×37");
+  ok(/\.sidebar\s+\.sb-item\s+\.sb-ico\s+\.ui-icon\s*\{[\s\S]{0,80}width:\s*15px[\s\S]{0,40}height:\s*15px/.test(noCmt), "导航图标 22→15px");
+  ok(/\.sidebar\s+\.sb-theme,\s*\.sidebar\s+\.sb-backup\s*\{[\s\S]{0,120}width:\s*28px[\s\S]{0,60}height:\s*28px/.test(noCmt), "底部主题 / 备份按钮 38→28px");
+  ok(/\.main\s*\{[\s\S]{0,80}margin-left:\s*62px/.test(noCmt), "主区让位 62px 轨道（margin-left: 62px）");
+  ok(/\.layout\.page-action-center\s+\.ac-deck-col-left\s*\{[\s\S]{0,160}gap:\s*10px/.test(noCmt) && /\.ac-deck-col-left\s+\.ac-habits-dock\s*\{[\s\S]{0,120}flex:\s*0 0 auto/.test(noCmt), "左栏上下分卡：习惯卡 auto 高不拉伸，任务卡占满余高");
+  ok(/\.action-center-page\s+\.ac-habit-chip\s*\{[\s\S]{0,320}height:\s*36px/.test(noCmt) && /\.action-center-page\s+\.ac-habit-detail\s*\{[\s\S]{0,200}dashed/.test(noCmt), "习惯胶囊 36px 高 + 详情面板虚线框样式就位");
   ok(/\.layout\.page-action-center\s*\{[\s\S]{0,300}100vh[\s\S]{0,160}overflow:\s*hidden/.test(noCmt), "行动中心页锁 100vh + overflow:hidden（一屏固定）");
-  ok(/\.action-list\s*\{[\s\S]{0,200}overflow-y:\s*auto/.test(noCmt), "今日行动列表保留内部滚动兜底（数据多时）");
+  ok(/\.action-list\s*\{[\s\S]{0,200}overflow-y:\s*auto/.test(noCmt), "今日任务列表保留内部滚动兜底（数据多时）");
   ok(/\.ac-cal-grid\s*\{[\s\S]{0,260}repeat\(6,\s*minmax\(0,\s*1fr\)\)/.test(noCmt), "日历网格 6 行等分高度");
   ok(/\.ac-hsub-check\b/.test(noCmt) && /\.ac-hsub-input\b/.test(noCmt) && /\.kb-subtasks\b/.test(fs.readFileSync(path.join(ROOT, "css/06-action-center.css"), "utf8")), "习惯子任务勾选、内联输入（15 层）与看板进度（复用 06 的 .kb-subtasks）样式就位");
   ok(/\.action-center-page\s+\.type-badge\s*\{[\s\S]{0,120}font-size:\s*13px/.test(noCmt), "行动中心「习惯/任务」类型徽标字号 ≥ 13px");
@@ -607,7 +626,7 @@ const link15 = indexHtml.indexOf('href="css/15-plan-b.css"'), link14 = indexHtml
 ok(link15 > link14 && link15 < linkWea, "index.html 在 14-settings-ops 之后、wealth.css 之前挂 15-plan-b.css", [link14, link15, linkWea]);
 ok(headTpl.includes(`:class="{'page-action-center': page==='action-center'}"`), "head.js 根节点按 page 挂 page-action-center 类");
 ok(headTpl.includes('class="sb-backup-text"') && headTpl.includes(':title="it.name"'), "head.js 轨道：导航项带 title、备份按钮文字可隐藏");
-ok(acTpl.includes('class="ac-habit-main"') && acTpl.includes('class="ac-habit-sub"'), "行动中心习惯行：主行 .ac-habit-main + 子任务区 .ac-habit-sub");
+ok(acTpl.includes('class="ac-habit-detail"') && acTpl.includes('class="ac-habit-sub"'), "行动中心习惯详情面板：.ac-habit-detail 包住 .ac-habit-sub 子任务区");
 ok(acTpl.includes('v-model="habitSubtaskDraft"') && acTpl.includes('@keydown.enter.prevent="addHabitSubtask(h)"') && acTpl.includes('@click="toggleHabitSubtask(h, it.id)"'), "习惯子任务：内联输入（回车保存）+ 勾选走 toggleHabitSubtask");
 ok(acTpl.includes('removeHabitSubtask(h, it.id)') && acTpl.includes('renameHabitSubtask(h, it.id, $event)'), "习惯子任务：改名 / 删除绑定齐全");
 ok(acTpl.includes('class="kb-subtasks kb-habit-subtasks"') && acTpl.includes('habitChecklistPct(h)'), "看板习惯卡显示子任务进度条");
@@ -626,6 +645,13 @@ ok(lifeMixinSrc.includes("ygYM: String(new Date().getFullYear())") && lifeMixinS
 ok(/canAddYear\(\)\s*\{\s*return this\.yearGoalsOfYear\.length < this\.MAX_YEAR_GOALS;\s*\}/.test(lifeMixinSrc), "canAddYear 按所选年份在列目标数判断（每年 10 个、归档不占名额）");
 ok(/editYearGoal\(id\)\s*\{[\s\S]{0,300}?askPrompt\(/.test(lifeMixinSrc), "editYearGoal 走统一文本弹层修改目标内容");
 ok(lifeMixinSrc.includes("yr: +this.ygYM"), "添加年度目标写入所选年份 yr");
+
+/* ---- 10d. 方案 A 上下分卡·习惯胶囊条 + 侧栏 −30%（2026-12-27）：JS 状态与计数 ---- */
+ok(appSrc.includes('habitDockOpen: ""') && appSrc.includes("toggleHabitDock(h) {"), "app.js：习惯详情展开状态 habitDockOpen + toggleHabitDock（同一时间只开一个）");
+ok(/toggleHabitDock\(h\)\s*\{[\s\S]{0,420}this\.habitDockOpen = "";[\s\S]{0,120}cancelHabitSubtask\(\)/.test(appSrc), "再点同一个习惯 = 收起详情并清掉子任务输入框");
+ok(lifeMixinSrc.includes("deckHabitProgress()") && lifeMixinSrc.includes("deckTaskProgress()"), "两张卡各自计数：deckHabitProgress（今日应做习惯）/ deckTaskProgress（今日任务）");
+ok(/deckTodayProgress\(\)\s*\{[\s\S]{0,260}this\.deckHabitProgress/.test(lifeMixinSrc), "总进度 deckTodayProgress 复用 deckHabitProgress，口径不分叉");
+ok(/archiveHabit\(id\)[\s\S]{0,900}this\.habitDockOpen === id/.test(lifeMixinSrc), "归档正在展开详情的习惯时收起详情面板");
 
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);

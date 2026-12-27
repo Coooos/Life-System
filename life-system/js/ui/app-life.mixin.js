@@ -221,22 +221,34 @@
         const w = this.deckWeekRhythm;
         return "今日 已完成 " + p.done + " / " + p.total + " 项 · 本周 " + w.done + " / " + w.total + " · 连续 " + this.deckStreakDays + " 天";
       },
-      deckTodayProgress() {
+      /* 今日习惯卡头部计数：只算今天「应做」的习惯（done / total）；「今日无需」的不占名额 */
+      deckHabitProgress() {
         const today = this.todayStr;
-        const openTasks = (this.actionList || []).length;
-        const doneTasks = (this.doneTodayActions || []).length;
         const dueHabits = E.dueHabitsOn(
           { habits: this.habits || [], habitLogs: this.habitLogs || {} },
           today,
           this.habitCtxNow
         );
-        const doneHabits = dueHabits.filter((h) => E.isDoneVal((this.habitLogs[h.id] || {})[today])).length;
-        const total = openTasks + doneTasks + dueHabits.length;
-        const done = doneTasks + doneHabits;
+        const done = dueHabits.filter((h) => E.isDoneVal((this.habitLogs[h.id] || {})[today])).length;
+        return { done, total: dueHabits.length };
+      },
+      /* 今日任务卡头部计数：未完成待办（actionList）+ 今日已完成，不含「今日无需」的周期任务 */
+      deckTaskProgress() {
+        const open = (this.actionList || []).length;
+        const done = (this.doneTodayActions || []).length;
+        const total = open + done;
+        return { done, total, pct: total ? Math.round((done / total) * 100) : 0 };
+      },
+      deckTodayProgress() {
+        const openTasks = (this.actionList || []).length;
+        const doneTasks = (this.doneTodayActions || []).length;
+        const hp = this.deckHabitProgress;
+        const total = openTasks + doneTasks + hp.total;
+        const done = doneTasks + hp.done;
         const pct = total ? Math.round((done / total) * 100) : 0;
         const remainPoints =
           openTasks * (R.POINTS.taskDone || 1) +
-          (dueHabits.length - doneHabits) * (R.POINTS.checkin || 1);
+          (hp.total - hp.done) * (R.POINTS.checkin || 1);
         return { done, total, pct, remainingPoints: remainPoints };
       },
       deckWeekRhythm() {
@@ -483,6 +495,8 @@
         if (!(await this.askConfirm("彻底删除习惯 [" + h.name + "] 及其全部打卡记录？", "删除后无法恢复。如果只是不再坚持，请用「归档」——打卡记录与历史统计都会保留。", { confirmText: "彻底删除", danger: true }))) return;
         this.habits = this.habits.filter((x) => x.id !== id);
         delete this.habitLogs[id];
+        if (this.habitDockOpen === id) this.habitDockOpen = "";
+        if (this.habitSubtaskFor === id) this.cancelHabitSubtask();
         this.saveHabits(); this.saveLogs();
       },
 
@@ -491,6 +505,8 @@
         const h = this.habits.find((x) => x.id === id) || {};
         if (!(await this.askConfirm("归档习惯 [" + h.name + "]？", "归档后它不再出现在今日打卡列表，也不占名额；\n已有的打卡记录与历史统计（热力图、月评分）都会保留，随时可以在「已归档」里恢复。", { confirmText: "归档", danger: false }))) return;
         this.habits = E.setHabitArchived({ habits: this.habits }, id, true);
+        if (this.habitDockOpen === id) this.habitDockOpen = "";
+        if (this.habitSubtaskFor === id) this.cancelHabitSubtask();
         this.saveHabits();
         this.flash("已归档：" + h.name + "（历史记录保留，可在「已归档」里恢复）");
       },

@@ -8,26 +8,99 @@
 T.actionCenter = `
     <section v-if="page==='action-center'" class="action-center-page">
 
-      <!-- ============ 列表视图（方案 A 今日主舱）：左 7 今日行动 + 右 5 周节奏 / 本月目标 / 倒数日；年度目标保留在下方 ============ -->
+      <!-- ============ 列表视图（方案 A 今日主舱）：左 7 今日习惯（胶囊窄卡）+ 今日任务（大卡）｜右 5 周节奏 / 本月目标 / 倒数日；年度目标保留在右栏下方 ============ -->
       <div v-if="taskMode==='list'" class="ac-view ac-list-view">
        <div class="ac-deck-grid">
         <div class="ac-deck-col-left">
+        <!-- ① 今日习惯：独立窄卡（2026-12-27 方案 A 上下分卡 · 习惯胶囊条）；排程 / 归档 / 子任务收进点开的详情面板 -->
+        <section class="ac-block ac-habits-dock" aria-label="今日习惯">
+          <header class="ac-block-head ac-habits-head">
+            <span class="ac-block-ico habit"><ui-icon name="sprout" /></span>
+            <span class="ac-deck-head-titles ac-habits-titles">
+              <span class="ac-block-title">今日习惯</span>
+              <span class="ac-deck-kicker-en">HABITS</span>
+            </span>
+            <span class="ac-deck-head-count">{{ deckHabitProgress.done }} / {{ deckHabitProgress.total }} 完成</span>
+            <span class="ac-habits-streak">连续 {{ deckStreakDays }} 天</span>
+            <div class="ac-block-tools">
+              <button v-if="!habitFormOpen" class="btn btn-sm btn-ghost ac-add-btn" @click="habitFormOpen=true"><ui-icon name="plus" /> 添加习惯</button>
+            </div>
+          </header>
+          <div v-if="habitFormOpen" class="habit-form ac-form">
+            <input v-model="hf.name" placeholder="习惯名称，如：每天阅读 20 分钟" style="flex:1;min-width:160px" @keyup.enter="addHabit">
+            <select v-model="hf.group" style="width:104px"><option v-for="g in groups" :key="g" :value="g">{{ g }}</option></select>
+            <select v-model="hf.schedType" style="width:104px" aria-label="排程" @change="onSchedTypeChange">
+              <option value="daily">每天</option>
+              <option value="everyN">每 N 天</option>
+              <option value="weekly">每周 N 次</option>
+            </select>
+            <input v-if="hf.schedType !== 'daily'" v-model.number="hf.schedN" type="number" min="1" max="30" style="width:72px" aria-label="排程次数" title="每 N 天：2 = 隔天；每周 N 次：1–7">
+            <button class="btn btn-primary btn-sm" @click="addHabit" :disabled="!canAddHabit">+ 添加习惯</button>
+            <button class="btn btn-sm btn-ghost" @click="habitFormOpen=false">取消</button>
+          </div>
+          <div v-if="centerHabits.length" class="ac-habit-chips">
+            <div v-for="h in centerHabits" :key="h.id" class="ac-habit-chip" :class="{done: isDone(h.id), rest: !habitDueOn(h.id), open: habitDockOpen === h.id}" :data-habit-id="h.id">
+              <button type="button" class="ac-hchip-check" :class="{on: isDone(h.id)}" :aria-label="(isDone(h.id) ? '取消打卡：' : '完成打卡：') + h.name" :aria-pressed="isDone(h.id)" @click="toggleHabit(h.id)"><ui-icon v-if="isDone(h.id)" name="check" /></button>
+              <button type="button" class="ac-hchip-main" :aria-expanded="habitDockOpen === h.id ? 'true' : 'false'" :title="h.name + ' · 点开看排程 / 子任务'" @click="toggleHabitDock(h)">
+                <b>{{ h.name }}</b>
+                <span class="ac-hchip-meter" aria-hidden="true"><i :style="{width: habitStrengthPct(h.id) + '%'}"></i></span>
+                <span class="ac-hchip-pct">{{ habitStrengthPct(h.id) }}%</span>
+                <span v-if="habitChecklistSummary(h).total" class="ac-hchip-sub">{{ habitChecklistSummary(h).done }}/{{ habitChecklistSummary(h).total }}</span>
+              </button>
+            </div>
+          </div>
+          <div v-else-if="!habitFormOpen" class="ac-habits-empty">还没有进行中的习惯。点「添加习惯」加一个，每天打卡会自动累计强度分。</div>
+          <template v-for="h in centerHabits">
+            <div v-if="habitDockOpen === h.id" :key="'hd-' + h.id" class="ac-habit-detail">
+              <div class="ac-hd-top">
+                <span class="ac-hd-name">{{ h.name }}</span>
+                <span class="ac-hd-meta"><span class="type-badge type-habit">习惯</span>{{ h.group }} · 强度 {{ habitStrengthPct(h.id) }}% · {{ schedLabel(h) }}<template v-if="!habitDueOn(h.id)"> · 今日无需</template><template v-if="isMissHabit(h.id)"> · 已放弃</template></span>
+                <div class="ac-hd-tools habit-tools">
+                  <select class="hl-sched" :value="h.schedType || 'daily'" aria-label="排程" @change="setHabitSchedule(h.id, $event.target.value, h.schedN)">
+                    <option value="daily">每天</option>
+                    <option value="everyN">每 N 天</option>
+                    <option value="weekly">每周 N 次</option>
+                  </select>
+                  <input v-if="(h.schedType || 'daily') !== 'daily'" class="hl-sched-n" type="number" min="1" max="30" :value="h.schedN" aria-label="排程次数" @change="setHabitSchedule(h.id, h.schedType, +$event.target.value)">
+                  <button type="button" class="ac-tool ghost" title="归档（不再坚持；打卡记录与历史统计保留，可恢复）" @click="archiveHabit(h.id)">归档</button>
+                </div>
+              </div>
+              <div class="ac-habit-sub">
+                <div v-if="habitChecklistSummary(h).total" class="ac-hsub-list">
+                  <div v-for="it in habitChecklistItems(h)" :key="it.id" class="ac-hsub-row" :class="{done: it.done}">
+                    <button type="button" class="ac-hsub-check" :class="{on: it.done}" :aria-label="(it.done ? '取消勾选子任务：' : '勾选子任务：') + it.text" :aria-pressed="it.done" @click="toggleHabitSubtask(h, it.id)"><ui-icon v-if="it.done" name="check" /></button>
+                    <input class="ac-hsub-text" :value="it.text" :aria-label="'习惯子任务：' + it.text" @change="renameHabitSubtask(h, it.id, $event)" @keydown.enter.prevent="$event.target.blur()">
+                    <button type="button" class="ac-hsub-del" :aria-label="'删除子任务：' + it.text" title="删除子任务" @click="removeHabitSubtask(h, it.id)">✕</button>
+                  </div>
+                </div>
+                <div v-if="habitSubtaskFor === h.id" class="ac-hsub-addwrap">
+                  <input class="ac-hsub-input" v-model="habitSubtaskDraft" placeholder="子任务内容，回车保存" :aria-label="'给习惯 ' + h.name + ' 添加子任务'" @keydown.enter.prevent="addHabitSubtask(h)" @keydown.esc.prevent="cancelHabitSubtask()">
+                  <button type="button" class="btn btn-sm" :disabled="!habitSubtaskDraft || !habitSubtaskDraft.trim()" @click="addHabitSubtask(h)">添加</button>
+                  <button type="button" class="btn btn-sm btn-ghost" @click="cancelHabitSubtask()">取消</button>
+                </div>
+                <button v-else type="button" class="ac-hsub-open" :aria-label="'添加子任务：' + h.name" @click="openHabitSubtask(h)"><ui-icon name="plus" /><span>添加子任务</span></button>
+                <span v-if="habitChecklistSummary(h).total" class="ac-hsub-prog">{{ habitChecklistSummary(h).done }}/{{ habitChecklistSummary(h).total }}</span>
+              </div>
+            </div>
+          </template>
+        </section>
+
+        <!-- ② 今日任务：独立大卡（列表内部滚动；习惯不再挤占它的空间） -->
         <section class="ac-block ac-block-today" :class="{collapsed: !acTaskOpen}">
           <header class="ac-block-head ac-deck-today-head">
             <button type="button" class="ac-block-toggle" :aria-expanded="acTaskOpen" @click="acTaskOpen = !acTaskOpen">
               <span class="ac-block-ico task"><ui-icon name="list-todo" /></span>
               <span class="ac-deck-head-titles">
-                <span class="ac-block-title">今日行动</span>
-                <span class="ac-deck-kicker-en">ACTIONS</span>
+                <span class="ac-block-title">今日任务</span>
+                <span class="ac-deck-kicker-en">TASKS</span>
               </span>
               <span class="ac-block-caret" :class="{open: acTaskOpen}"><ui-icon name="chevron-right" /></span>
             </button>
-            <span class="ac-deck-head-count">{{ deckTodayProgress.done }} / {{ deckTodayProgress.total }} 完成</span>
+            <span class="ac-deck-head-count">{{ deckTaskProgress.done }} / {{ deckTaskProgress.total }} 完成</span>
             <div v-show="acTaskOpen" class="ac-block-tools">
               <button class="ac-text-link" @click="setTaskMode('board')">全部任务看板 <ui-icon name="arrow-right" /></button>
               <button class="btn btn-sm btn-ghost rec-entry-btn" @click="goPage('recurring')"><ui-icon name="calendar-days" /> 周期总览</button>
               <button v-if="!actionFormOpen" class="btn btn-sm btn-ghost ac-add-btn" @click="openActionForm"><ui-icon name="plus" /> 添加任务</button>
-              <button v-if="!habitFormOpen" class="btn btn-sm btn-ghost ac-add-btn" @click="habitFormOpen=true"><ui-icon name="plus" /> 添加习惯</button>
             </div>
           </header>
           <template v-if="acTaskOpen">
@@ -68,65 +141,7 @@ T.actionCenter = `
               <button class="btn btn-primary btn-sm" @click="addAction">保存</button>
               <button class="btn btn-sm btn-ghost" @click="actionFormOpen=false">取消</button>
             </div>
-            <div v-if="habitFormOpen" class="habit-form ac-form">
-              <input v-model="hf.name" placeholder="习惯名称，如：每天阅读 20 分钟" style="flex:1;min-width:160px" @keyup.enter="addHabit">
-              <select v-model="hf.group" style="width:104px"><option v-for="g in groups" :key="g" :value="g">{{ g }}</option></select>
-              <select v-model="hf.schedType" style="width:104px" aria-label="排程" @change="onSchedTypeChange">
-                <option value="daily">每天</option>
-                <option value="everyN">每 N 天</option>
-                <option value="weekly">每周 N 次</option>
-              </select>
-              <input v-if="hf.schedType !== 'daily'" v-model.number="hf.schedN" type="number" min="1" max="30" style="width:72px" aria-label="排程次数" title="每 N 天：2 = 隔天；每周 N 次：1–7">
-              <button class="btn btn-primary btn-sm" @click="addHabit" :disabled="!canAddHabit">+ 添加习惯</button>
-              <button class="btn btn-sm btn-ghost" @click="habitFormOpen=false">取消</button>
-            </div>
-            <div v-if="actionList.length || recurringRestTasks.length || centerHabits.length || doneTodayActions.length || endedRecurringTasks.length || idleRecurringTasks.length || archivedRecurringTasks.length || archivedOneOffTasks.length" class="action-list ac-rows ac-cards">
-              <div v-if="centerHabits.length" class="ac-deck-subhead">
-                <span class="ac-deck-subhead-label">HABITS · {{ centerHabits.length }}</span>
-                <span class="ac-deck-subhead-right">连续 {{ deckStreakDays }} 天</span>
-              </div>
-              <div v-for="h in centerHabits" :key="h.id" class="ac-row ac-habit-row" :class="{rest: !habitDueOn(h.id)}" :data-habit-id="h.id">
-                <div class="ac-habit-main">
-                <button class="ac-check" :class="{on:isDone(h.id)}" :aria-label="isDone(h.id) ? '取消打卡' : '完成打卡'" @click="toggleHabit(h.id)"><ui-icon v-if="isDone(h.id)" name="check" /></button>
-                <span class="ac-habit-ico" aria-hidden="true"><ui-icon name="sprout" /></span>
-                <div class="ac-row-main">
-                  <b>{{ h.name }}</b>
-                  <div class="ac-row-meta">
-                    <span class="type-badge type-habit">习惯</span>
-                    <span class="ac-meta-plain">{{ h.group }} · 强度 {{ habitStrengthPct(h.id) }}% · {{ schedLabel(h) }}<template v-if="!habitDueOn(h.id)"> · 今日无需</template><template v-if="isMissHabit(h.id)"> · 已放弃</template></span>
-                  </div>
-                </div>
-                <div class="ac-row-tools habit-tools">
-                  <select class="hl-sched" :value="h.schedType || 'daily'" aria-label="排程" @change="setHabitSchedule(h.id, $event.target.value, h.schedN)">
-                    <option value="daily">每天</option>
-                    <option value="everyN">每 N 天</option>
-                    <option value="weekly">每周 N 次</option>
-                  </select>
-                  <input v-if="(h.schedType || 'daily') !== 'daily'" class="hl-sched-n" type="number" min="1" max="30" :value="h.schedN" aria-label="排程次数" @change="setHabitSchedule(h.id, h.schedType, +$event.target.value)">
-                  <button class="ac-tool ghost" title="归档（不再坚持；打卡记录与历史统计保留，可恢复）" @click="archiveHabit(h.id)">归档</button>
-                </div>
-                </div>
-                <div class="ac-habit-sub">
-                  <div v-if="habitChecklistSummary(h).total" class="ac-hsub-list">
-                    <div v-for="it in habitChecklistItems(h)" :key="it.id" class="ac-hsub-row" :class="{done: it.done}">
-                      <button type="button" class="ac-hsub-check" :class="{on: it.done}" :aria-label="(it.done ? '取消勾选子任务：' : '勾选子任务：') + it.text" :aria-pressed="it.done" @click="toggleHabitSubtask(h, it.id)"><ui-icon v-if="it.done" name="check" /></button>
-                      <input class="ac-hsub-text" :value="it.text" :aria-label="'习惯子任务：' + it.text" @change="renameHabitSubtask(h, it.id, $event)" @keydown.enter.prevent="$event.target.blur()">
-                      <button type="button" class="ac-hsub-del" :aria-label="'删除子任务：' + it.text" title="删除子任务" @click="removeHabitSubtask(h, it.id)">✕</button>
-                    </div>
-                  </div>
-                  <div v-if="habitSubtaskFor === h.id" class="ac-hsub-addwrap">
-                    <input class="ac-hsub-input" v-model="habitSubtaskDraft" placeholder="子任务内容，回车保存" :aria-label="'给习惯 ' + h.name + ' 添加子任务'" @keydown.enter.prevent="addHabitSubtask(h)" @keydown.esc.prevent="cancelHabitSubtask()">
-                    <button type="button" class="btn btn-sm" :disabled="!habitSubtaskDraft || !habitSubtaskDraft.trim()" @click="addHabitSubtask(h)">添加</button>
-                    <button type="button" class="btn btn-sm btn-ghost" @click="cancelHabitSubtask()">取消</button>
-                  </div>
-                  <button v-else type="button" class="ac-hsub-open" :aria-label="'添加子任务：' + h.name" @click="openHabitSubtask(h)"><ui-icon name="plus" /><span>添加子任务</span></button>
-                  <span v-if="habitChecklistSummary(h).total" class="ac-hsub-prog">{{ habitChecklistSummary(h).done }}/{{ habitChecklistSummary(h).total }}</span>
-                </div>
-              </div>
-              <div v-if="actionList.length || recurringRestTasks.length" class="ac-deck-subhead">
-                <span class="ac-deck-subhead-label">TASKS · {{ actionList.length + recurringRestTasks.length }}</span>
-                <span class="ac-deck-subhead-right">DUE</span>
-              </div>
+            <div v-if="actionList.length || recurringRestTasks.length || doneTodayActions.length || endedRecurringTasks.length || idleRecurringTasks.length || archivedRecurringTasks.length || archivedOneOffTasks.length" class="action-list ac-rows ac-cards">
               <div v-for="a in actionList" :key="a.id" class="ac-row ac-task-row" :class="{selected: selectedTaskId===a.id}" tabindex="0" @click="selectedTaskId=a.id" @keydown.enter.space.self.prevent="selectedTaskId=a.id">
                 <button class="ac-check" :aria-label="'完成：' + a.title" @click.stop="completeAction(a)"></button>
                 <div class="ac-row-main">
@@ -207,7 +222,7 @@ T.actionCenter = `
                   <button class="ac-tool ghost" title="归档" @click.stop="archiveAction(t)">归档</button>
                 </div>
               </div>
-              <!-- 习惯行已上移至列表顶部 HABITS 分组，此处不再重复渲染 -->
+              <!-- 习惯胶囊已上移至左栏顶部「今日习惯」独立卡，此处不再重复渲染 -->
               <template v-if="doneTodayActions.length">
                 <button class="ac-done-toggle" @click="actionDoneOpen = !actionDoneOpen">
                   <span class="ac-done-ico"><ui-icon name="check" /></span>
@@ -286,7 +301,7 @@ T.actionCenter = `
                     </div>
                   </div>
                 </template>
-                <!-- 单次任务归档池：归档后从今日行动消失，在这里恢复或彻底删除（P0③） -->
+                <!-- 单次任务归档池：归档后从今日任务卡消失，在这里恢复或彻底删除（P0③） -->
                 <template v-if="archivedOneOffTasks.length">
                   <button type="button" class="ac-pool-toggle" :aria-expanded="oneOffArchOpen" @click="oneOffArchOpen = !oneOffArchOpen">
                     <span class="ac-pool-name">已归档任务</span><b>{{ archivedOneOffTasks.length }}</b>
@@ -312,7 +327,7 @@ T.actionCenter = `
                 </template>
               </div>
             </div>
-            <div v-else class="ac-empty">今天还没有任务和习惯。写一件要做的事，或加第一个习惯，每天打卡会自动累计强度分。</div>
+            <div v-else class="ac-empty">今天还没有任务。点上方「添加任务」写一件要做的事。</div>
             <div class="ac-deck-today-foot">
               <div class="ac-deck-foot-row">
                 <span class="ac-deck-foot-label">今日进度 {{ deckTodayProgress.done }} / {{ deckTodayProgress.total }} 项</span>
