@@ -5,11 +5,13 @@
 
 ## 正在做
 
+- 最近合并：`feat/ui-review-fun`（`1411346` 代码 + `c0d8b2d` 知识册）已 `--no-ff` 合入 `dev` `f0a12ec`：复盘旧「生活趣事」独立卡下线、趣事并入周复盘第 4 项（`weekSummaries.fun`，schema 20→21，`tools/migrate-fun-events.js` 迁历史数据）；日历按当月实际周数 4–6 行（`--cal-weeks`）且点格子建任务；看板已完成列收起、年度目标展开滚动、备份防连点、设置页路径换行等 12-26 审查项；全量 49 套件通过（template 539/0，migrate-fun-events 27/0），`agent-lint` 0/0。
 - 无在办开发任务。最近完成（均已 `--no-ff` 合入 `dev`、未推送）：**L-028 知识库卫生整理**（status 瘦身、变更日志压成一行摘要、索引去重、knowledge 每册加「最后核对」、agent-lint 加上限 / 重复 / 日期检查、知识库更新挪到 merge 前）；L-027 借鉴 mattpocock/skills 增加 grill / tdd / diagnosing-bugs 三个动作册；L-026 静默任务 + 本地应用化 + SQLite WAL（实机验收通过）；L-025 每日早报 / 晚报 / 周报闭环；L-024 定时从页面搬到服务端。
 - **L-028 已合入 `dev` 待验收**（`docs/agent-knowledge-hygiene`，`--no-ff` 合并 `82c5d9b`）：已吸收 `feat/year-goals-2027` 的文档与日志；合并冲突两处（08 变更日志 / status README）已人工合并，全量 48 套件与 agent-lint 复验通过。
 
 ## 下一步
 
+- 重启 8848 让 schema v21 生效（主工作区已切回 `dev`）；旧生活趣事数据先 `node tools/migrate-fun-events.js --dry-run` 看报告，确认要迁再停服备份后 `--apply`。
 - 把本地 `dev` 推远端（先确认 Clash 代理 7897 已起；这一批含 L-023~L-028）。
 - 等用户拍板 3 件事（见下方「未决」）：仓库转 public、历史邮箱、目录层级。
 - L-027 的三个新 skill 先用起来；连着两次觉得好使，再考虑要不要第 4 个（`code-review`，未定）。
