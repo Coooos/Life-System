@@ -30,6 +30,8 @@ const SUITES = [
   "health.test.js",
   "server-sync.test.js",
   "consistency.test.js",
+  "schema-consistency.test.js",
+  "syntax.test.js",
   "db.test.js",
   "data-quality.test.js",
   "migrate-handwritten.test.js",
