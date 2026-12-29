@@ -73,12 +73,12 @@
 | Skill | 可重复执行的流程 | 项目事实 |
 | Memory | agent 自己的工作上下文 | 仓库文档的替代品 |
 
-> 事实冲突时以源码为准；Git 分支硬规则在 `../AGENTS.md` §7，操作细节在本目录 `skills/git-flow/SKILL.md`。
+> 事实冲突时以源码为准；Git 分支硬规则在 `../AGENTS.md` §5，操作细节在本目录 `skills/git-flow/SKILL.md`。
 
 ---
 
 ## 五、变更记录
 
 - 2026-12-07：建立本总览；新增 `skills/git-flow/`（简版 Git Flow）；`AGENTS.md` 增加 §7；SOP-6/7 对齐仓库现状，新增 SOP-11；`07-地基.md` 补 §1.3 仓库与分支。
-- 2026-12-26：借鉴 mattpocock/skills 新增 `skills/grill/`、`skills/tdd/`、`skills/diagnosing-bugs/` 三个动作册；`skills.md` 的 SOP-1 第 1/6 步、SOP-2 第 2 步挂上指针；顺手把 `experience` 写法对齐 `AGENTS.md` §4（只在用户明确要求时写）。
+- 2026-12-26：借鉴 mattpocock/skills 新增 `skills/grill/`、`skills/tdd/`、`skills/diagnosing-bugs/` 三个动作册；`skills.md` 的 SOP-1 第 1/6 步、SOP-2 第 2 步挂上指针；顺手把 `experience` 写法对齐 `AGENTS.md` §3（只在用户明确要求时写）。
 - 2026-12-26（L-028 知识库卫生）：status 四个文件瘦身（只留快照）+ 六条规则；`00-索引.md` 去重、去掉过期体量列；知识册统一加 `> 最后核对：YYYY-MM-DD`；`08-变更日志-2026-12` 压成一行摘要；`agent-lint` 新增 status/日志体量、日志行宽、最后核对、册清单重复检查；知识库更新从「每次提交后」挪到「合并回 `dev` / 发版前」（SOP-7）。

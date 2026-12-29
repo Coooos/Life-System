@@ -3,7 +3,7 @@
     life-system 提交前自检（只读，不改任何东西）。
 
 .DESCRIPTION
-    把 AGENTS.md §7 / SOP-6 的硬规则变成可执行检查，agent 每次 commit 前跑一遍：
+    把 AGENTS.md §5 / SOP-6 的硬规则变成可执行检查，agent 每次 commit 前跑一遍：
     - 当前分支不能在 main
     - 暂存区不能有日志、截图、私有区、数据库、node_modules 等黑名单路径
     - commit 消息符合 `<type>(<scope>): <subject>`，且不是 update / wip / 修改代码 这类废话

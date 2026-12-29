@@ -5,6 +5,7 @@
 
 ## 正在做
 
+- 2026-12-29 指令文件精简（`docs/agent-trim`，待合 `dev`）：9 份给 AI 看的文件 1318 行 / 114KB → 639 行 / 50KB（AGENTS 110→54、skills.md 256→156、git-flow 222→143、experience 382→79、git-diff 83→29、diagnosing-bugs 79→34、tdd 42→22、grill 39→20、00-索引 §四 6→4 条）；删三处重复的 skill 描述、已进测试/lint 的规则、已修的一次性坑；AGENTS 章节重排后 §7→§5，引用已同步。
 - 最近合并：`feat/ui-review-fun`（`1411346` 代码 + `c0d8b2d` 知识册）已 `--no-ff` 合入 `dev` `f0a12ec`：复盘旧「生活趣事」独立卡下线、趣事并入周复盘第 4 项（`weekSummaries.fun`，schema 20→21，`tools/migrate-fun-events.js` 迁历史数据）；日历按当月实际周数 4–6 行（`--cal-weeks`）且点格子建任务；看板已完成列收起、年度目标展开滚动、备份防连点、设置页路径换行等 12-26 审查项；全量 49 套件通过（template 539/0，migrate-fun-events 27/0），`agent-lint` 0/0；主工作区已切回 `dev`，8848 已重启（PID 14932，schema v21 / `fun` 字段生效）。
 - 2026-12-29 机器化检查补齐（`chore/agent-guard-checks`，已合 `dev`）：`/api/health` 回 `startedAt` + `tools/check-server-fresh.ps1`；新测试 `schema-consistency`（9/0）、`syntax`（75 文件），全量 51 套件；`agent-lint` 加 SUITES 对齐 / 知识册最后核对新鲜度 / `[DEBUG-` 残留 / `life-system/.git` 空壳；`git-guard` 加提交邮箱；`pre-push` 加 main/dev 非快进拦截 + 先跑 lint；新增 `pre-rebase` 自动备份；`life-system/.git` 空壳已删。8848 目前仍是旧进程，重启后才过 `check-server-fresh.ps1`。
 - 无在办开发任务。最近完成（均已 `--no-ff` 合入 `dev`、未推送）：**L-028 知识库卫生整理**（status 瘦身、变更日志压成一行摘要、索引去重、knowledge 每册加「最后核对」、agent-lint 加上限 / 重复 / 日期检查、知识库更新挪到 merge 前）；L-027 借鉴 mattpocock/skills 增加 grill / tdd / diagnosing-bugs 三个动作册；L-026 静默任务 + 本地应用化 + SQLite WAL（实机验收通过）；L-025 每日早报 / 晚报 / 周报闭环；L-024 定时从页面搬到服务端。
@@ -53,6 +54,7 @@
 |---|---|---|
 | L-028 知识库卫生整理（已合入 dev） | `pwsh -File tools/agent-lint.ps1`；`node tests/run-all.js` | 通过：agent-lint error=0 warn=0；48 个套件全部通过（合并 dev 后 2026-12-27 复验） |
 | 机器化检查补齐（2026-12-29，已合入 dev） | `pwsh -File tools/agent-lint.ps1`；`node tests/run-all.js` | 通过：error=0 warn=0；51 套件全绿（schema-consistency 9/0、syntax 75 文件、server-http 45/0） |
+| 指令文件精简（2026-12-29） | `pwsh -File tools/agent-lint.ps1`；`node tests/run-all.js` | 通过：AGENTS 54 行（预算 120）、error=0 warn=0；51 套件全绿 |
 
 ## 交付物
 
