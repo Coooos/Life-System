@@ -408,7 +408,10 @@
       Health.nutritionPhases().forEach((ph) => {
         const kcal = Math.round(tdee * ph.kcalFactor);
         const protein = Math.round(w * ph.proteinPerKg);
-        const fat = Math.round((kcal * ph.fatPct) / kcalF);
+        /* 脂肪按总热量比例算，但保底 FAT_MIN_PER_KG g/kg（防止低热量阶段脂肪掉到不健康水平） */
+        const fatPctG = Math.round((kcal * ph.fatPct) / kcalF);
+        const fatMinG = Math.round(w * ((H.NUTRITION && H.NUTRITION.FAT_MIN_PER_KG) || 0));
+        const fat = Math.max(fatPctG, fatMinG);
         const carbs = Math.max(0, Math.round((kcal - protein * kcalP - fat * kcalF) / kcalC));
         phases[ph.key] = {
           kcal, p: protein, c: carbs, f: fat,
