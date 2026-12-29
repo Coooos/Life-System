@@ -9,7 +9,7 @@
  */
 "use strict";
 
-const SCHEMA_VERSION = 21;
+const SCHEMA_VERSION = 22;
 
 /* 生命周期字段：所有实体表共用的列定义片段 */
 const LIFECYCLE = `
@@ -317,6 +317,20 @@ const TABLES = [
   )`,
   `CREATE INDEX IF NOT EXISTS idx_injuries_part ON injuries(part)`,
 
+  /* 每日营养总账：一天一条（按 date upsert）。只存四大项——蛋白 / 碳水 / 脂肪（g）与饮水（ml），
+   * 热量不落库，由 蛋白×4 + 碳水×4 + 脂肪×9 现算；四列都允许 0（只喝水不吃饭也是合法一天）。 */
+  `CREATE TABLE IF NOT EXISTS nutrition_logs (
+    id TEXT PRIMARY KEY,
+    date TEXT NOT NULL,
+    protein REAL NOT NULL DEFAULT 0,
+    carbs REAL NOT NULL DEFAULT 0,
+    fat REAL NOT NULL DEFAULT 0,
+    water REAL NOT NULL DEFAULT 0,
+    note TEXT NOT NULL DEFAULT '',
+    ${LIFECYCLE}
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_nutrition_logs_date ON nutrition_logs(date)`,
+
   /* ---------- AI 评语（脚本独占，前端不读写） ----------
    * 由 tools/weekly-brief.js 写入：一次「区间 + provider + 模型」的评语一条记录。
    * id = rangeKey|sha1(provider + "\0" + model) 前 12 位（2026-12-23 起摘要化，不再含模型名明文；
@@ -503,6 +517,11 @@ const COLLECTIONS = {
     table: "injuries", kind: "rows",
     cols: ["id", "part", "startedDate", "endedDate", "cause", "severity", "note"],
     colMap: { startedDate: "started_date", endedDate: "ended_date" }, nums: ["severity"]
+  },
+  nutritionLogs: {
+    table: "nutrition_logs", kind: "rows",
+    cols: ["id", "date", "protein", "carbs", "fat", "water", "note"],
+    nums: ["protein", "carbs", "fat", "water"]
   },
   /* AI 评语：只由 tools/weekly-brief.js 写。**故意不进 `RULES.KEYS`**——
    * 前端 store 只管 KEYS 里的集合，不注册就不会被整表替换误软删。 */
