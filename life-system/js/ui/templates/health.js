@@ -559,7 +559,7 @@
             <button v-for="p in hNutPhaseList" :key="p.key" type="button" class="btn btn-sm" :class="{ 'btn-primary': hNutTarget.phase === p.key }" @click="hNutPickPhase(p.key)">{{ p.label }}</button>
           </div>
           <div class="nut-auto-line">
-            <template v-if="hNutTarget.hasAuto">按 {{ hrNutBodyText }} 算：基础代谢 {{ hNutTarget.bmr }} · 每日消耗 {{ hNutTarget.tdee }} kcal。没手改的项会随体重自动更新。</template>
+            <template v-if="hNutTarget.hasAuto">按 {{ hrNutBodyText }} 算：基础代谢 {{ hNutTarget.bmr }} · 每日消耗 {{ hNutTarget.tdee }} kcal。蛋白 1.6 g/kg · 脂肪 25%（不低于 0.8 g/kg）· 其余给碳水；没手改的项会随体重自动更新。</template>
             <template v-else>先在「身体数据」里填身高并记一条体重，才能按身体数据算目标（现在可以先手动填）。</template>
           </div>
           <div class="nut-tf-row">

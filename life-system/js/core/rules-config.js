@@ -147,12 +147,16 @@ BODY_AI_KINDS: ["体型评价", "穿搭尺码", "居家尺寸", "其他"],  // A
           { value: 1.725, label: "高度活动（每周 6 练以上）" }
         ],
         /* kcalFactor 相对 TDEE：减脂 ×0.8、维持 ×1.0、增肌 ×1.1
-         * proteinPerKg 按体重 g/kg；fatPct 脂肪占总热量比例；碳水 = 剩余热量 / 4 */
+         * 蛋白统一 1.6 g/kg（力量训练收益平台，Morton 2018 荟萃分析；减脂期热量低，蛋白占比自然更高）；
+         * 脂肪 = 总热量 × fatPct，且不低于 FAT_MIN_PER_KG g/kg（激素与必需脂肪酸保底）；
+         * 碳水 = 剩余热量 / 4（占 50–60% 左右，符合膳食指南碳水供能区间）。
+         * 2026-12-29 二次调整：原 2.0/1.8 g/kg 蛋白偏高、减脂期碳水不足 50%。 */
         PHASES: [
-          { key: "cut", label: "减脂期", short: "减脂", kcalFactor: 0.8, proteinPerKg: 2.0, fatPct: 0.25 },
-          { key: "maintain", label: "维持期", short: "维持", kcalFactor: 1.0, proteinPerKg: 1.8, fatPct: 0.30 },
-          { key: "bulk", label: "增肌期", short: "增肌", kcalFactor: 1.1, proteinPerKg: 1.8, fatPct: 0.25 }
+          { key: "cut", label: "减脂期", short: "减脂", kcalFactor: 0.8, proteinPerKg: 1.6, fatPct: 0.25 },
+          { key: "maintain", label: "维持期", short: "维持", kcalFactor: 1.0, proteinPerKg: 1.6, fatPct: 0.25 },
+          { key: "bulk", label: "增肌期", short: "增肌", kcalFactor: 1.1, proteinPerKg: 1.6, fatPct: 0.25 }
         ],
+        FAT_MIN_PER_KG: 0.8,        // 脂肪最低 g/kg（不管热量多低，都不低于这个量）
         WATER_ML: 2500,             // 每天饮水基础目标（毫升）
         WATER_TRAIN_ML: 3000        // 当天有训练时的饮水目标（毫升）
       }
@@ -166,7 +170,7 @@ BODY_AI_KINDS: ["体型评价", "穿搭尺码", "居家尺寸", "其他"],  // A
     // tests/consistency.test.js 会断言两者一致，改 schema 时别忘了同步。
     SCHEMA_VERSION: 23,
 
-    VERSION: "2.11.0"
+    VERSION: "2.12.0"
   };
 
   global.RULES = RULES;
