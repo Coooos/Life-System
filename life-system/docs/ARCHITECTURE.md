@@ -115,7 +115,7 @@ core/modules → core/logger → lib/vue → core/rules-config
 | `app-finance.mixin.js` | `FinanceMixin` | 复盘页收支卡：记账、预算、明细、Obsidian 同步 |
 | `app-shop.mixin.js` | `ShopMixin` | 积分商城、兑换与撤销、默认商品 |
 | `app-anniversary.mixin.js` | `AnniMixin` | 生日/纪念日/倒数日展示与增删 |
-| `app-dashboard.mixin.js` | `DashMixin` | 数据分析页的月度仪表盘聚合 |
+| `app-dashboard.mixin.js` | `DashMixin` | 数据分析页的月度仪表盘聚合；`bentoWorkoutHeat` 年度训练热力图（数据来自 `Health.heatmap`，依赖 `domain.health`） |
 | `app-health.mixin.js` | `HealthMixin` | 健康页：体重、训练、体检、伤病；AI 体型提示词工坊（围度档案、四段提示词复制、AI 回复存档 bodyReports） |
 
 **理财子组件**：`js/ui/wealth-panel.js` 是主壳内的 Vue 子组件 `<wealth-panel />`（不是 iframe、不是独立页面），自带 `data/computed/methods`，内部三个 tab：`dash` 仪表盘、`records` 评分台账、`settings` 设置。它读写独立的 `wd_*` localStorage（见 §5.1），不写主 SQLite。
@@ -165,7 +165,7 @@ core/modules → core/logger → lib/vue → core/rules-config
 | `holiday.js` | 中国法定节假日与调休上班表（当前收录 2026、2027，官方公布后才补）：`isHoliday`、`isMakeupWorkday`、`isRestDay` | 无（表内数据） |
 | `report.js` | 月度复盘 Markdown 生成器：汇总当月周评分/周复盘/目标/习惯/任务/财务/趣事，输出五块事实 + 供 AI 评判的指令模板 | `Engine`、`RULES`、`Tasks` |
 | `dashboard.js` | 月度仪表盘聚合：目标完成率、习惯应打卡率与强度分、任务完成汇总、积分收支、财务摘要；空结构与非法月份有兜底 | `Engine`、`RULES`、`Tasks` |
-| `health-engine.js` | 健康页纯函数：体重/BMI 清洗与曲线、训练周目标（默认每周 3 次）、体检指标、伤病复发统计；空值回 `null` 不回 0；AI 体型提示词（`DIM_FIELDS / DIM_MAX / normDims / dimFilledCount / latestMetricField / buildBodyPrompts`，本地拼四段提示词，不调模型） | `Engine`、`RULES.HEALTH` |
+| `health-engine.js` | 健康页纯函数：体重/BMI 清洗与曲线、训练周目标（默认每周 3 次）、体检指标、伤病复发统计、训练年度热力图 `heatmap`（2026-12-29 起被数据分析页「年度训练」卡消费）；空值回 `null` 不回 0；AI 体型提示词（`DIM_FIELDS / DIM_MAX / normDims / dimFilledCount / latestMetricField / buildBodyPrompts`，本地拼四段提示词，不调模型） | `Engine`、`RULES.HEALTH` |
 | `wealth-engine.js` | 理财规则引擎：红利低波年线档位、纳指 100 估值定投、创业板指、六维绿灯、仓位与评分等；阈值全部来自 `WDRULES`，与生活 `RULES` 隔离 | `WDRULES`（缺省回退 `RULES` 但不混用） |
 
 补充说明：
