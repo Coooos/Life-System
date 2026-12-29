@@ -6,7 +6,7 @@
 
 主应用**不需要 `npm install`**：Vue 3 以单文件形式放在 `lib/`，服务端只用 Node 内置模块（`node:http`、`node:sqlite`）。唯一需要安装依赖的是可选的 `mcp/` 目录。
 
-当前版本：`VERSION = 2.6.0`，数据库结构版本 `SCHEMA_VERSION = 19`。
+当前版本：`VERSION = 2.10.0`，数据库结构版本 `SCHEMA_VERSION = 22`。
 
 ## 它是什么
 
@@ -49,6 +49,7 @@
 - 训练只要求一句话摘要（日期、类型、时长、主观强度、备注），不做动作库和逐组录入；周训练目标 3 次、参考时长 150 分钟。
 - 体检指标按次记录（一次体检多条指标），复检周期 365 天、提前 30 天提醒，按时复检发积分。
 - 伤病复发历史：同一部位多次发作记录为复发，已恢复伤病保留最近若干条。
+- AI 体型提示词（方案 A，本地提示词工坊）：录 15 项身体围度 + 性别，生成 4 段提示词（石膏模特图 / 体型评价 / 穿搭尺码 / 居家尺寸），一键复制或分段复制到任意 AI 聊；AI 回复可粘回存档（分类：体型评价 / 穿搭尺码 / 居家尺寸 / 其他）。不接模型、不联网，数据只存本地。
 - 当月没有更新健康记录时给出提醒，可静音。
 
 ### 理财（`wealth`，内联组件 `<wealth-panel />`）
@@ -212,7 +213,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\service-uninstall.ps1
 
 ### 两种存储模式
 
-- **服务模式**：SQLite 数据库 `db/life-system.db`（WAL 模式），`SCHEMA_VERSION = 19`，`db/schema.js` 的 `COLLECTIONS` 登记了 26 个集合（习惯、打卡、目标、任务、复盘、收支、积分、商城、健康、纪念日、AI 评语、设置等）。每张实体表都有 `created_at / updated_at / deleted_at`：写入即 upsert，删除是软删并按外键级联（习惯 → 打卡、任务 → 任务记录、商品 → 兑换记录），`purge` 才做物理删除。
+- **服务模式**：SQLite 数据库 `db/life-system.db`（WAL 模式），`SCHEMA_VERSION = 22`，`db/schema.js` 的 `COLLECTIONS` 登记了 27 个集合（习惯、打卡、目标、任务、复盘、收支、积分、商城、健康、纪念日、AI 评语、设置等）。每张实体表都有 `created_at / updated_at / deleted_at`：写入即 upsert，删除是软删并按外键级联（习惯 → 打卡、任务 → 任务记录、商品 → 兑换记录），`purge` 才做物理删除。
 - **`file://` 模式**：浏览器 `localStorage`，主数据键前缀 `ls_`，理财数据键前缀 `wd_`。
 
 ### 写入、并发与跨标签同步
