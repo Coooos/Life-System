@@ -687,5 +687,19 @@ ok(!/<textarea[^>]*v-model="weekDraft\.(highlights|shortcomings|nextPlan)"/.test
   ok(!/\.fun-card\b|\.fun-quick-form\b|\.fun-edit-form\b/.test(cssAll), "全部 css 不再引用旧趣事卡选择器");
 }
 
+/* ---- 10g. 训练热力图从健康页迁到数据分析页（2026-12-29） ---- */
+{
+  const healthMixinSrc = fs.readFileSync(path.join(ROOT, "js/ui/app-health.mixin.js"), "utf8");
+  const dashCss = fs.readFileSync(path.join(ROOT, "css/12-data-bento.css"), "utf8");
+  const healthCss = fs.readFileSync(path.join(ROOT, "css/05-health.css"), "utf8");
+  ok(!TPL.health.includes("h-heat") && !TPL.health.includes("hHeat"), "健康页模板不再渲染训练热力图（hHeat / h-heat 已移除）");
+  ok(!/hHeat\s*\(/.test(healthMixinSrc) && !/hToday\s*\(/.test(healthMixinSrc), "健康页 mixin 移除 hHeat / hToday computed");
+  ok(TPL.dashboard.includes("bentoWorkoutHeat") && TPL.dashboard.includes("bt-heat-grid") && TPL.dashboard.includes("年度训练"), "数据分析页模板新增年度训练热力图卡片（bentoWorkoutHeat）");
+  ok(dashMixinSrc.includes("bentoWorkoutHeat()") && dashMixinSrc.includes("HD.heatmap(this.workouts"), "仪表盘 mixin 用 Health.heatmap 生成近一年训练热力图");
+  ok(dashMixinSrc.includes('"domain.health"'), "仪表盘 mixin 依赖登记 domain.health");
+  ok(dashCss.includes(".dashboard-page .bt-heat-grid") && dashCss.includes(".dashboard-page .bt-heat-cell.lv3"), "12-data-bento.css 包含训练热力图样式 .bt-heat-*");
+  ok(!healthCss.includes(".h-heat-grid") && !healthCss.includes(".h-heat-cell"), "05-health.css 不再保留旧 .h-heat-* 样式");
+}
+
 console.log("\n结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);

@@ -262,6 +262,43 @@
             </div>
           </div>
 
+          <!-- 年度训练 TRAINING c12（2026-12-29 从健康页迁来） -->
+          <div class="bento-card bc-c12 bento-train">
+            <div class="b-card-head">
+              <div class="b-card-title"><b>年度训练</b><em>TRAINING · 53 周</em></div>
+              <span class="b-card-head-r">近一年 <b>{{ bentoWorkoutHeat.total }}</b> 次训练 · <b>{{ bentoWorkoutHeat.activeDays }}</b> 天</span>
+            </div>
+            <div v-if="bentoWorkoutHeat.total" class="bt-heat">
+              <div class="bt-heat-scroll">
+                <div class="bt-heat-inner" role="img" aria-label="近一年训练热力图">
+                  <div class="bt-heat-row">
+                    <span class="bt-heat-daylab"></span>
+                    <div class="bt-heat-months">
+                      <span v-for="m in bentoWorkoutHeat.months" :key="m.col" :style="{ gridColumnStart: m.col + 1 }">{{ m.label }}</span>
+                    </div>
+                  </div>
+                  <div class="bt-heat-row">
+                    <div class="bt-heat-days"><span>一</span><span></span><span>三</span><span></span><span>五</span><span></span><span>日</span></div>
+                    <div class="bt-heat-grid">
+                      <template v-for="col in bentoWorkoutHeat.cols" :key="col[0].date">
+                        <i v-for="d in col" :key="d.date" class="bt-heat-cell"
+                           :class="['lv' + d.level, { future: d.future, today: d.date === bentoTrainToday }]"
+                           :title="d.date + (d.count ? ' · ' + d.count + ' 次 · ' + d.minutes + ' 分钟' : ' · 没有训练')"></i>
+                      </template>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="b-year-legend bt-legend">
+                <span>少</span>
+                <span class="bt-heat-cell lv0"></span><span class="bt-heat-cell lv1"></span><span class="bt-heat-cell lv2"></span><span class="bt-heat-cell lv3"></span>
+                <span>多</span>
+                <span class="b-year-hint">1 格 = 1 天 · 颜色越深当天练得越多</span>
+              </div>
+            </div>
+            <div v-else class="db-empty">近一年还没有训练记录——去「健康」页记一次训练，这里就会出现全年训练热力图</div>
+          </div>
+
           <!-- 折叠入口 c12 -->
           <div class="bento-more-bar">
             <span>展开更多分析：<b>评分趋势 · 坚持与构成 · 目标与积分 · 五维周评分 · 年度总览 · 积分流水 · 财务摘要</b></span>
