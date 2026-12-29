@@ -2,6 +2,7 @@
  * 依赖：js/ui/templates/_base.js（提供 window.TPL）。
  * 2026-12-22 AABBB：复盘页排版落地为方案 A，数据全部走真实 computed / 既有方法。
  * 2026-12-26：底部独立「生活趣事」卡删除；「趣事」成为本周复盘 JOURNAL 的第 4 项（weekDraft.fun → weekSummaries[wk].fun）。
+ * 2026-12-29：01 亮点 / 02 不足 / 03 下周 3 件事改为「三格清单」方案 A——每段固定 3 个单行格（weekDraft.slots.*），最多 3 条。
  */
 (function () {
   "use strict";
@@ -82,12 +83,54 @@
             <div class="rv-card-title"><b>本周复盘</b><em>JOURNAL</em></div>
             <span class="rv-card-meta">字数 <b :class="{'rv-count-over': reviewJournalCount > 600}">{{ reviewJournalCount }}</b> / 600</span>
           </div>
-          <label class="rv-j-label" for="rv-j-hl">01 · 亮点 WHAT WENT WELL</label>
-          <textarea id="rv-j-hl" v-model="weekDraft.highlights" class="rv-j-ta" rows="4" placeholder="本周亮点"></textarea>
-          <label class="rv-j-label" for="rv-j-sc">02 · 不足 WHAT TO FIX</label>
-          <textarea id="rv-j-sc" v-model="weekDraft.shortcomings" class="rv-j-ta" rows="3" placeholder="本周不足"></textarea>
-          <label class="rv-j-label" for="rv-j-np">03 · 下周 3 件事 NEXT WEEK</label>
-          <textarea id="rv-j-np" v-model="weekDraft.nextPlan" class="rv-j-ta" rows="3" placeholder="下周计划"></textarea>
+          <div class="rv-j-sec">
+            <div class="rv-j-sec-head">
+              <label class="rv-j-label" for="rv-j-hl-1">01 · 亮点 WHAT WENT WELL</label>
+              <span class="rv-j-count" :class="{ 'is-full': reviewSlotCounts.highlights === 3 }">已写 <b>{{ reviewSlotCounts.highlights }}</b> / 3 条</span>
+            </div>
+            <div class="rv-j-slots" id="rv-j-hl">
+              <label v-for="(v, i) in weekDraft.slots.highlights" :key="i" class="rv-j-slot" :class="{ 'is-filled': (v || '').trim() }">
+                <span class="rv-j-slot-no">{{ i + 1 }}</span>
+                <input :id="'rv-j-hl-' + (i + 1)" type="text" :value="v" placeholder="写一条亮点…" autocomplete="off" spellcheck="false"
+                  :aria-label="'亮点 第 ' + (i + 1) + ' 条'"
+                  @input="setReviewSlot('highlights', i, $event.target.value)"
+                  @keydown="onReviewSlotKeydown('highlights', i, $event)"
+                  @paste="onReviewSlotPaste('highlights', i, $event)">
+              </label>
+            </div>
+          </div>
+          <div class="rv-j-sec">
+            <div class="rv-j-sec-head">
+              <label class="rv-j-label" for="rv-j-sc-1">02 · 不足 WHAT TO FIX</label>
+              <span class="rv-j-count" :class="{ 'is-full': reviewSlotCounts.shortcomings === 3 }">已写 <b>{{ reviewSlotCounts.shortcomings }}</b> / 3 条</span>
+            </div>
+            <div class="rv-j-slots" id="rv-j-sc">
+              <label v-for="(v, i) in weekDraft.slots.shortcomings" :key="i" class="rv-j-slot" :class="{ 'is-filled': (v || '').trim() }">
+                <span class="rv-j-slot-no">{{ i + 1 }}</span>
+                <input :id="'rv-j-sc-' + (i + 1)" type="text" :value="v" placeholder="写一条不足…" autocomplete="off" spellcheck="false"
+                  :aria-label="'不足 第 ' + (i + 1) + ' 条'"
+                  @input="setReviewSlot('shortcomings', i, $event.target.value)"
+                  @keydown="onReviewSlotKeydown('shortcomings', i, $event)"
+                  @paste="onReviewSlotPaste('shortcomings', i, $event)">
+              </label>
+            </div>
+          </div>
+          <div class="rv-j-sec">
+            <div class="rv-j-sec-head">
+              <label class="rv-j-label" for="rv-j-np-1">03 · 下周 3 件事 NEXT WEEK</label>
+              <span class="rv-j-count" :class="{ 'is-full': reviewSlotCounts.nextPlan === 3 }">已写 <b>{{ reviewSlotCounts.nextPlan }}</b> / 3 条</span>
+            </div>
+            <div class="rv-j-slots" id="rv-j-np">
+              <label v-for="(v, i) in weekDraft.slots.nextPlan" :key="i" class="rv-j-slot" :class="{ 'is-filled': (v || '').trim() }">
+                <span class="rv-j-slot-no">{{ i + 1 }}</span>
+                <input :id="'rv-j-np-' + (i + 1)" type="text" :value="v" placeholder="写一件下周要做的事…" autocomplete="off" spellcheck="false"
+                  :aria-label="'下周计划 第 ' + (i + 1) + ' 条'"
+                  @input="setReviewSlot('nextPlan', i, $event.target.value)"
+                  @keydown="onReviewSlotKeydown('nextPlan', i, $event)"
+                  @paste="onReviewSlotPaste('nextPlan', i, $event)">
+              </label>
+            </div>
+          </div>
           <label class="rv-j-label" for="rv-j-fun">04 · 趣事 FUN MOMENTS</label>
           <textarea id="rv-j-fun" v-model="weekDraft.fun" class="rv-j-ta rv-j-ta-fun" rows="3" placeholder="本周发生的有趣、值得记住的小事…"></textarea>
           <div class="rv-j-footer" :class="{ 'is-override': weekDraft.override }">
