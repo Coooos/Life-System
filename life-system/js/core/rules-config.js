@@ -141,7 +141,7 @@
     // tests/consistency.test.js 会断言两者一致，改 schema 时别忘了同步。
     SCHEMA_VERSION: 21,
 
-    VERSION: "2.8.0"
+    VERSION: "2.9.0"
   };
 
   global.RULES = RULES;

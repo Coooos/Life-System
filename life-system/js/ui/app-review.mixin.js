@@ -67,6 +67,28 @@
     return ym.slice(0, 4) !== cur.slice(0, 4) ? ym.slice(2, 4) + "/" + ym.slice(5, 7) : (+ym.slice(5, 7)) + "月";
   }
 
+  /* ---- 周复盘三段「三格清单」（2026-12-29 方案 A）----
+   * 亮点 / 不足 / 下周计划 每段固定 3 个单行格，最多 3 条；存储仍写回原字段，
+   * 用换行把非空条目拼成字符串（历史数据与「下周计划转任务」按行拆的口径不变）。 */
+  const REVIEW_SLOT_KEYS = ["highlights", "shortcomings", "nextPlan"];
+  const REVIEW_SLOT_IDS = { highlights: "rv-j-hl", shortcomings: "rv-j-sc", nextPlan: "rv-j-np" };
+  function splitReviewSlots(text) {
+    const lines = String(text || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    if (lines.length > 3) return [lines[0], lines[1], lines.slice(2).join("；")]; // 旧数据超 3 条不丢内容，并入第 3 格
+    return [lines[0] || "", lines[1] || "", lines[2] || ""];
+  }
+  function joinReviewSlots(slots) {
+    return (slots || []).map((s) => String(s || "").trim()).filter(Boolean).join("\n");
+  }
+  function focusReviewSlotEl(key, i) {
+    const id = REVIEW_SLOT_IDS[key];
+    if (!id || typeof document === "undefined") return;
+    const el = document.getElementById(id + "-" + (i + 1));
+    if (!el) return;
+    el.focus();
+    if (typeof el.setSelectionRange === "function") el.setSelectionRange(el.value.length, el.value.length);
+  }
+
   window.ReviewMixin = {
     data() {
       return {
@@ -199,11 +221,21 @@
         const v = E.monthWeekAvg({ weekScores: this.weekScores, settings: this.settings }, ym);
         return v === null ? null : E.r1(v);
       },
-      /* JOURNAL 字数：四段 textarea 合计字符数（亮点/不足/下周/趣事，实时，不做 trim 截断） */
+      /* JOURNAL 字数：四段合计字符数（亮点/不足/下周按换行拼 + 趣事，实时，不做 trim 截断） */
       reviewJournalCount() {
         const d = this.weekDraft;
         if (!d) return 0;
         return String(d.highlights || "").length + String(d.shortcomings || "").length + String(d.nextPlan || "").length + String(d.fun || "").length;
+      },
+      /* 三段三格清单：每段已写几条（只数非空槽位） */
+      reviewSlotCounts() {
+        const d = this.weekDraft;
+        const out = { highlights: 0, shortcomings: 0, nextPlan: 0 };
+        if (!d || !d.slots) return out;
+        REVIEW_SLOT_KEYS.forEach((k) => {
+          out[k] = (d.slots[k] || []).filter((s) => String(s || "").trim()).length;
+        });
+        return out;
       },
       /* 近 8 周柱状：固定以当前真实周 E.currentWeekKey() 为最右柱，向前推 8 个自然周；
          无评分周 score=null（渲染空柱占位，绝不按 0 画柱），cur 标记本周高亮。 */
@@ -273,15 +305,59 @@
         // 五维按 5 星编辑（每星 2 分）；存储与手动总结分都是 0–10 分制
         const dims = {};
         this.weekDims.forEach((d) => { dims[d] = ws[d] ? E.r1(ws[d] / 2) : 0; });
+        const slots = {};
+        REVIEW_SLOT_KEYS.forEach((k) => { slots[k] = splitReviewSlots(sm[k]); });
         this.weekDraft = {
           dims,
-          highlights: sm.highlights || "",
-          shortcomings: sm.shortcomings || "",
-          nextPlan: sm.nextPlan || "",
+          highlights: joinReviewSlots(slots.highlights),
+          shortcomings: joinReviewSlots(slots.shortcomings),
+          nextPlan: joinReviewSlots(slots.nextPlan),
+          slots,
           fun: sm.fun || "",
           override: !!sm.override,
           total: sm.override ? E.r1(sm.total) : null
         };
+      },
+      /* 三格清单：槽位改动后同步回原字符串字段（保存 / 字数 / 转任务都读它） */
+      syncReviewSlots(key) {
+        const d = this.weekDraft;
+        if (!d || !d.slots || !d.slots[key]) return;
+        d[key] = joinReviewSlots(d.slots[key]);
+      },
+      setReviewSlot(key, i, val) {
+        const d = this.weekDraft;
+        if (!d || !d.slots || !d.slots[key] || i < 0 || i > 2) return;
+        d.slots[key][i] = String(val || "");
+        this.syncReviewSlots(key);
+      },
+      onReviewSlotKeydown(key, i, e) {
+        if (!e || e.isComposing || e.keyCode === 229) return; // 输入法组字回车不跳格
+        if (e.key === "Enter") {
+          e.preventDefault();
+          if (i < 2) focusReviewSlotEl(key, i + 1);
+          else {
+            if (e.target && typeof e.target.blur === "function") e.target.blur();
+            if (typeof this.flash === "function") this.flash("每段最多 3 条，第三格就是最后一条");
+          }
+        } else if (e.key === "Backspace" && i > 0 && e.target && !e.target.value) {
+          e.preventDefault();
+          focusReviewSlotEl(key, i - 1);
+        }
+      },
+      onReviewSlotPaste(key, i, e) {
+        const d = this.weekDraft;
+        if (!e || !e.clipboardData || !d || !d.slots || !d.slots[key]) return;
+        const parts = String(e.clipboardData.getData("text") || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+        if (parts.length <= 1) return; // 单行粘贴走输入框默认行为
+        e.preventDefault();
+        const slots = d.slots[key];
+        let k = 0;
+        for (let j = i; j < 3 && k < parts.length; j++, k++) slots[j] = parts[k];
+        if (k < parts.length && typeof this.flash === "function") this.flash("每段最多 3 条，多出来的已忽略");
+        this.syncReviewSlots(key);
+        const focusIdx = Math.min(2, i + Math.min(parts.length, 3 - i) - 1);
+        const after = () => focusReviewSlotEl(key, focusIdx);
+        if (typeof this.$nextTick === "function") this.$nextTick(after); else after();
       },
       setDim(d, n) {
         if (!this.weekDraft) return;

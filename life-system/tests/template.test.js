@@ -661,6 +661,24 @@ ok(TPL.review.includes('id="rv-j-fun"') && TPL.review.includes('v-model="weekDra
 ok(TPL.review.includes("04 · 趣事 FUN MOMENTS"), "趣事标签编号为 04 · 趣事");
 ok(TPL.review.includes('id="rv-j-hl"') && TPL.review.includes('id="rv-j-sc"') && TPL.review.includes('id="rv-j-np"'), "原有三段（亮点 / 不足 / 下周 3 件事）保留");
 ok(TPL.review.indexOf('id="rv-j-np"') > 0 && TPL.review.indexOf('id="rv-j-fun"') > TPL.review.indexOf('id="rv-j-np"'), "趣事排在 03 下周 3 件事之后（第 4 项）");
+
+/* ---- 10f. 复盘周复盘三段改为「三格清单」方案 A（2026-12-29）：每段固定 3 个单行格，最多 3 条 ---- */
+ok((TPL.review.match(/class="rv-j-slots"/g) || []).length === 3, "亮点 / 不足 / 下周计划各有一个 rv-j-slots 三格容器");
+ok(TPL.review.includes('id="rv-j-hl"') && TPL.review.includes('id="rv-j-sc"') && TPL.review.includes('id="rv-j-np"') &&
+   TPL.review.includes("weekDraft.slots.highlights") && TPL.review.includes("weekDraft.slots.shortcomings") && TPL.review.includes("weekDraft.slots.nextPlan"),
+   "三段槽位分别绑定 weekDraft.slots 的 highlights / shortcomings / nextPlan");
+ok(TPL.review.includes("已写 <b>{{ reviewSlotCounts.highlights }}</b> / 3 条") &&
+   TPL.review.includes("已写 <b>{{ reviewSlotCounts.shortcomings }}</b> / 3 条") &&
+   TPL.review.includes("已写 <b>{{ reviewSlotCounts.nextPlan }}</b> / 3 条"), "三段各显示「已写 N / 3 条」计数");
+ok(TPL.review.includes("setReviewSlot('highlights', i, $event.target.value)") &&
+   TPL.review.includes("onReviewSlotKeydown('highlights', i, $event)") &&
+   TPL.review.includes("onReviewSlotPaste('highlights', i, $event)"), "槽位输入 / 键盘 / 粘贴事件接上方案 A 方法");
+ok(!/<textarea[^>]*v-model="weekDraft\.(highlights|shortcomings|nextPlan)"/.test(TPL.review), "亮点 / 不足 / 下周计划不再用整段 textarea（趣事保留 textarea）");
+{
+  const rvCss = fs.readFileSync(path.join(ROOT, "css/09-review-rubric.css"), "utf8");
+  ok(rvCss.includes(".review-page .rv-j-slot") && rvCss.includes(".review-page .rv-j-slot.is-filled .rv-j-slot-no") &&
+     rvCss.includes(".review-page .rv-j-count"), "09-review-rubric.css 包含三格清单样式（槽位框 / 已填编号 / 计数）");
+}
 {
   const baseCss = fs.readFileSync(path.join(ROOT, "css/01-base.css"), "utf8");
   const layoutCss = fs.readFileSync(path.join(ROOT, "css/02-layout.css"), "utf8");

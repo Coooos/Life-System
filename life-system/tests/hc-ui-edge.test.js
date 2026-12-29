@@ -75,6 +75,67 @@ ReviewMixin.methods.saveWeek.call(svCtx);
 ok(svCtx.saved === 1 && svCtx.weekSummaries["2026-W52"].fun === "11-30 吃了火锅", "saveWeek 把趣事写进 weekSummaries[wKey].fun", svCtx.weekSummaries);
 ok(svCtx.weekSummaries["2026-W52"].highlights === "h" && svCtx.weekSummaries["2026-W52"].nextPlan === "np", "saveWeek 原有三段照旧保存");
 
+/* ---------- 1b. 复盘三段「三格清单」方案 A（2026-12-29）：拆分 / 同步 / 计数 / 交互 ---------- */
+const ldSlots = {
+  wKey: "2026-W52", weekDims: ["健康"], weekScores: {},
+  weekSummaries: { "2026-W52": { highlights: "亮点一\n亮点二\n亮点三", shortcomings: "不足一\n\n不足二", nextPlan: "计划一\n计划二\n计划三\n计划四" } }
+};
+ReviewMixin.methods.loadWeekDraft.call(ldSlots);
+ok(JSON.stringify(ldSlots.weekDraft.slots.highlights) === JSON.stringify(["亮点一", "亮点二", "亮点三"]), "loadWeekDraft 把多行亮点拆进 3 个槽位", ldSlots.weekDraft.slots.highlights);
+ok(JSON.stringify(ldSlots.weekDraft.slots.shortcomings) === JSON.stringify(["不足一", "不足二", ""]), "loadWeekDraft 跳过空行并补齐 3 格", ldSlots.weekDraft.slots.shortcomings);
+ok(JSON.stringify(ldSlots.weekDraft.slots.nextPlan) === JSON.stringify(["计划一", "计划二", "计划三；计划四"]), "旧数据超过 3 条时并进第 3 格（不丢内容）", ldSlots.weekDraft.slots.nextPlan);
+ok(ldSlots.weekDraft.highlights === "亮点一\n亮点二\n亮点三" && ldSlots.weekDraft.nextPlan === "计划一\n计划二\n计划三；计划四", "weekDraft 原字符串字段保持换行拼接口径", { h: ldSlots.weekDraft.highlights, n: ldSlots.weekDraft.nextPlan });
+
+const slotCtx = {
+  weekDraft: { slots: { highlights: ["一", "", "三"], shortcomings: ["", "", ""], nextPlan: ["", "", ""] }, highlights: "一\n三" },
+  $nextTick(fn) { fn(); }
+};
+slotCtx.syncReviewSlots = ReviewMixin.methods.syncReviewSlots;
+ReviewMixin.methods.setReviewSlot.call(slotCtx, "highlights", 1, "二");
+ok(slotCtx.weekDraft.slots.highlights[1] === "二" && slotCtx.weekDraft.highlights === "一\n二\n三", "setReviewSlot 回写槽位并同步换行字符串", slotCtx.weekDraft.highlights);
+ReviewMixin.methods.setReviewSlot.call(slotCtx, "highlights", 0, "  ");
+ok(slotCtx.weekDraft.highlights === "二\n三", "清空一条后换行串自动收拢，不留空行", slotCtx.weekDraft.highlights);
+
+const counts = callComputed("reviewSlotCounts", { weekDraft: { slots: { highlights: ["a", "", "c"], shortcomings: ["", "", ""], nextPlan: ["x", "y", "z"] } } });
+ok(counts.highlights === 2 && counts.shortcomings === 0 && counts.nextPlan === 3, "reviewSlotCounts 只数非空槽位", counts);
+ok(callComputed("reviewSlotCounts", { weekDraft: null }).highlights === 0, "reviewSlotCounts 无草稿时返回全 0");
+
+const fakeEls = {};
+const mkEl = (id, value) => (fakeEls[id] = { value: value || "", focused: false, sel: null, focus() { this.focused = true; }, setSelectionRange(a, b) { this.sel = [a, b]; } });
+sandbox.document = { getElementById: (id) => fakeEls[id] || null };
+let toastMsg = null;
+const keyCtx = { flash(m) { toastMsg = m; }, $nextTick(fn) { fn(); } };
+const el2 = mkEl("rv-j-hl-2", "第二条");
+const ev1 = { key: "Enter", isComposing: false, preventDefault() { ev1.prevented = true; }, target: {} };
+ReviewMixin.methods.onReviewSlotKeydown.call(keyCtx, "highlights", 0, ev1);
+ok(ev1.prevented && el2.focused && el2.sel[0] === 3, "第 1 格回车跳到下一格并把光标放末尾", { prevented: ev1.prevented, focused: el2.focused, sel: el2.sel });
+
+const el1 = mkEl("rv-j-hl-1", "第一条");
+const evBack = { key: "Backspace", isComposing: false, preventDefault() { evBack.prevented = true; }, target: { value: "" } };
+ReviewMixin.methods.onReviewSlotKeydown.call(keyCtx, "highlights", 1, evBack);
+ok(evBack.prevented && el1.focused && el1.sel[0] === 3, "空槽位按退格回到上一格", { prevented: evBack.prevented, focused: el1.focused, sel: el1.sel });
+
+const evLast = { key: "Enter", isComposing: false, preventDefault() { evLast.prevented = true; }, target: { blur() { evLast.blurred = true; } } };
+toastMsg = null;
+ReviewMixin.methods.onReviewSlotKeydown.call(keyCtx, "highlights", 2, evLast);
+ok(evLast.prevented && evLast.blurred && toastMsg === "每段最多 3 条，第三格就是最后一条", "第 3 格回车失焦并提示最多 3 条", { prevented: evLast.prevented, blurred: evLast.blurred, toast: toastMsg });
+
+const evIme = { key: "Enter", isComposing: true, preventDefault() { evIme.prevented = true; }, target: {} };
+ReviewMixin.methods.onReviewSlotKeydown.call(keyCtx, "highlights", 0, evIme);
+ok(!evIme.prevented, "输入法组字中的回车不跳格（isComposing 直接放行）");
+
+const el3 = mkEl("rv-j-hl-3", "");
+const pCtx = {
+  weekDraft: { slots: { highlights: ["", "", ""] }, highlights: "" },
+  flash(m) { pCtx.toast = m; }, $nextTick(fn) { fn(); }
+};
+pCtx.syncReviewSlots = ReviewMixin.methods.syncReviewSlots;
+const pasteEv = { clipboardData: { getData: () => "甲\n乙\n丙\n丁" }, preventDefault() { pasteEv.prevented = true; } };
+ReviewMixin.methods.onReviewSlotPaste.call(pCtx, "highlights", 0, pasteEv);
+ok(pasteEv.prevented && JSON.stringify(pCtx.weekDraft.slots.highlights) === JSON.stringify(["甲", "乙", "丙"]) &&
+   pCtx.weekDraft.highlights === "甲\n乙\n丙" && pCtx.toast === "每段最多 3 条，多出来的已忽略" && el3.focused,
+   "粘贴多行自动拆进 3 格并截断多余行", { slots: pCtx.weekDraft.slots.highlights, toast: pCtx.toast, focused: el3.focused });
+
 /* 源码层防回归：review mixin 不再裸调 e.date.slice */
 ok(!/e\.date\.slice/.test(reviewCode), "app-review.mixin.js 不再存在裸 e.date.slice（统一 String(e.date||'') 防护）");
 
