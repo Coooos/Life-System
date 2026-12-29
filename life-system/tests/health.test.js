@@ -224,6 +224,50 @@ ok(cp.logs.length === 3, "两年各一次体检：体检 ×2 + 按时 ×1", cp.l
 const cp2 = P.reconcileHealthCheckup(cp.logs, [{ id: "p2", date: "2026-01-10", label: "尿酸" }]);
 ok(cp2.removed.length === 2 && cp2.logs.length === 1 && cp2.logs[0].ref === "checkup@2026-01-10", "删掉上一年体检：其体检分与次年的按时奖一起撤回", cp2.logs.map((x) => x.source + "@" + x.ref));
 
+/* ---------- 每日营养：目标计算（2026-12-29） ---------- */
+const nutBody = { weightKg: 77, heightCm: 175, age: 23, sex: "male", activity: 1.55 };
+const nutAuto = H.nutritionAuto(nutBody);
+ok(nutAuto && nutAuto.bmr === 1754 && nutAuto.tdee === 2718, "BMR 1754 / TDEE 2718（77kg 175cm 23岁男 ×1.55）", nutAuto && { bmr: nutAuto.bmr, tdee: nutAuto.tdee });
+ok(nutAuto.phases.cut.kcal === 2175 && nutAuto.phases.cut.p === 154 && nutAuto.phases.cut.f === 60 && nutAuto.phases.cut.c === 255, "减脂目标 2175 / 蛋白 154 / 脂肪 60 / 碳水 255", nutAuto.phases.cut);
+ok(nutAuto.phases.maintain.kcal === 2718 && nutAuto.phases.maintain.p === 139 && nutAuto.phases.maintain.f === 91 && nutAuto.phases.maintain.c === 336, "维持目标 2718 / 蛋白 139 / 脂肪 91 / 碳水 336", nutAuto.phases.maintain);
+ok(nutAuto.phases.bulk.kcal === 2990 && nutAuto.phases.bulk.p === 139 && nutAuto.phases.bulk.f === 83 && nutAuto.phases.bulk.c === 422, "增肌目标 2990 / 蛋白 139 / 脂肪 83 / 碳水 422", nutAuto.phases.bulk);
+ok(H.nutritionAuto({ weightKg: 0, heightCm: 175, age: 23 }) === null, "缺体重不算目标（不拿默认体重瞎算）");
+ok(H.nutritionAuto({ weightKg: 77, heightCm: 0, age: 23 }) === null, "缺身高不算目标");
+ok(H.nutritionPhases().length === 3 && H.nutritionPhases().map((x) => x.key).join(",") === "cut,maintain,bulk", "三套阶段：减脂 / 维持 / 增肌");
+
+const nres = H.nutritionResolve("cut", {}, nutBody, false);
+ok(nres && nres.kcal === 2175 && nres.p === 154 && nres.c === 255 && nres.f === 60 && nres.water === 2500, "无手改 → 全部走自动目标", nres && { k: nres.kcal, p: nres.p, c: nres.c, f: nres.f, w: nres.water });
+ok(Object.keys(nres.manual).length === 0, "无手改时没有锁定项", nres.manual);
+const nTrain = H.nutritionResolve("cut", {}, nutBody, true);
+ok(nTrain.water === 3000 && nTrain.manual.water !== true, "训练日饮水自动升到 3000ml（不算手改）", nTrain.water);
+
+const nP = H.nutritionResolve("cut", { p: 160 }, nutBody, false);
+ok(nP.p === 160 && nP.kcal === 2175 && nP.c === 249 && nP.manual.p === true && nP.manual.c !== true, "手改蛋白：热量不变，碳水自动补余（249g）", { p: nP.p, c: nP.c, kcal: nP.kcal });
+const nF = H.nutritionResolve("cut", { f: 70 }, nutBody, false);
+ok(nF.f === 70 && nF.kcal === 2175 && nF.c === 232, "手改脂肪：热量不变，碳水自动补余（232g）", { f: nF.f, c: nF.c, kcal: nF.kcal });
+const nC = H.nutritionResolve("cut", { c: 300 }, nutBody, false);
+ok(nC.c === 300 && nC.kcal === 2356 && nC.manual.c === true && nC.manual.kcal === true, "手改碳水：碳水锁定，热量重算（2356 kcal）", { c: nC.c, kcal: nC.kcal, manual: nC.manual });
+const nK = H.nutritionResolve("cut", { kcal: 2000 }, nutBody, false);
+ok(nK.kcal === 2000 && nK.c === 211 && nK.manual.kcal === true, "手改热量：碳水按剩余热量重算（211g）", { k: nK.kcal, c: nK.c });
+const nW = H.nutritionResolve("cut", { water: 3200 }, nutBody, true);
+ok(nW.water === 3200 && nW.manual.water === true, "手改饮水优先于训练日自动值", nW.water);
+const nLock = H.nutritionResolve("cut", { p: 160 }, { weightKg: 72, heightCm: 175, age: 23, sex: "male", activity: 1.55 }, false);
+ok(nLock.p === 160 && nLock.f === 59 && nLock.kcal === 2113, "体重变了：手改的蛋白锁住，没改的脂肪 / 热量跟着更新", { p: nLock.p, f: nLock.f, k: nLock.kcal });
+
+/* ---------- 每日营养：一天一条总账 ---------- */
+const nRows0 = H.upsertIntake([], "2026-12-29", { protein: 60, carbs: 120, fat: 30, water: 800 }, "n1");
+ok(nRows0.length === 1 && nRows0[0].id === "n1" && nRows0[0].protein === 60 && nRows0[0].water === 800, "新建当天总账", nRows0[0]);
+ok(H.intakeOfDay(nRows0, "2026-12-29").kcal === 60 * 4 + 120 * 4 + 30 * 9, "热量自动算：60×4 + 120×4 + 30×9 = 990", H.intakeOfDay(nRows0, "2026-12-29").kcal);
+const nRows1 = H.upsertIntake(nRows0, "2026-12-29", { protein: 80, carbs: "-5", fat: "", water: 1200 }, "n2");
+ok(nRows1.length === 1 && nRows1[0].id === "n1", "同日再存 = 覆盖，保留原 id，不新增第二条", nRows1);
+ok(nRows1[0].protein === 80 && nRows1[0].carbs === 0 && nRows1[0].fat === 0 && nRows1[0].water === 1200, "空值按 0 存、负数按 0 收", nRows1[0]);
+const nRows2 = H.addIntake(nRows1, "2026-12-29", { protein: 20, water: 250 }, "n3");
+ok(nRows2.length === 1 && nRows2[0].protein === 100 && nRows2[0].water === 1450, "加一笔：蛋白 +20、饮水 +250 累加到当天", nRows2[0]);
+const nRows3 = H.addIntake(nRows2, "2026-12-28", { water: 500 }, "n4");
+ok(nRows3.length === 2 && H.intakeOfDay(nRows3, "2026-12-28").water === 500 && H.intakeOfDay(nRows3, "2026-12-29").water === 1450, "补记前一天互不影响", nRows3.map((r) => r.date + ":" + r.water));
+ok(H.removeIntake(nRows3, "2026-12-28").length === 1, "删掉某天总账");
+ok(H.intakeOfDay([{ date: "2026-12-29", protein: 10 }, { date: "2026-12-29", protein: 5, water: 300 }], "2026-12-29").p === 15, "同一天意外多行时合并统计");
+
 /* ---------- rebuild 补算 ---------- */
 const store = {
   habits: [], habitLogs: {}, goals: {}, yearGoals: [], weekScores: {}, monthSummaries: {},
