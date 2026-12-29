@@ -567,3 +567,104 @@
   .health-page .h-form .form-row > .h-hint-inline,
   .health-page .h-form .form-row > span { grid-column: 1 / -1; }
 }
+
+/* ==================== AI 体型提示词（方案 A 提示词工坊，2026-12-29） ==================== */
+.health-page .hr-ai-dimrow {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(152px, 1fr));
+  gap: 8px 12px;
+  align-items: center;
+}
+.health-page .hr-ai-dimf {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.health-page .hr-ai-dimf > span { flex: none; width: 46px; white-space: nowrap; }
+.health-page .hr-ai-dimf input {
+  flex: 1; min-width: 0; width: 100%; min-height: 30px; padding: 3px 6px;
+  font-size: 13px; font-family: var(--mono); text-align: right;
+  border-radius: var(--radius-sm);
+}
+.health-page .hr-ai-dimf > em { flex: none; font-style: normal; font-family: var(--mono); font-size: 11.5px; color: var(--faint); }
+
+.health-page .hr-ai-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.health-page .hr-ai-spacer { flex: 1; }
+
+.health-page .hr-ai-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.health-page .hr-ai-prompt {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg-1);
+}
+.health-page .hr-ai-prompt-h {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-bottom: 6px;
+}
+.health-page .hr-ai-prompt-h b {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-width: 0; font-size: 13px; font-weight: 600; color: var(--text);
+}
+.health-page .hr-ai-prompt-h b i {
+  flex: none; width: 18px; height: 18px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+  background: var(--accent-soft); color: var(--accent);
+  font-family: var(--mono); font-size: 11px; font-style: normal; font-weight: 700;
+}
+.health-page .hr-ai-prompt-h .btn { flex: none; }
+.health-page .hr-ai-prompt-t {
+  margin: 0;
+  font-size: 12.5px; line-height: 1.65; color: var(--muted);
+  white-space: pre-wrap; word-break: break-word;
+}
+
+.health-page .hr-ai-paste {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg-1);
+  display: flex; flex-direction: column; gap: 8px;
+}
+.health-page .hr-ai-paste-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.health-page .hr-ai-paste-h b { font-size: 13px; font-weight: 600; color: var(--text); }
+.health-page .hr-ai-kind { width: auto; min-height: 30px; font-size: 12.5px; padding: 2px 8px; }
+.health-page .hr-ai-paste textarea {
+  width: 100%; box-sizing: border-box; min-height: 66px; padding: 8px 10px;
+  font-size: 13px; line-height: 1.6; font-family: inherit;
+  border-radius: var(--radius-sm); resize: vertical;
+}
+.health-page .hr-ai-paste-f { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+.health-page .hr-ai-reports { margin-top: 6px; }
+.health-page .hr-ai-report { border-bottom: 1px solid var(--line-soft); }
+.health-page .hr-ai-report:last-child { border-bottom: 0; }
+.health-page .hr-ai-report .h-row { border-bottom: 0; }
+.health-page .hr-ai-report-full {
+  margin: 0 0 10px; padding: 10px 12px; max-height: 260px; overflow: auto;
+  border: 1px solid var(--line-soft); border-radius: var(--radius-sm);
+  background: var(--bg-1); color: var(--text);
+  font-family: inherit; font-size: 13px; line-height: 1.65;
+  white-space: pre-wrap; word-break: break-word;
+}
+
+@media (max-width: 900px) {
+  .health-page .hr-ai-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .health-page .hr-ai-dimrow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .health-page .hr-ai-dimf > span { width: 42px; }
+}

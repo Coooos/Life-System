@@ -14,7 +14,7 @@
     monthSummaries: "月复盘", transactions: "收支流水", budgets: "预算",
     financeSummaries: "财务汇总", financeReviews: "财务复盘", pointLogs: "积分流水", shopItems: "奖励商品",
     redemptions: "兑换记录", anniversaries: "倒数日", bodyMetrics: "体重体围", workouts: "训练记录",
-    bodyChecks: "体检记录", injuries: "伤病记录", settings: "设置", actions: "旧行动"
+    bodyChecks: "体检记录", injuries: "伤病记录", bodyReports: "AI 体型报告", settings: "设置", actions: "旧行动"
   };
 
   /* 极简 hash 路由：只同步顶层 page（#/action-center 等 10 个页面）。
@@ -1964,6 +1964,7 @@
         this.workouts = S.load("workouts");
         this.bodyChecks = S.load("bodyChecks");
         this.injuries = S.load("injuries");
+        this.bodyReports = S.load("bodyReports");
         this.settings = S.load("settings");
         this.hHeight = +((this.settings.health || {}).heightCm || 0);
         this.hGoal = +((this.settings.health || {}).weightGoal || 0);

@@ -8,7 +8,7 @@
 | track | 在做什么 | 状态 | 最近更新 |
 |---|---|---|---|
 | `infra` | 开源改造 + Agent 架构：L-023~L-028 均已合入 `dev`（服务自启 / 调度 / 早晚报 / 静默任务·PWA·WAL / 3 个动作 Skill / 知识库卫生）；`feat/ui-review-fun`（复盘趣事并入周复盘 + schema v21 + 12-26 审查项）已合入 `dev`，8848 已重启生效，旧趣事迁移待确认；未推送；等 3 个决定 | 已交付 · 待验收 · 等 3 个决定 | 2026-12-27 |
-| `health` | 健康页四件套 + 三围 + 月提醒；2026-12-16 健康积分改版（训练 2 / 周达标 10 / 体检 20 / 按时复检 10）已合入 `dev`；同日顶部四张概览卡宽屏改四列铺满（≤1280px 2×2） | 已完成 · 无在办 | 2026-12-16 |
+| `health` | 健康页四件套 + 三围 + 月提醒 + 健康积分；2026-12-29 AI 体型提示词工坊（方案 A：15 项围度 → 4 段提示词复制 → AI 回复存档；schema v22 / VERSION 2.10.0）已合入 `dev` | 已交付 · 待验收 | 2026-12-29 |
 | `shell` | 侧栏尺寸改回方案 B · 80px（S-016）与方案 A「上下分卡 · 习惯胶囊条」（S-015）、方案 B 图标轨道 + 习惯子任务（S-014）均已合入 `dev` 待验收；S-008~S-013 已合入 `dev` 待验收 | 已交付 · 待验收 | 2026-12-27 |
 | `life` | 2026-12-29 周复盘三格清单（方案 A：亮点 / 不足 / 下周 3 件事各 3 个单行格、最多 3 条，VERSION 2.9.0）已合入 `dev` 待验收；2026-12-19 习惯生命周期两态（进行中 / 已归档）；2026-12-27 年度目标卡改造（VERSION 2.8.0）已合入 `dev` | 已交付 · 待验收 | 2026-12-29 |
 | `report` | 数据分析页加深理解：五维周评分 + 星期节律两张图已落地，等用户看真实数据验收 | 已交付 · 待验收 | 2026-12-02 |
@@ -24,7 +24,7 @@
 | `report` | 报表、看板 | `js/domain/report.js`、`js/domain/dashboard.js` | `report` 套件 |
 | `anniversary` | 纪念日、农历换算 | `js/domain/anniversary.js`、`js/domain/lunar.js` | `anniversary` 套件 |
 | `wealth` | 理财面板、行情、评分规则 | `js/domain/wealth-engine.js`、`js/data/wealth-*.js`、`js/ui/wealth-panel.js`、`js/core/wealth-rules-config.js` | `transactions` `budgets` `financeSummaries` · 规则块改动见 SOP-3 |
-| `health` | 健康页：体重与 BMI、训练周目标、体检复检、伤病复发、健康积分 | `js/domain/health-engine.js`、`js/ui/app-health.mixin.js`、`js/domain/points.js`（健康三类） | `bodyMetrics` `workouts` `bodyChecks` `injuries` · `health` 套件 |
+| `health` | 健康页：体重与 BMI、训练周目标、体检复检、伤病复发、健康积分、AI 体型提示词工坊 | `js/domain/health-engine.js`、`js/ui/app-health.mixin.js`、`js/domain/points.js`（健康积分） | `bodyMetrics` `workouts` `bodyChecks` `injuries` `bodyReports` · `health` 套件 |
 | `shell` | 主壳、页面路由、渲染模板、样式 | `js/ui/app.js`、`js/ui/templates/`（按页模板）、`js/ui/*.mixin.js`、`index.html`、`css/` | 2026-12-23 |
 | `sync` | Obsidian 同步 | `server-sync.js` | `server-sync` 套件 |
 | `infra` | 跨功能的地基：`server.js`、`db/schema.js`、`js/data/store.js`、测试框架、`docs/`、`.Agent/`、仓库与提交 | 上述 + `tests/run-all.js` | `db` `consistency` `data-quality` 套件 |

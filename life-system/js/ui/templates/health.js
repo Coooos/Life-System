@@ -271,6 +271,87 @@
           </div>
         </div>
 
+        <!-- AI 体型提示词（方案 A：本地拼提示词，复制去豆包等 AI，不调模型） -->
+        <div class="card hr-dcard hr-ai" id="hr-ai">
+          <div class="card-title">
+            <h3><span class="t-ico t-sky"><ui-icon name="sparkles" /></span>AI 体型提示词</h3>
+            <div class="shop-tools">
+              <span class="small">本地拼好 4 段提示词 · 粘贴到豆包等 AI 用</span>
+              <button class="btn btn-sm btn-primary" @click="toggleHForm('dims')"><ui-icon name="plus" /> 围度档案</button>
+            </div>
+          </div>
+
+          <div v-if="hForm==='dims'" class="h-form" data-form="dims">
+            <div class="form-row">
+              <label>性别</label>
+              <select v-model="dimsDraft.gender" style="width:72px"><option value="male">男</option><option value="female">女</option></select>
+              <span class="h-hint-inline">身高取右上角身高（{{ hHeightCm || '未填' }} cm），体重 / 体脂取最近一条体重记录，会自动带上</span>
+            </div>
+            <div class="form-row hr-ai-dimrow">
+              <label v-for="f in hDimFields" :key="f.key" class="hr-ai-dimf">
+                <span>{{ f.label }}</span>
+                <input v-model="dimsDraft[f.key]" type="number" step="0.1" min="0" placeholder="—">
+                <em>cm</em>
+              </label>
+            </div>
+            <div class="form-row">
+              <button class="btn btn-primary btn-sm" @click="saveBodyDims"><ui-icon name="save" /> 保存围度档案</button>
+              <button class="btn btn-sm btn-ghost" @click="hForm=''">取消</button>
+              <span class="h-hint-inline">量一次存着就行；只填量过的项，空着的不会写进提示词</span>
+            </div>
+          </div>
+
+          <template v-if="hBodyPrompts.ready">
+            <div class="hr-ai-meta">
+              <span class="hr-chip hr-chip-plain">{{ hDims.gender === 'female' ? '女性' : '男性' }}</span>
+              <span class="hr-chip hr-chip-0">已填 {{ hBodyPrompts.count }} 项数据</span>
+              <span class="small" v-if="hDims.updatedAt">围度档案更新于 {{ hDims.updatedAt }}</span>
+              <span class="hr-ai-spacer"></span>
+              <button class="btn btn-sm btn-primary" @click="copyAiText(hBodyPrompts.fullText, '4 段提示词')"><ui-icon name="copy" /> 复制全部提示词</button>
+            </div>
+            <div class="hr-ai-grid">
+              <div v-for="(p, i) in hBodyPrompts.prompts" :key="p.key" class="hr-ai-prompt">
+                <div class="hr-ai-prompt-h">
+                  <b><i>{{ i + 1 }}</i>{{ p.title }}</b>
+                  <button class="btn btn-xs" @click="copyAiText(p.text, p.title)"><ui-icon name="copy" /> 复制</button>
+                </div>
+                <p class="hr-ai-prompt-t">{{ p.text }}</p>
+              </div>
+            </div>
+            <div class="h-hint">每段都自带数据行，单独复制出去就能用；石膏模特图需要生图模型，其余三段发给豆包等对话 AI 即可。AI 的回复可以贴在下面存起来。</div>
+          </template>
+          <div v-else class="hr-empty">
+            <span class="hr-empty-t">先填一份围度档案</span>
+            <span class="hr-empty-s">头围、颈围、肩宽、胸围、腰围、臀围、腿围、臂长这些，量一次存着；身高、体重、体脂会自动带上。至少填 1 项围度就能生成提示词。</span>
+            <button class="btn btn-sm btn-primary" @click="toggleHForm('dims')"><ui-icon name="plus" /> 填写围度档案</button>
+          </div>
+
+          <div class="hr-ai-paste">
+            <div class="hr-ai-paste-h">
+              <b>把 AI 回复存进来</b>
+              <select v-model="reportDraft.kind" class="hr-ai-kind" aria-label="回复分类"><option v-for="k in hReportKinds" :key="k">{{ k }}</option></select>
+            </div>
+            <textarea v-model="reportDraft.content" rows="3" placeholder="把豆包等 AI 的回复整段贴在这里，保存后存进本机数据库，不联网"></textarea>
+            <div class="hr-ai-paste-f">
+              <span class="small">{{ hBodyReports.length ? '已存 ' + hBodyReports.length + ' 条' : '还没有存档' }}</span>
+              <button class="btn btn-sm btn-primary" @click="saveBodyReport"><ui-icon name="save" /> 保存回复</button>
+            </div>
+          </div>
+
+          <div v-if="hBodyReports.length" class="h-list hr-ai-reports">
+            <div v-for="r in hBodyReports" :key="r.id" class="hr-ai-report">
+              <div class="h-row">
+                <span class="h-row-date">{{ r.date }}</span>
+                <span class="badge badge-active h-badge">{{ r.kind }}</span>
+                <span class="h-row-note">{{ hrReportPreview(r.content) }}</span>
+                <button class="btn btn-xs" @click="toggleBodyReport(r.id)">{{ hReportOpenId === r.id ? '收起' : '查看' }}</button>
+                <button class="btn btn-xs btn-ghost" title="删除这条" @click="removeBodyReport(r)"><ui-icon name="trash-2" /></button>
+              </div>
+              <pre v-if="hReportOpenId === r.id" class="hr-ai-report-full">{{ r.content }}</pre>
+            </div>
+          </div>
+        </div>
+
         <!-- 训练 -->
         <div class="card hr-dcard">
           <div class="card-title">

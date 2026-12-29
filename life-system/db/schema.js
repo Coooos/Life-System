@@ -9,7 +9,7 @@
  */
 "use strict";
 
-const SCHEMA_VERSION = 21;
+const SCHEMA_VERSION = 22;
 
 /* 生命周期字段：所有实体表共用的列定义片段 */
 const LIFECYCLE = `
@@ -317,6 +317,18 @@ const TABLES = [
   )`,
   `CREATE INDEX IF NOT EXISTS idx_injuries_part ON injuries(part)`,
 
+  /* AI 体型分析回复存档（健康页方案 A 提示词工坊）：用户在页面里把豆包等 AI 的回复粘回来的一条记录。
+   * kind 存分类中文名（体型评价 / 穿搭尺码 / 居家尺寸 / 其他，清单见 RULES.HEALTH.BODY_AI_KINDS），
+   * 只做本地留档，不参与积分。围度档案不走这里，存在 settings.health.dims（键值，改一次覆盖）。 */
+  `CREATE TABLE IF NOT EXISTS body_reports (
+    id TEXT PRIMARY KEY,
+    date TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT '',
+    content TEXT NOT NULL DEFAULT '',
+    ${LIFECYCLE}
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_body_reports_date ON body_reports(date)`,
+
   /* ---------- AI 评语（脚本独占，前端不读写） ----------
    * 由 tools/weekly-brief.js 写入：一次「区间 + provider + 模型」的评语一条记录。
    * id = rangeKey|sha1(provider + "\0" + model) 前 12 位（2026-12-23 起摘要化，不再含模型名明文；
@@ -503,6 +515,10 @@ const COLLECTIONS = {
     table: "injuries", kind: "rows",
     cols: ["id", "part", "startedDate", "endedDate", "cause", "severity", "note"],
     colMap: { startedDate: "started_date", endedDate: "ended_date" }, nums: ["severity"]
+  },
+  bodyReports: {
+    table: "body_reports", kind: "rows",
+    cols: ["id", "date", "kind", "content"]
   },
   /* AI 评语：只由 tools/weekly-brief.js 写。**故意不进 `RULES.KEYS`**——
    * 前端 store 只管 KEYS 里的集合，不注册就不会被整表替换误软删。 */

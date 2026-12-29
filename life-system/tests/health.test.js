@@ -246,6 +246,37 @@ ok(rb.points === 3 * R.POINTS.healthWorkout + R.POINTS.healthWeek + R.POINTS.hea
 const rb2 = P.rebuild(Object.assign({}, store, { pointLogs: rb.logs }), "2026-12-14");
 ok(rb2.logs.length === rb.logs.length, "重复补算是幂等的", rb2.logs.length);
 
+/* ---------- AI 体型提示词（方案 A：围度档案 + 四段提示词，不调模型） ---------- */
+const dimsRaw = {
+  gender: "male", head: "59", neck: 37.5, shoulder: 46.5, chest: "94", waist: 76, hip: 89,
+  thigh: 47, calf: 35, ankle: 22, wrist: 16, arm: 31, armLength: 53, lowerLength: 79, upperLength: 70,
+  forearm: "", updatedAt: "2026-12-29"
+};
+const nd = H.normDims(dimsRaw);
+ok(nd.gender === "male" && nd.head === 59 && nd.neck === 37.5 && nd.forearm === null, "围度档案清洗：数字化、空串回 null", nd);
+ok(nd.updatedAt === "2026-12-29", "围度档案保留 updatedAt", nd.updatedAt);
+ok(H.normDims({ gender: "female" }).gender === "female" && H.normDims({ gender: "x" }).gender === "male", "性别只认 female，其余默认 male");
+ok(H.normDims({ head: "abc" }).head === null && H.normDims({ neck: -3 }).neck === null && H.normDims({ shoulder: 9999 }).shoulder === null, "非法/超范围的围度回 null（不进提示词）");
+ok(H.dimFilledCount(dimsRaw) === 14, "已填围度计数 14（不含空的前臂围）", H.dimFilledCount(dimsRaw));
+ok(H.latestMetricField([{ date: "2026-12-01", bodyFat: null }, { date: "2026-12-10", bodyFat: 18.2 }, { date: "2026-11-20", bodyFat: 20 }], "bodyFat") === 18.2, "latestMetricField 取最近一条有值的体脂");
+ok(H.latestMetricField([], "bodyFat") === null, "latestMetricField 空集合回 null");
+
+const bpEmpty = H.buildBodyPrompts({ dims: { gender: "male" }, heightCm: 175, weightKg: 78 });
+ok(bpEmpty.ready === false && bpEmpty.prompts.length === 0, "只有身高体重没有围度 → 不 ready", bpEmpty);
+const bp = H.buildBodyPrompts({ dims: dimsRaw, heightCm: 175, weightKg: 78, bodyFat: 18.5 });
+ok(bp.ready === true && bp.prompts.length === 4, "有围度 → 生成 4 段提示词", bp.prompts.length);
+ok(bp.filledDims === 14 && bp.count === 17, "数据行项数 = 身高/体重/体脂 3 + 围度 14", bp.count);
+ok(bp.dataLine.includes("身高 175 cm") && bp.dataLine.includes("体重 78 kg") && bp.dataLine.includes("体脂率 18.5%"), "数据行带身高/体重/体脂", bp.dataLine);
+ok(bp.dataLine.includes("头围 59 cm") && bp.dataLine.includes("颈围 37.5 cm") && bp.dataLine.includes("肩宽 46.5 cm") && bp.dataLine.includes("下身长 79 cm"), "数据行带围度与单位", bp.dataLine);
+ok(!bp.dataLine.includes("前臂围") && !bp.dataLine.includes("null") && !bp.dataLine.includes("undefined"), "没填的围度不进数据行");
+ok(bp.prompts[0].text.includes("我的身体数据：" + bp.dataLine) && bp.prompts[0].text.includes("男性石膏立体模特图"), "第 1 段：石膏模特图带数据行和性别", bp.prompts[0].text);
+ok(bp.prompts[1].text.includes("整体基础") && bp.prompts[1].text.includes("训练和饮食方向"), "第 2 段：体型评价六点齐全");
+ok(bp.prompts[2].text.includes("短袖、长裤、秋季长袖上衣"), "第 3 段：穿搭尺码三类");
+ok(bp.prompts[3].text.includes("桌椅高度") && bp.prompts[3].text.includes("常用台面高度"), "第 4 段：居家尺寸建议");
+ok(bp.fullText.split("我的身体数据：").length === 5, "复制全部 = 4 段各自带数据行", bp.fullText.split("我的身体数据：").length);
+const bpF = H.buildBodyPrompts({ dims: Object.assign({}, dimsRaw, { gender: "female" }), heightCm: 0, weightKg: 0 });
+ok(bpF.ready && bpF.prompts[0].text.includes("女性石膏立体模特图") && !bpF.dataLine.includes("体重"), "女性用女性模特提示词；没有体重/身高就不带", bpF.dataLine);
+
 console.log("");
 console.log("结果：" + pass + " 通过 / " + fail + " 失败");
 process.exit(fail ? 1 : 0);
