@@ -88,7 +88,8 @@
       workouts: "ls_workouts",           // 健康：训练（一条 = 一句话摘要）
       bodyChecks: "ls_bodyChecks",       // 健康：体检指标（一条 = 一个指标）
       injuries: "ls_injuries",           // 健康：伤病与复发记录
-      bodyReports: "ls_bodyReports",     // 健康：AI 体型分析回复存档（方案 A 提示词工坊回存）
+bodyReports: "ls_bodyReports",     // 健康：AI 体型分析回复存档（方案 A 提示词工坊回存）
+      nutritionLogs: "ls_nutritionLogs", // 健康：每日营养总账（一天一条：蛋白 / 碳水 / 脂肪 / 饮水）
       settings: "ls_settings"
     },
 
@@ -132,7 +133,29 @@
       WEIGHT_TREND_N: 10,          // 体重折线最多取最近几条
       CHECKUP: { cycleDays: 365, leadDays: 30 },  // 体检复检周期 / 提前多少天提醒
       INJURY_LIST_N: 6,            // 已恢复伤病最多列几条
-      BODY_AI_KINDS: ["体型评价", "穿搭尺码", "居家尺寸", "其他"]  // AI 体型回复存档的分类（回存时的下拉选项）
+BODY_AI_KINDS: ["体型评价", "穿搭尺码", "居家尺寸", "其他"],  // AI 体型回复存档的分类（回存时的下拉选项）
+      /* 每日营养（2026-12-29）：一天一条总账，只记蛋白 / 碳水 / 脂肪 / 饮水四项，
+       * 热量由宏量自动算（4/4/9）；目标按身体数据算减脂 / 维持 / 增肌三套，可手改锁定。
+       * 公式来源：Mifflin-St Jeor（BMR）+ 活动系数（TDEE）+ 阶段系数；不是医疗建议。 */
+      NUTRITION: {
+        KCAL_P: 4, KCAL_C: 4, KCAL_F: 9,          // 蛋白 / 碳水 / 脂肪 每克热量
+        DEFAULT_PROFILE: { age: 23, sex: "male", activity: 1.55 },
+        ACTIVITY_LEVELS: [
+          { value: 1.2, label: "久坐（几乎不运动）" },
+          { value: 1.375, label: "轻度活动（每周 1–2 练）" },
+          { value: 1.55, label: "中度活动（每周 3–5 练）" },
+          { value: 1.725, label: "高度活动（每周 6 练以上）" }
+        ],
+        /* kcalFactor 相对 TDEE：减脂 ×0.8、维持 ×1.0、增肌 ×1.1
+         * proteinPerKg 按体重 g/kg；fatPct 脂肪占总热量比例；碳水 = 剩余热量 / 4 */
+        PHASES: [
+          { key: "cut", label: "减脂期", short: "减脂", kcalFactor: 0.8, proteinPerKg: 2.0, fatPct: 0.25 },
+          { key: "maintain", label: "维持期", short: "维持", kcalFactor: 1.0, proteinPerKg: 1.8, fatPct: 0.30 },
+          { key: "bulk", label: "增肌期", short: "增肌", kcalFactor: 1.1, proteinPerKg: 1.8, fatPct: 0.25 }
+        ],
+        WATER_ML: 2500,             // 每天饮水基础目标（毫升）
+        WATER_TRAIN_ML: 3000        // 当天有训练时的饮水目标（毫升）
+      }
     },
 
     // 旧网页版 localStorage key（迁移用）
@@ -141,9 +164,9 @@
     // 数据库结构版本（导出备份时写进 JSON，导入时据此判断是否需要迁移）。
     // 唯一来源是 db/schema.js 的 SCHEMA_VERSION，这里只是给浏览器端用的镜像，
     // tests/consistency.test.js 会断言两者一致，改 schema 时别忘了同步。
-    SCHEMA_VERSION: 22,
+    SCHEMA_VERSION: 23,
 
-    VERSION: "2.10.0"
+    VERSION: "2.11.0"
   };
 
   global.RULES = RULES;

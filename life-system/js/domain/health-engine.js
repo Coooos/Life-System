@@ -1,9 +1,10 @@
-/* health-engine.js — 健康页纯函数层（体重 / 训练 / 体检 / 伤病）
+/* health-engine.js — 健康页纯函数层（体重 / 训练 / 体检 / 伤病 / 每日营养）
  * 依赖：engine.js（日期与周键）、rules-config.js（HEALTH 规则块）
  * 约定：不碰 DOM、不写存储，入参是 store 里的数组，出参直接喂模板。
  *
- * 为什么不做热量与动作组数：这个系统是「事后一分钟补记」，逐组录入与食物库都会
- * 在两周内被放弃。健康页只追求两件事——数值有连续曲线、事件有结构化一条。
+ * 为什么训练不做动作组数：这个系统是「事后一分钟补记」，逐组录入会在两周内被放弃。
+ * 营养也一样——不做食物库、不记每餐流水，只留一天一条总账（蛋白 / 碳水 / 脂肪 / 饮水），
+ * 热量由宏量现算；目标按身体数据算减脂 / 维持 / 增肌三套，手改的项才锁定。
  */
 (function (global) {
   "use strict";
@@ -294,7 +295,7 @@
       return rows[0] || null;
     },
 
-    /* ---------- AI 体型提示词（方案 A：本地拼提示词，不调模型、不联网） ---------- */
+/* ---------- AI 体型提示词（方案 A：本地拼提示词，不调模型、不联网） ---------- */
 
     /* 围度档案字段（cm）：顺序即表单/提示词里的顺序；height/weight/bodyFat 来自现有记录，不在这里重复录 */
     DIM_FIELDS: [
@@ -379,6 +380,145 @@
         ready: true, count: items.length, filledDims, items, dataLine, prompts,
         fullText: prompts.map((p) => p.text).join("\n\n")
       };
+    },
+
+    /* ---------- 每日营养（2026-12-29） ---------- */
+
+    /* 三套阶段的定义（UI 直接读，保证只有 rules-config 一个来源） */
+    nutritionPhases() {
+      return (H.NUTRITION && H.NUTRITION.PHASES) || [];
+    },
+
+    /* Mifflin-St Jeor 基础代谢 + 活动系数 + 阶段系数 → 减脂 / 维持 / 增肌三套目标。
+     * 需要体重、身高、年龄都 > 0；缺一个就返回 null（不拿默认体重瞎算）。 */
+    nutritionAuto(body) {
+      const b = body || {};
+      const w = num(b.weightKg), h = num(b.heightCm), a = num(b.age);
+      const sex = b.sex === "female" ? "female" : "male";
+      const def = (H.NUTRITION && H.NUTRITION.DEFAULT_PROFILE) || { age: 23, sex: "male", activity: 1.55 };
+      const activity = num(b.activity) || def.activity || 1.55;
+      if (!w || !h || !a || w <= 0 || h <= 0 || a <= 0) return null;
+      const kcalP = (H.NUTRITION && H.NUTRITION.KCAL_P) || 4;
+      const kcalC = (H.NUTRITION && H.NUTRITION.KCAL_C) || 4;
+      const kcalF = (H.NUTRITION && H.NUTRITION.KCAL_F) || 9;
+      const bmr = 10 * w + 6.25 * h - 5 * a + (sex === "female" ? -161 : 5);
+      if (!(bmr > 0)) return null;
+      const tdee = bmr * activity;
+      const phases = {};
+      Health.nutritionPhases().forEach((ph) => {
+        const kcal = Math.round(tdee * ph.kcalFactor);
+        const protein = Math.round(w * ph.proteinPerKg);
+        const fat = Math.round((kcal * ph.fatPct) / kcalF);
+        const carbs = Math.max(0, Math.round((kcal - protein * kcalP - fat * kcalF) / kcalC));
+        phases[ph.key] = {
+          kcal, p: protein, c: carbs, f: fat,
+          water: (H.NUTRITION && H.NUTRITION.WATER_ML) || 2500,
+          waterTrain: (H.NUTRITION && H.NUTRITION.WATER_TRAIN_ML) || 3000
+        };
+      });
+      return { bmr: Math.round(bmr), tdee: Math.round(tdee), activity, sex, phases };
+    },
+
+    /* 把「自动目标 + 手改覆盖」合成当前阶段最终目标。
+     * 覆盖规则（与原型一致）：
+     *   - 手改 kcal：蛋白 / 脂肪保持（手改优先），碳水 = 剩余热量 / 4；
+     *   - 手改 p 或 f：热量不变，碳水自动补余；
+     *   - 手改 c：碳水锁定，热量 = p×4 + c×4 + f×9（kcal 同时视为手改）；
+     *   - 手改 water：锁定饮水；未手改时训练日自动用 WATER_TRAIN_ML。
+     * 返回里的 manual 标出哪些项被锁住（UI 显示「手改 ↺」）。 */
+    nutritionResolve(phase, overrides, body, trainedToday) {
+      const auto = Health.nutritionAuto(body);
+      if (!auto) return null;
+      const list = Health.nutritionPhases();
+      const keys = list.map((x) => x.key);
+      const key = keys.indexOf(phase) >= 0 ? phase : keys[0];
+      if (!key) return null;
+      const base = auto.phases[key];
+      const ov = overrides && typeof overrides === "object" ? overrides : {};
+      const kcalP = (H.NUTRITION && H.NUTRITION.KCAL_P) || 4;
+      const kcalC = (H.NUTRITION && H.NUTRITION.KCAL_C) || 4;
+      const kcalF = (H.NUTRITION && H.NUTRITION.KCAL_F) || 9;
+      const manual = {};
+      let p = base.p, f = base.f, c = base.c, kcal = base.kcal;
+      if (num(ov.p) !== null) { p = Math.max(0, Math.round(num(ov.p))); manual.p = true; }
+      if (num(ov.f) !== null) { f = Math.max(0, Math.round(num(ov.f))); manual.f = true; }
+      const ovC = num(ov.c), ovK = num(ov.kcal);
+      if (ovC !== null) {
+        c = Math.max(0, Math.round(ovC));
+        kcal = p * kcalP + c * kcalC + f * kcalF;
+        manual.c = true; manual.kcal = true;
+      } else if (ovK !== null) {
+        kcal = Math.max(0, Math.round(ovK));
+        c = Math.max(0, Math.round((kcal - p * kcalP - f * kcalF) / kcalC));
+        manual.kcal = true;
+      } else if (manual.p || manual.f) {
+        c = Math.max(0, Math.round((kcal - p * kcalP - f * kcalF) / kcalC));
+      }
+      const baseWater = base.water, trainWater = base.waterTrain;
+      const autoWater = trainedToday ? trainWater : baseWater;
+      let water = autoWater;
+      if (num(ov.water) !== null) { water = Math.max(0, Math.round(num(ov.water))); manual.water = true; }
+      return {
+        phase: key, kcal, p, c, f, water,
+        waterBase: baseWater, waterTrain: trainWater,
+        manual, auto: base, bmr: auto.bmr, tdee: auto.tdee, trainedToday: !!trainedToday
+      };
+    },
+
+    /* 某天吃了多少：同一天多条也合并（正常 UI 一天只写一条）；热量不落库，现算 */
+    intakeOfDay(rows, date) {
+      let p = 0, c = 0, f = 0, w = 0;
+      (rows || []).forEach((r) => {
+        if (!r || r.date !== date) return;
+        p += num(r.protein) || 0;
+        c += num(r.carbs) || 0;
+        f += num(r.fat) || 0;
+        w += num(r.water) || 0;
+      });
+      p = r1(p); c = r1(c); f = r1(f); w = Math.round(w);
+      const kcalP = (H.NUTRITION && H.NUTRITION.KCAL_P) || 4;
+      const kcalC = (H.NUTRITION && H.NUTRITION.KCAL_C) || 4;
+      const kcalF = (H.NUTRITION && H.NUTRITION.KCAL_F) || 9;
+      return { p, c, f, water: w, kcal: Math.round(p * kcalP + c * kcalC + f * kcalF) };
+    },
+
+    /* 写一天的总账（整天覆盖写；同一天只留一条，保留原 id）。
+     * values 缺的字段按 0 存；负数按 0 收（不吃负蛋白）。纯函数，返回新数组。 */
+    upsertIntake(rows, date, values, newId) {
+      const v = values || {};
+      const list = (rows || []).slice();
+      const prev = list.find((r) => r && r.date === date);
+      const clamp = (x) => { const n = num(x); return n === null ? 0 : Math.max(0, n); };
+      const row = {
+        id: prev ? prev.id : (newId || ("nut-" + date)),
+        date,
+        protein: r1(clamp(v.protein)),
+        carbs: r1(clamp(v.carbs)),
+        fat: r1(clamp(v.fat)),
+        water: Math.round(clamp(v.water)),
+        note: v.note !== undefined ? String(v.note || "") : (prev && prev.note ? prev.note : "")
+      };
+      const rest = list.filter((r) => !(r && r.date === date));
+      rest.unshift(row);
+      return rest;
+    },
+
+    /* 加一笔：在当天已有总量上累加（快捷 + / 饮水 +250），同样保持一天一条 */
+    addIntake(rows, date, delta, newId) {
+      const cur = Health.intakeOfDay(rows, date);
+      const d = delta || {};
+      const plus = (a, b) => Math.max(0, r1((num(a) || 0) + (num(b) || 0)));
+      return Health.upsertIntake(rows, date, {
+        protein: plus(cur.p, d.protein),
+        carbs: plus(cur.c, d.carbs),
+        fat: plus(cur.f, d.fat),
+        water: Math.max(0, Math.round((cur.water || 0) + (num(d.water) || 0)))
+      }, newId);
+    },
+
+    /* 删掉某天的总账（清零用） */
+    removeIntake(rows, date) {
+      return (rows || []).filter((r) => !(r && r.date === date));
     }
   };
 

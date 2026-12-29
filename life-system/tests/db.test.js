@@ -17,7 +17,7 @@ function fresh() { return new LifeDb(":memory:").open(); }
 {
   const db = fresh();
   ok(db.version === SCHEMA_VERSION, "schema 版本写入成功", db.version);
-  ok(SCHEMA_VERSION === 22, "SCHEMA_VERSION 常量为 22", SCHEMA_VERSION);
+  ok(SCHEMA_VERSION === 23, "SCHEMA_VERSION 常量为 23", SCHEMA_VERSION);
   const names = db.db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => r.name);
   ok(names.includes("habits") && names.includes("habit_logs") && names.includes("redemptions"), "实体表已建", names);
   ok(names.includes("actions"), "actions 表已建", names);
@@ -127,6 +127,20 @@ function fresh() { return new LifeDb(":memory:").open(); }
   db.replace("bodyReports", []);
   const live = db.db.prepare("SELECT COUNT(*) c FROM body_reports WHERE deleted_at IS NULL").get().c;
   ok(live === 0, "bodyReports 删空后整表软删（不移成物理删除）", live);
+  db.close();
+}
+
+/* ---- 1f. nutritionLogs 往返（每日营养总账，2026-12-29，schema v23） ---- */
+{
+  const db = fresh();
+  db.replace("nutritionLogs", [{ id: "n1", date: "2026-12-29", protein: 72.5, carbs: 140, fat: 40, water: 1300, note: "" }]);
+  const one = db.all().nutritionLogs;
+  ok(one.length === 1 && one[0].date === "2026-12-29", "nutritionLogs 日期往返", one);
+  ok(one[0].protein === 72.5 && one[0].carbs === 140 && one[0].fat === 40 && one[0].water === 1300, "蛋白 / 碳水 / 脂肪 / 饮水数值往返（保留小数）", one[0]);
+  ok(typeof one[0].water === "number" && typeof one[0].protein === "number", "营养四列读回是数字", [typeof one[0].protein, typeof one[0].water]);
+  db.replace("nutritionLogs", [{ id: "n1", date: "2026-12-29", protein: 80, carbs: 150, fat: 42, water: 1550 }, { id: "n2", date: "2026-12-28", protein: 60, carbs: 100, fat: 30, water: 1200 }]);
+  const two = db.all().nutritionLogs;
+  ok(two.length === 2 && two.find((r) => r.id === "n1").water === 1550, "同 id 覆盖、补记另一天并存", two.map((r) => r.id + ":" + r.water));
   db.close();
 }
 
