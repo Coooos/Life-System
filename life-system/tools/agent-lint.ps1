@@ -38,7 +38,27 @@ $warnings = New-Object System.Collections.Generic.List[string]
 $notes = New-Object System.Collections.Generic.List[string]
 function Add-Error([string]$m) { $errors.Add($m) }
 function Add-Warn([string]$m) { $warnings.Add($m) }
-function Rel([string]$full) { [System.IO.Path]::GetRelativePath($RepoRoot, $full).Replace('\', '/') }
+function Rel([string]$full) {
+    # 不用 [System.IO.Path]::GetRelativePath（PowerShell 5.1 没有）：按前缀裁掉仓库根
+    if ($full.StartsWith($RepoRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
+        return $full.Substring($RepoRoot.Length).TrimStart('\', '/').Replace('\', '/')
+    }
+    return $full
+}
+
+# git 可用时用于知识册「最后核对」的新鲜度检查；不可用就跳过（不报错）
+$gitExe = Get-Command -Name git -CommandType Application -ErrorAction SilentlyContinue |
+    Select-Object -First 1 -ExpandProperty Source
+$gitTop = ''
+function GitAt([string]$dir, [string[]]$gitArgs) {
+    if (-not $gitExe) { return $null }
+    try { return (& $gitExe -C $dir @gitArgs 2>$null) } catch { return $null }
+}
+if ($gitExe) {
+    $topOut = GitAt $RepoRoot @('rev-parse', '--show-toplevel')
+    if ($topOut) { $gitTop = ([string]::Join('', @($topOut))).Trim().Replace('\', '/') }
+}
+$today = Get-Date -Format 'yyyy-MM-dd'
 
 # ---------- 收集文档 ----------
 $docs = New-Object System.Collections.Generic.List[string]
@@ -58,7 +78,7 @@ if (Test-Path -LiteralPath $agentDir) {
 foreach ($file in $docs) {
     $dir = Split-Path -Parent $file
     $rel = Rel $file
-    $text = Get-Content -LiteralPath $file -Raw -ErrorAction SilentlyContinue
+    $text = Get-Content -LiteralPath $file -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
     if (-not $text) { continue }
     # 跳过 fenced code block 与行内代码里的链接样例（文档常演示 [x](path) 写法），避免把示例当真实断链误报
     $scan = [regex]::Replace($text, '(?s)```.*?```', '')
@@ -80,7 +100,7 @@ $statusReadme = Join-Path $agentDir 'status\README.md'
 if (-not (Test-Path -LiteralPath $statusReadme)) {
     Add-Error '.Agent/status/README.md 不存在'
 } else {
-    $text = Get-Content -LiteralPath $statusReadme -Raw
+    $text = Get-Content -LiteralPath $statusReadme -Raw -Encoding UTF8
     $inTodo = $false
     $tracks = @()
     $trackDates = @{}
@@ -103,7 +123,7 @@ if (-not (Test-Path -LiteralPath $statusReadme)) {
     foreach ($t in $tracks) {
         $file = Join-Path $agentDir "status\$t\STATUS.md"
         if (-not (Test-Path -LiteralPath $file)) { Add-Error "在办 track '$t' 缺少 status/$t/STATUS.md"; continue }
-        $st = Get-Content -LiteralPath $file -Raw
+        $st = Get-Content -LiteralPath $file -Raw -Encoding UTF8
         if ($st.Length -eq 0) { Add-Error "status/$t/STATUS.md 为空" }
         if ($st -notmatch '上次更新') { Add-Warn "status/$t/STATUS.md 缺「上次更新」" }
         if ($st -notmatch '##\s*下一步') { Add-Warn "status/$t/STATUS.md 缺「## 下一步」" }
@@ -135,7 +155,7 @@ if (-not (Test-Path -LiteralPath $kdir)) {
     $index = Join-Path $kdir '00-索引.md'
     if (-not (Test-Path -LiteralPath $index)) { Add-Error '.Agent/knowledge/00-索引.md 不存在' }
     else {
-        $idxText = Get-Content -LiteralPath $index -Raw
+        $idxText = Get-Content -LiteralPath $index -Raw -Encoding UTF8
         foreach ($f in (Get-ChildItem -LiteralPath $kdir -Filter '*.md' -File)) {
             if ($f.Name -eq '00-索引.md') { continue }
             if ($idxText -notmatch [regex]::Escape($f.Name)) { Add-Warn "knowledge/$($f.Name) 未被 00-索引.md 引用" }
@@ -166,7 +186,24 @@ if (-not (Test-Path -LiteralPath $kdir)) {
         if ($kb -gt $MaxKnowledgeKB) { Add-Warn "knowledge/$($f.Name) 体量 $kb KB，超过 $MaxKnowledgeKB KB 预算" }
         if ($f.Name -ne '00-索引.md') {
             $raw = Get-Content -LiteralPath $f.FullName -Raw -Encoding UTF8
-            if ($raw -notmatch '最后核对[：:]\s*\d{4}-\d{2}-\d{2}') { Add-Warn "knowledge/$($f.Name) 缺「> 最后核对：YYYY-MM-DD」" }
+            $dm = [regex]::Match($raw, '最后核对[：:]\s*(\d{4}-\d{2}-\d{2})')
+            if (-not $dm.Success) { Add-Warn "knowledge/$($f.Name) 缺「> 最后核对：YYYY-MM-DD」" }
+            elseif ($gitTop -and $gitExe) {
+                # 新鲜度：这册最后一次提交的日期不能晚于「最后核对」；有未提交修改时必须是今天
+                $full = $f.FullName.Replace('\', '/')
+                $gt = $gitTop.Replace('\', '/')
+                if ($full.StartsWith($gt, [System.StringComparison]::OrdinalIgnoreCase)) {
+                    $relTop = $full.Substring($gt.Length).TrimStart('/')
+                    $cd = ([string]::Join('', @(GitAt $gitTop @('log', '-1', '--format=%cs', '--', $relTop)))).Trim()
+                    if ($cd -and $cd -gt $dm.Groups[1].Value) {
+                        Add-Error "knowledge/$($f.Name) 最后核对($($dm.Groups[1].Value)) 早于该册最后一次提交($cd)——改过这册就要把日期改成当天（顺带复核内容）"
+                    }
+                    $dirty = @(GitAt $gitTop @('status', '--porcelain', '--', $relTop)) | Where-Object { $_ -and $_.Trim() }
+                    if ($dirty.Count -gt 0 -and $dm.Groups[1].Value -ne $today) {
+                        Add-Warn "knowledge/$($f.Name) 有未提交修改，但最后核对($($dm.Groups[1].Value)) 不是今天($today)"
+                    }
+                }
+            }
         }
     }
 }
@@ -183,25 +220,76 @@ if (-not (Test-Path -LiteralPath $sdir)) {
 }
 
 # ---------- 5. 体量、占位符、临时文件 ----------
-$agentsLines = (Get-Content -LiteralPath $agentsFile).Count
+$agentsLines = (Get-Content -LiteralPath $agentsFile -Encoding UTF8).Count
 if ($agentsLines -gt $MaxAgentsLines) { Add-Error "AGENTS.md 有 $agentsLines 行，超过 $MaxAgentsLines 行预算" }
 else { $notes.Add("AGENTS.md $agentsLines 行（预算 $MaxAgentsLines）") }
 
 foreach ($file in $docs) {
-    $text = Get-Content -LiteralPath $file -Raw -ErrorAction SilentlyContinue
+    $text = Get-Content -LiteralPath $file -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
     if (-not $text) { continue }
     $ph = [regex]::Matches($text, '\{\{[A-Z0-9_]+\}\}') | ForEach-Object { $_.Value } | Sort-Object -Unique
     if ($ph) { Add-Error "遗留占位符 $(Rel $file)：$($ph -join ', ')" }
 }
 
 if (Test-Path -LiteralPath $agentDir) {
-    Get-ChildItem -LiteralPath $agentDir -Recurse -File -Include '*.log', '*.tmp', '*.bak' -ErrorAction SilentlyContinue | ForEach-Object {
-        Add-Warn "临时文件不应长期留在 .Agent：$(Rel $_.FullName)"
-    }
+    # 不用 -Include：Windows PowerShell 5.1 下 -Include 配 -LiteralPath 会失效、把所有文件都列出来
+    Get-ChildItem -LiteralPath $agentDir -Recurse -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Extension -in '.log', '.tmp', '.bak' } | ForEach-Object {
+            Add-Warn "临时文件不应长期留在 .Agent：$(Rel $_.FullName)"
+        }
 }
 
 if (-not (Test-Path -LiteralPath (Join-Path $agentDir 'experience\experience.md'))) {
     Add-Warn '.Agent/experience/experience.md 不存在'
+}
+
+# ---------- 6. tests：新测试文件必须进 run-all.js 的 SUITES ----------
+$testsDir = Join-Path $RepoRoot 'tests'
+$runAll = Join-Path $testsDir 'run-all.js'
+if (Test-Path -LiteralPath $runAll) {
+    $runAllText = Get-Content -LiteralPath $runAll -Raw -Encoding UTF8
+    foreach ($tf in (Get-ChildItem -LiteralPath $testsDir -Filter '*.test.js' -File)) {
+        if ($runAllText -notmatch [regex]::Escape($tf.Name)) {
+            Add-Error "tests/$($tf.Name) 未列入 tests/run-all.js 的 SUITES（没被跑到的测试等于不存在）"
+        }
+    }
+    foreach ($m in [regex]::Matches($runAllText, 'SUITES\s*=\s*\[([\s\S]*?)\]')) {
+        foreach ($sm in [regex]::Matches($m.Groups[1].Value, '["'']([^"'']+\.(?:test\.js|mjs))["'']')) {
+            $suite = $sm.Groups[1].Value
+            if (-not (Test-Path -LiteralPath (Join-Path $testsDir $suite))) {
+                Add-Error "tests/run-all.js 的 SUITES 里列了不存在的套件：$suite"
+            }
+        }
+    }
+} else {
+    Add-Warn '未找到 tests/run-all.js'
+}
+
+# ---------- 7. 临时调试标记 [DEBUG- 残留 ----------
+$debugFiles = New-Object System.Collections.Generic.List[string]
+foreach ($sub in @('js', 'tests', 'db', 'tools', 'mcp')) {
+    $p = Join-Path $RepoRoot $sub
+    if (Test-Path -LiteralPath $p) {
+        # 同上：用扩展名过滤，别用 -Include（PS 5.1 下会失效）
+        Get-ChildItem -LiteralPath $p -Recurse -File -ErrorAction SilentlyContinue |
+            Where-Object { ($_.Extension -in '.js', '.mjs') -and ($_.FullName -notmatch '\\(node_modules|lib)\\') } |
+            ForEach-Object { $debugFiles.Add($_.FullName) }
+    }
+}
+foreach ($f in @('server.js', 'server-sync.js', 'sw.js')) {
+    $p = Join-Path $RepoRoot $f
+    if (Test-Path -LiteralPath $p) { $debugFiles.Add($p) }
+}
+foreach ($f in $debugFiles) {
+    $hits = @(Select-String -LiteralPath $f -Pattern '[DEBUG-' -SimpleMatch -ErrorAction SilentlyContinue)
+    if ($hits.Count -gt 0) {
+        Add-Error "临时调试标记 [DEBUG- 残留：$(Rel $f):$($hits[0].LineNumber)"
+    }
+}
+
+# ---------- 8. 子目录里的 .git 空壳 ----------
+if (Test-Path -LiteralPath (Join-Path $RepoRoot '.git')) {
+    Add-Error 'life-system/.git 存在——仓库根在上一级，子目录里的 .git（即使是空壳）会干扰 git 归属，删掉它'
 }
 
 # ---------- 输出 ----------
