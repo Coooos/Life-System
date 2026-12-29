@@ -1,7 +1,8 @@
 /* templates/health.js — 健康页 · 方案 B「体检报告单」（2026-12-22 AABBB）
  * 依赖：js/ui/templates/_base.js（提供 window.TPL）。
  * 结构：页头 + 12 栏 Bento（体重 / 本周训练 / 连续训练 / 体检指标 / 训练记录 / 伤病档案）
- *       + 下方「详细记录」区（体重折线·三围·明细、训练热力图·全量列表、体检 chips、伤病完整列表与全部表单）。
+ *       + 下方「详细记录」区（体重折线·三围·明细、训练全量列表、体检 chips、伤病完整列表与全部表单）。
+ *       训练热力图已迁到数据分析页（2026-12-29），健康页不再渲染。
  * 所有既有 v-model 与方法绑定原样保留；Bento 派生数据来自 app-health.mixin.js 的 hr* computed/methods。
  */
 (function () {
@@ -404,35 +405,6 @@
               <button class="btn btn-sm btn-ghost" @click="hForm=''">取消</button>
             </div>
             <div class="h-hint">类型与时长默认沿用上一次，改一个数字就能存；动作明细写进「一句话」就够了。</div>
-          </div>
-
-          <div v-if="hWorkouts.length" class="h-heat">
-            <div class="h-heat-head">
-              <span class="h-heat-sum">近一年 <b>{{ hHeat.total }}</b> 次训练 · <b>{{ hHeat.activeDays }}</b> 天</span>
-              <span class="h-heat-legend">少
-                <i class="h-heat-cell lv0"></i><i class="h-heat-cell lv1"></i><i class="h-heat-cell lv2"></i><i class="h-heat-cell lv3"></i> 多
-              </span>
-            </div>
-            <div class="h-heat-scroll">
-              <div class="h-heat-inner" role="img" aria-label="近一年训练热力图">
-                <div class="h-heat-row">
-                  <span class="h-heat-daylab"></span>
-                  <div class="h-heat-months">
-                    <span v-for="m in hHeat.months" :key="m.col" :style="{ gridColumnStart: m.col + 1 }">{{ m.label }}</span>
-                  </div>
-                </div>
-                <div class="h-heat-row">
-                  <div class="h-heat-days"><span>一</span><span></span><span>三</span><span></span><span>五</span><span></span><span>日</span></div>
-                  <div class="h-heat-grid">
-                    <template v-for="col in hHeat.cols" :key="col[0].date">
-                      <i v-for="d in col" :key="d.date" class="h-heat-cell"
-                         :class="['lv' + d.level, { future: d.future, today: d.date === hToday }]"
-                         :title="d.date + (d.count ? ' · ' + d.count + ' 次 · ' + d.minutes + ' 分钟' : ' · 没有训练')"></i>
-                    </template>
-                  </div>
-                </div>
-              </div>
-            </div>
           </div>
 
           <div v-if="!hWorkouts.length" class="empty-state">

@@ -116,9 +116,7 @@ bodyReports: S.load("bodyReports"),
         const target = HD.WEEKLY_TARGET || 1;
         return Math.min(100, Math.round((this.hWeek.count / target) * 100));
       },
-      /* 近一年训练热力图：53 周，列 = 周（周一→周日） */
-      hHeat() { return HD.heatmap(this.workouts, today(), 53); },
-      hToday() { return today(); },
+      /* 近一年训练热力图已迁到数据分析页（app-dashboard.mixin.js 的 bentoWorkoutHeat） */
       hWorkouts() {
         return (this.workouts || []).slice()
           .sort((a, b) => String(b.date).localeCompare(String(a.date)))
