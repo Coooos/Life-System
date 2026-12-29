@@ -228,9 +228,11 @@ ok(cp2.removed.length === 2 && cp2.logs.length === 1 && cp2.logs[0].ref === "che
 const nutBody = { weightKg: 77, heightCm: 175, age: 23, sex: "male", activity: 1.55 };
 const nutAuto = H.nutritionAuto(nutBody);
 ok(nutAuto && nutAuto.bmr === 1754 && nutAuto.tdee === 2718, "BMR 1754 / TDEE 2718（77kg 175cm 23岁男 ×1.55）", nutAuto && { bmr: nutAuto.bmr, tdee: nutAuto.tdee });
-ok(nutAuto.phases.cut.kcal === 2175 && nutAuto.phases.cut.p === 123 && nutAuto.phases.cut.f === 62 && nutAuto.phases.cut.c === 281, "减脂目标 2175 / 蛋白 123 / 脂肪 62（25% 低于 0.8g/kg 保底）/ 碳水 281", nutAuto.phases.cut);
-ok(nutAuto.phases.maintain.kcal === 2718 && nutAuto.phases.maintain.p === 123 && nutAuto.phases.maintain.f === 76 && nutAuto.phases.maintain.c === 386, "维持目标 2718 / 蛋白 123 / 脂肪 76 / 碳水 386", nutAuto.phases.maintain);
-ok(nutAuto.phases.bulk.kcal === 2990 && nutAuto.phases.bulk.p === 123 && nutAuto.phases.bulk.f === 83 && nutAuto.phases.bulk.c === 438, "增肌目标 2990 / 蛋白 123 / 脂肪 83 / 碳水 438", nutAuto.phases.bulk);
+ok(nutAuto.phases.cut.kcal === 2175 && nutAuto.phases.cut.p === 139 && nutAuto.phases.cut.f === 62 && nutAuto.phases.cut.c === 265, "减脂目标 2175 / 蛋白 139（1.8g/kg）/ 脂肪 62（25% 低于 0.8g/kg 保底）/ 碳水 265", nutAuto.phases.cut);
+ok(nutAuto.phases.maintain.kcal === 2718 && nutAuto.phases.maintain.p === 123 && nutAuto.phases.maintain.f === 76 && nutAuto.phases.maintain.c === 386, "维持目标 2718 / 蛋白 123（1.6g/kg）/ 脂肪 76 / 碳水 386", nutAuto.phases.maintain);
+ok(nutAuto.phases.bulk.kcal === 2990 && nutAuto.phases.bulk.p === 123 && nutAuto.phases.bulk.f === 83 && nutAuto.phases.bulk.c === 438, "增肌目标 2990 / 蛋白 123（1.6g/kg）/ 脂肪 83 / 碳水 438", nutAuto.phases.bulk);
+const nut72 = H.nutritionAuto({ weightKg: 72, heightCm: 175, age: 23, sex: "male", activity: 1.55 });
+ok(nut72.phases.cut.p === 130 && nut72.phases.maintain.p === 115, "蛋白随体重自动变（72kg：减脂 130g、维持 115g）", { cut: nut72.phases.cut.p, maintain: nut72.phases.maintain.p });
 const nutLow = H.nutritionAuto({ weightKg: 120, heightCm: 175, age: 23, sex: "male", activity: 1.2 });
 ok(nutLow.phases.cut.kcal === 2096 && nutLow.phases.cut.f === 96, "低热量时脂肪按 0.8g/kg 保底（120kg → 96g，而不是 25% 的 58g）", nutLow.phases.cut);
 ok(H.nutritionAuto({ weightKg: 0, heightCm: 175, age: 23 }) === null, "缺体重不算目标（不拿默认体重瞎算）");
@@ -238,7 +240,7 @@ ok(H.nutritionAuto({ weightKg: 77, heightCm: 0, age: 23 }) === null, "缺身高�
 ok(H.nutritionPhases().length === 3 && H.nutritionPhases().map((x) => x.key).join(",") === "cut,maintain,bulk", "三套阶段：减脂 / 维持 / 增肌");
 
 const nres = H.nutritionResolve("cut", {}, nutBody, false);
-ok(nres && nres.kcal === 2175 && nres.p === 123 && nres.c === 281 && nres.f === 62 && nres.water === 2500, "无手改 → 全部走自动目标", nres && { k: nres.kcal, p: nres.p, c: nres.c, f: nres.f, w: nres.water });
+ok(nres && nres.kcal === 2175 && nres.p === 139 && nres.c === 265 && nres.f === 62 && nres.water === 2500, "无手改 → 全部走自动目标", nres && { k: nres.kcal, p: nres.p, c: nres.c, f: nres.f, w: nres.water });
 ok(Object.keys(nres.manual).length === 0, "无手改时没有锁定项", nres.manual);
 const nTrain = H.nutritionResolve("cut", {}, nutBody, true);
 ok(nTrain.water === 3000 && nTrain.manual.water !== true, "训练日饮水自动升到 3000ml（不算手改）", nTrain.water);
@@ -246,11 +248,11 @@ ok(nTrain.water === 3000 && nTrain.manual.water !== true, "训练日饮水自动
 const nP = H.nutritionResolve("cut", { p: 160 }, nutBody, false);
 ok(nP.p === 160 && nP.kcal === 2175 && nP.c === 244 && nP.manual.p === true && nP.manual.c !== true, "手改蛋白：热量不变，碳水自动补余（244g）", { p: nP.p, c: nP.c, kcal: nP.kcal });
 const nF = H.nutritionResolve("cut", { f: 70 }, nutBody, false);
-ok(nF.f === 70 && nF.kcal === 2175 && nF.c === 263, "手改脂肪：热量不变，碳水自动补余（263g）", { f: nF.f, c: nF.c, kcal: nF.kcal });
+ok(nF.f === 70 && nF.kcal === 2175 && nF.c === 247, "手改脂肪：热量不变，碳水自动补余（247g）", { f: nF.f, c: nF.c, kcal: nF.kcal });
 const nC = H.nutritionResolve("cut", { c: 300 }, nutBody, false);
-ok(nC.c === 300 && nC.kcal === 2250 && nC.manual.c === true && nC.manual.kcal === true, "手改碳水：碳水锁定，热量重算（2250 kcal）", { c: nC.c, kcal: nC.kcal, manual: nC.manual });
+ok(nC.c === 300 && nC.kcal === 2314 && nC.manual.c === true && nC.manual.kcal === true, "手改碳水：碳水锁定，热量重算（2314 kcal）", { c: nC.c, kcal: nC.kcal, manual: nC.manual });
 const nK = H.nutritionResolve("cut", { kcal: 2000 }, nutBody, false);
-ok(nK.kcal === 2000 && nK.c === 238 && nK.manual.kcal === true, "手改热量：碳水按剩余热量重算（238g）", { k: nK.kcal, c: nK.c });
+ok(nK.kcal === 2000 && nK.c === 222 && nK.manual.kcal === true, "手改热量：碳水按剩余热量重算（222g）", { k: nK.kcal, c: nK.c });
 const nW = H.nutritionResolve("cut", { water: 3200 }, nutBody, true);
 ok(nW.water === 3200 && nW.manual.water === true, "手改饮水优先于训练日自动值", nW.water);
 const nLock = H.nutritionResolve("cut", { p: 160 }, { weightKg: 72, heightCm: 175, age: 23, sex: "male", activity: 1.55 }, false);

@@ -147,12 +147,14 @@ BODY_AI_KINDS: ["体型评价", "穿搭尺码", "居家尺寸", "其他"],  // A
           { value: 1.725, label: "高度活动（每周 6 练以上）" }
         ],
         /* kcalFactor 相对 TDEE：减脂 ×0.8、维持 ×1.0、增肌 ×1.1
-         * 蛋白统一 1.6 g/kg（力量训练收益平台，Morton 2018 荟萃分析；减脂期热量低，蛋白占比自然更高）；
+         * 蛋白按阶段：减脂 1.8 g/kg（热量缺口下提高蛋白，帮助保住肌肉）；维持 / 增肌 1.6 g/kg
+         *   （力量训练肌肉收益平台，Morton 2018 荟萃分析；再往上吃收益很小）；
          * 脂肪 = 总热量 × fatPct，且不低于 FAT_MIN_PER_KG g/kg（激素与必需脂肪酸保底）；
-         * 碳水 = 剩余热量 / 4（占 50–60% 左右，符合膳食指南碳水供能区间）。
-         * 2026-12-29 二次调整：原 2.0/1.8 g/kg 蛋白偏高、减脂期碳水不足 50%。 */
+         * 碳水 = 剩余热量 / 4（三套供能约 49%–59%）。
+         * 2026-12-29 三次调整：从三套统一 1.6 改为减脂 1.8、其余 1.6，避免三阶段蛋白完全一样；
+         * 所有克数都按最新体重实时算，体重变了目标跟着变。 */
         PHASES: [
-          { key: "cut", label: "减脂期", short: "减脂", kcalFactor: 0.8, proteinPerKg: 1.6, fatPct: 0.25 },
+          { key: "cut", label: "减脂期", short: "减脂", kcalFactor: 0.8, proteinPerKg: 1.8, fatPct: 0.25 },
           { key: "maintain", label: "维持期", short: "维持", kcalFactor: 1.0, proteinPerKg: 1.6, fatPct: 0.25 },
           { key: "bulk", label: "增肌期", short: "增肌", kcalFactor: 1.1, proteinPerKg: 1.6, fatPct: 0.25 }
         ],
@@ -170,7 +172,7 @@ BODY_AI_KINDS: ["体型评价", "穿搭尺码", "居家尺寸", "其他"],  // A
     // tests/consistency.test.js 会断言两者一致，改 schema 时别忘了同步。
     SCHEMA_VERSION: 23,
 
-    VERSION: "2.12.0"
+    VERSION: "2.13.0"
   };
 
   global.RULES = RULES;
