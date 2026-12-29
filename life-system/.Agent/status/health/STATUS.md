@@ -14,8 +14,9 @@
 
 ## 下一步
 
-- 8848 重启后在健康页验收「AI 体型提示词」卡：录围度 → 保存 → 复制提示词 → 粘贴 AI 回复保存 → 刷新仍在 → 删除。
-- **并发提醒**：`feat/health-nutrition`（营养总账，Tools 主工作树）未提交改动也把 `SCHEMA_VERSION` 改 22、`VERSION` 改 2.10.0，并新增 `nutrition_logs` / `nutritionLogs`。它合入 `dev` 时需在 `db/schema.js`、`js/core/rules-config.js`、`js/data/store.js`、`tests/db.test.js` 把两边新增合在一起，版本号顺延（schema 23 / 版本 2.11.0），并重跑全量测试。
+- **8848 尚未重启**：进程跑在 Tools 主工作树（`feat/health-nutrition`，有未提交改动）上，重启会加载对方半成品，故留给并发会话收尾后重启；重启后验收健康页「AI 体型提示词」卡：录围度 → 保存 → 复制提示词 → 粘贴 AI 回复保存 → 刷新仍在 → 删除。
+- **本地 dev 已含合并提交 `ae8179f`，领先 `origin/dev`**：代理 7897 未启动、直连失败，网络恢复后 `git push origin dev`。
+- **并发提醒**：`feat/health-nutrition`（营养总账，Tools 主工作树）未提交改动也把 `SCHEMA_VERSION` 改 22、`VERSION` 改 2.10.0，并新增 `nutrition_logs` / `nutritionLogs`，且同样改了 `health-engine.js`、`app-health.mixin.js`、`templates/health.js`、`tests/health.test.js`、`css/10-health-report.css`、`docs/REQUIREMENTS.md`。它合入 `dev` 时需先把 dev 合进它的分支、把两边新增合在一起，版本号顺延（schema 23 / 版本 2.11.0），并重跑全量测试。
 
 ## 已排除
 
