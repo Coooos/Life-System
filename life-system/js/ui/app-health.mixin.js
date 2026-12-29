@@ -19,8 +19,14 @@
         workouts: S.load("workouts"),
         bodyChecks: S.load("bodyChecks"),
         injuries: S.load("injuries"),
+        nutritionLogs: S.load("nutritionLogs"),
         /* 当前展开的表单：'' | bm | wo | bc | inj */
         hForm: "",
+        /* 营养弹层：'' | intake（记一笔）| target（改目标） */
+        hNutModal: "",
+        hNutDraft: { date: "", protein: "", carbs: "", fat: "", water: "" },
+        hNutQuick: { protein: "", carbs: "", fat: "" },
+        hNutTarget: { phase: "cut", kcal: "", p: "", c: "", f: "", water: "", manual: {}, hasAuto: false, bmr: 0, tdee: 0, age: 23, sex: "male", activity: 1.55 },
         hHeight: 0,
         hGoal: 0,
         bmDraft: { date: "", weight: "", bodyFat: "", chest: "", waist: "", hip: "", note: "" },
@@ -297,7 +303,68 @@
         }
         return null;
       },
-      hrLatestWorkout() { return HD.latestWorkout(this.workouts); }
+      hrLatestWorkout() { return HD.latestWorkout(this.workouts); },
+
+      /* ========== 每日营养（2026-12-29） ========== */
+      hNutPrefs() {
+        const hs = (this.settings && this.settings.health) || {};
+        const n = hs.nutrition || {};
+        const def = (H.NUTRITION && H.NUTRITION.DEFAULT_PROFILE) || { age: 23, sex: "male", activity: 1.55 };
+        return {
+          phase: n.phase || "cut",
+          profile: Object.assign({}, def, n.profile || {}),
+          targets: (n.targets && typeof n.targets === "object") ? n.targets : {}
+        };
+      },
+      hNutTrainedToday() {
+        const t = today();
+        return (this.workouts || []).some((w) => w && w.date === t);
+      },
+      hNutBody() {
+        const pf = this.hNutPrefs.profile;
+        return {
+          weightKg: this.hLatest ? this.hLatest.weight : 0,
+          heightCm: this.hHeightCm,
+          age: +pf.age || 0, sex: pf.sex === "female" ? "female" : "male",
+          activity: +pf.activity || 1.55
+        };
+      },
+      hNutResolved() {
+        const p = this.hNutPrefs;
+        return HD.nutritionResolve(p.phase, p.targets[p.phase], this.hNutBody, this.hNutTrainedToday);
+      },
+      hrNut() {
+        const t = today();
+        const intake = HD.intakeOfDay(this.nutritionLogs, t);
+        const res = this.hNutResolved;
+        const phase = this.hNutPhaseList.find((x) => x.key === this.hNutPrefs.phase) || { short: "", label: "" };
+        return {
+          dateShort: t.slice(5),
+          phaseShort: phase.short || "",
+          phaseLabel: phase.label || "",
+          hasTarget: !!res,
+          kcal: intake.kcal, p: intake.p, c: intake.c, f: intake.f, water: intake.water,
+          waterL: (intake.water / 1000).toFixed(1),
+          targetWaterL: res ? (res.water / 1000).toFixed(1) : "—",
+          t: res ? { kcal: res.kcal, p: res.p, c: res.c, f: res.f, water: res.water } : null
+        };
+      },
+      hNutPhaseList() { return HD.nutritionPhases(); },
+      hNutActivityLevels() { return (H.NUTRITION && H.NUTRITION.ACTIVITY_LEVELS) || []; },
+      hNutDraftKcal() {
+        const d = this.hNutDraft;
+        const kp = (H.NUTRITION && H.NUTRITION.KCAL_P) || 4;
+        const kc = (H.NUTRITION && H.NUTRITION.KCAL_C) || 4;
+        const kf = (H.NUTRITION && H.NUTRITION.KCAL_F) || 9;
+        return Math.max(0, Math.round((+d.protein || 0) * kp + (+d.carbs || 0) * kc + (+d.fat || 0) * kf));
+      },
+      hrNutBodyText() {
+        const b = this.hNutTarget;
+        const latest = this.hLatest;
+        const w = latest ? latest.weight + " kg" : "—";
+        const h = this.hHeightCm ? this.hHeightCm + " cm" : "—";
+        return w + " / " + h + " / " + (b.age || "—") + " 岁 / " + (b.sex === "female" ? "女" : "男") + " / 活动 ×" + (b.activity || "—");
+      }
     },
 
     methods: {
@@ -550,6 +617,197 @@
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1500);
         this.flash("健康报告已导出");
+      },
+
+      /* ========== 每日营养交互（2026-12-29） ========== */
+      hNutCloseDetails(ev) {
+        if (ev && ev.currentTarget && ev.currentTarget.closest) {
+          const det = ev.currentTarget.closest("details");
+          if (det) det.open = false;
+        }
+      },
+      /* 记一笔：默认今天，已有总账就回填；ev 可来自页头「+ 记一笔」菜单（关掉 details） */
+      hNutOpenIntake(ev) {
+        this.hNutCloseDetails(ev);
+        const t = today();
+        const cur = HD.intakeOfDay(this.nutritionLogs, t);
+        this.hNutDraft = {
+          date: t,
+          protein: cur.p || "",
+          carbs: cur.c || "",
+          fat: cur.f || "",
+          water: cur.water || ""
+        };
+        this.hNutQuick = { protein: "", carbs: "", fat: "" };
+        this.hNutModal = "intake";
+      },
+      hNutClose() { this.hNutModal = ""; },
+      hNutQuickApply() {
+        const q = this.hNutQuick, d = this.hNutDraft;
+        const add = (a, b) => Math.max(0, Math.round((( +a || 0) + (+b || 0)) * 10) / 10);
+        if (!(+q.protein || 0) && !(+q.carbs || 0) && !(+q.fat || 0)) { this.flashErr("先填要加多少（蛋白 / 碳水 / 脂肪）"); return; }
+        d.protein = add(d.protein, q.protein) || "";
+        d.carbs = add(d.carbs, q.carbs) || "";
+        d.fat = add(d.fat, q.fat) || "";
+        this.hNutQuick = { protein: "", carbs: "", fat: "" };
+      },
+      hNutZeroDraft() {
+        const d = this.hNutDraft;
+        d.protein = ""; d.carbs = ""; d.fat = ""; d.water = "";
+      },
+      hNutSaveIntake() {
+        const d = this.hNutDraft;
+        if (!d.date) { this.flashErr("先选日期"); return; }
+        const vals = { protein: +d.protein || 0, carbs: +d.carbs || 0, fat: +d.fat || 0, water: +d.water || 0 };
+        if (vals.protein < 0 || vals.carbs < 0 || vals.fat < 0 || vals.water < 0) { this.flashErr("数值不能是负数"); return; }
+        if (vals.protein > 2000 || vals.carbs > 2000 || vals.fat > 1000 || vals.water > 20000) { this.flashErr("数值大得不太对，检查一下单位（克 / 毫升）"); return; }
+        this.nutritionLogs = HD.upsertIntake(this.nutritionLogs, d.date, vals, S.uid());
+        S.save("nutritionLogs", this.nutritionLogs);
+        this.hNutModal = "";
+        this.flash("已记下 " + d.date.slice(5) + " 的营养 · 热量 " + HD.intakeOfDay(this.nutritionLogs, d.date).kcal + " kcal");
+      },
+      /* 卡片上的饮水快捷按钮：直接写进当天总账（不需要开弹层） */
+      hNutAddWater(ml) {
+        const t = today();
+        this.nutritionLogs = HD.addIntake(this.nutritionLogs, t, { water: ml }, S.uid());
+        S.save("nutritionLogs", this.nutritionLogs);
+        this.flash("饮水 +" + ml + " ml · 今天 " + (HD.intakeOfDay(this.nutritionLogs, t).water / 1000).toFixed(1) + " L");
+      },
+      /* 改目标：把某阶段「自动 + 手改」解析成草稿；profile 可来自当前草稿（切阶段不丢刚改的参数） */
+      hNutLoadTarget(phase, profile) {
+        const prefs = this.hNutPrefs;
+        const pf = Object.assign({}, prefs.profile, profile || {});
+        const body = {
+          weightKg: this.hLatest ? this.hLatest.weight : 0,
+          heightCm: this.hHeightCm,
+          age: +pf.age || 0, sex: pf.sex === "female" ? "female" : "male",
+          activity: +pf.activity || 1.55
+        };
+        const res = HD.nutritionResolve(phase, prefs.targets[phase], body, this.hNutTrainedToday);
+        const auto = HD.nutritionAuto(body);
+        this.hNutTarget = {
+          phase,
+          kcal: res ? res.kcal : "",
+          p: res ? res.p : "",
+          c: res ? res.c : "",
+          f: res ? res.f : "",
+          water: res ? res.water : "",
+          manual: res ? Object.assign({}, res.manual) : {},
+          hasAuto: !!auto,
+          bmr: auto ? auto.bmr : 0,
+          tdee: auto ? auto.tdee : 0,
+          age: +pf.age || 23, sex: pf.sex === "female" ? "female" : "male", activity: +pf.activity || 1.55
+        };
+      },
+      hNutOpenTarget(ev) {
+        this.hNutCloseDetails(ev);
+        const prefs = this.hNutPrefs;
+        this.hNutLoadTarget(prefs.phase, prefs.profile);
+        this.hNutModal = "target";
+      },
+      hNutOpenFromMenu(ev) { this.hNutOpenTarget(ev); },
+      hNutPickPhase(key) {
+        const t = this.hNutTarget;
+        if (!key || key === t.phase) return;
+        this.hNutLoadTarget(key, { age: t.age, sex: t.sex, activity: t.activity });
+      },
+      hNutDraftBody() {
+        const t = this.hNutTarget;
+        return {
+          weightKg: this.hLatest ? this.hLatest.weight : 0,
+          heightCm: this.hHeightCm,
+          age: +t.age || 0, sex: t.sex === "female" ? "female" : "male",
+          activity: +t.activity || 1.55
+        };
+      },
+      /* 按当前 manual 标记和草稿里的数值重算：没标 manual 的项回到自动公式 */
+      hNutRebuild(manual) {
+        const t = this.hNutTarget;
+        const man = manual || {};
+        const ov = {};
+        if (man.kcal) ov.kcal = +t.kcal || 0;
+        if (man.p) ov.p = +t.p || 0;
+        if (man.f) ov.f = +t.f || 0;
+        if (man.c) ov.c = +t.c || 0;
+        if (man.water) ov.water = +t.water || 0;
+        const res = HD.nutritionResolve(t.phase, ov, this.hNutDraftBody(), this.hNutTrainedToday);
+        if (!res) {
+          /* 身体数据不全：保留手填值，只更新 manual 标记与 auto 提示 */
+          t.manual = man;
+          const auto = HD.nutritionAuto(this.hNutDraftBody());
+          t.hasAuto = !!auto; t.bmr = auto ? auto.bmr : 0; t.tdee = auto ? auto.tdee : 0;
+          return;
+        }
+        t.kcal = res.kcal; t.p = res.p; t.c = res.c; t.f = res.f; t.water = res.water;
+        t.manual = Object.assign({}, res.manual);
+        t.hasAuto = true; t.bmr = res.bmr; t.tdee = res.tdee;
+      },
+      /* 单项编辑联动（与原型一致）：
+       * 改 kcal / p / f → 碳水自动补余；改 c → 热量跟着重算；改 water 单独锁定 */
+      hNutEditField(field, raw) {
+        const t = this.hNutTarget;
+        const v = raw === "" ? 0 : Math.max(0, Number(raw) || 0);
+        const kp = (H.NUTRITION && H.NUTRITION.KCAL_P) || 4;
+        const kc = (H.NUTRITION && H.NUTRITION.KCAL_C) || 4;
+        const kf = (H.NUTRITION && H.NUTRITION.KCAL_F) || 9;
+        if (field === "kcal") {
+          t.kcal = v; t.manual = Object.assign({}, t.manual, { kcal: true, c: false });
+          t.c = Math.max(0, Math.round((t.kcal - (+t.p || 0) * kp - (+t.f || 0) * kf) / kc));
+        } else if (field === "p") {
+          t.p = v; t.manual = Object.assign({}, t.manual, { p: true, c: false });
+          t.c = Math.max(0, Math.round((( +t.kcal || 0) - (+t.p || 0) * kp - (+t.f || 0) * kf) / kc));
+        } else if (field === "f") {
+          t.f = v; t.manual = Object.assign({}, t.manual, { f: true, c: false });
+          t.c = Math.max(0, Math.round((( +t.kcal || 0) - (+t.p || 0) * kp - (+t.f || 0) * kf) / kc));
+        } else if (field === "c") {
+          t.c = v; t.manual = Object.assign({}, t.manual, { c: true, kcal: true });
+          t.kcal = Math.round((+t.p || 0) * kp + (+t.c || 0) * kc + (+t.f || 0) * kf);
+        } else if (field === "water") {
+          t.water = v; t.manual = Object.assign({}, t.manual, { water: true });
+        }
+      },
+      hNutResetField(field) {
+        const man = Object.assign({}, this.hNutTarget.manual);
+        /* 碳水手改时热量是算出来的：恢复碳水 = 连热量一起回到自动；反过来恢复热量也要放开碳水 */
+        if (field === "c" || field === "kcal") { delete man.c; delete man.kcal; }
+        else delete man[field];
+        this.hNutRebuild(man);
+      },
+      hNutResetAll() {
+        const t = this.hNutTarget;
+        const pf = { age: t.age, sex: t.sex, activity: t.activity };
+        this.hNutLoadTarget(t.phase, pf);
+      },
+      hNutEditProfile(field, raw) {
+        const t = this.hNutTarget;
+        if (field === "age") t.age = Math.max(10, Math.min(100, Number(raw) || 0));
+        else if (field === "sex") t.sex = raw === "female" ? "female" : "male";
+        else if (field === "activity") t.activity = Number(raw) || 1.55;
+        const man = Object.assign({}, t.manual);
+        this.hNutRebuild(man);
+      },
+      hNutSaveTarget() {
+        const t = this.hNutTarget;
+        const man = t.manual || {};
+        const ov = {};
+        if (man.kcal && !man.c) ov.kcal = Math.max(0, Math.round(+t.kcal || 0));
+        if (man.p) ov.p = Math.max(0, Math.round(+t.p || 0));
+        if (man.f) ov.f = Math.max(0, Math.round(+t.f || 0));
+        if (man.c) ov.c = Math.max(0, Math.round(+t.c || 0));
+        if (man.water) ov.water = Math.max(0, Math.round(+t.water || 0));
+        const prefs = this.hNutPrefs;
+        const targets = Object.assign({}, prefs.targets);
+        targets[t.phase] = ov;
+        const nutrition = {
+          phase: t.phase,
+          profile: { age: +t.age || prefs.profile.age, sex: t.sex, activity: +t.activity || prefs.profile.activity },
+          targets
+        };
+        this.settings.health = Object.assign({}, this.settings.health || {}, { nutrition });
+        S.save("settings", this.settings);
+        this.hNutModal = "";
+        const label = (this.hNutPhaseList.find((x) => x.key === t.phase) || {}).label || "";
+        this.flash("营养目标已保存 · " + label);
       }
     }
   };

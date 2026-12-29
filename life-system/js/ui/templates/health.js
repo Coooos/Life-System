@@ -25,13 +25,14 @@
               <button type="button" @click="hrOpenForm('wo', $event)">训练</button>
               <button type="button" @click="hrOpenForm('bc', $event)">体检</button>
               <button type="button" @click="hrOpenForm('inj', $event)">伤病</button>
+              <button type="button" @click="hNutOpenIntake($event)">营养</button>
             </div>
           </details>
         </div>
       </header>
 
       <!-- ============ Bento 卡墙（12 栏） ============ -->
-      <div class="hr-grid">
+      <div class="hr-grid nut-four">
         <!-- 体重 WEIGHT c4 -->
         <section class="hr-card hr-c4">
           <div class="hr-ph">
@@ -101,6 +102,33 @@
           <div class="hr-sep"></div>
           <div class="hr-kvrow hr-month-row"><span>本月</span><b>{{ hMonth.count }} 次 · {{ hMonth.minutes }} 分钟</b></div>
           <div class="hr-kvrow"><span>月目标</span><b class="hr-acc">已完成 {{ hrMonthGoalPct }}%</b></div>
+        </section>
+
+        <!-- 今日营养 NUTRITION c3（2026-12-29：只显示数字，不画进度条 / 圆环 / 百分比） -->
+        <section class="hr-card hr-c3 hr-nut">
+          <div class="hr-ph">
+            <div class="hr-ph-t"><b>今日营养</b><em>NUTRITION</em></div>
+            <span class="hr-ph-r">{{ hrNut.dateShort }} · <b class="hr-acc hr-nut-phase" @click="hNutOpenFromMenu()" title="点这里切阶段 / 改目标">{{ hrNut.phaseShort }}</b></span>
+          </div>
+          <div class="hr-bignum">{{ hrNut.kcal }}<small>/ {{ hrNut.hasTarget ? hrNut.t.kcal : '—' }} kcal</small></div>
+          <div class="nut-list">
+            <div class="nut-li"><span>蛋白</span><b>{{ hrNut.p }} <i>/ {{ hrNut.hasTarget ? hrNut.t.p : '—' }} g</i></b></div>
+            <div class="nut-li"><span>碳水</span><b>{{ hrNut.c }} <i>/ {{ hrNut.hasTarget ? hrNut.t.c : '—' }} g</i></b></div>
+            <div class="nut-li"><span>脂肪</span><b>{{ hrNut.f }} <i>/ {{ hrNut.hasTarget ? hrNut.t.f : '—' }} g</i></b></div>
+            <div class="nut-li">
+              <span>饮水
+                <span class="nut-quick">
+                  <button type="button" class="nut-chip" @click="hNutAddWater(250)">+250</button>
+                  <button type="button" class="nut-chip" @click="hNutAddWater(500)">+500</button>
+                </span>
+              </span>
+              <b>{{ hrNut.waterL }} <i>/ {{ hrNut.hasTarget ? hrNut.targetWaterL : '—' }} L</i></b>
+            </div>
+          </div>
+          <div class="nut-actions">
+            <button type="button" class="hr-card-btn" @click="hNutOpenIntake()">记一笔</button>
+            <button type="button" class="hr-card-btn" @click="hNutOpenTarget()">改目标</button>
+          </div>
         </section>
 
         <!-- 体检指标 VITALS c5 -->
@@ -429,6 +457,98 @@
               <span class="h-row-note">{{ x.cause }}</span>
               <button class="btn btn-xs btn-ghost" title="删除这条" @click="removeInjury(x)"><ui-icon name="trash-2" /></button>
             </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ 每日营养弹层：记一笔 / 改目标 ============ -->
+      <div v-if="hNutModal" class="overlay" @click.self="hNutClose">
+        <!-- 记一笔：一天一条总账，可补记任意日期 -->
+        <div v-if="hNutModal==='intake'" class="modal nut-modal" role="dialog" aria-modal="true" aria-label="记一笔营养">
+          <div class="modal-head">
+            <h3>记一笔 · 每日营养</h3>
+            <button class="close-x" aria-label="关闭" @click="hNutClose">✕</button>
+          </div>
+          <div class="nut-field-row">
+            <label>日期</label>
+            <input type="date" v-model="hNutDraft.date">
+            <span class="hint">补记就改日期；同一天再存会覆盖</span>
+          </div>
+          <div class="nut-grid4">
+            <label>蛋白（g）<input type="number" min="0" step="1" v-model.number="hNutDraft.protein"></label>
+            <label>碳水（g）<input type="number" min="0" step="1" v-model.number="hNutDraft.carbs"></label>
+            <label>脂肪（g）<input type="number" min="0" step="1" v-model.number="hNutDraft.fat"></label>
+            <label>饮水（ml）<input type="number" min="0" step="50" v-model.number="hNutDraft.water"></label>
+          </div>
+          <div class="nut-kcal-line">热量 <b>{{ hNutDraftKcal }}</b> kcal <span class="hint">= 蛋白×4 + 碳水×4 + 脂肪×9（自动算，不用填）</span></div>
+          <div class="nut-quick-line">
+            <span>快捷加一笔</span>
+            <input type="number" min="0" placeholder="蛋白" v-model.number="hNutQuick.protein"> g
+            <input type="number" min="0" placeholder="碳水" v-model.number="hNutQuick.carbs"> g
+            <input type="number" min="0" placeholder="脂肪" v-model.number="hNutQuick.fat"> g
+            <button type="button" class="btn btn-sm" @click="hNutQuickApply">加到上面</button>
+          </div>
+          <div class="confirm-actions">
+            <button type="button" class="btn btn-ghost" @click="hNutZeroDraft">清零</button>
+            <span class="nut-spacer"></span>
+            <button type="button" class="btn btn-ghost" @click="hNutClose">取消</button>
+            <button type="button" class="btn btn-primary" @click="hNutSaveIntake">保存</button>
+          </div>
+        </div>
+
+        <!-- 改目标：减脂 / 维持 / 增肌三套；手改过的项锁住，没改的跟体重自动更新 -->
+        <div v-else class="modal nut-modal" role="dialog" aria-modal="true" aria-label="定营养目标">
+          <div class="modal-head">
+            <h3>营养目标 · 按身体数据算</h3>
+            <button class="close-x" aria-label="关闭" @click="hNutClose">✕</button>
+          </div>
+          <div class="nut-phase-row">
+            <button v-for="p in hNutPhaseList" :key="p.key" type="button" class="btn btn-sm" :class="{ 'btn-primary': hNutTarget.phase === p.key }" @click="hNutPickPhase(p.key)">{{ p.label }}</button>
+          </div>
+          <div class="nut-auto-line">
+            <template v-if="hNutTarget.hasAuto">按 {{ hrNutBodyText }} 算：基础代谢 {{ hNutTarget.bmr }} · 每日消耗 {{ hNutTarget.tdee }} kcal。没手改的项会随体重自动更新。</template>
+            <template v-else>先在「身体数据」里填身高并记一条体重，才能按身体数据算目标（现在可以先手动填）。</template>
+          </div>
+          <div class="nut-tf-row">
+            <label>热量 kcal <button v-if="hNutTarget.manual.kcal" type="button" class="nut-manual-pill" @click="hNutResetField('kcal')">手改 ↺</button></label>
+            <input type="number" min="0" step="10" :value="hNutTarget.kcal" @input="hNutEditField('kcal', $event.target.value)">
+          </div>
+          <div class="nut-tf-row">
+            <label>蛋白 g <button v-if="hNutTarget.manual.p" type="button" class="nut-manual-pill" @click="hNutResetField('p')">手改 ↺</button></label>
+            <input type="number" min="0" step="1" :value="hNutTarget.p" @input="hNutEditField('p', $event.target.value)">
+          </div>
+          <div class="nut-tf-row">
+            <label>碳水 g <button v-if="hNutTarget.manual.c" type="button" class="nut-manual-pill" @click="hNutResetField('c')">手改 ↺</button></label>
+            <input type="number" min="0" step="1" :value="hNutTarget.c" @input="hNutEditField('c', $event.target.value)">
+          </div>
+          <div class="nut-tf-row">
+            <label>脂肪 g <button v-if="hNutTarget.manual.f" type="button" class="nut-manual-pill" @click="hNutResetField('f')">手改 ↺</button></label>
+            <input type="number" min="0" step="1" :value="hNutTarget.f" @input="hNutEditField('f', $event.target.value)">
+          </div>
+          <div class="nut-tf-row">
+            <label>饮水 ml <button v-if="hNutTarget.manual.water" type="button" class="nut-manual-pill" @click="hNutResetField('water')">手改 ↺</button></label>
+            <input type="number" min="0" step="50" :value="hNutTarget.water" @input="hNutEditField('water', $event.target.value)">
+          </div>
+          <div class="nut-profile-row">
+            <span>计算参数</span>
+            <label>年龄 <input type="number" min="10" max="100" :value="hNutTarget.age" @input="hNutEditProfile('age', $event.target.value)"></label>
+            <label>性别
+              <select :value="hNutTarget.sex" @change="hNutEditProfile('sex', $event.target.value)">
+                <option value="male">男</option>
+                <option value="female">女</option>
+              </select>
+            </label>
+            <label>活动量
+              <select :value="hNutTarget.activity" @change="hNutEditProfile('activity', $event.target.value)">
+                <option v-for="a in hNutActivityLevels" :key="a.value" :value="a.value">{{ a.label }}（×{{ a.value }}）</option>
+              </select>
+            </label>
+          </div>
+          <div class="confirm-actions">
+            <button type="button" class="btn btn-ghost" @click="hNutResetAll">↺ 全部恢复自动</button>
+            <span class="nut-spacer"></span>
+            <button type="button" class="btn btn-ghost" @click="hNutClose">取消</button>
+            <button type="button" class="btn btn-primary" @click="hNutSaveTarget">保存目标</button>
           </div>
         </div>
       </div>

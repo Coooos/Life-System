@@ -110,6 +110,9 @@
 .health-page .hr-c5 { grid-column: span 5; }
 .health-page .hr-c7 { grid-column: span 7; }
 .health-page .hr-c12 { grid-column: span 12; }
+/* 2026-12-29 第一排加入「今日营养」后 4 等分铺满（原来 3 张 c4）；窄屏见下方响应式 */
+.health-page .hr-grid.nut-four .hr-c4 { grid-column: span 3; }
+.health-page .hr-c3 { grid-column: span 3; }
 
 .health-page .hr-card {
   min-width: 0;
@@ -527,8 +530,70 @@
   margin-bottom: 0;
 }
 
+/* ==================== 今日营养（2026-12-29：只列数字，不画进度条 / 圆环 / 百分比） ==================== */
+.health-page .hr-nut-phase { cursor: pointer; }
+.health-page .nut-list { display: flex; flex-direction: column; margin-top: 8px; }
+.health-page .nut-li {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+  padding: 5px 0; font-size: 13px; color: var(--muted);
+}
+.health-page .nut-li b {
+  font-family: var(--mono); font-weight: 600; color: var(--text);
+  font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 13.5px;
+}
+.health-page .nut-li b i { font-style: normal; color: var(--faint); font-weight: 400; }
+.health-page .nut-quick { display: inline-flex; gap: 4px; margin-left: 6px; vertical-align: middle; }
+.health-page .nut-chip {
+  border: 1px solid var(--line); background: var(--bg-1); color: var(--muted);
+  border-radius: 999px; padding: 1px 6px; font-size: 10.5px; font-family: var(--mono);
+  line-height: 1.5; cursor: pointer;
+}
+.health-page .nut-chip:hover { color: var(--accent); border-color: var(--accent); }
+.health-page .nut-actions { display: flex; gap: 14px; align-items: center; margin-top: auto; padding-top: 10px; }
+.health-page .nut-actions .hr-card-btn { margin-top: 0; padding-top: 0; }
+
+/* 营养弹层（记一笔 / 改目标） */
+.nut-modal { width: min(560px, 94vw); color: var(--text); }
+.nut-field-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; font-size: 13px; color: var(--muted); }
+.nut-grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
+.nut-grid4 label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.nut-grid4 input { width: 100%; min-width: 0; }
+.nut-kcal-line { font-size: 13px; color: var(--muted); margin: 6px 0 12px; }
+.nut-kcal-line b { font-family: var(--mono); font-size: 16px; color: var(--text); }
+.nut-quick-line {
+  display: flex; gap: 6px; align-items: center; flex-wrap: wrap;
+  font-size: 12px; color: var(--muted); padding: 10px 0; border-top: 1px dashed var(--line);
+}
+.nut-quick-line input { width: 72px; }
+.nut-phase-row { display: flex; gap: 8px; margin-bottom: 12px; }
+.nut-auto-line { font-size: 12px; color: var(--muted); line-height: 1.6; margin-bottom: 12px; }
+.nut-tf-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.nut-tf-row label { width: 128px; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.nut-tf-row input { width: 110px; }
+.nut-manual-pill {
+  border: 0; background: var(--accent-soft); color: var(--accent-deep);
+  border-radius: 999px; padding: 1px 6px; font-size: 10.5px; cursor: pointer;
+}
+.nut-profile-row {
+  display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+  font-size: 12px; color: var(--muted); margin: 10px 0 0; padding-top: 10px; border-top: 1px dashed var(--line);
+}
+.nut-profile-row label { display: inline-flex; align-items: center; gap: 4px; }
+.nut-profile-row input { width: 60px; }
+.nut-spacer { flex: 1; }
+.nut-modal .confirm-actions { margin-top: 16px; flex-wrap: wrap; }
+@media (max-width: 560px) {
+  .nut-grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nut-tf-row label { width: 112px; }
+}
+
 /* ==================== 响应式 ==================== */
-/* 1280 以下：c4/c5 两两成对；训练记录 c7 内部是左右两栏，给整行宽度避免挤压 */
+/* 1280 以下：4 张卡改 2×2；c5 两两成对；训练记录 c7 内部是左右两栏，给整行宽度避免挤压 */
+@media (max-width: 1280px) {
+  .health-page .hr-grid.nut-four .hr-c4 { grid-column: span 6; }
+  .health-page .hr-c3 { grid-column: span 6; }
+}
+/* 1180 以下：c4/c5 两两成对；训练记录 c7 给整行宽度 */
 @media (max-width: 1180px) {
   .health-page .hr-c4 { grid-column: span 6; }
   .health-page .hr-c5 { grid-column: span 6; }
@@ -539,6 +604,8 @@
   .health-page .hr-c4,
   .health-page .hr-c5,
   .health-page .hr-c7 { grid-column: span 12; }
+  .health-page .hr-c3 { grid-column: span 12; }
+  .health-page .hr-grid.nut-four .hr-c4 { grid-column: span 12; }
   .health-page .hr-log-grid { grid-template-columns: 1fr; gap: 10px; }
 }
 /* 390 手机：卡片内边距收紧、体检格两列、页头按钮整行 */
