@@ -99,6 +99,7 @@
     workouts: [],
     bodyChecks: [],
     injuries: [],
+    bodyReports: [],
     budgets: {},
     settings: {
       weekDims: R.WEEK_DIMS.slice(),
@@ -630,11 +631,11 @@
         });
       });
     }
-    ["actions", "tasks", "taskLists", "funEvents", "transactions", "pointLogs", "redemptions", "shopItems", "anniversaries", "bodyMetrics", "workouts", "bodyChecks", "injuries"].forEach((k) => {
+    ["actions", "tasks", "taskLists", "funEvents", "transactions", "pointLogs", "redemptions", "shopItems", "anniversaries", "bodyMetrics", "workouts", "bodyChecks", "injuries", "bodyReports"].forEach((k) => {
       if (dump[k] !== undefined && !Array.isArray(dump[k])) errors.push(k + " 必须是数组");
     });
-    /* 健康四集合：元素必须是带 id 的对象，日期字段必须是字符串（否则写库会变成脏数据） */
-    const HEALTH_DATE_FIELDS = { bodyMetrics: ["date"], workouts: ["date"], bodyChecks: ["date"], injuries: ["startedDate", "endedDate"] };
+    /* 健康集合：元素必须是带 id 的对象，日期字段必须是字符串（否则写库会变成脏数据） */
+    const HEALTH_DATE_FIELDS = { bodyMetrics: ["date"], workouts: ["date"], bodyChecks: ["date"], injuries: ["startedDate", "endedDate"], bodyReports: ["date"] };
     Object.keys(HEALTH_DATE_FIELDS).forEach((k) => {
       if (!Array.isArray(dump[k])) return;
       dump[k].forEach((item, i) => {
@@ -644,6 +645,8 @@
           if (item[field] !== undefined && item[field] !== null && typeof item[field] !== "string")
             errors.push(k + "[" + i + "] 的 " + field + " 必须是字符串");
         });
+        if (k === "bodyReports" && item.content !== undefined && typeof item.content !== "string")
+          errors.push("bodyReports[" + i + "] 的 content 必须是字符串");
       });
     });
     if (Array.isArray(dump.actions)) {

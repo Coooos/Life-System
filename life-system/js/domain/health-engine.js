@@ -292,6 +292,93 @@
     latestWorkout(workouts) {
       const rows = (workouts || []).filter((w) => w && w.date).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
       return rows[0] || null;
+    },
+
+    /* ---------- AI 体型提示词（方案 A：本地拼提示词，不调模型、不联网） ---------- */
+
+    /* 围度档案字段（cm）：顺序即表单/提示词里的顺序；height/weight/bodyFat 来自现有记录，不在这里重复录 */
+    DIM_FIELDS: [
+      { key: "head", label: "头围" },
+      { key: "neck", label: "颈围" },
+      { key: "shoulder", label: "肩宽" },
+      { key: "chest", label: "胸围" },
+      { key: "waist", label: "腰围" },
+      { key: "hip", label: "臀围" },
+      { key: "arm", label: "上臂围" },
+      { key: "forearm", label: "前臂围" },
+      { key: "wrist", label: "手腕围" },
+      { key: "thigh", label: "大腿围" },
+      { key: "calf", label: "小腿围" },
+      { key: "ankle", label: "脚踝围" },
+      { key: "armLength", label: "臂长" },
+      { key: "upperLength", label: "上身长" },
+      { key: "lowerLength", label: "下身长" }
+    ],
+    DIM_MAX: 300,   // 单项围度/长度的合法上限（cm），拦手滑输入
+
+    /* 把围度档案清洗成固定形状：非法/空值一律 null（不进提示词），性别只认 male / female */
+    normDims(raw) {
+      const src = raw && typeof raw === "object" ? raw : {};
+      const out = { gender: src.gender === "female" ? "female" : "male" };
+      Health.DIM_FIELDS.forEach((f) => {
+        const n = num(src[f.key]);
+        out[f.key] = n !== null && n > 0 && n <= Health.DIM_MAX ? Math.round(n * 100) / 100 : null;
+      });
+      if (src.updatedAt) out.updatedAt = String(src.updatedAt);
+      return out;
+    },
+
+    dimFilledCount(dims) {
+      const d = Health.normDims(dims);
+      return Health.DIM_FIELDS.filter((f) => d[f.key] !== null).length;
+    },
+
+    /* 某字段最近一次有值的记录（体脂 / 三围回填用）；没有就返回 null */
+    latestMetricField(metrics, field) {
+      const rows = (metrics || [])
+        .filter((m) => m && m.date && num(m[field]) !== null)
+        .slice()
+        .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+      return rows.length ? num(rows[0][field]) : null;
+    },
+
+    /* 体型提示词输入 → 数据行 + 四段提示词（对应抖音那条「18 项身体数据发 AI」的写法）。
+     * ctx = { dims, heightCm, weightKg, bodyFat }。
+     * 至少填 1 项围度才 ready（只给身高体重拼不出体型评价）；
+     * 每段提示词都自带数据行，单段复制出去就能独立对话。 */
+    buildBodyPrompts(ctx) {
+      const c = ctx || {};
+      const d = Health.normDims(c.dims);
+      const items = [];
+      const fmt = (v) => String(Math.round(v * 100) / 100);
+      const h = num(c.heightCm), wt = num(c.weightKg), bf = num(c.bodyFat);
+      if (h && h > 0) items.push({ key: "height", label: "身高", value: fmt(h), unit: "cm" });
+      if (wt && wt > 0) items.push({ key: "weight", label: "体重", value: fmt(wt), unit: "kg" });
+      if (bf && bf > 0) items.push({ key: "bodyFat", label: "体脂率", value: fmt(bf), unit: "%" });
+      Health.DIM_FIELDS.forEach((f) => {
+        if (d[f.key] !== null) items.push({ key: f.key, label: f.label, value: fmt(d[f.key]), unit: "cm" });
+      });
+      const filledDims = Health.DIM_FIELDS.filter((f) => d[f.key] !== null).length;
+      if (!filledDims) {
+        return { ready: false, count: items.length, filledDims: 0, items, dataLine: "", prompts: [], fullText: "" };
+      }
+      const dataLine = items.map((x) => x.label + " " + x.value + (x.unit === "%" ? "%" : " " + x.unit)).join("，");
+      const head = "我的身体数据：" + dataLine + "。";
+      const gender = d.gender === "female" ? "女性" : "男性";
+      const prompts = [
+        { key: "model", title: "石膏立体模特图",
+          text: head + "\n根据以上数据生成一张" + gender + "石膏立体模特图，数据要精确。" },
+        { key: "shape", title: "体型评价（六点）",
+          text: head + "\n请根据我的身体数据评价体型，分六点：整体基础、比例结构、躯干围度、四肢维度、优势与短板、训练和饮食方向。" },
+        { key: "outfit", title: "穿搭尺码方案",
+          text: head + "\n结合我提供的身高、体重和各部位维度数据，帮我做一份穿搭尺码方案，分短袖、长裤、秋季长袖上衣三类，给出合适的码数范围。" },
+        { key: "home", title: "居家尺寸建议",
+          text: head + "\n结合我提供的身高、上下身长度、颈围等身体尺寸，帮我给出对应的生活用品和居家尺寸建议，包括桌椅高度、枕头高度、背包肩带、护具、常用台面高度。" }
+      ];
+      return {
+        ready: true, count: items.length, filledDims, items, dataLine, prompts,
+        fullText: prompts.map((p) => p.text).join("\n\n")
+      };
     }
   };
 

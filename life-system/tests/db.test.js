@@ -17,7 +17,7 @@ function fresh() { return new LifeDb(":memory:").open(); }
 {
   const db = fresh();
   ok(db.version === SCHEMA_VERSION, "schema 版本写入成功", db.version);
-  ok(SCHEMA_VERSION === 21, "SCHEMA_VERSION 常量为 21", SCHEMA_VERSION);
+  ok(SCHEMA_VERSION === 22, "SCHEMA_VERSION 常量为 22", SCHEMA_VERSION);
   const names = db.db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => r.name);
   ok(names.includes("habits") && names.includes("habit_logs") && names.includes("redemptions"), "实体表已建", names);
   ok(names.includes("actions"), "actions 表已建", names);
@@ -112,6 +112,21 @@ function fresh() { return new LifeDb(":memory:").open(); }
   /* 换模型 = 并存一条 */
   db.replace("aiReviews", [row("a|dry-run|m1", "改过的评语", "m1"), row("a|ollama|m2", "换模型的评语", "m2")]);
   ok(db.all().aiReviews.length === 2, "换模型并存两条", db.all().aiReviews.length);
+  db.close();
+}
+
+/* ---- 1e. bodyReports 往返（健康页 AI 体型回复存档，schema v22） ---- */
+{
+  const db = fresh();
+  db.replace("bodyReports", [
+    { id: "b1", date: "2026-12-29", kind: "体型评价", content: "整体基础：肩宽腰细，偏倒三角。\n建议多练背。" }
+  ]);
+  const rows = db.all().bodyReports;
+  ok(rows.length === 1 && rows[0].kind === "体型评价" && rows[0].content.includes("倒三角"), "bodyReports 主体字段往返", rows);
+  ok(rows[0].date === "2026-12-29", "bodyReports 日期往返", rows[0].date);
+  db.replace("bodyReports", []);
+  const live = db.db.prepare("SELECT COUNT(*) c FROM body_reports WHERE deleted_at IS NULL").get().c;
+  ok(live === 0, "bodyReports 删空后整表软删（不移成物理删除）", live);
   db.close();
 }
 

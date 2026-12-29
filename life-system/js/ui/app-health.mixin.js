@@ -11,6 +11,12 @@
   const H = R.HEALTH;
 
   const today = () => E.today();
+  /* 围度档案草稿：字段清单在 Health.DIM_FIELDS（health-engine 单一来源），空串 = 没量 */
+  function emptyDimsDraft() {
+    const d = { gender: "male" };
+    ((HD && HD.DIM_FIELDS) || []).forEach((f) => { d[f.key] = ""; });
+    return d;
+  }
 
   window.HealthMixin = {
     data() {
@@ -19,7 +25,8 @@
         workouts: S.load("workouts"),
         bodyChecks: S.load("bodyChecks"),
         injuries: S.load("injuries"),
-        /* 当前展开的表单：'' | bm | wo | bc | inj */
+        bodyReports: S.load("bodyReports"),
+        /* 当前展开的表单：'' | bm | wo | bc | inj | dims */
         hForm: "",
         hHeight: 0,
         hGoal: 0,
@@ -27,7 +34,11 @@
         woDraft: { date: "", type: H.WORKOUT_TYPES[0], minutes: 60, rpe: 7, note: "" },
         bcDraft: { date: "", label: "", value: "", unit: "", ref: "" },
         injDraft: { part: "", startedDate: "", cause: "", severity: 1, note: "" },
-        hTypes: H.WORKOUT_TYPES.slice()
+        hTypes: H.WORKOUT_TYPES.slice(),
+        /* AI 体型提示词（方案 A）：围度档案草稿 + 回存的 AI 回复草稿 */
+        dimsDraft: emptyDimsDraft(),
+        reportDraft: { kind: H.BODY_AI_KINDS[0], content: "" },
+        hReportOpenId: ""
       };
     },
 
@@ -297,7 +308,32 @@
         }
         return null;
       },
-      hrLatestWorkout() { return HD.latestWorkout(this.workouts); }
+      hrLatestWorkout() { return HD.latestWorkout(this.workouts); },
+
+      /* ========== AI 体型提示词（方案 A：本地拼提示词，不调模型） ========== */
+      hDimFields() { return HD.DIM_FIELDS; },
+      hReportKinds() { return H.BODY_AI_KINDS; },
+      /* 围度档案（存 settings.health.dims）；胸/腰/臀没单独填时沿用身体数据里最近一次量到的三围 */
+      hDims() {
+        const saved = (this.settings.health || {}).dims || {};
+        const d = HD.normDims(saved);
+        const g = this.hGirth || {};
+        ["chest", "waist", "hip"].forEach((k) => { if (d[k] === null && g[k] && g[k].now !== null) d[k] = g[k].now; });
+        if (saved.updatedAt) d.updatedAt = String(saved.updatedAt);
+        return d;
+      },
+      /* 数据组 → 数据行 + 四段提示词；ready=false 时模板显示空态引导 */
+      hBodyPrompts() {
+        return HD.buildBodyPrompts({
+          dims: this.hDims,
+          heightCm: this.hHeightCm,
+          weightKg: this.hLatest ? this.hLatest.weight : null,
+          bodyFat: HD.latestMetricField(this.bodyMetrics, "bodyFat")
+        });
+      },
+      hBodyReports() {
+        return (this.bodyReports || []).slice().sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+      }
     },
 
     methods: {
@@ -327,6 +363,9 @@
         }
         if (key === "inj" && !this.injDraft.startedDate) {
           this.injDraft.startedDate = today();
+        }
+        if (key === "dims" && this.hForm === "dims") {
+          this.loadDimsDraft();
         }
       },
       saveHealthSettings() {
@@ -550,6 +589,85 @@
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1500);
         this.flash("健康报告已导出");
+      },
+
+      /* ========== AI 体型提示词（方案 A：围度档案 / 复制 / 回存 AI 回复） ========== */
+      /* 打开表单时回填当前档案（含从最近三围自动带过来的值），改一个数就能再存 */
+      loadDimsDraft() {
+        const d = this.hDims;
+        const draft = { gender: d.gender === "female" ? "female" : "male" };
+        HD.DIM_FIELDS.forEach((f) => { draft[f.key] = d[f.key] === null || d[f.key] === undefined ? "" : d[f.key]; });
+        this.dimsDraft = draft;
+      },
+      saveBodyDims() {
+        const draft = this.dimsDraft || {};
+        const dims = { gender: draft.gender === "female" ? "female" : "male" };
+        let filled = 0;
+        for (const f of HD.DIM_FIELDS) {
+          const raw = draft[f.key];
+          if (raw === "" || raw === null || raw === undefined) { dims[f.key] = null; continue; }
+          const n = +raw;
+          if (!Number.isFinite(n) || n <= 0 || n > HD.DIM_MAX) {
+            this.flashErr(f.label + " 需要是 1–" + HD.DIM_MAX + " 之间的数字");
+            return;
+          }
+          dims[f.key] = Math.round(n * 100) / 100;
+          filled++;
+        }
+        dims.updatedAt = today();
+        const hs = this.settings.health || (this.settings.health = {});
+        hs.dims = dims;
+        S.save("settings", this.settings);
+        this.hForm = "";
+        this.flash(filled ? "围度档案已保存（" + filled + " 项）" : "围度档案已清空");
+      },
+      /* 复制文本：优先 Clipboard API；非安全上下文退回 textarea + execCommand */
+      copyAiText(text, label) {
+        const str = String(text || "");
+        if (!str) return;
+        const done = () => this.flash("已复制：" + label + " · 去豆包等 AI 粘贴发送");
+        const fallback = () => {
+          try {
+            const ta = document.createElement("textarea");
+            ta.value = str;
+            ta.setAttribute("readonly", "");
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.select();
+            const ok = document.execCommand("copy");
+            ta.remove();
+            if (ok) done(); else this.flashErr("复制失败，请手动选中文字复制");
+          } catch (e) { this.flashErr("复制失败，请手动选中文字复制"); }
+        };
+        if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(str).then(done).catch(fallback);
+        } else {
+          fallback();
+        }
+      },
+      saveBodyReport() {
+        const content = String((this.reportDraft && this.reportDraft.content) || "").trim();
+        if (!content) { this.flashErr("先把 AI 的回复贴进来"); return; }
+        const kinds = H.BODY_AI_KINDS || [];
+        const kind = kinds.indexOf(this.reportDraft.kind) >= 0 ? this.reportDraft.kind : (kinds[kinds.length - 1] || "其他");
+        const row = { id: S.uid(), date: today(), kind, content };
+        this.bodyReports = [row, ...(this.bodyReports || [])];
+        S.save("bodyReports", this.bodyReports);
+        this.reportDraft = { kind, content: "" };
+        this.flash("AI 回复已存档（" + kind + "）");
+      },
+      toggleBodyReport(id) { this.hReportOpenId = this.hReportOpenId === id ? "" : id; },
+      hrReportPreview(content) {
+        const t = String(content || "").replace(/\s+/g, " ").trim();
+        return t.length > 42 ? t.slice(0, 42) + "…" : t;
+      },
+      async removeBodyReport(row) {
+        if (!(await this.askConfirm("删除这条「" + (row.kind || "AI 回复") + "」存档？", "删除后无法恢复。", { confirmText: "删除", danger: true }))) return;
+        this.bodyReports = (this.bodyReports || []).filter((r) => r.id !== row.id);
+        S.save("bodyReports", this.bodyReports);
+        if (this.hReportOpenId === row.id) this.hReportOpenId = "";
+        this.flash("已删除");
       }
     }
   };

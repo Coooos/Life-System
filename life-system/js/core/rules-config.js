@@ -88,6 +88,7 @@
       workouts: "ls_workouts",           // 健康：训练（一条 = 一句话摘要）
       bodyChecks: "ls_bodyChecks",       // 健康：体检指标（一条 = 一个指标）
       injuries: "ls_injuries",           // 健康：伤病与复发记录
+      bodyReports: "ls_bodyReports",     // 健康：AI 体型分析回复存档（方案 A 提示词工坊回存）
       settings: "ls_settings"
     },
 
@@ -130,7 +131,8 @@
       WEIGHT_BAND_PCT: 1,          // 单周体重变化超过体重的 1% 时提示「掉太快」
       WEIGHT_TREND_N: 10,          // 体重折线最多取最近几条
       CHECKUP: { cycleDays: 365, leadDays: 30 },  // 体检复检周期 / 提前多少天提醒
-      INJURY_LIST_N: 6             // 已恢复伤病最多列几条
+      INJURY_LIST_N: 6,            // 已恢复伤病最多列几条
+      BODY_AI_KINDS: ["体型评价", "穿搭尺码", "居家尺寸", "其他"]  // AI 体型回复存档的分类（回存时的下拉选项）
     },
 
     // 旧网页版 localStorage key（迁移用）
@@ -139,9 +141,9 @@
     // 数据库结构版本（导出备份时写进 JSON，导入时据此判断是否需要迁移）。
     // 唯一来源是 db/schema.js 的 SCHEMA_VERSION，这里只是给浏览器端用的镜像，
     // tests/consistency.test.js 会断言两者一致，改 schema 时别忘了同步。
-    SCHEMA_VERSION: 21,
+    SCHEMA_VERSION: 22,
 
-    VERSION: "2.9.0"
+    VERSION: "2.10.0"
   };
 
   global.RULES = RULES;
