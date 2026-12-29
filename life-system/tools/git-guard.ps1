@@ -67,6 +67,16 @@ if ($branch -eq 'HEAD') {
     $notes.Add("分支：$branch")
 }
 
+# ---------- 1b. 提交身份（仓库要开源，别用工作邮箱） ----------
+$email = ([string]::Join('', @(Git @('config', 'user.email')))).Trim()
+if ($email -ne 'Coooos@users.noreply.github.com') {
+    Add-Err "提交邮箱是 '$email'，必须是 Coooos@users.noreply.github.com（git config user.email 改回来）"
+} else {
+    $notes.Add('提交身份：' + $email)
+}
+$uname = ([string]::Join('', @(Git @('config', 'user.name')))).Trim()
+if ($uname -ne 'Coooos') { Add-Warn "提交用户名是 '$uname'，约定为 Coooos" }
+
 # ---------- 2. 暂存区黑名单 ----------
 $blacklist = 'node_modules/|_private/|\.shots/|db/[^/]+\.db|db-wal|db-shm|\.(log|log\.err|bak|tmp)$|^_shot_|^qa-.*\.png$'
 $staged = Git @('diff', '--cached', '--name-only')

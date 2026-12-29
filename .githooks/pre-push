@@ -1,12 +1,46 @@
 #!/bin/sh
-# 推送前跑 life-system 全量测试；不过就拦住
+# 推送前闸门（三道，任意一道失败就拦住）：
+# ① main / dev 禁删除、禁非快进推送（force push 一律拒绝）
+# ② life-system/tools/agent-lint.ps1 文档体检
+# ③ life-system 全量测试
 # 跳过：git push --no-verify（跳过要在 PR/说明里写清原因）
 
 root=$(git rev-parse --show-toplevel)
 app="$root/life-system"
 
+# ① 受保护分支：拒绝删除、拒绝非快进（覆盖已推送的提交）
+while read local_ref local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/heads/main|refs/heads/dev)
+      zero="0000000000000000000000000000000000000000"
+      if [ "$local_sha" = "$zero" ]; then
+        echo "✗ 拒绝删除受保护分支 $remote_ref（main / dev 不能删）"
+        exit 1
+      fi
+      if [ "$remote_sha" != "$zero" ] && ! git -C "$root" merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null; then
+        echo "✗ 拒绝非快进推送到 $remote_ref：main / dev 不能 force push，要撤就 git revert"
+        exit 1
+      fi
+      ;;
+  esac
+done
+
 [ -d "$app" ] || exit 0
 
+# ② 文档体检（error 就拦）
+lint="$app/tools/agent-lint.ps1"
+if [ -f "$lint" ]; then
+  win_lint=$(cygpath -w "$lint" 2>/dev/null || printf '%s' "$lint")
+  if command -v pwsh >/dev/null 2>&1; then
+    pwsh -NoProfile -File "$win_lint" || { echo ""; echo "✗ agent-lint 未通过，已阻止推送。"; exit 1; }
+  elif [ -x "/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe" ]; then
+    "/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$win_lint" || { echo ""; echo "✗ agent-lint 未通过，已阻止推送。"; exit 1; }
+  else
+    echo "⚠ 未找到 PowerShell，跳过 agent-lint"
+  fi
+fi
+
+# ③ 全量测试
 if ! command -v node >/dev/null 2>&1; then
   echo "⚠ 未找到 node，跳过测试——本次推送没有测试背书"
   exit 0

@@ -1,7 +1,7 @@
 #!/bin/sh
 # 提交前闸门：分支 / 暂存黑名单 / 消息格式
 # 规则正文只有一份：life-system/tools/git-guard.ps1
-# 装法（仓库根 Tools/）：git config core.hooksPath .githooks
+# 装法（仓库根：life-system 的上一级）：git config core.hooksPath .githooks
 
 root=$(git rev-parse --show-toplevel)
 guard="$root/life-system/tools/git-guard.ps1"

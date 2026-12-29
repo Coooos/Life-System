@@ -192,8 +192,9 @@ git branch -d hotfix/login-500
 
 | 钩子 | 干什么 | 失败时 |
 |---|---|---|
-| `commit-msg` | 转交 `tools/git-guard.ps1`：分支不在 `main`、暂存区无日志/截图/私有区/数据库、消息符合 `<type>(<scope>): <摘要>` | 拦住本次 commit |
-| `pre-push` | 在 `life-system/` 跑 `node tests/run-all.js` | 拦住本次 push |
+| `commit-msg` | 转交 `tools/git-guard.ps1`：分支不在 `main`、提交邮箱必须是 `Coooos@users.noreply.github.com`、暂存区无日志/截图/私有区/数据库、消息符合 `<type>(<scope>): <摘要>` | 拦住本次 commit |
+| `pre-push` | ① 拦 `main` / `dev` 的删除与非快进推送；② 跑 `life-system/tools/agent-lint.ps1`；③ 在 `life-system/` 跑 `node tests/run-all.js`（2026-12-29 加 ①②） | 拦住本次 push |
+| `pre-rebase` | rebase 前自动把当前 HEAD 记成 `backup/<分支>-<时间戳>` 分支（2026-12-29 加） | 不拦，只留退路 |
 
 **换机器 / 新 clone 后**（`.githooks` 随仓库走，但 `core.hooksPath` 是本地配置）：
 
