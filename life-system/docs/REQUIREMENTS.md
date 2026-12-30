@@ -2,7 +2,7 @@
 
 > 本文只写「要什么功能、规则是什么」，不写实现细节。架构与模块划分见 [ARCHITECTURE.md](./ARCHITECTURE.md)，使用说明见 [../README.md](../README.md)，AI 客户端桥接见 [AI-BRIDGE.md](./AI-BRIDGE.md)。
 >
-> 事实来源：`js/core/rules-config.js`（应用版本 `VERSION = "2.7.0"`）、`js/core/wealth-rules-config.js`（理财规则 `WDRULES`）、`js/domain/` 各纯函数模块、`js/ui/app.js` 与 `js/ui/templates/`、`db/schema.js`（`SCHEMA_VERSION = 20`）、`server.js`，并与 `.Agent/knowledge/` 现行知识册逐条复核。
+> 事实来源：`js/core/rules-config.js`（应用版本 `VERSION = "2.7.0"`）、`js/core/wealth-rules-config.js`（理财规则 `WDRULES`）、`js/domain/` 各纯函数模块、`js/ui/app.js` 与 `js/ui/templates/`、`db/schema.js`（`SCHEMA_VERSION = 20`）、`server.js`，并与 `.agent/knowledge/` 现行知识册逐条复核。
 >
 > 文档更新日期：2026-12-26。本文所有数字均以源码为准；源码改动后应同步修订本文。
 >

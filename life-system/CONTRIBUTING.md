@@ -10,16 +10,16 @@
 |---|---|---|
 | `main` | 稳定分支 | 只接受 `dev` / `hotfix/*` 的 PR；每次合并打 `vX.Y.Z` tag；始终能跑通全部测试 |
 | `dev` | 开发主干 | 日常功能、修复、文档都汇到这里；只允许文档 / 状态类小改直提 |
-| `feat/*`、`fix/*`、`refactor/*`、`docs/*`、`chore/*` | 功能 / 修复 / 重构 / 文档 / 工程维护 | 从 `dev` 拉出，合回 `dev`，合并后删分支 |
+| `feat/*`、`fix/*`、`refactor/*`、`docs/*`、`chore/*`、`test/*`、`perf/*` | 功能 / 修复 / 重构 / 文档 / 工程维护 / 测试 / 性能 | 从 `dev` 拉出，合回 `dev`，合并后删分支 |
 | `hotfix/*` | 稳定版紧急修复 | 从 `main` 拉出，合回 `main` 打 patch tag 后，必须回灌 `dev` |
 
-不设 `release/*`：发版就是 `dev` → `main` 的一次 PR。所以：**开发需求一律提 PR 到 `dev`，不要直接提到 `main`**；`main` 上的提交只在发布时由我（或维护者）从 `dev` 合并。完整命令见 `.Agent/skills/git-flow/SKILL.md`。
+不设 `release/*`：发版就是 `dev` → `main` 的一次 PR。所以：**开发需求一律提 PR 到 `dev`，不要直接提到 `main`**；`main` 上的提交只在发布时由我（或维护者）从 `dev` 合并。合回 `dev` / `main` 一律用 `git merge --no-ff`（保留合并提交、禁止快进）；仓库本地 `merge.ff=false` 由 `life-system/tools/install-hooks.ps1` 设置，`tools/doctor.ps1` 可自检。完整命令见 `.agent/skills/git-flow/SKILL.md`。
 
 ## 适合提 PR 的地方
 
 - 修 bug：尤其是数据一致性（内存镜像 / localStorage / SQLite 三份）、日期与时区、软删与恢复。
 - 加规则模板：不同的评分权重、预算体系、习惯上限，只要能通过配置实现，不改核心结构。
-- 补测试：现在 47 个套件（以 `tests/run-all.js` 的 SUITES 为准），边缘情况（空周、缺维、并列峰值、未来日期）永远不够。
+- 补测试：套件数以 `tests/run-all.js` 的 `SUITES` 为准，边缘情况（空周、缺维、并列峰值、未来日期）永远不够。
 - 文档与图示：看不懂的地方，往往就是该补文档的地方。
 
 ## 提之前
@@ -48,13 +48,14 @@ docs(knowledge): 同步本月变更日志
 pwsh -File life-system/tools/git-guard.ps1 -Message "feat(shop): 奖励支持自定义图标"
 ```
 
-仓库里带了 `.githooks/`（`commit-msg` 查消息与暂存、`pre-push` 跑全量测试）。clone 后启一次即可，之后不用再手动跑：
+仓库里带了 Version10 风格的 hook 模板 `life-system/hooks/`（`pre-commit` 跑 `agent-lint` + `git-guard`，`commit-msg` 查消息与暂存，`pre-push` 跑全量测试）。clone 后在仓库根执行一次，之后所有 worktree 共享：
 
 ```powershell
-git config core.hooksPath .githooks
+pwsh -File life-system/tools/install-hooks.ps1
+pwsh -File life-system/tools/doctor.ps1
 ```
 
-`--no-verify` 能绕过，但请在 PR 描述里说明绕过原因。
+它会复制模板到 git 公共 hooks 目录并设置仓库本地 `merge.ff=false`。如果以前设过旧的 `core.hooksPath`，先执行 `git config --unset core.hooksPath`（脚本只提示，不擅自改）。`--no-verify` 能绕过，但请在 PR 描述里说明绕过原因。
 
 ## PR 描述模板
 

@@ -1,7 +1,7 @@
 /* hc2-backend-server.test.js — 体检第二轮【HTTP 边界】回归
  * 运行：node tests/hc2-backend-server.test.js
  * 覆盖：
- *  1. 静态敏感文件绕过矩阵：大小写 / URL 编码 / 目录穿越 / 备份目录 / .git / .Agent / .shots。
+ *  1. 静态敏感文件绕过矩阵：大小写 / URL 编码 / 目录穿越 / 备份目录 / .git / .agent / .shots。
  *  2. 静态路由方法：HEAD 只回头不回 body；OPTIONS/POST 一律 405；符号链接不跟随。
  *  3. API 边界：soft-delete/restore 未知集合 400；baseRev 严格 number（字符串/布尔 400，浮点/过期 409）。
  *  4. /api/db/import 部分失败：HTTP 200 但 failedCount/failed 显式列出（旧响应只有 report 内 error）。
@@ -63,7 +63,7 @@ async function main() {
       "/db/life-system.db.bak-2026",
       "/db/life-system.db-wal",
       "/.git/config",
-      "/.Agent/status/README.md",
+      "/.agent/statues/README.md",
       "/life-system/.shots/wt2-backend/life-system/db/life-system.db"
     ];
     for (const route of blocked) {
