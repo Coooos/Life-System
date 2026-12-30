@@ -83,7 +83,7 @@ function acceptsGzip(req) {
 }
 
 /* 静态托管只放行前端资源。db/ 目录里是全部个人数据（life-system.db 与 db/backups 备份），
- * .Agent/ 是内部工作文档，logs/ 是运行日志，都不能经 HTTP 下载；数据库/备份扩展名也一律拦截，
+ * .agent/ 是内部工作文档，logs/ 是运行日志，都不能经 HTTP 下载；数据库/备份扩展名也一律拦截，
  * 防止有人把库文件放到别的目录后被静态路由直接吐出去。 */
 const SENSITIVE_DIR_SEGMENT = /^(db|\.agent|\.git|\.shots|logs)$/i;
 const SENSITIVE_FILE_NAME = /\.(db|sqlite|sqlite3|bak)([.-]|$)|\.before-restore-|^[.-]/i;

@@ -2,7 +2,7 @@
 
 > 本文按当前源码整体重写（2026-12-23），描述「代码现在长什么样」。
 > 源码是最终事实标准；本文与源码冲突时以源码为准，并回改本文。
-> 页面级细节见 `.Agent/knowledge/`，需求边界见 `docs/REQUIREMENTS.md`，AI 接入见 `docs/AI-BRIDGE.md`。
+> 页面级细节见 `.agent/knowledge/`，需求边界见 `docs/REQUIREMENTS.md`，AI 接入见 `docs/AI-BRIDGE.md`。
 
 ---
 
@@ -420,7 +420,7 @@ AI 不直接改主库，有两条互补通道：
 1. 想先跑起来：根目录 `README.md` 与 `启动生活系统.bat`；本文 §2、§3。
 2. 想了解功能边界与锁定规则：`docs/REQUIREMENTS.md`（产品定位、功能清单、明确不做）。
 3. 想接入 AI / MCP：`docs/AI-BRIDGE.md` 与 `mcp/README.md`。
-4. 想查页面级事实与跨页面地基：`.Agent/knowledge/00-索引.md` → `07-地基.md`（路由、存储、server API、加载顺序、全局红线），再按页面读 `01`–`06`、`10` 各册（`08`/`09` 为变更日志）。
+4. 想查页面级事实与跨页面地基：`.agent/knowledge/00-索引.md` → `07-地基.md`（路由、存储、server API、加载顺序、全局红线），再按页面读 `01`–`06`、`10` 各册（`08`/`09` 为变更日志）。
 5. `docs/README.md` 说明 `docs/` 下文档的分工。
 
-> 本文只描述架构与机制；具体字段、函数与页面交互以源码和 `.Agent/knowledge/` 为准。
+> 本文只描述架构与机制；具体字段、函数与页面交互以源码和 `.agent/knowledge/` 为准。

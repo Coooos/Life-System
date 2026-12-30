@@ -327,7 +327,7 @@ life-system/
 │   └── prompts/             周评提示词模板
 ├── logs/                    运行日志（gitignore，不入库）：server-YYYY-MM-DD.log、watchdog.log
 ├── mcp/                     可选本地 stdio MCP Server（src/ + test/ + package.json + README）
-└── .Agent/                  agent 工作文档：status / knowledge / experience / skills
+└── .agent/                  agent 工作文档：knowledge / skills / experience / statues
 ```
 
 根目录**没有 `package.json`**：主应用零 npm 依赖；`node_modules/` 仅为本地测试工具存在且已 gitignore。`mcp/` 有自己的 `package.json`，是唯一需要 `npm install` 的目录。
@@ -389,11 +389,11 @@ npm install
 
 ## 文档与进一步阅读
 
-- [`docs/README.md`](docs/README.md)：文档索引（docs/ 下四份现行文档 + `.Agent/knowledge/` 各分册导览）。
+- [`docs/README.md`](docs/README.md)：文档索引（docs/ 下四份现行文档 + `.agent/knowledge/` 各分册导览）。
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)：四层架构、数据流向与脚本加载顺序。
 - [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md)：功能需求与规则口径。
 - [`docs/AI-BRIDGE.md`](docs/AI-BRIDGE.md)：AI 周评桥接完整说明。
-- [`.Agent/knowledge/00-索引.md`](.Agent/knowledge/00-索引.md)：当前项目事实知识库，按页面分册（01 行动中心、02 数据分析、03 复盘、04 理财、05 奖励、06 设置与数据、07 地基、10 健康，以及变更日志）。
+- [`.agent/knowledge/00-索引.md`](.agent/knowledge/00-索引.md)：当前项目事实知识库，按页面分册（01 行动中心、02 数据分析、03 复盘、04 理财、05 奖励、06 设置与数据、07 地基、10 健康，以及变更日志）。
 - [`AGENTS.md`](AGENTS.md)：AI agent 与接手者的开工顺序、事实优先级、Git 与提交约定。
 - [`CONTRIBUTING.md`](CONTRIBUTING.md)：分支模型、PR 模板、代码风格与提交前检查。
 
