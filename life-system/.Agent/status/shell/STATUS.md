@@ -5,7 +5,7 @@
 
 ## 正在做
 
-- 最近交付待验收：S-017 第三套主题「石墨终端 Graphite Terminal」（`feat/theme-graphite`，`--no-ff` 合入 `dev`；`tokens.css` 末尾 `[data-theme="dark"][data-palette="graphite"]` 覆盖块，`settings.theme` 三值 `light/dark/graphite`，设置页三张预览卡 + 侧栏 `.sb-theme` 一键循环，`index.html` theme-color 跟 `data-palette`；`template.test.js` 560 通过 / `store.test.js` 144 通过 / 全量 51 套件通过，副本库真机验收 33 通过 / 0）。
+- 最近交付待验收：S-017 第三套主题「石墨终端 Graphite Terminal」（`feat/theme-graphite` 1 提交 `0cba37e`，`--no-ff` 合入 `dev` `07b9f37`；`tokens.css` 末尾 `[data-theme="dark"][data-palette="graphite"]` 覆盖块，`settings.theme` 三值 `light/dark/graphite`，设置页三张预览卡 + 侧栏 `.sb-theme` 一键循环，`index.html` theme-color 跟 `data-palette`；`template.test.js` 560 通过 / `store.test.js` 144 通过 / 全量 51 套件通过，副本库真机验收 33 通过 / 0）。
 - 上一交付待验收：S-016 侧栏尺寸改回方案 B · 80px（`feat/ui-sidebar-80` 2 提交 `a37253b` / `19e3f9b`，`--no-ff` 合入 `dev` `d451442`；轨道 62→80px，导航 13px / 图标 20 / 单项约 64×50，`template.test.js` 531 通过 / 全量 48 套件通过，副本验收 50 通过 / 0）。
 - 上一交付待验收：S-015 方案 A「上下分卡 · 习惯胶囊条」+ 侧栏再缩 30%（`feat/ui-habits-split` 2 提交 `c685bb4` / `efd74fb`，`--no-ff` 合入 `dev` `e699818`；行动中心列表拆「今日习惯」胶囊卡 +「今日任务」卡，侧栏 88→62px，`template.test.js` 530 通过 / 全量 48 套件通过）。
 - 早期待验收（均已合入 `dev`）：S-014 方案 B「图标轨道 · 宽幅」+ 习惯子任务（`feat/ui-plan-b-rail` 3 提交 `bffde45` / `488535f` / `bbaaaf7`，`--no-ff` 合入 `dev` `eb30e92`；schema v20，主库已迁移、8848 PID 25384）；S-008 token 收敛、S-009 午夜终端 v7、S-010 五页排版 AABBB、S-011 奖励 B + 设置 C、S-012 体检两轮、S-013 第三阶段收尾 / v1.5.0。
