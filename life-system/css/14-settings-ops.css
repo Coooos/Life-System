@@ -1,8 +1,8 @@
 /* ============================================================
    14-settings-ops.css — 设置页 · 方案 C「运维终端 OPS TERMINAL」排版层（2026-12-22）
    作用域：仅 .settings-page.ops-page（设置页根 section）。
-   颜色全部消费 tokens.css 变量；不写 hex（例外：主题缩略图 .ops-sw 是固定两套配色预览，
-   必须同时显示日间 / 午夜两套画布，不随当前主题切换）；不定义主题 token 块。
+   颜色全部消费 tokens.css 变量；不写 hex（例外：主题缩略图 .ops-sw 是固定三套配色预览，
+   必须同时显示日间 / 午夜 / 石墨三套画布，不随当前主题切换）；不定义主题 token 块。
    结构：页头 → 12 栏网格（3 张 4 列窄卡 → 两条 12 列命令行 → 12 列数据库主区 7+5）。
    ============================================================ */
 
@@ -59,7 +59,7 @@
 .ops-page .ops-note { margin: 8px 0 0; font-size: 12.5px; line-height: 1.6; color: var(--muted); }
 .ops-page .ops-c4 > .ops-note:last-child { margin-top: auto; padding-top: 10px; }
 
-/* ========== ① 外观：两张窄条主题预览 ========== */
+/* ========== ① 外观：三张窄条主题预览 ========== */
 .ops-page .ops-thc { display: flex; flex-direction: column; gap: 8px; }
 .ops-page .ops-th {
   display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0;
@@ -89,7 +89,7 @@
 .ops-page .ops-sw-mn i.b1 { height: 3px; width: 60%; }
 .ops-page .ops-sw-mn i.b2 { height: 9px; }
 .ops-page .ops-sw-mn i.b3 { height: 4px; width: 36%; }
-/* 缩略图固定两套配色（预览要同时显示日间 / 午夜，不随当前主题变） */
+/* 缩略图固定三套配色（预览要同时显示日间 / 午夜 / 石墨，不随当前主题变） */
 .ops-page .ops-th-light .ops-sw { background: #F1F3EE; }
 .ops-page .ops-th-light .ops-sw-sd { background: #F4F6F1; border-color: #D8DFD6; }
 .ops-page .ops-th-light .ops-sw-sd i { background: #C4CFC2; }
@@ -106,6 +106,14 @@
 .ops-page .ops-th-dark .ops-sw-mn i.b1 { background: #2A3846; }
 .ops-page .ops-th-dark .ops-sw-mn i.b2 { background: #111821; border: 1px solid #1E2A36; }
 .ops-page .ops-th-dark .ops-sw-mn i.b3 { background: #A9CF8E; }
+.ops-page .ops-th-graphite .ops-sw { background: #111214; }
+.ops-page .ops-th-graphite .ops-sw-sd { background: #131517; border-color: #2C2F33; }
+.ops-page .ops-th-graphite .ops-sw-sd i { background: #3B3F44; }
+.ops-page .ops-th-graphite .ops-sw-sd i:first-child { background: #C9CDD2; }
+.ops-page .ops-th-graphite .ops-sw-mn i { background: #1E2124; }
+.ops-page .ops-th-graphite .ops-sw-mn i.b1 { background: #3B3F44; }
+.ops-page .ops-th-graphite .ops-sw-mn i.b2 { background: #1A1C1E; border: 1px solid #2C2F33; }
+.ops-page .ops-th-graphite .ops-sw-mn i.b3 { background: #C9CDD2; }
 .ops-page .ops-thm { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .ops-page .ops-thm b { font-size: 13px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ops-page .ops-thm em {

@@ -656,8 +656,8 @@ LifeOS 是一个**纯本地、零注册、双击即用**的个人生活管理系
 
 ### 10.1 外观主题
 
-- 日间 / 午夜两套主题（`settings.theme = light / dark`），点选即写 `html[data-theme]` 并持久化；侧栏底部也有一键切换；
-- 主题变量集中在 `css/tokens.css`，理财面板跟随主壳主题。
+- 日间 / 午夜 / 石墨三套主题（`settings.theme = light / dark / graphite`）：日间终端 Daylight Terminal（浅色）、午夜终端 Night Terminal（深色）、石墨终端 Graphite Terminal（中性深灰 + 银灰主色）；点选即写 `html[data-theme]`（石墨为 `data-theme="dark"` + `data-palette="graphite"`）并持久化；侧栏底部按钮按 日间 → 午夜 → 石墨 循环切换；
+- 主题变量集中在 `css/tokens.css`（`:root` / `[data-theme="dark"]` / `[data-theme="dark"][data-palette="graphite"]` 三块），理财面板跟随主壳主题。
 
 ### 10.2 复盘评分配置
 
@@ -724,7 +724,7 @@ LifeOS 是一个**纯本地、零注册、双击即用**的个人生活管理系
 - **桌面快捷方式**：`tools/install-app-shortcut.ps1` 幂等在桌面生成「生活系统.lnk」（默认 `D:\桌面\生活系统.lnk`，`-ShortcutPath` 可改，`-Remove` 删除）；双击经 `service-hidden.vbs` 隐藏黑窗调 `open-app.ps1`：探活 `/api/health`，不通优先启动 `LifeSystem-Server` 计划任务（无任务才隐藏直启 node），随后用 Edge / Chrome 的 `--app` 模式开独立应用窗口（无地址栏、自定义图标），无 Edge/Chrome 才回退默认浏览器；`-DryRun` 只打印。
 - **托盘**：`service-tray.ps1` 常驻右下角（`assets/life-system.ico`），双击打开应用；菜单含打开应用、立即备份（`POST /api/db/backup`）、重启服务（`POST /api/shutdown` 优雅停止后经 Server 任务拉起，失败回退强杀）、查看日志、退出托盘；按端口加互斥锁，`-Action backup|restart|open` 支持无界面单次调用。
 - **计划任务**：`service-install.ps1` 登记 Server / Watchdog / Tray 三条登录任务（`-SkipTray` 不装托盘），动作统一经 `service-hidden.vbs` 隐藏执行；看门狗发现服务不通时优先 `Start-ScheduledTask <prefix>-Server`（IgnoreNew 去重），回退隐藏直启；`service-uninstall.ps1` 反注册三条（`-StopServer` 先调 `/api/shutdown` 优雅停服、`-KeepTray` 保留托盘、`-Root` 区分工作区）。
-- **PWA**：`manifest.webmanifest` 提供 standalone 清单与 192/512 图标，`sw.js` 为零缓存 pass-through（不接管响应、不写 Cache Storage），`index.html` 注册并按亮 / 暗主题切换 `theme-color`；浏览器「安装应用」后同样以独立窗口运行。
+- **PWA**：`manifest.webmanifest` 提供 standalone 清单与 192/512 图标，`sw.js` 为零缓存 pass-through（不接管响应、不写 Cache Storage），`index.html` 注册并按亮 / 暗 / 石墨主题切换 `theme-color`；浏览器「安装应用」后同样以独立窗口运行。
 - 以上均为 Windows 可选增强，不影响 `node server.js` 手动启动与 `file://` 降级模式；`启动生活系统.bat` 保留作手动入口。
 
 ---
@@ -795,7 +795,7 @@ LifeOS 是一个**纯本地、零注册、双击即用**的个人生活管理系
 - 全站中文界面；图标使用本地线性图标集（`ui-icon`，Lucide 风格），不依赖外部图标服务；
 - 抽屉 / 弹层使用 `role="dialog"`、`aria-modal`，打开时焦点陷阱、关闭后焦点归还；
 - 按钮禁用态、表单错误提示、焦点环（`box-shadow`）与文字对比度满足可读要求；
-- 亮 / 暗两套主题 token 化（`css/tokens.css`），理财面板跟随主壳；
+- 亮 / 暗 / 石墨三套主题 token 化（`css/tokens.css`），理财面板跟随主壳；
 - 侧栏在窄屏（≤920px）变为抽屉式，响应式断点覆盖行动中心与商城网格。
 
 ### 13.5 可测试性

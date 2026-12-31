@@ -28,9 +28,9 @@
         </button>
       </div>
     </nav>
-    <button class="sb-theme" type="button" @click="setTheme(settings.theme === 'dark' ? 'light' : 'dark')" :aria-label="'切换主题，当前为' + (settings.theme === 'dark' ? '午夜终端' : '日间终端')" :title="'切换到' + (settings.theme === 'dark' ? '日间终端（浅色）' : '午夜终端（暗色）')">
-      <ui-icon :name="settings.theme === 'dark' ? 'moon' : 'sun'" />
-      <span class="sb-theme-name">{{ settings.theme === 'dark' ? '午夜终端' : '日间终端' }}</span>
+    <button class="sb-theme" type="button" @click="cycleTheme()" :aria-label="'切换主题，当前为' + themeName" :title="'切换到' + themeNextName">
+      <ui-icon :name="themeIcon" />
+      <span class="sb-theme-name">{{ themeName }}</span>
       <span class="sb-theme-tag">切换</span>
     </button>
     <button class="sb-backup" @click="doExport" title="导出本地备份" aria-label="导出本地备份"><ui-icon name="download" /><span class="sb-backup-text">导出本地备份</span></button>

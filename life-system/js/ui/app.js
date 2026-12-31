@@ -7,6 +7,14 @@
   "use strict";
   const E = window.Engine, R = window.RULES, S = window.Store;
   const THEME_KEY = "ls_theme";
+  /* 三套主题（侧栏按钮按此顺序循环切换）：日间 → 午夜 → 石墨。
+   * 石墨终端在 DOM 上是 data-theme="dark" + data-palette="graphite"（复用 dark 明暗结构，tokens.css 里再用更高特异性的块覆盖配色）。 */
+  const THEME_ORDER = ["light", "dark", "graphite"];
+  const THEME_META = {
+    light: { name: "日间终端", short: "日间", icon: "sun" },
+    dark: { name: "午夜终端", short: "午夜", icon: "moon" },
+    graphite: { name: "石墨终端", short: "石墨", icon: "palette" }
+  };
   /* 并发冲突提示用的集合中文名（没有列出的集合直接显示键名） */
   const COLLECTION_LABELS = {
     habits: "习惯", habitLogs: "打卡记录", tasks: "任务", taskLists: "清单", taskLogs: "周期任务记录",
@@ -171,6 +179,13 @@
         } catch (e) { /* 隐私模式读不到就照常提示 */ }
         return !this.hMonthLogged;
       },
+      /* 主题派生值（侧栏切换按钮 / 设置页外观卡）：当前主题名、短名、图标、下一个主题 */
+      themeKey() { const t = this.settings && this.settings.theme; return THEME_META[t] ? t : "light"; },
+      themeName() { return THEME_META[this.themeKey].name; },
+      themeShort() { return THEME_META[this.themeKey].short; },
+      themeIcon() { return THEME_META[this.themeKey].icon; },
+      themeNext() { const i = THEME_ORDER.indexOf(this.themeKey); return THEME_ORDER[(i + 1) % THEME_ORDER.length]; },
+      themeNextName() { return THEME_META[this.themeNext].name; },
       activeHabits() { return this.habits.filter((h) => h.active && !h.archived); },
       /* 已归档（对齐滴答清单：进行中 / 已归档两态）：所有非进行中习惯（含旧数据的「停用」）。
        * 不进今日列表、不占名额，但打卡记录与历史统计保留，可随时恢复 */
@@ -1595,10 +1610,14 @@
         if (e.shiftKey && (document.activeElement === first || document.activeElement === modal)) { e.preventDefault(); last.focus(); }
         else if (!e.shiftKey && (document.activeElement === last || document.activeElement === modal)) { e.preventDefault(); first.focus(); }
       },
-      normalizeTheme(theme) { return theme === "dark" ? "dark" : "light"; },
+      normalizeTheme(theme) { return THEME_META[theme] ? theme : "light"; },
       applyTheme(theme) {
         const next = this.normalizeTheme(theme);
-        document.documentElement.dataset.theme = next;
+        const root = document.documentElement;
+        /* 石墨终端：data-theme 仍写 dark（所有 [data-theme="dark"] 结构规则照常生效），配色由 data-palette="graphite" 接管 */
+        root.dataset.theme = next === "graphite" ? "dark" : next;
+        if (next === "graphite") root.dataset.palette = "graphite";
+        else delete root.dataset.palette;
         try { localStorage.setItem(THEME_KEY, next); } catch (e) { /* ignore */ }
       },
       setTheme(theme) {
@@ -1607,6 +1626,8 @@
         this.applyTheme(next);
         this.saveSettings();
       },
+      /* 侧栏底部一键循环：日间 → 午夜 → 石墨 → 日间 */
+      cycleTheme() { this.setTheme(this.themeNext); },
       saveHabits() { S.save("habits", this.habits); },
       saveLogs() { S.save("habitLogs", this.habitLogs); },
       saveSettings() { S.save("settings", this.settings); },
