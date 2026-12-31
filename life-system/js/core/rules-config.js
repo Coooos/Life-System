@@ -88,6 +88,8 @@
       workouts: "ls_workouts",           // 健康：训练（一条 = 一句话摘要）
       bodyChecks: "ls_bodyChecks",       // 健康：体检指标（一条 = 一个指标）
       injuries: "ls_injuries",           // 健康：伤病与复发记录
+bodyReports: "ls_bodyReports",     // 健康：AI 体型分析回复存档（方案 A 提示词工坊回存）
+      nutritionLogs: "ls_nutritionLogs", // 健康：每日营养总账（一天一条：蛋白 / 碳水 / 脂肪 / 饮水）
       settings: "ls_settings"
     },
 
@@ -130,7 +132,36 @@
       WEIGHT_BAND_PCT: 1,          // 单周体重变化超过体重的 1% 时提示「掉太快」
       WEIGHT_TREND_N: 10,          // 体重折线最多取最近几条
       CHECKUP: { cycleDays: 365, leadDays: 30 },  // 体检复检周期 / 提前多少天提醒
-      INJURY_LIST_N: 6             // 已恢复伤病最多列几条
+      INJURY_LIST_N: 6,            // 已恢复伤病最多列几条
+BODY_AI_KINDS: ["体型评价", "穿搭尺码", "居家尺寸", "其他"],  // AI 体型回复存档的分类（回存时的下拉选项）
+      /* 每日营养（2026-12-29）：一天一条总账，只记蛋白 / 碳水 / 脂肪 / 饮水四项，
+       * 热量由宏量自动算（4/4/9）；目标按身体数据算减脂 / 维持 / 增肌三套，可手改锁定。
+       * 公式来源：Mifflin-St Jeor（BMR）+ 活动系数（TDEE）+ 阶段系数；不是医疗建议。 */
+      NUTRITION: {
+        KCAL_P: 4, KCAL_C: 4, KCAL_F: 9,          // 蛋白 / 碳水 / 脂肪 每克热量
+        DEFAULT_PROFILE: { age: 23, sex: "male", activity: 1.55 },
+        ACTIVITY_LEVELS: [
+          { value: 1.2, label: "久坐（几乎不运动）" },
+          { value: 1.375, label: "轻度活动（每周 1–2 练）" },
+          { value: 1.55, label: "中度活动（每周 3–5 练）" },
+          { value: 1.725, label: "高度活动（每周 6 练以上）" }
+        ],
+        /* kcalFactor 相对 TDEE：减脂 ×0.8、维持 ×1.0、增肌 ×1.1
+         * 蛋白按阶段：减脂 1.8 g/kg（热量缺口下提高蛋白，帮助保住肌肉）；维持 / 增肌 1.6 g/kg
+         *   （力量训练肌肉收益平台，Morton 2018 荟萃分析；再往上吃收益很小）；
+         * 脂肪 = 总热量 × fatPct，且不低于 FAT_MIN_PER_KG g/kg（激素与必需脂肪酸保底）；
+         * 碳水 = 剩余热量 / 4（三套供能约 49%–59%）。
+         * 2026-12-29 三次调整：从三套统一 1.6 改为减脂 1.8、其余 1.6，避免三阶段蛋白完全一样；
+         * 所有克数都按最新体重实时算，体重变了目标跟着变。 */
+        PHASES: [
+          { key: "cut", label: "减脂期", short: "减脂", kcalFactor: 0.8, proteinPerKg: 1.8, fatPct: 0.25 },
+          { key: "maintain", label: "维持期", short: "维持", kcalFactor: 1.0, proteinPerKg: 1.6, fatPct: 0.25 },
+          { key: "bulk", label: "增肌期", short: "增肌", kcalFactor: 1.1, proteinPerKg: 1.6, fatPct: 0.25 }
+        ],
+        FAT_MIN_PER_KG: 0.8,        // 脂肪最低 g/kg（不管热量多低，都不低于这个量）
+        WATER_ML: 2500,             // 每天饮水基础目标（毫升）
+        WATER_TRAIN_ML: 3000        // 当天有训练时的饮水目标（毫升）
+      }
     },
 
     // 旧网页版 localStorage key（迁移用）
@@ -139,9 +170,9 @@
     // 数据库结构版本（导出备份时写进 JSON，导入时据此判断是否需要迁移）。
     // 唯一来源是 db/schema.js 的 SCHEMA_VERSION，这里只是给浏览器端用的镜像，
     // tests/consistency.test.js 会断言两者一致，改 schema 时别忘了同步。
-    SCHEMA_VERSION: 21,
+    SCHEMA_VERSION: 23,
 
-    VERSION: "2.8.0"
+    VERSION: "2.13.0"
   };
 
   global.RULES = RULES;

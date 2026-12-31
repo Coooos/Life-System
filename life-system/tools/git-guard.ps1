@@ -3,7 +3,7 @@
     life-system 提交前自检（只读，不改任何东西）。
 
 .DESCRIPTION
-    把 AGENTS.md §7 / SOP-6 的硬规则变成可执行检查，agent 每次 commit 前跑一遍：
+    把 AGENTS.md §5 / SOP-6 的硬规则变成可执行检查，agent 每次 commit 前跑一遍：
     - 当前分支不能在 main
     - 暂存区不能有日志、截图、私有区、数据库、node_modules 等黑名单路径
     - commit 消息符合 `<type>(<scope>): <subject>`，且不是 update / wip / 修改代码 这类废话
@@ -66,6 +66,16 @@ if ($branch -eq 'HEAD') {
 } else {
     $notes.Add("分支：$branch")
 }
+
+# ---------- 1b. 提交身份（仓库要开源，别用工作邮箱） ----------
+$email = ([string]::Join('', @(Git @('config', 'user.email')))).Trim()
+if ($email -ne 'Coooos@users.noreply.github.com') {
+    Add-Err "提交邮箱是 '$email'，必须是 Coooos@users.noreply.github.com（git config user.email 改回来）"
+} else {
+    $notes.Add('提交身份：' + $email)
+}
+$uname = ([string]::Join('', @(Git @('config', 'user.name')))).Trim()
+if ($uname -ne 'Coooos') { Add-Warn "提交用户名是 '$uname'，约定为 Coooos" }
 
 # ---------- 2. 暂存区黑名单 ----------
 $blacklist = 'node_modules/|_private/|\.shots/|db/[^/]+\.db|db-wal|db-shm|\.(log|log\.err|bak|tmp)$|^_shot_|^qa-.*\.png$'

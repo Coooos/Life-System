@@ -255,7 +255,76 @@
   letter-spacing: .07em;
   color: var(--muted);
 }
-.review-page .rv-j-label:first-of-type { margin-top: 2px; }
+/* 01–03 三格清单（2026-12-29 方案 A）：段头 + 计数，下面固定 3 个单行槽位 */
+.review-page .rv-j-sec-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 12px 0 6px;
+}
+.review-page .rv-card-head + .rv-j-sec .rv-j-sec-head { margin-top: 2px; }
+.review-page .rv-j-sec-head .rv-j-label { margin: 0; }
+.review-page .rv-j-count {
+  font-size: 11px;
+  font-family: var(--mono);
+  letter-spacing: .01em;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.review-page .rv-j-count b { color: var(--text); font-weight: 650; }
+.review-page .rv-j-count.is-full b { color: var(--accent); }
+.review-page .rv-j-slots { display: flex; flex-direction: column; gap: 6px; }
+.review-page .rv-j-slot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 35px;
+  padding: 0 10px 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg-1);
+  cursor: text;
+  transition: border-color .14s ease, box-shadow .14s ease, background .14s ease;
+}
+.review-page .rv-j-slot:hover { border-color: var(--line-strong); }
+.review-page .rv-j-slot:focus-within {
+  border-color: var(--line-hover);
+  box-shadow: var(--focus-ring);
+  background: var(--paper);
+}
+.review-page .rv-j-slot-no {
+  flex: 0 0 19px;
+  height: 19px;
+  border-radius: var(--radius-sm);
+  display: grid;
+  place-items: center;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--faint);
+  background: var(--mist);
+  transition: color .14s, background .14s;
+}
+.review-page .rv-j-slot.is-filled .rv-j-slot-no { color: var(--accent); background: var(--accent-soft); }
+.review-page .rv-j-slot input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.review-page .rv-j-slot input:focus { border: 0; box-shadow: none; }
+.review-page .rv-j-slot input::placeholder { color: var(--faint); opacity: .72; }
 .review-page .rv-j-ta {
   width: 100%;
   display: block;

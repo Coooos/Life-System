@@ -44,6 +44,7 @@ async function main() {
   try {
     let r = await request(base, "/api/health");
     ok(r.status === 200 && r.body.ok, "健康检查正常");
+    ok(typeof r.body.startedAt === "number" && r.body.startedAt <= Date.now(), "健康检查带服务启动时间 startedAt", r.body.startedAt);
     const staticResponse = await fetch(base + "/");
     ok(staticResponse.status === 200 && staticResponse.headers.get("content-type").startsWith("text/html"), "静态根目录使用注入的文件根路径");
     fs.writeFileSync(path.join(dir, "manifest.webmanifest"), JSON.stringify({ name: "生活系统" }), "utf8");

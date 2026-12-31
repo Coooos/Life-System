@@ -99,6 +99,8 @@
     workouts: [],
     bodyChecks: [],
     injuries: [],
+bodyReports: [],
+    nutritionLogs: [],
     budgets: {},
     settings: {
       weekDims: R.WEEK_DIMS.slice(),
@@ -106,8 +108,15 @@
       inCats: R.IN_CATS.slice(),
       weights: Object.assign({}, R.WEIGHTS),
       theme: "light",
-      /* 健康页的用户参数：身高（算 BMI）、目标体重、复检周期 */
-      health: { heightCm: 0, weightGoal: 0 },
+      /* 健康页的用户参数：身高（算 BMI）、目标体重、复检周期、营养阶段与手改目标 */
+      health: {
+        heightCm: 0, weightGoal: 0,
+        nutrition: {
+          phase: "cut",
+          profile: Object.assign({}, (R.HEALTH && R.HEALTH.NUTRITION && R.HEALTH.NUTRITION.DEFAULT_PROFILE) || { age: 23, sex: "male", activity: 1.55 }),
+          targets: {}
+        }
+      },
       /* 用户主动删除的默认商品 id：记在这本账上，mergeDefaultItems 会跳过它们，
        * 否则「删掉的奶茶」每次刷新都会被自动补齐回来。「恢复默认奖励」清空此数组。 */
       shopRetired: []
@@ -119,14 +128,24 @@
   /* settings 结构合并：无论数据来自 localStorage 还是数据库，缺的字段一律补默认值 */
   function mergeSettings(v) {
     const s = v && typeof v === "object" ? v : {};
+    const defHealth = defaults.settings.health;
+    const sh = s.health && typeof s.health === "object" ? s.health : {};
+    const sn = sh.nutrition && typeof sh.nutrition === "object" ? sh.nutrition : {};
+    /* 营养参数也是嵌套对象：老用户只存过 {weightGoal} 或只存过 phase，
+     * 缺的 profile / targets 必须补默认，否则读回来 undefined 会炸引擎 */
+    const nutrition = {
+      phase: sn.phase || defHealth.nutrition.phase,
+      profile: Object.assign({}, defHealth.nutrition.profile, sn.profile || {}),
+      targets: (sn.targets && typeof sn.targets === "object") ? sn.targets : {}
+    };
     return Object.assign(clone(defaults.settings), s, {
       weekDims: Array.isArray(s.weekDims) && s.weekDims.length ? s.weekDims : defaults.settings.weekDims,
       outCats: Array.isArray(s.outCats) && s.outCats.length ? s.outCats : defaults.settings.outCats,
       inCats: Array.isArray(s.inCats) && s.inCats.length ? s.inCats : defaults.settings.inCats,
       weights: Object.assign({}, defaults.settings.weights, s.weights || {}),
-      theme: s.theme === "dark" ? "dark" : "light",
+      theme: s.theme === "dark" || s.theme === "graphite" ? s.theme : "light",
       /* 健康参数是嵌套对象，必须单独合并，否则老用户存过的 {weightGoal} 会把 heightCm 挤掉 */
-      health: Object.assign({}, defaults.settings.health, s.health || {}),
+      health: Object.assign({}, defHealth, sh, { nutrition }),
       /* 空数组是合法状态（用户没删过商品），不能像 outCats 那样「空了就回默认」 */
       shopRetired: Array.isArray(s.shopRetired) ? s.shopRetired.filter((x) => typeof x === "string") : []
     });
@@ -630,11 +649,11 @@
         });
       });
     }
-    ["actions", "tasks", "taskLists", "funEvents", "transactions", "pointLogs", "redemptions", "shopItems", "anniversaries", "bodyMetrics", "workouts", "bodyChecks", "injuries"].forEach((k) => {
+["actions", "tasks", "taskLists", "funEvents", "transactions", "pointLogs", "redemptions", "shopItems", "anniversaries", "bodyMetrics", "workouts", "bodyChecks", "injuries", "bodyReports", "nutritionLogs"].forEach((k) => {
       if (dump[k] !== undefined && !Array.isArray(dump[k])) errors.push(k + " 必须是数组");
     });
-    /* 健康四集合：元素必须是带 id 的对象，日期字段必须是字符串（否则写库会变成脏数据） */
-    const HEALTH_DATE_FIELDS = { bodyMetrics: ["date"], workouts: ["date"], bodyChecks: ["date"], injuries: ["startedDate", "endedDate"] };
+    /* 健康集合：元素必须是带 id 的对象，日期字段必须是字符串（否则写库会变成脏数据） */
+    const HEALTH_DATE_FIELDS = { bodyMetrics: ["date"], workouts: ["date"], bodyChecks: ["date"], injuries: ["startedDate", "endedDate"], bodyReports: ["date"], nutritionLogs: ["date"] };
     Object.keys(HEALTH_DATE_FIELDS).forEach((k) => {
       if (!Array.isArray(dump[k])) return;
       dump[k].forEach((item, i) => {
@@ -644,6 +663,8 @@
           if (item[field] !== undefined && item[field] !== null && typeof item[field] !== "string")
             errors.push(k + "[" + i + "] 的 " + field + " 必须是字符串");
         });
+        if (k === "bodyReports" && item.content !== undefined && typeof item.content !== "string")
+          errors.push("bodyReports[" + i + "] 的 content 必须是字符串");
       });
     });
     if (Array.isArray(dump.actions)) {

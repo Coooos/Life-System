@@ -1,7 +1,8 @@
 /* templates/health.js — 健康页 · 方案 B「体检报告单」（2026-12-22 AABBB）
  * 依赖：js/ui/templates/_base.js（提供 window.TPL）。
  * 结构：页头 + 12 栏 Bento（体重 / 本周训练 / 连续训练 / 体检指标 / 训练记录 / 伤病档案）
- *       + 下方「详细记录」区（体重折线·三围·明细、训练热力图·全量列表、体检 chips、伤病完整列表与全部表单）。
+ *       + 下方「详细记录」区（体重折线·三围·明细、训练全量列表、体检 chips、伤病完整列表与全部表单）。
+ *       训练热力图已迁到数据分析页（2026-12-29），健康页不再渲染。
  * 所有既有 v-model 与方法绑定原样保留；Bento 派生数据来自 app-health.mixin.js 的 hr* computed/methods。
  */
 (function () {
@@ -25,13 +26,14 @@
               <button type="button" @click="hrOpenForm('wo', $event)">训练</button>
               <button type="button" @click="hrOpenForm('bc', $event)">体检</button>
               <button type="button" @click="hrOpenForm('inj', $event)">伤病</button>
+              <button type="button" @click="hNutOpenIntake($event)">营养</button>
             </div>
           </details>
         </div>
       </header>
 
       <!-- ============ Bento 卡墙（12 栏） ============ -->
-      <div class="hr-grid">
+      <div class="hr-grid nut-four">
         <!-- 体重 WEIGHT c4 -->
         <section class="hr-card hr-c4">
           <div class="hr-ph">
@@ -101,6 +103,33 @@
           <div class="hr-sep"></div>
           <div class="hr-kvrow hr-month-row"><span>本月</span><b>{{ hMonth.count }} 次 · {{ hMonth.minutes }} 分钟</b></div>
           <div class="hr-kvrow"><span>月目标</span><b class="hr-acc">已完成 {{ hrMonthGoalPct }}%</b></div>
+        </section>
+
+        <!-- 今日营养 NUTRITION c3（2026-12-29：只显示数字，不画进度条 / 圆环 / 百分比） -->
+        <section class="hr-card hr-c3 hr-nut">
+          <div class="hr-ph">
+            <div class="hr-ph-t"><b>今日营养</b><em>NUTRITION</em></div>
+            <span class="hr-ph-r">{{ hrNut.dateShort }} · <b class="hr-acc hr-nut-phase" @click="hNutOpenFromMenu()" title="点这里切阶段 / 改目标">{{ hrNut.phaseShort }}</b></span>
+          </div>
+          <div class="hr-bignum">{{ hrNut.kcal }}<small>/ {{ hrNut.hasTarget ? hrNut.t.kcal : '—' }} kcal</small></div>
+          <div class="nut-list">
+            <div class="nut-li"><span>蛋白</span><b>{{ hrNut.p }} <i>/ {{ hrNut.hasTarget ? hrNut.t.p : '—' }} g</i></b></div>
+            <div class="nut-li"><span>碳水</span><b>{{ hrNut.c }} <i>/ {{ hrNut.hasTarget ? hrNut.t.c : '—' }} g</i></b></div>
+            <div class="nut-li"><span>脂肪</span><b>{{ hrNut.f }} <i>/ {{ hrNut.hasTarget ? hrNut.t.f : '—' }} g</i></b></div>
+            <div class="nut-li">
+              <span>饮水
+                <span class="nut-quick">
+                  <button type="button" class="nut-chip" @click="hNutAddWater(250)">+250</button>
+                  <button type="button" class="nut-chip" @click="hNutAddWater(500)">+500</button>
+                </span>
+              </span>
+              <b>{{ hrNut.waterL }} <i>/ {{ hrNut.hasTarget ? hrNut.targetWaterL : '—' }} L</i></b>
+            </div>
+          </div>
+          <div class="nut-actions">
+            <button type="button" class="hr-card-btn" @click="hNutOpenIntake()">记一笔</button>
+            <button type="button" class="hr-card-btn" @click="hNutOpenTarget()">改目标</button>
+          </div>
         </section>
 
         <!-- 体检指标 VITALS c5 -->
@@ -271,6 +300,87 @@
           </div>
         </div>
 
+        <!-- AI 体型提示词（方案 A：本地拼提示词，复制去豆包等 AI，不调模型） -->
+        <div class="card hr-dcard hr-ai" id="hr-ai">
+          <div class="card-title">
+            <h3><span class="t-ico t-sky"><ui-icon name="sparkles" /></span>AI 体型提示词</h3>
+            <div class="shop-tools">
+              <span class="small">本地拼好 4 段提示词 · 粘贴到豆包等 AI 用</span>
+              <button class="btn btn-sm btn-primary" @click="toggleHForm('dims')"><ui-icon name="plus" /> 围度档案</button>
+            </div>
+          </div>
+
+          <div v-if="hForm==='dims'" class="h-form" data-form="dims">
+            <div class="form-row">
+              <label>性别</label>
+              <select v-model="dimsDraft.gender" style="width:72px"><option value="male">男</option><option value="female">女</option></select>
+              <span class="h-hint-inline">身高取右上角身高（{{ hHeightCm || '未填' }} cm），体重 / 体脂取最近一条体重记录，会自动带上</span>
+            </div>
+            <div class="form-row hr-ai-dimrow">
+              <label v-for="f in hDimFields" :key="f.key" class="hr-ai-dimf">
+                <span>{{ f.label }}</span>
+                <input v-model="dimsDraft[f.key]" type="number" step="0.1" min="0" placeholder="—">
+                <em>cm</em>
+              </label>
+            </div>
+            <div class="form-row">
+              <button class="btn btn-primary btn-sm" @click="saveBodyDims"><ui-icon name="save" /> 保存围度档案</button>
+              <button class="btn btn-sm btn-ghost" @click="hForm=''">取消</button>
+              <span class="h-hint-inline">量一次存着就行；只填量过的项，空着的不会写进提示词</span>
+            </div>
+          </div>
+
+          <template v-if="hBodyPrompts.ready">
+            <div class="hr-ai-meta">
+              <span class="hr-chip hr-chip-plain">{{ hDims.gender === 'female' ? '女性' : '男性' }}</span>
+              <span class="hr-chip hr-chip-0">已填 {{ hBodyPrompts.count }} 项数据</span>
+              <span class="small" v-if="hDims.updatedAt">围度档案更新于 {{ hDims.updatedAt }}</span>
+              <span class="hr-ai-spacer"></span>
+              <button class="btn btn-sm btn-primary" @click="copyAiText(hBodyPrompts.fullText, '4 段提示词')"><ui-icon name="copy" /> 复制全部提示词</button>
+            </div>
+            <div class="hr-ai-grid">
+              <div v-for="(p, i) in hBodyPrompts.prompts" :key="p.key" class="hr-ai-prompt">
+                <div class="hr-ai-prompt-h">
+                  <b><i>{{ i + 1 }}</i>{{ p.title }}</b>
+                  <button class="btn btn-xs" @click="copyAiText(p.text, p.title)"><ui-icon name="copy" /> 复制</button>
+                </div>
+                <p class="hr-ai-prompt-t">{{ p.text }}</p>
+              </div>
+            </div>
+            <div class="h-hint">每段都自带数据行，单独复制出去就能用；石膏模特图需要生图模型，其余三段发给豆包等对话 AI 即可。AI 的回复可以贴在下面存起来。</div>
+          </template>
+          <div v-else class="hr-empty">
+            <span class="hr-empty-t">先填一份围度档案</span>
+            <span class="hr-empty-s">头围、颈围、肩宽、胸围、腰围、臀围、腿围、臂长这些，量一次存着；身高、体重、体脂会自动带上。至少填 1 项围度就能生成提示词。</span>
+            <button class="btn btn-sm btn-primary" @click="toggleHForm('dims')"><ui-icon name="plus" /> 填写围度档案</button>
+          </div>
+
+          <div class="hr-ai-paste">
+            <div class="hr-ai-paste-h">
+              <b>把 AI 回复存进来</b>
+              <select v-model="reportDraft.kind" class="hr-ai-kind" aria-label="回复分类"><option v-for="k in hReportKinds" :key="k">{{ k }}</option></select>
+            </div>
+            <textarea v-model="reportDraft.content" rows="3" placeholder="把豆包等 AI 的回复整段贴在这里，保存后存进本机数据库，不联网"></textarea>
+            <div class="hr-ai-paste-f">
+              <span class="small">{{ hBodyReports.length ? '已存 ' + hBodyReports.length + ' 条' : '还没有存档' }}</span>
+              <button class="btn btn-sm btn-primary" @click="saveBodyReport"><ui-icon name="save" /> 保存回复</button>
+            </div>
+          </div>
+
+          <div v-if="hBodyReports.length" class="h-list hr-ai-reports">
+            <div v-for="r in hBodyReports" :key="r.id" class="hr-ai-report">
+              <div class="h-row">
+                <span class="h-row-date">{{ r.date }}</span>
+                <span class="badge badge-active h-badge">{{ r.kind }}</span>
+                <span class="h-row-note">{{ hrReportPreview(r.content) }}</span>
+                <button class="btn btn-xs" @click="toggleBodyReport(r.id)">{{ hReportOpenId === r.id ? '收起' : '查看' }}</button>
+                <button class="btn btn-xs btn-ghost" title="删除这条" @click="removeBodyReport(r)"><ui-icon name="trash-2" /></button>
+              </div>
+              <pre v-if="hReportOpenId === r.id" class="hr-ai-report-full">{{ r.content }}</pre>
+            </div>
+          </div>
+        </div>
+
         <!-- 训练 -->
         <div class="card hr-dcard">
           <div class="card-title">
@@ -295,35 +405,6 @@
               <button class="btn btn-sm btn-ghost" @click="hForm=''">取消</button>
             </div>
             <div class="h-hint">类型与时长默认沿用上一次，改一个数字就能存；动作明细写进「一句话」就够了。</div>
-          </div>
-
-          <div v-if="hWorkouts.length" class="h-heat">
-            <div class="h-heat-head">
-              <span class="h-heat-sum">近一年 <b>{{ hHeat.total }}</b> 次训练 · <b>{{ hHeat.activeDays }}</b> 天</span>
-              <span class="h-heat-legend">少
-                <i class="h-heat-cell lv0"></i><i class="h-heat-cell lv1"></i><i class="h-heat-cell lv2"></i><i class="h-heat-cell lv3"></i> 多
-              </span>
-            </div>
-            <div class="h-heat-scroll">
-              <div class="h-heat-inner" role="img" aria-label="近一年训练热力图">
-                <div class="h-heat-row">
-                  <span class="h-heat-daylab"></span>
-                  <div class="h-heat-months">
-                    <span v-for="m in hHeat.months" :key="m.col" :style="{ gridColumnStart: m.col + 1 }">{{ m.label }}</span>
-                  </div>
-                </div>
-                <div class="h-heat-row">
-                  <div class="h-heat-days"><span>一</span><span></span><span>三</span><span></span><span>五</span><span></span><span>日</span></div>
-                  <div class="h-heat-grid">
-                    <template v-for="col in hHeat.cols" :key="col[0].date">
-                      <i v-for="d in col" :key="d.date" class="h-heat-cell"
-                         :class="['lv' + d.level, { future: d.future, today: d.date === hToday }]"
-                         :title="d.date + (d.count ? ' · ' + d.count + ' 次 · ' + d.minutes + ' 分钟' : ' · 没有训练')"></i>
-                    </template>
-                  </div>
-                </div>
-              </div>
-            </div>
           </div>
 
           <div v-if="!hWorkouts.length" class="empty-state">
@@ -429,6 +510,98 @@
               <span class="h-row-note">{{ x.cause }}</span>
               <button class="btn btn-xs btn-ghost" title="删除这条" @click="removeInjury(x)"><ui-icon name="trash-2" /></button>
             </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ 每日营养弹层：记一笔 / 改目标 ============ -->
+      <div v-if="hNutModal" class="overlay" @click.self="hNutClose">
+        <!-- 记一笔：一天一条总账，可补记任意日期 -->
+        <div v-if="hNutModal==='intake'" class="modal nut-modal" role="dialog" aria-modal="true" aria-label="记一笔营养">
+          <div class="modal-head">
+            <h3>记一笔 · 每日营养</h3>
+            <button class="close-x" aria-label="关闭" @click="hNutClose">✕</button>
+          </div>
+          <div class="nut-field-row">
+            <label>日期</label>
+            <input type="date" v-model="hNutDraft.date">
+            <span class="hint">补记就改日期；同一天再存会覆盖</span>
+          </div>
+          <div class="nut-grid4">
+            <label>蛋白（g）<input type="number" min="0" step="1" v-model.number="hNutDraft.protein"></label>
+            <label>碳水（g）<input type="number" min="0" step="1" v-model.number="hNutDraft.carbs"></label>
+            <label>脂肪（g）<input type="number" min="0" step="1" v-model.number="hNutDraft.fat"></label>
+            <label>饮水（ml）<input type="number" min="0" step="50" v-model.number="hNutDraft.water"></label>
+          </div>
+          <div class="nut-kcal-line">热量 <b>{{ hNutDraftKcal }}</b> kcal <span class="hint">= 蛋白×4 + 碳水×4 + 脂肪×9（自动算，不用填）</span></div>
+          <div class="nut-quick-line">
+            <span>快捷加一笔</span>
+            <input type="number" min="0" placeholder="蛋白" v-model.number="hNutQuick.protein"> g
+            <input type="number" min="0" placeholder="碳水" v-model.number="hNutQuick.carbs"> g
+            <input type="number" min="0" placeholder="脂肪" v-model.number="hNutQuick.fat"> g
+            <button type="button" class="btn btn-sm" @click="hNutQuickApply">加到上面</button>
+          </div>
+          <div class="confirm-actions">
+            <button type="button" class="btn btn-ghost" @click="hNutZeroDraft">清零</button>
+            <span class="nut-spacer"></span>
+            <button type="button" class="btn btn-ghost" @click="hNutClose">取消</button>
+            <button type="button" class="btn btn-primary" @click="hNutSaveIntake">保存</button>
+          </div>
+        </div>
+
+        <!-- 改目标：减脂 / 维持 / 增肌三套；手改过的项锁住，没改的跟体重自动更新 -->
+        <div v-else class="modal nut-modal" role="dialog" aria-modal="true" aria-label="定营养目标">
+          <div class="modal-head">
+            <h3>营养目标 · 按身体数据算</h3>
+            <button class="close-x" aria-label="关闭" @click="hNutClose">✕</button>
+          </div>
+          <div class="nut-phase-row">
+            <button v-for="p in hNutPhaseList" :key="p.key" type="button" class="btn btn-sm" :class="{ 'btn-primary': hNutTarget.phase === p.key }" @click="hNutPickPhase(p.key)">{{ p.label }}</button>
+          </div>
+          <div class="nut-auto-line">
+            <template v-if="hNutTarget.hasAuto">按 {{ hrNutBodyText }} 算：基础代谢 {{ hNutTarget.bmr }} · 每日消耗 {{ hNutTarget.tdee }} kcal。蛋白：减脂 1.8 g/kg、维持/增肌 1.6 g/kg · 脂肪 25%（不低于 0.8 g/kg）· 其余给碳水；体重变了克数跟着变，没手改的项会自动更新。</template>
+            <template v-else>先在「身体数据」里填身高并记一条体重，才能按身体数据算目标（现在可以先手动填）。</template>
+          </div>
+          <div class="nut-tf-row">
+            <label>热量 kcal <button v-if="hNutTarget.manual.kcal" type="button" class="nut-manual-pill" @click="hNutResetField('kcal')">手改 ↺</button></label>
+            <input type="number" min="0" step="10" :value="hNutTarget.kcal" @input="hNutEditField('kcal', $event.target.value)">
+          </div>
+          <div class="nut-tf-row">
+            <label>蛋白 g <button v-if="hNutTarget.manual.p" type="button" class="nut-manual-pill" @click="hNutResetField('p')">手改 ↺</button></label>
+            <input type="number" min="0" step="1" :value="hNutTarget.p" @input="hNutEditField('p', $event.target.value)">
+          </div>
+          <div class="nut-tf-row">
+            <label>碳水 g <button v-if="hNutTarget.manual.c" type="button" class="nut-manual-pill" @click="hNutResetField('c')">手改 ↺</button></label>
+            <input type="number" min="0" step="1" :value="hNutTarget.c" @input="hNutEditField('c', $event.target.value)">
+          </div>
+          <div class="nut-tf-row">
+            <label>脂肪 g <button v-if="hNutTarget.manual.f" type="button" class="nut-manual-pill" @click="hNutResetField('f')">手改 ↺</button></label>
+            <input type="number" min="0" step="1" :value="hNutTarget.f" @input="hNutEditField('f', $event.target.value)">
+          </div>
+          <div class="nut-tf-row">
+            <label>饮水 ml <button v-if="hNutTarget.manual.water" type="button" class="nut-manual-pill" @click="hNutResetField('water')">手改 ↺</button></label>
+            <input type="number" min="0" step="50" :value="hNutTarget.water" @input="hNutEditField('water', $event.target.value)">
+          </div>
+          <div class="nut-profile-row">
+            <span>计算参数</span>
+            <label>年龄 <input type="number" min="10" max="100" :value="hNutTarget.age" @input="hNutEditProfile('age', $event.target.value)"></label>
+            <label>性别
+              <select :value="hNutTarget.sex" @change="hNutEditProfile('sex', $event.target.value)">
+                <option value="male">男</option>
+                <option value="female">女</option>
+              </select>
+            </label>
+            <label>活动量
+              <select :value="hNutTarget.activity" @change="hNutEditProfile('activity', $event.target.value)">
+                <option v-for="a in hNutActivityLevels" :key="a.value" :value="a.value">{{ a.label }}（×{{ a.value }}）</option>
+              </select>
+            </label>
+          </div>
+          <div class="confirm-actions">
+            <button type="button" class="btn btn-ghost" @click="hNutResetAll">↺ 全部恢复自动</button>
+            <span class="nut-spacer"></span>
+            <button type="button" class="btn btn-ghost" @click="hNutClose">取消</button>
+            <button type="button" class="btn btn-primary" @click="hNutSaveTarget">保存目标</button>
           </div>
         </div>
       </div>

@@ -2,7 +2,7 @@
 
 > 本文按当前源码整体重写（2026-12-23），描述「代码现在长什么样」。
 > 源码是最终事实标准；本文与源码冲突时以源码为准，并回改本文。
-> 页面级细节见 `.Agent/knowledge/`，需求边界见 `docs/REQUIREMENTS.md`，AI 接入见 `docs/AI-BRIDGE.md`。
+> 页面级细节见 `.agent/knowledge/`，需求边界见 `docs/REQUIREMENTS.md`，AI 接入见 `docs/AI-BRIDGE.md`。
 
 ---
 
@@ -46,7 +46,7 @@
         ▼
 本机服务  server.js               HTTP 服务：静态资源 + API 路由 + 安全约束；单实例探测、优雅退出、后台定时调度
 ├─ db/index.js                    LifeDb：node:sqlite 封装、迁移、软删、备份、审计
-├─ db/schema.js                   SCHEMA_VERSION=20、COLLECTIONS、建表 DDL、迁移与列升级
+├─ db/schema.js                   SCHEMA_VERSION=22、COLLECTIONS、建表 DDL、迁移与列升级
 ├─ server-sync.js                 Obsidian 月度收支 Markdown 渲染纯函数
 ├─ tools/service-log.js           运行日志落盘层（按天轮转、保留天数清理、零依赖）
 ├─ tools/service-jobs.js          后台调度器：每日快照 / 行情抓取 / 提醒判定与去重落盘
@@ -115,8 +115,8 @@ core/modules → core/logger → lib/vue → core/rules-config
 | `app-finance.mixin.js` | `FinanceMixin` | 复盘页收支卡：记账、预算、明细、Obsidian 同步 |
 | `app-shop.mixin.js` | `ShopMixin` | 积分商城、兑换与撤销、默认商品 |
 | `app-anniversary.mixin.js` | `AnniMixin` | 生日/纪念日/倒数日展示与增删 |
-| `app-dashboard.mixin.js` | `DashMixin` | 数据分析页的月度仪表盘聚合 |
-| `app-health.mixin.js` | `HealthMixin` | 健康页：体重、训练、体检、伤病 |
+| `app-dashboard.mixin.js` | `DashMixin` | 数据分析页的月度仪表盘聚合；`bentoWorkoutHeat` 年度训练热力图（数据来自 `Health.heatmap`，依赖 `domain.health`） |
+| `app-health.mixin.js` | `HealthMixin` | 健康页：体重、训练、体检、伤病；AI 体型提示词工坊（围度档案、四段提示词复制、AI 回复存档 bodyReports） |
 
 **理财子组件**：`js/ui/wealth-panel.js` 是主壳内的 Vue 子组件 `<wealth-panel />`（不是 iframe、不是独立页面），自带 `data/computed/methods`，内部三个 tab：`dash` 仪表盘、`records` 评分台账、`settings` 设置。它读写独立的 `wd_*` localStorage（见 §5.1），不写主 SQLite。
 
@@ -165,7 +165,7 @@ core/modules → core/logger → lib/vue → core/rules-config
 | `holiday.js` | 中国法定节假日与调休上班表（当前收录 2026、2027，官方公布后才补）：`isHoliday`、`isMakeupWorkday`、`isRestDay` | 无（表内数据） |
 | `report.js` | 月度复盘 Markdown 生成器：汇总当月周评分/周复盘/目标/习惯/任务/财务/趣事，输出五块事实 + 供 AI 评判的指令模板 | `Engine`、`RULES`、`Tasks` |
 | `dashboard.js` | 月度仪表盘聚合：目标完成率、习惯应打卡率与强度分、任务完成汇总、积分收支、财务摘要；空结构与非法月份有兜底 | `Engine`、`RULES`、`Tasks` |
-| `health-engine.js` | 健康页纯函数：体重/BMI 清洗与曲线、训练周目标（默认每周 3 次）、体检指标、伤病复发统计；空值回 `null` 不回 0 | `Engine`、`RULES.HEALTH` |
+| `health-engine.js` | 健康页纯函数：体重/BMI 清洗与曲线、训练周目标（默认每周 3 次）、体检指标、伤病复发统计、训练年度热力图 `heatmap`（2026-12-29 起被数据分析页「年度训练」卡消费）；空值回 `null` 不回 0；AI 体型提示词（`DIM_FIELDS / DIM_MAX / normDims / dimFilledCount / latestMetricField / buildBodyPrompts`，本地拼四段提示词，不调模型） | `Engine`、`RULES.HEALTH` |
 | `wealth-engine.js` | 理财规则引擎：红利低波年线档位、纳指 100 估值定投、创业板指、六维绿灯、仓位与评分等；阈值全部来自 `WDRULES`，与生活 `RULES` 隔离 | `WDRULES`（缺省回退 `RULES` 但不混用） |
 
 补充说明：
@@ -225,14 +225,14 @@ core/modules → core/logger → lib/vue → core/rules-config
 ### 6.1 版本、迁移与软删
 
 - **`SCHEMA_VERSION = 20`**（`db/schema.js`；19→20 为 `habits.checklist` 习惯子任务列）；`RULES.SCHEMA_VERSION` 必须与之相等，由 `tests/consistency.test.js` 守门。
-- 启动时 `ensureSchema()`：先 `CREATE TABLE IF NOT EXISTS` 建表，再按版本顺序执行 `MIGRATIONS`（v1→v20），随后用 `COLUMN_UPGRADES` 给老表幂等补列（`ALTER TABLE ADD COLUMN`），最后写 `schema_meta`。
+- 启动时 `ensureSchema()`：先 `CREATE TABLE IF NOT EXISTS` 建表，再按版本顺序执行 `MIGRATIONS`（v1→v22），随后用 `COLUMN_UPGRADES` 给老表幂等补列（`ALTER TABLE ADD COLUMN`），最后写 `schema_meta`。
 - **加字段三处齐改**：建表 DDL、`COLLECTIONS.cols`、`COLUMN_UPGRADES`，并升 `SCHEMA_VERSION`（仓库 SOP-8）。
 - **软删生命周期**：业务表都有 `deleted_at`（`NULL` 表示存活）。删除走 `softDelete`（写 `deleted_at` + 审计），可 `restore` 恢复；`purge` 物理清除并处理级联，需显式调用。
 - **审计与元数据**：`audit_log` 记录写、删、恢复、导入、备份等操作；`record_metadata` 记录集合级元数据（如导入来源）。
 
-### 6.2 集合一览（26 个业务集合 = 26 张业务表；另 3 张基础设施表，共 29 张物理表）
+### 6.2 集合一览（27 个业务集合 = 27 张业务表；另 3 张基础设施表，共 30 张物理表）
 
-`COLLECTIONS` 定义 26 个集合键；`RULES.KEYS` 是「集合键 → `ls_` localStorage 键」的映射，含其中 25 个集合（`aiReviews` 由脚本独占，不在该映射内）。
+`COLLECTIONS` 定义 27 个集合键；`RULES.KEYS` 是「集合键 → `ls_` localStorage 键」的映射，含其中 26 个集合（`aiReviews` 由脚本独占，不在该映射内）。
 
 | 领域 | 集合键 → 表名 | 用途 |
 |---|---|---|
@@ -244,7 +244,7 @@ core/modules → core/logger → lib/vue → core/rules-config
 | 财务 | `transactions` → `transactions`；`budgets` → `budgets`；`financeSummaries` → `finance_summaries`；`financeReviews` → `finance_reviews` | 大额收支、月预算、月度总账、大额支出价值评价 |
 | 积分与奖励 | `pointLogs` → `point_logs`；`shopItems` → `shop_items`；`redemptions` → `redemptions` | 积分流水、商城商品、兑换记录 |
 | 纪念日 | `anniversaries` → `anniversaries` | 生日/纪念日/特别日子（含农历标记） |
-| 健康 | `bodyMetrics` → `body_metrics`；`workouts` → `workouts`；`bodyChecks` → `body_checks`；`injuries` → `injuries` | 体重体脂等身体数据、训练记录、体检指标、伤病复发 |
+| 健康 | `bodyMetrics` → `body_metrics`；`workouts` → `workouts`；`bodyChecks` → `body_checks`；`injuries` → `injuries`；`bodyReports` → `body_reports` | 体重体脂等身体数据、训练记录、体检指标、伤病复发、AI 体型报告存档（2026-12-29 v22） |
 | AI | `aiReviews` → `ai_reviews` | 周评记录，仅 `tools/weekly-brief.js`、`tools/agent-brief.js` 读写，前端不碰 |
 | 设置 | `settings` → `settings` | 键值表，存主题、规则开关、备份与同步配置等 |
 
@@ -420,7 +420,7 @@ AI 不直接改主库，有两条互补通道：
 1. 想先跑起来：根目录 `README.md` 与 `启动生活系统.bat`；本文 §2、§3。
 2. 想了解功能边界与锁定规则：`docs/REQUIREMENTS.md`（产品定位、功能清单、明确不做）。
 3. 想接入 AI / MCP：`docs/AI-BRIDGE.md` 与 `mcp/README.md`。
-4. 想查页面级事实与跨页面地基：`.Agent/knowledge/00-索引.md` → `07-地基.md`（路由、存储、server API、加载顺序、全局红线），再按页面读 `01`–`06`、`10` 各册（`08`/`09` 为变更日志）。
+4. 想查页面级事实与跨页面地基：`.agent/knowledge/00-索引.md` → `07-地基.md`（路由、存储、server API、加载顺序、全局红线），再按页面读 `01`–`06`、`10` 各册（`08`/`09` 为变更日志）。
 5. `docs/README.md` 说明 `docs/` 下文档的分工。
 
-> 本文只描述架构与机制；具体字段、函数与页面交互以源码和 `.Agent/knowledge/` 为准。
+> 本文只描述架构与机制；具体字段、函数与页面交互以源码和 `.agent/knowledge/` 为准。

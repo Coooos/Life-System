@@ -31,7 +31,7 @@
         <div class="ops-card ops-c4">
           <div class="ops-ph">
             <div class="ops-pht"><b>外观</b><em>APPEARANCE</em></div>
-            <span class="ops-phr">{{ settings.theme === 'dark' ? '午夜 ✓' : '日间 ✓' }}</span>
+            <span class="ops-phr">{{ themeShort }} ✓</span>
           </div>
           <div class="ops-thc" role="group" aria-label="选择外观主题">
             <button type="button" class="ops-th ops-th-light" :class="{on: settings.theme === 'light'}" :aria-pressed="settings.theme === 'light'" @click="setTheme('light')">
@@ -44,8 +44,13 @@
               <span class="ops-thm"><b>午夜终端</b><em>Night Terminal</em><small>冷黑蓝暗色画布</small></span>
               <span class="ops-rd" aria-hidden="true"><ui-icon name="check" /></span>
             </button>
+            <button type="button" class="ops-th ops-th-graphite" :class="{on: settings.theme === 'graphite'}" :aria-pressed="settings.theme === 'graphite'" @click="setTheme('graphite')">
+              <span class="ops-sw" aria-hidden="true"><span class="ops-sw-sd"><i></i><i></i><i></i></span><span class="ops-sw-mn"><i class="b1"></i><i class="b2"></i><i class="b3"></i></span></span>
+              <span class="ops-thm"><b>石墨终端</b><em>Graphite Terminal</em><small>中性石墨深灰画布</small></span>
+              <span class="ops-rd" aria-hidden="true"><ui-icon name="check" /></span>
+            </button>
           </div>
-          <p class="ops-note">点选即时切换并记住选择，侧栏底部也有一键切换。</p>
+          <p class="ops-note">点选即时切换并记住选择，侧栏底部也有一键循环切换。</p>
         </div>
 
         <!-- ========== ② 复盘评分 ========== -->

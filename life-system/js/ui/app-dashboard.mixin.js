@@ -4,7 +4,7 @@
  */
 (function () {
   "use strict";
-  const E = window.Engine, D = window.Dash;
+  const E = window.Engine, D = window.Dash, HD = window.Health;
 
   window.DashMixin = {
     data() {
@@ -211,7 +211,15 @@
           rows,
           curAvg
         };
-      }
+      },
+
+      /* 年度训练热力图（2026-12-29 从健康页迁来）：53 周，列 = 周（周一→周日），最后一列是本周。
+       * 数据读 app.reloadAll() 统一挂在根实例上的 workouts；形状见 Health.heatmap。 */
+      bentoWorkoutHeat() {
+        if (!HD || typeof HD.heatmap !== "function") return { cols: [], months: [], total: 0, activeDays: 0 };
+        return HD.heatmap(this.workouts || [], E.today(), 53);
+      },
+      bentoTrainToday() { return E.today(); }
     },
     methods: {
       shiftDash(d) { this.shiftAnchorMonth(d); },
@@ -249,5 +257,5 @@
       }
     }
   };
-  if (typeof LS !== "undefined" && LS.register) LS.register("ui.mixin.dashboard", ["domain.engine", "domain.dashboard"], window.DashMixin);
+  if (typeof LS !== "undefined" && LS.register) LS.register("ui.mixin.dashboard", ["domain.engine", "domain.dashboard", "domain.health"], window.DashMixin);
 })();

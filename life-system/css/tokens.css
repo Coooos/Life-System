@@ -1,9 +1,10 @@
-/* tokens.css — Life System 设计 token 唯一来源（v7 · 终端双主题：日间终端 Daylight Terminal / 午夜终端 Night Terminal）
+/* tokens.css — Life System 设计 token 唯一来源（v7 · 终端三主题：日间终端 Daylight Terminal / 午夜终端 Night Terminal / 石墨终端 Graphite Terminal）
  *
  * 约定：本文件只放设计变量，不放组件规则。
- *   :root                 亮色 · 日间终端 Daylight Terminal（默认，<html> 上）
- *   [data-theme="dark"]   暗色 · 午夜终端 Night Terminal（挂在 <html data-theme="dark"> 上；只写与亮色不同的值）
- *   .wd-page              理财面板的专属语义与别名 → 见 css/wealth.css 顶部（不能写裸 :root）
+ *   :root                                          亮色 · 日间终端 Daylight Terminal（默认，<html> 上）
+ *   [data-theme="dark"]                            暗色 · 午夜终端 Night Terminal（挂在 <html data-theme="dark"> 上；只写与亮色不同的值）
+ *   [data-theme="dark"][data-palette="graphite"]   暗色配色 · 石墨终端 Graphite Terminal（挂在 <html data-theme="dark" data-palette="graphite"> 上；明暗结构沿用 dark，只覆盖配色 token）
+ *   .wd-page                                       理财面板的专属语义与别名 → 见 css/wealth.css 顶部（不能写裸 :root）
  * index.html 里本文件排在 01-base.css … wealth.css 之前；其余 CSS 只消费 var(--x)，不再定义同名 token。
  * 守门：tests/template.test.js §10 —— 主壳分块不得出现行首 :root { / [data-theme="dark"] { token 块。
  *
@@ -277,4 +278,120 @@
   --shadow-soft: none;
   --shadow-lift: 0 28px 70px rgba(0, 0, 0, .55);
   --focus-ring: 0 0 0 3px rgba(169, 207, 142, .28);
+}
+
+/* 第三套配色 · 石墨终端 Graphite Terminal：中性深灰画布 + 浅银灰主色（2026-12-31）
+ * 挂在 <html data-theme="dark" data-palette="graphite"> 上：明暗结构沿用 dark（主壳 / 理财的 [data-theme="dark"] 规则自动生效），
+ * 本块特异性更高（两个属性选择器）且排在 dark 块之后，只覆盖配色 token；语义色保留色相但降饱和。
+ * 未在此重写的 token（字体 / 圆角 / 间距 / 字号 / 档位色）沿用 :root。 */
+[data-theme="dark"][data-palette="graphite"] {
+  color-scheme: dark;
+
+  /* ---- 画布 / 表面 / 描边 ---- */
+  --bg-0: #111214;
+  --bg-1: #141618;
+  --card: #1A1C1E;
+  --paper: #1A1C1E;
+  --mist: #222528;
+  --line: #2C2F33;
+  --line-soft: #232629;
+  --line-strong: #3B3F44;
+  --line-hover: #4B5056;
+
+  /* ---- 文字梯度 ---- */
+  --text: #ECEEF0;
+  --muted: #9EA2A8;
+  --faint: #878B91;
+  --ink-950: #ECEEF0;
+  --ink-900: #E0E3E6;
+  --ink-800: #CED2D6;
+  --ink-700: #B6BAC0;
+  --ink-600: #9A9FA5;
+  --ink-500: #7F848A;
+
+  /* ---- 主色（银灰）与同色族 ---- */
+  --accent: #C9CDD2;
+  --accent-deep: #E2E4E7;
+  --accent-soft: #26292C;
+  --on-accent: #111214;
+  --green: #B8C2B6;
+  --green-soft: #262B27;
+  --teal: #B8C2B6;
+  --teal-soft: #262B27;
+
+  /* ---- 语义辅助色（降饱和） ---- */
+  --cyan: #A7B9BE;
+  --cyan-soft: #212A2D;
+  --sky: #A7B9BE;
+  --sky-soft: #212A2D;
+  --amber: #CBAC84;
+  --amber-soft: #2A251E;
+  --rose: #CC979C;
+  --rose-soft: #2B2022;
+  --on-rose: #171213;
+
+  /* ---- 侧栏 ---- */
+  --sidebar: #131517;
+  --sidebar-soft: #111214;
+
+  /* ---- 装饰：网格 / 面板顶高光 / 弹层遮罩 ---- */
+  --grid-line: rgba(200, 205, 210, .024);
+  --panel-highlight: rgba(255, 255, 255, .03);
+  --overlay: rgba(0, 0, 0, .62);
+
+  /* ---- 单色梯度（银灰明度阶梯） ---- */
+  --blue-1: #E2E4E7;
+  --blue-2: #D4D7DB;
+  --blue-3: #C9CDD2;
+  --blue-4: #26292C;
+  --blue-5: #1C1F21;
+
+  /* ---- 热力图三阶 ---- */
+  --hm-1: #2C3033;
+  --hm-2: #4A4F54;
+  --hm-3: #C9CDD2;
+  --hm-1-ink: #C9CDD1;
+  --hm-2-ink: #E1E4E6;
+  --hm-3-ink: #111214;
+
+  /* ---- 行动中心 · 统一工作台 ---- */
+  --ac-paper: #1A1C1E;
+  --ac-paper-2: #16181A;
+  --ac-line: #2C2F33;
+  --ac-line-soft: #232629;
+  --ac-ink: #ECEEF0;
+  --ac-muted: #9EA2A8;
+  --ac-teal: #C9CDD2;
+  --ac-teal-deep: #E2E4E7;
+  --ac-teal-soft: #26292C;
+  --ac-task-soft: #212A2D;
+  --ac-task-ink: #A7B9BE;
+  --ac-amber-soft: #2A251E;
+  --ac-amber-ink: #CBAC84;
+  --ac-green-soft: #262B27;
+  --ac-green-ink: #B8C2B6;
+  --ac-raise: #1A1C1E;
+
+  /* ---- 看板习惯卡片配色（降饱和） ---- */
+  --hb-1-soft: #262B27;
+  --hb-1-ink: #B8C2B6;
+  --hb-1-line: #B8C2B6;
+  --hb-2-soft: #212A2D;
+  --hb-2-ink: #A7B9BE;
+  --hb-2-line: #98B0B8;
+  --hb-3-soft: #2A251E;
+  --hb-3-ink: #CBAC84;
+  --hb-3-line: #CBAC84;
+  --hb-4-soft: #2B2022;
+  --hb-4-ink: #CC979C;
+  --hb-4-line: #CC979C;
+  --hb-5-soft: #24222E;
+  --hb-5-ink: #B0A9CC;
+  --hb-5-line: #9F97C0;
+
+  /* ---- 阴影 / 焦点环 ---- */
+  --shadow: none;
+  --shadow-soft: none;
+  --shadow-lift: 0 28px 70px rgba(0, 0, 0, .55);
+  --focus-ring: 0 0 0 3px rgba(201, 205, 210, .30);
 }

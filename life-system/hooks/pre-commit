@@ -1,0 +1,33 @@
+#!/bin/sh
+# 提交前只读审计：agent-lint（.agent 文档/任务记录）+ git-guard（分支 / 暂存黑名单）
+# 两个脚本都只读；任一 error 即阻断提交。跳过用 --no-verify，并在任务记录/PR 写明原因。
+
+root=$(git rev-parse --show-toplevel)
+app="$root/life-system"
+[ -d "$app" ] || app="$root"
+
+run_ps() {
+  script="$1"
+  shift
+  [ -f "$script" ] || { echo "⚠ 未找到 $script，跳过该项检查"; return 0; }
+  win_script=$(cygpath -w "$script" 2>/dev/null || printf '%s' "$script")
+  if command -v pwsh >/dev/null 2>&1; then
+    pwsh -NoProfile -File "$win_script" "$@"
+    return $?
+  fi
+  ps51="/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
+  if [ -x "$ps51" ]; then
+    "$ps51" -NoProfile -ExecutionPolicy Bypass -File "$win_script" "$@"
+    return $?
+  fi
+  echo "⚠ 既没有 pwsh 也没有 powershell.exe，跳过 $script"
+  return 0
+}
+
+echo "pre-commit：agent-lint"
+run_ps "$app/tools/agent-lint.ps1" || exit 1
+
+echo "pre-commit：git-guard"
+run_ps "$app/tools/git-guard.ps1" || exit 1
+
+exit 0

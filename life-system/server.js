@@ -83,7 +83,7 @@ function acceptsGzip(req) {
 }
 
 /* 静态托管只放行前端资源。db/ 目录里是全部个人数据（life-system.db 与 db/backups 备份），
- * .Agent/ 是内部工作文档，logs/ 是运行日志，都不能经 HTTP 下载；数据库/备份扩展名也一律拦截，
+ * .agent/ 是内部工作文档，logs/ 是运行日志，都不能经 HTTP 下载；数据库/备份扩展名也一律拦截，
  * 防止有人把库文件放到别的目录后被静态路由直接吐出去。 */
 const SENSITIVE_DIR_SEGMENT = /^(db|\.agent|\.git|\.shots|logs)$/i;
 const SENSITIVE_FILE_NAME = /\.(db|sqlite|sqlite3|bak)([.-]|$)|\.before-restore-|^[.-]/i;
@@ -296,7 +296,9 @@ async function handleApi(req, res, urlPath, deps) {
   // GET /api/health
   if (urlPath === "/api/health") {
     if (req.method !== "GET") return sendJson(res, 405, { ok: false, msg: "method not allowed" });
-    return sendJson(res, 200, { ok: true, app: "life-system-server" });
+    /* startedAt：进程创建 server 时的毫秒时间戳。tools/check-server-fresh.ps1 用它判断
+     * 8848 上跑的是不是改完 server.js / db/schema.js 之后才启动的新进程。 */
+    return sendJson(res, 200, { ok: true, app: "life-system-server", startedAt: deps.startedAt });
   }
 
   // POST /api/shutdown：只给本机程序（托盘「重启服务」/ 卸载脚本）请求服务优雅退出用。
@@ -594,8 +596,9 @@ function createServer(options = {}) {
   const root = options.root || ROOT;
   const db = options.db || DB;
   const dbKeys = options.dbKeys || DB_KEYS;
+  const startedAt = Date.now();
   /* shutdown 由 listen() 挂到 server.requestShutdown 上；测试里单独用 createServer 时为空操作 */
-  const deps = { root, db, dbKeys, shutdown: () => { if (typeof server.requestShutdown === "function") server.requestShutdown(); } };
+  const deps = { root, db, dbKeys, startedAt, shutdown: () => { if (typeof server.requestShutdown === "function") server.requestShutdown(); } };
   const server = http.createServer((req, res) => {
     try {
       const url = new URL(req.url, "http://x");

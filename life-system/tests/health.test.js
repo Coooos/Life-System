@@ -224,6 +224,54 @@ ok(cp.logs.length === 3, "两年各一次体检：体检 ×2 + 按时 ×1", cp.l
 const cp2 = P.reconcileHealthCheckup(cp.logs, [{ id: "p2", date: "2026-01-10", label: "尿酸" }]);
 ok(cp2.removed.length === 2 && cp2.logs.length === 1 && cp2.logs[0].ref === "checkup@2026-01-10", "删掉上一年体检：其体检分与次年的按时奖一起撤回", cp2.logs.map((x) => x.source + "@" + x.ref));
 
+/* ---------- 每日营养：目标计算（2026-12-29） ---------- */
+const nutBody = { weightKg: 77, heightCm: 175, age: 23, sex: "male", activity: 1.55 };
+const nutAuto = H.nutritionAuto(nutBody);
+ok(nutAuto && nutAuto.bmr === 1754 && nutAuto.tdee === 2718, "BMR 1754 / TDEE 2718（77kg 175cm 23岁男 ×1.55）", nutAuto && { bmr: nutAuto.bmr, tdee: nutAuto.tdee });
+ok(nutAuto.phases.cut.kcal === 2175 && nutAuto.phases.cut.p === 139 && nutAuto.phases.cut.f === 62 && nutAuto.phases.cut.c === 265, "减脂目标 2175 / 蛋白 139（1.8g/kg）/ 脂肪 62（25% 低于 0.8g/kg 保底）/ 碳水 265", nutAuto.phases.cut);
+ok(nutAuto.phases.maintain.kcal === 2718 && nutAuto.phases.maintain.p === 123 && nutAuto.phases.maintain.f === 76 && nutAuto.phases.maintain.c === 386, "维持目标 2718 / 蛋白 123（1.6g/kg）/ 脂肪 76 / 碳水 386", nutAuto.phases.maintain);
+ok(nutAuto.phases.bulk.kcal === 2990 && nutAuto.phases.bulk.p === 123 && nutAuto.phases.bulk.f === 83 && nutAuto.phases.bulk.c === 438, "增肌目标 2990 / 蛋白 123（1.6g/kg）/ 脂肪 83 / 碳水 438", nutAuto.phases.bulk);
+const nut72 = H.nutritionAuto({ weightKg: 72, heightCm: 175, age: 23, sex: "male", activity: 1.55 });
+ok(nut72.phases.cut.p === 130 && nut72.phases.maintain.p === 115, "蛋白随体重自动变（72kg：减脂 130g、维持 115g）", { cut: nut72.phases.cut.p, maintain: nut72.phases.maintain.p });
+const nutLow = H.nutritionAuto({ weightKg: 120, heightCm: 175, age: 23, sex: "male", activity: 1.2 });
+ok(nutLow.phases.cut.kcal === 2096 && nutLow.phases.cut.f === 96, "低热量时脂肪按 0.8g/kg 保底（120kg → 96g，而不是 25% 的 58g）", nutLow.phases.cut);
+ok(H.nutritionAuto({ weightKg: 0, heightCm: 175, age: 23 }) === null, "缺体重不算目标（不拿默认体重瞎算）");
+ok(H.nutritionAuto({ weightKg: 77, heightCm: 0, age: 23 }) === null, "缺身高不算目标");
+ok(H.nutritionPhases().length === 3 && H.nutritionPhases().map((x) => x.key).join(",") === "cut,maintain,bulk", "三套阶段：减脂 / 维持 / 增肌");
+
+const nres = H.nutritionResolve("cut", {}, nutBody, false);
+ok(nres && nres.kcal === 2175 && nres.p === 139 && nres.c === 265 && nres.f === 62 && nres.water === 2500, "无手改 → 全部走自动目标", nres && { k: nres.kcal, p: nres.p, c: nres.c, f: nres.f, w: nres.water });
+ok(Object.keys(nres.manual).length === 0, "无手改时没有锁定项", nres.manual);
+const nTrain = H.nutritionResolve("cut", {}, nutBody, true);
+ok(nTrain.water === 3000 && nTrain.manual.water !== true, "训练日饮水自动升到 3000ml（不算手改）", nTrain.water);
+
+const nP = H.nutritionResolve("cut", { p: 160 }, nutBody, false);
+ok(nP.p === 160 && nP.kcal === 2175 && nP.c === 244 && nP.manual.p === true && nP.manual.c !== true, "手改蛋白：热量不变，碳水自动补余（244g）", { p: nP.p, c: nP.c, kcal: nP.kcal });
+const nF = H.nutritionResolve("cut", { f: 70 }, nutBody, false);
+ok(nF.f === 70 && nF.kcal === 2175 && nF.c === 247, "手改脂肪：热量不变，碳水自动补余（247g）", { f: nF.f, c: nF.c, kcal: nF.kcal });
+const nC = H.nutritionResolve("cut", { c: 300 }, nutBody, false);
+ok(nC.c === 300 && nC.kcal === 2314 && nC.manual.c === true && nC.manual.kcal === true, "手改碳水：碳水锁定，热量重算（2314 kcal）", { c: nC.c, kcal: nC.kcal, manual: nC.manual });
+const nK = H.nutritionResolve("cut", { kcal: 2000 }, nutBody, false);
+ok(nK.kcal === 2000 && nK.c === 222 && nK.manual.kcal === true, "手改热量：碳水按剩余热量重算（222g）", { k: nK.kcal, c: nK.c });
+const nW = H.nutritionResolve("cut", { water: 3200 }, nutBody, true);
+ok(nW.water === 3200 && nW.manual.water === true, "手改饮水优先于训练日自动值", nW.water);
+const nLock = H.nutritionResolve("cut", { p: 160 }, { weightKg: 72, heightCm: 175, age: 23, sex: "male", activity: 1.55 }, false);
+ok(nLock.p === 160 && nLock.f === 59 && nLock.kcal === 2113, "体重变了：手改的蛋白锁住，没改的脂肪 / 热量跟着更新", { p: nLock.p, f: nLock.f, k: nLock.kcal });
+
+/* ---------- 每日营养：一天一条总账 ---------- */
+const nRows0 = H.upsertIntake([], "2026-12-29", { protein: 60, carbs: 120, fat: 30, water: 800 }, "n1");
+ok(nRows0.length === 1 && nRows0[0].id === "n1" && nRows0[0].protein === 60 && nRows0[0].water === 800, "新建当天总账", nRows0[0]);
+ok(H.intakeOfDay(nRows0, "2026-12-29").kcal === 60 * 4 + 120 * 4 + 30 * 9, "热量自动算：60×4 + 120×4 + 30×9 = 990", H.intakeOfDay(nRows0, "2026-12-29").kcal);
+const nRows1 = H.upsertIntake(nRows0, "2026-12-29", { protein: 80, carbs: "-5", fat: "", water: 1200 }, "n2");
+ok(nRows1.length === 1 && nRows1[0].id === "n1", "同日再存 = 覆盖，保留原 id，不新增第二条", nRows1);
+ok(nRows1[0].protein === 80 && nRows1[0].carbs === 0 && nRows1[0].fat === 0 && nRows1[0].water === 1200, "空值按 0 存、负数按 0 收", nRows1[0]);
+const nRows2 = H.addIntake(nRows1, "2026-12-29", { protein: 20, water: 250 }, "n3");
+ok(nRows2.length === 1 && nRows2[0].protein === 100 && nRows2[0].water === 1450, "加一笔：蛋白 +20、饮水 +250 累加到当天", nRows2[0]);
+const nRows3 = H.addIntake(nRows2, "2026-12-28", { water: 500 }, "n4");
+ok(nRows3.length === 2 && H.intakeOfDay(nRows3, "2026-12-28").water === 500 && H.intakeOfDay(nRows3, "2026-12-29").water === 1450, "补记前一天互不影响", nRows3.map((r) => r.date + ":" + r.water));
+ok(H.removeIntake(nRows3, "2026-12-28").length === 1, "删掉某天总账");
+ok(H.intakeOfDay([{ date: "2026-12-29", protein: 10 }, { date: "2026-12-29", protein: 5, water: 300 }], "2026-12-29").p === 15, "同一天意外多行时合并统计");
+
 /* ---------- rebuild 补算 ---------- */
 const store = {
   habits: [], habitLogs: {}, goals: {}, yearGoals: [], weekScores: {}, monthSummaries: {},
@@ -245,6 +293,37 @@ ok(bySource("healthCheckup") === 1, "补算 1 条体检分", bySource("healthChe
 ok(rb.points === 3 * R.POINTS.healthWorkout + R.POINTS.healthWeek + R.POINTS.healthWeigh + R.POINTS.healthCheckup, "补算总分对得上", rb.points);
 const rb2 = P.rebuild(Object.assign({}, store, { pointLogs: rb.logs }), "2026-12-14");
 ok(rb2.logs.length === rb.logs.length, "重复补算是幂等的", rb2.logs.length);
+
+/* ---------- AI 体型提示词（方案 A：围度档案 + 四段提示词，不调模型） ---------- */
+const dimsRaw = {
+  gender: "male", head: "59", neck: 37.5, shoulder: 46.5, chest: "94", waist: 76, hip: 89,
+  thigh: 47, calf: 35, ankle: 22, wrist: 16, arm: 31, armLength: 53, lowerLength: 79, upperLength: 70,
+  forearm: "", updatedAt: "2026-12-29"
+};
+const nd = H.normDims(dimsRaw);
+ok(nd.gender === "male" && nd.head === 59 && nd.neck === 37.5 && nd.forearm === null, "围度档案清洗：数字化、空串回 null", nd);
+ok(nd.updatedAt === "2026-12-29", "围度档案保留 updatedAt", nd.updatedAt);
+ok(H.normDims({ gender: "female" }).gender === "female" && H.normDims({ gender: "x" }).gender === "male", "性别只认 female，其余默认 male");
+ok(H.normDims({ head: "abc" }).head === null && H.normDims({ neck: -3 }).neck === null && H.normDims({ shoulder: 9999 }).shoulder === null, "非法/超范围的围度回 null（不进提示词）");
+ok(H.dimFilledCount(dimsRaw) === 14, "已填围度计数 14（不含空的前臂围）", H.dimFilledCount(dimsRaw));
+ok(H.latestMetricField([{ date: "2026-12-01", bodyFat: null }, { date: "2026-12-10", bodyFat: 18.2 }, { date: "2026-11-20", bodyFat: 20 }], "bodyFat") === 18.2, "latestMetricField 取最近一条有值的体脂");
+ok(H.latestMetricField([], "bodyFat") === null, "latestMetricField 空集合回 null");
+
+const bpEmpty = H.buildBodyPrompts({ dims: { gender: "male" }, heightCm: 175, weightKg: 78 });
+ok(bpEmpty.ready === false && bpEmpty.prompts.length === 0, "只有身高体重没有围度 → 不 ready", bpEmpty);
+const bp = H.buildBodyPrompts({ dims: dimsRaw, heightCm: 175, weightKg: 78, bodyFat: 18.5 });
+ok(bp.ready === true && bp.prompts.length === 4, "有围度 → 生成 4 段提示词", bp.prompts.length);
+ok(bp.filledDims === 14 && bp.count === 17, "数据行项数 = 身高/体重/体脂 3 + 围度 14", bp.count);
+ok(bp.dataLine.includes("身高 175 cm") && bp.dataLine.includes("体重 78 kg") && bp.dataLine.includes("体脂率 18.5%"), "数据行带身高/体重/体脂", bp.dataLine);
+ok(bp.dataLine.includes("头围 59 cm") && bp.dataLine.includes("颈围 37.5 cm") && bp.dataLine.includes("肩宽 46.5 cm") && bp.dataLine.includes("下身长 79 cm"), "数据行带围度与单位", bp.dataLine);
+ok(!bp.dataLine.includes("前臂围") && !bp.dataLine.includes("null") && !bp.dataLine.includes("undefined"), "没填的围度不进数据行");
+ok(bp.prompts[0].text.includes("我的身体数据：" + bp.dataLine) && bp.prompts[0].text.includes("男性石膏立体模特图"), "第 1 段：石膏模特图带数据行和性别", bp.prompts[0].text);
+ok(bp.prompts[1].text.includes("整体基础") && bp.prompts[1].text.includes("训练和饮食方向"), "第 2 段：体型评价六点齐全");
+ok(bp.prompts[2].text.includes("短袖、长裤、秋季长袖上衣"), "第 3 段：穿搭尺码三类");
+ok(bp.prompts[3].text.includes("桌椅高度") && bp.prompts[3].text.includes("常用台面高度"), "第 4 段：居家尺寸建议");
+ok(bp.fullText.split("我的身体数据：").length === 5, "复制全部 = 4 段各自带数据行", bp.fullText.split("我的身体数据：").length);
+const bpF = H.buildBodyPrompts({ dims: Object.assign({}, dimsRaw, { gender: "female" }), heightCm: 0, weightKg: 0 });
+ok(bpF.ready && bpF.prompts[0].text.includes("女性石膏立体模特图") && !bpF.dataLine.includes("体重"), "女性用女性模特提示词；没有体重/身高就不带", bpF.dataLine);
 
 console.log("");
 console.log("结果：" + pass + " 通过 / " + fail + " 失败");

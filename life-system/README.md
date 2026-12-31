@@ -6,7 +6,7 @@
 
 主应用**不需要 `npm install`**：Vue 3 以单文件形式放在 `lib/`，服务端只用 Node 内置模块（`node:http`、`node:sqlite`）。唯一需要安装依赖的是可选的 `mcp/` 目录。
 
-当前版本：`VERSION = 2.6.0`，数据库结构版本 `SCHEMA_VERSION = 19`。
+当前版本：`VERSION = 2.10.0`，数据库结构版本 `SCHEMA_VERSION = 22`。
 
 ## 它是什么
 
@@ -38,7 +38,7 @@
 
 ### 复盘（`review`）
 
-- **周复盘**：健康 / 学习工作 / 情绪 / 社交 / 财务五维星级评分（每维 1–5 星，内部按 0–10 存储），写亮点、不足与下一步；周综合分默认取五维均值，可手动覆盖。
+- **周复盘**：健康 / 学习工作 / 情绪 / 社交 / 财务五维星级评分（每维 1–5 星，内部按 0–10 存储），写亮点、不足与下一步（各 3 格清单、最多 3 条）；周综合分默认取五维均值，可手动覆盖。
 - **月总结**：按月写亮点、不足与下月计划，可生成月度复盘 Markdown。
 - **收支卡**：记收入/支出、分类、预算、大额支出评价、明细列表；可一键同步到 Obsidian《YYYY-MM月度收支.md》（按区块更新，不覆盖手写内容，写前自动备份）。
 - **生活趣事**：随手记一条当天的小事，供复盘和回顾使用。
@@ -49,6 +49,7 @@
 - 训练只要求一句话摘要（日期、类型、时长、主观强度、备注），不做动作库和逐组录入；周训练目标 3 次、参考时长 150 分钟。
 - 体检指标按次记录（一次体检多条指标），复检周期 365 天、提前 30 天提醒，按时复检发积分。
 - 伤病复发历史：同一部位多次发作记录为复发，已恢复伤病保留最近若干条。
+- AI 体型提示词（方案 A，本地提示词工坊）：录 15 项身体围度 + 性别，生成 4 段提示词（石膏模特图 / 体型评价 / 穿搭尺码 / 居家尺寸），一键复制或分段复制到任意 AI 聊；AI 回复可粘回存档（分类：体型评价 / 穿搭尺码 / 居家尺寸 / 其他）。不接模型、不联网，数据只存本地。
 - 当月没有更新健康记录时给出提醒，可静音。
 
 ### 理财（`wealth`，内联组件 `<wealth-panel />`）
@@ -63,7 +64,7 @@
 
 ### 数据分析（`dashboard`）
 
-月度仪表盘：月评分环、本月每日打卡折线、近 8 周与近 12 个月评分趋势、五维能力雷达（本周对比近 4 周均值）、年度打卡热力图、积分流水、财务摘要与预算剩余，并可生成月度复盘报告。
+月度仪表盘：月评分环、本月每日打卡折线、近 8 周与近 12 个月评分趋势、五维能力雷达（本周对比近 4 周均值）、年度打卡热力图、年度训练热力图（近一年，按天分档）、积分流水、财务摘要与预算剩余，并可生成月度复盘报告。
 
 ### 奖励（`shop`）
 
@@ -212,7 +213,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\service-uninstall.ps1
 
 ### 两种存储模式
 
-- **服务模式**：SQLite 数据库 `db/life-system.db`（WAL 模式），`SCHEMA_VERSION = 19`，`db/schema.js` 的 `COLLECTIONS` 登记了 26 个集合（习惯、打卡、目标、任务、复盘、收支、积分、商城、健康、纪念日、AI 评语、设置等）。每张实体表都有 `created_at / updated_at / deleted_at`：写入即 upsert，删除是软删并按外键级联（习惯 → 打卡、任务 → 任务记录、商品 → 兑换记录），`purge` 才做物理删除。
+- **服务模式**：SQLite 数据库 `db/life-system.db`（WAL 模式），`SCHEMA_VERSION = 22`，`db/schema.js` 的 `COLLECTIONS` 登记了 27 个集合（习惯、打卡、目标、任务、复盘、收支、积分、商城、健康、纪念日、AI 评语、设置等）。每张实体表都有 `created_at / updated_at / deleted_at`：写入即 upsert，删除是软删并按外键级联（习惯 → 打卡、任务 → 任务记录、商品 → 兑换记录），`purge` 才做物理删除。
 - **`file://` 模式**：浏览器 `localStorage`，主数据键前缀 `ls_`，理财数据键前缀 `wd_`。
 
 ### 写入、并发与跨标签同步
@@ -326,7 +327,7 @@ life-system/
 │   └── prompts/             周评提示词模板
 ├── logs/                    运行日志（gitignore，不入库）：server-YYYY-MM-DD.log、watchdog.log
 ├── mcp/                     可选本地 stdio MCP Server（src/ + test/ + package.json + README）
-└── .Agent/                  agent 工作文档：status / knowledge / experience / skills
+└── .agent/                  agent 工作文档：knowledge / skills / experience / statues
 ```
 
 根目录**没有 `package.json`**：主应用零 npm 依赖；`node_modules/` 仅为本地测试工具存在且已 gitignore。`mcp/` 有自己的 `package.json`，是唯一需要 `npm install` 的目录。
@@ -388,11 +389,11 @@ npm install
 
 ## 文档与进一步阅读
 
-- [`docs/README.md`](docs/README.md)：文档索引（docs/ 下四份现行文档 + `.Agent/knowledge/` 各分册导览）。
+- [`docs/README.md`](docs/README.md)：文档索引（docs/ 下四份现行文档 + `.agent/knowledge/` 各分册导览）。
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)：四层架构、数据流向与脚本加载顺序。
 - [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md)：功能需求与规则口径。
 - [`docs/AI-BRIDGE.md`](docs/AI-BRIDGE.md)：AI 周评桥接完整说明。
-- [`.Agent/knowledge/00-索引.md`](.Agent/knowledge/00-索引.md)：当前项目事实知识库，按页面分册（01 行动中心、02 数据分析、03 复盘、04 理财、05 奖励、06 设置与数据、07 地基、10 健康，以及变更日志）。
+- [`.agent/knowledge/00-索引.md`](.agent/knowledge/00-索引.md)：当前项目事实知识库，按页面分册（01 行动中心、02 数据分析、03 复盘、04 理财、05 奖励、06 设置与数据、07 地基、10 健康，以及变更日志）。
 - [`AGENTS.md`](AGENTS.md)：AI agent 与接手者的开工顺序、事实优先级、Git 与提交约定。
 - [`CONTRIBUTING.md`](CONTRIBUTING.md)：分支模型、PR 模板、代码风格与提交前检查。
 
