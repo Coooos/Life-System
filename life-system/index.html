@@ -5,20 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>生活系统 life-system</title>
 <link rel="icon" type="image/png" href="assets/favicon.png?v=2">
-<!-- PWA：manifest；颜色对齐 css/tokens.css —— 亮色 --bg-0 #F1F3EE / --accent #4C7A39，暗色 --accent #A9CF8E（manifest 只支持单个 theme_color，取亮色默认值） -->
+<!-- PWA：manifest；颜色对齐 css/tokens.css —— 亮色 --bg-0 #F1F3EE / --accent #4C7A39，暗色 --accent #A9CF8E，石墨（data-palette="graphite"）--accent #C9CDD2（manifest 只支持单个 theme_color，取亮色默认值） -->
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#4C7A39">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#A9CF8E">
 <link rel="apple-touch-icon" href="assets/icon-192.png">
 <script>
 /* 应用内手动换肤（<html data-theme>，见 js/ui/app.js applyTheme）后，同步已安装 PWA 标题栏颜色；
+ * 石墨终端是 data-theme="dark" + data-palette="graphite"，标题栏换成石墨主色 #C9CDD2；
  * 应用尚未初始化 data-theme 时不接管，保留上面两条 media meta 跟随系统深浅色。 */
 (function () {
-  var LIGHT = "#4C7A39", DARK = "#A9CF8E";
+  var LIGHT = "#4C7A39", DARK = "#A9CF8E", GRAPHITE = "#C9CDD2";
   function syncThemeColor() {
-    var theme = document.documentElement.getAttribute("data-theme");
+    var root = document.documentElement;
+    var theme = root.getAttribute("data-theme");
     if (theme !== "light" && theme !== "dark") return;
-    var color = theme === "dark" ? DARK : LIGHT;
+    var color = theme === "dark" ? (root.getAttribute("data-palette") === "graphite" ? GRAPHITE : DARK) : LIGHT;
     var metas = document.querySelectorAll('meta[name="theme-color"]');
     for (var i = 0; i < metas.length; i++) {
       metas[i].setAttribute("content", color);
@@ -27,7 +29,7 @@
   }
   syncThemeColor();
   if (typeof MutationObserver !== "undefined") {
-    new MutationObserver(syncThemeColor).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    new MutationObserver(syncThemeColor).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-palette"] });
   }
 })();
 </script>

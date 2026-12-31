@@ -133,11 +133,11 @@ ok(src.includes("仅保存在当前浏览器"), "降级模式明确说明本地�
 ok(src.includes("storageHint"), "显示当前数据源提示");
 ok(src.includes("effectiveSlots"), "年度统计显示有效打卡名额");
 ok(src.includes("monthDraft.score"), "月总结支持独立数值评分");
-ok(src.includes("日间终端") && src.includes("午夜终端") && src.includes("Daylight Terminal") && src.includes("Night Terminal"), "设置中提供日间终端与午夜终端两套主题预览卡");
-ok(src.includes("setTheme('light')") && src.includes("setTheme('dark')"), "主题选择调用 setTheme");
-ok(src.includes('class="sb-theme"') && src.includes("setTheme(settings.theme === 'dark' ? 'light' : 'dark')"), "侧栏底部提供一键切换主题按钮（日间终端 ⇄ 午夜终端）");
+ok(src.includes("日间终端") && src.includes("午夜终端") && src.includes("石墨终端") && src.includes("Daylight Terminal") && src.includes("Night Terminal") && src.includes("Graphite Terminal"), "设置中提供日间终端 / 午夜终端 / 石墨终端三套主题预览卡");
+ok(src.includes("setTheme('light')") && src.includes("setTheme('dark')") && src.includes("setTheme('graphite')"), "主题选择调用 setTheme");
+ok(src.includes('class="sb-theme"') && src.includes("cycleTheme()") && TPL.head.includes(":title=\"'切换到' + themeNextName\""), "侧栏底部提供一键循环切换主题按钮（日间 → 午夜 → 石墨）");
 ok(TPL.head.includes('class="sb-theme"') && TPL.head.indexOf('class="sb-theme"') < TPL.head.indexOf('class="sb-backup"'), "侧栏主题切换按钮位于导出备份按钮之上");
-ok(TPL.head.includes("settings.theme === 'dark' ? 'moon' : 'sun'"), "侧栏主题按钮按当前主题切换 sun / moon 图标");
+ok(TPL.head.includes(':name="themeIcon"') && TPL.head.includes("{{ themeName }}") && TPL.head.includes("@click=\"cycleTheme()\""), "侧栏主题按钮按当前主题切换图标 / 名称（sun / moon / palette）");
 /* ---- 7. 理财模块内联：不再是 iframe 里的独立应用 ---- */
 ok(!/src="wealth\/index\.html"/.test(src), "主壳模板不再引用 wealth 独立页面");
 ok(count(src, /<iframe/g) === 0, "主壳模板中不再出现 iframe");
@@ -190,6 +190,22 @@ const badPairs = v7Pairs.filter(([t, light, dark]) => {
   return lv !== light || dv !== dark;
 });
 ok(badPairs.length === 0, "tokens.css v7 双主题取值正确（日间终端 :root / 午夜终端 [data-theme=\"dark\"]）", badPairs);
+/* 第三套配色 · 石墨终端：tokens.css 第三块 [data-theme="dark"][data-palette="graphite"]，明暗结构沿用 dark、只覆盖配色 */
+const graphiteBlock = (tokensCss.match(/^\[data-theme="dark"\]\[data-palette="graphite"\]\s*\{([\s\S]*?)\n\}/m) || [])[1] || "";
+const gPairs = [["--bg-0", "#111214"], ["--card", "#1a1c1e"], ["--line", "#2c2f33"], ["--accent", "#c9cdd2"], ["--on-accent", "#111214"], ["--text", "#eceef0"], ["--muted", "#9ea2a8"], ["--sidebar", "#131517"]];
+const badG = gPairs.filter(([t, want]) => {
+  const m = graphiteBlock.match(new RegExp("^\\s*" + t + "\\s*:\\s*([^;]+);", "m"));
+  return !m || m[1].trim().toLowerCase() !== want;
+});
+ok(graphiteBlock.length > 0 && badG.length === 0, "tokens.css 石墨终端块（[data-theme=\"dark\"][data-palette=\"graphite\"]）核心取值正确", badG);
+const mustGraphite = ["--accent-soft", "--accent-deep", "--cyan", "--amber", "--rose", "--blue-5", "--hm-3", "--ac-teal", "--ac-raise", "--hb-5-line", "--focus-ring", "--shadow-lift"];
+const missingG = mustGraphite.filter((t) => !new RegExp("^\\s*" + t + "\\s*:", "m").test(graphiteBlock));
+ok(missingG.length === 0, "tokens.css 石墨终端块覆盖语义色 / 热力图 / 行动中心 / 看板 / 焦点环全套 token（与 dark 块同构）", missingG);
+ok(appSrc.includes("const THEME_ORDER = [\"light\", \"dark\", \"graphite\"]") && appSrc.includes("cycleTheme() { this.setTheme(this.themeNext); }"), "app.js：三主题顺序 light → dark → graphite + 侧栏一键循环 cycleTheme");
+ok(appSrc.includes("themeIcon() { return THEME_META[this.themeKey].icon; }") && appSrc.includes("themeNextName() { return THEME_META[this.themeNext].name; }"), "app.js：主题派生值 themeName / themeIcon / themeNextName 走 THEME_META");
+ok(appSrc.includes("normalizeTheme(theme) { return THEME_META[theme] ? theme : \"light\"; }") && appSrc.includes("root.dataset.theme = next === \"graphite\" ? \"dark\" : next") && appSrc.includes("root.dataset.palette = \"graphite\"") && appSrc.includes("else delete root.dataset.palette;"), "app.js：石墨主题映射为 data-theme=\"dark\" + data-palette=\"graphite\"（其它主题清掉 data-palette）");
+ok(indexHtml.includes("GRAPHITE") && indexHtml.includes('attributeFilter: ["data-theme", "data-palette"]'), "index.html：theme-color 同步识别 data-palette=graphite");
+ok(fs.readFileSync(path.join(ROOT, "js/ui/icons.js"), "utf8").includes('"palette":'), "icons.js 提供 palette 图标（石墨终端主题按钮）");
 ok(/--radius-lg:\s*10px/.test(tokensCss) && /--radius-md:\s*6px/.test(tokensCss) && /--radius-sm:\s*4px/.test(tokensCss), "v7 圆角四级：10 / 6 / 4 / pill");
 /* 字体：自托管 JetBrains Mono（4 个字重），@font-face 在 01-base.css 顶部，文件真实存在 */
 const baseCss = fs.readFileSync(path.join(ROOT, "css/01-base.css"), "utf8");
@@ -485,7 +501,7 @@ ok(tailTpl.includes("dbOverview.totalAlive.toLocaleString()") && tailTpl.include
 ok(tailTpl.includes("dbDiagnosis.errors.length") && tailTpl.includes("dbDiagnosis.warnings.length") && tailTpl.includes("dbDiagnosisAt") && tailTpl.includes('v-for="(w,i) in dbDiagnosis.warnings"'), "诊断：计数 + 时刻 + 明细列表（errors / warnings）");
 ok(tailTpl.includes('v-if="dbMode !== \'db\'" class="ops-degrade"') && tailTpl.includes("启动生活系统.bat"), "localStorage 降级态保留提示（ops-degrade）");
 /* 设置交互逐一保留 */
-[["外观日间", "setTheme('light')"], ["外观午夜", "setTheme('dark')"], ["周维度删除", "removeDim(i)"], ["周维度添加", "addDim"], ["权重保存", "saveWeights"],
+[["外观日间", "setTheme('light')"], ["外观午夜", "setTheme('dark')"], ["外观石墨", "setTheme('graphite')"], ["周维度删除", "removeDim(i)"], ["周维度添加", "addDim"], ["权重保存", "saveWeights"],
  ["支出分类删除", "removeCat(i)"], ["支出分类添加", "addCat"], ["收入分类删除", "removeInCat(i)"], ["收入分类添加", "addInCat"],
  ["Obsidian 目录", 'v-model="obsDir"'], ["Obsidian 保存", "saveObsDir"], ["导出备份", "doExport"], ["导入备份", "onImportFile"], ["旧版迁移", "doMigrate"],
  ["刷新状态", "loadDbStats"], ["运行诊断", "runDbDiagnosis"], ["备份 SQLite", "backupDbNow"], ["清理已删", "purgeDb"], ["刷新备份列表", "loadBackups"]].forEach(([name, needle]) => {

@@ -143,7 +143,7 @@ bodyReports: [],
       outCats: Array.isArray(s.outCats) && s.outCats.length ? s.outCats : defaults.settings.outCats,
       inCats: Array.isArray(s.inCats) && s.inCats.length ? s.inCats : defaults.settings.inCats,
       weights: Object.assign({}, defaults.settings.weights, s.weights || {}),
-      theme: s.theme === "dark" ? "dark" : "light",
+      theme: s.theme === "dark" || s.theme === "graphite" ? s.theme : "light",
       /* 健康参数是嵌套对象，必须单独合并，否则老用户存过的 {weightGoal} 会把 heightCm 挤掉 */
       health: Object.assign({}, defHealth, sh, { nutrition }),
       /* 空数组是合法状态（用户没删过商品），不能像 outCats 那样「空了就回默认」 */
